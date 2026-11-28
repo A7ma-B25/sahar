@@ -125,7 +125,11 @@ public static class MindWire
 {
     public const int MaxLine = 256 * 1024;
 
-    public static string Encode(MindMsg m) => JsonSerializer.Serialize(m, MindJson.Default.MindMsg);
+    /// <summary>0.19 review: Arabic and the other non-ASCII text stay as they are (escaped, a status line grew 3–6×); the
+    /// line is only ever parsed as JSON, never put into HTML.</summary>
+    private static readonly MindJson Relaxed = new(new JsonSerializerOptions(MindJson.Default.Options) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+
+    public static string Encode(MindMsg m) => JsonSerializer.Serialize(m, Relaxed.MindMsg);
 
     public static MindMsg? Decode(string? line)
     {

@@ -55,6 +55,27 @@ public static class ToolTemplates
         return $"بشغّل {Iso(tool)} من {Iso(server)}؟" + (spec.Sensitive ? " (هالأداة حساسة، بسألك كل مرة)" : "");
     }
 
+    /// <summary>0.19 review: the ask also shows what goes to the tool — each argument as «key: value», cleaned, one line,
+    /// at most <see cref="AskValueMax"/> characters, at most <see cref="AskLines"/> of them.</summary>
+    public static string Ask(ToolSpec spec, ToolCall call)
+    {
+        var q = Ask(spec);
+        if (!spec.MindSide || call.Args.ValueKind != JsonValueKind.Object) return q;
+        var lines = new List<string>();
+        foreach (var p in call.Args.EnumerateObject())
+        {
+            if (p.Value.ValueKind == JsonValueKind.Null) continue;
+            if (lines.Count == AskLines) break;
+            var v = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString()! : p.Value.GetRawText();
+            v = ToolOutput.Sanitize(v).Replace('\n', ' ').Replace('\t', ' ').Trim();
+            if (v.Length > AskValueMax) v = v[..(char.IsHighSurrogate(v[AskValueMax - 2]) ? AskValueMax - 2 : AskValueMax - 1)] + "…";
+            lines.Add(Iso(ToolOutput.Sanitize(p.Name) + ": " + v));
+        }
+        return lines.Count == 0 ? q : q + "\n" + string.Join("\n", lines);
+    }
+
+    public const int AskValueMax = 120, AskLines = 4;
+
     /// <summary>Her line after a Mind-side tool ran well (the card beside it shows the tool's own output).</summary>
     public static string MindDone(ToolSpec spec) =>
         spec.Name == MediaTools.Image.Name ? "رسمتلك ياها." : spec.Name == MediaTools.Voice.Name ? "عملتلك الملف الصوتي." : $"هاد اللي رجّعته {Iso(McpParts(spec.Name).Tool)}.";

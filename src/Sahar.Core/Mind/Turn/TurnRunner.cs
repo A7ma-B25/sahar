@@ -105,6 +105,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             int calls = 0, steps = 0, promptTokens = 0, outTokens = 0, mindRuns = 0;
             bool invalid = false, thoughtOnce = false;
             string say = "";
+            string? keepInstead = null;   // 0.19 review: after a tool's words were read, her history keeps only her template line
             string? mood = null, risk = null;
             // 0.15.0: time to her first visible word, and time spent waiting for the engine (or for his «إي»).
             var turnClock = Stopwatch.StartNew();
@@ -242,6 +243,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 var outputs = outcomes.Where(o => o.Output is not null).ToList();
                 if (outputs.Count > 0)
                 {
+                    keepInstead = string.Join("، ", outputs.Select(o => o.Summary));
                     var noTools = MindParts.ToolRegistry([]).DecisionSchema();
                     messages.Add(new ChatMessage("assistant", reply.Text));
                     messages.Add(new ChatMessage("user", string.Join("\n", outputs.Select(o => ToolOutput.Block(o.Tool, o.Output!))) + "\n" + ReadOutputLine));
@@ -275,7 +277,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             var final = Final(say, outcomes, invalid);
             if (final == ToolTemplates.NothingDone) Dropped?.Invoke("claims-undone");
             if (chat && final.Trim().Length == 0) { Dropped?.Invoke("empty-say"); final = ToolTemplates.BadOutput; }   // he asked: never silence
-            if (chat && source != "draft" && !Fallback(final)) Keep(line, final);
+            if (chat && source != "draft" && !Fallback(final)) Keep(line, keepInstead ?? final);
             io.Send(new MindMsg { T = "say", Id = id, Text = final, Mood = mood, Final = true, Risk = risk });
             if (firstWord < 0) firstWord = turnClock.ElapsedMilliseconds;
             Report();

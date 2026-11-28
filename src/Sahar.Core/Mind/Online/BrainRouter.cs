@@ -7,7 +7,11 @@ public enum BrainChoice { Local, Online }
 
 /// <summary>What the router reads (spec 0.17 §5). <see cref="Toggle"/>: the chat window's «أونلاين»/«محلي» (online | local;
 /// null = online). <see cref="AnyOnline"/>: a provider in the chain has a key and is not out for today.</summary>
-public sealed record RouteInput(string Source, bool Window, string? Toggle, bool LocalOnly, bool Consent, string Line, bool AnyOnline, bool Distress = false);
+public sealed record RouteInput(string Source, bool Window, string? Toggle, bool LocalOnly, bool Consent, string Line, bool AnyOnline, bool Distress = false)
+{
+    /// <summary>0.19: the names of his announced MCP tools and their servers (a line naming one runs it locally).</summary>
+    public IReadOnlyList<string> ToolWords { get; init; } = [];
+}
 
 /// <summary>
 /// The deterministic router (spec 0.17 §5; research lesson 2: route before you think; no LLM routing). Everything
@@ -27,6 +31,8 @@ public static class BrainRouter
         if (!r.Window) return (BrainChoice.Local, "card");
         if (r.Toggle == "local") return (BrainChoice.Local, "toggle");
         if (Intents.Action(r.Line)) return (BrainChoice.Local, "action");
+        // 0.19 review: a picture, a voice clip or one of his tools is a tool call: online replies never run tools.
+        if (Intents.Media(r.Line) || Intents.Names(r.Line, r.ToolWords)) return (BrainChoice.Local, "tool");
         if (!r.AnyOnline) return (BrainChoice.Local, "no-provider");
         return (BrainChoice.Online, "chat");
     }
@@ -67,6 +73,29 @@ public static class Intents
     ]);
 
     public const int LongLine = 160;
+
+    // 0.19: image.make and voice.make (a picture, a voice clip), in his words.
+    private static readonly string[] MediaWords = Phrases.FoldAll([
+        "ارسم*", "رسمه", "رسمي*", "صوره", "صورة", "ملف صوتي", "مقطع صوتي", "تسجيل صوتي", "رساله صوتيه", "صوتيه",
+        "draw*", "picture", "image of", "an image", "voice clip", "audio clip", "voice note", "voice message", "say it out loud",
+    ]);
+
+    /// <summary>0.19: does he ask for a picture or a voice clip (and not to write about one)?</summary>
+    public static bool Media(string? line)
+    {
+        var f = Phrases.Fold(line);
+        return f.Length > 0 && Phrases.Any(f, MediaWords) && !Phrases.Any(f, WritingWords);
+    }
+
+    /// <summary>0.19: does the line name one of his tools or servers (whole words; 3+ letters)?</summary>
+    public static bool Names(string? line, IReadOnlyList<string> words)
+    {
+        if (words.Count == 0) return false;
+        var f = Phrases.Fold(line);
+        if (f.Length == 0) return false;
+        var names = words.SelectMany(w => new[] { w, w.Replace('_', ' ').Replace('-', ' ') }).Where(w => w.Trim().Length >= 3);
+        return Phrases.Any(f, Phrases.FoldAll(names));
+    }
 
     public static bool Action(string? line)
     {

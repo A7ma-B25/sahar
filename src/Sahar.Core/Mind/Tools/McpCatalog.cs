@@ -15,7 +15,24 @@ public static class McpCatalog
 {
     public const int MaxEnabled = 12, DescriptionMax = 300;
     /// <summary>What she keeps of a server's listing (its status must fit the 256 KB pipe line; the page stays readable).</summary>
-    public const int DescriptionKeep = 2000, SchemaKeep = 16 * 1024, ToolsKeep = 64;
+    public const int DescriptionKeep = 2000, SchemaKeep = 16 * 1024, ToolsKeep = 64, NameKeep = 64;
+    /// <summary>0.19 review: her tools-status always fits one pipe line — descriptions are cut shorter, then the tools that
+    /// are off and not new are left out of the page's list (never what is on or what needs his approval).</summary>
+    public static ToolsInfo Fit(ToolsInfo info, int maxBytes)
+    {
+        int Size(ToolsInfo i) => System.Text.Encoding.UTF8.GetByteCount(MindWire.Encode(new MindMsg { T = "tools-status", Toolbox = i }));
+        if (Size(info) <= maxBytes) return info;
+        foreach (int cut in (int[])[120, 40, 0])
+        {
+            info = info with { Servers = info.Servers.Select(s => s with { Tools = s.Tools.Select(t => t with { Description = Cut(t.Description, cut) }).ToList() }).ToList() };
+            if (Size(info) <= maxBytes) return info;
+        }
+        info = info with { Servers = info.Servers.Select(s => s with { Tools = s.Tools.Where(t => t.Enabled || t.State is New or Changed).ToList() }).ToList() };
+        if (Size(info) <= maxBytes) return info;
+        return info with { Servers = info.Servers.Select(s => s with { Tools = s.Tools.Where(t => t.Enabled).ToList() }).ToList() };
+    }
+
+    private static string Cut(string s, int max) => s.Length <= max ? s : max == 0 ? "" : s[..(char.IsHighSurrogate(s[max - 1]) ? max - 1 : max)] + "…";
     public const string Ok = "ok", New = "new", Changed = "changed", Unfit = "unfit";
 
     public static McpToolsFile Empty { get; } = new([], new MediaConfig(false, false, ToolGrant.Ask, ToolGrant.Ask));
@@ -40,13 +57,15 @@ public static class McpCatalog
         foreach (var l in listed.GroupBy(l => l.Name, StringComparer.Ordinal).Select(g => g.First()).Take(ToolsKeep))
         {
             var hash = McpSchema.Hash(l.Name, l.Description, l.InputSchema, l.Annotations);
+            // A name longer than 64 is kept cut, with a mark that makes it unfit (never announced).
+            var name = l.Name.Length > NameKeep ? l.Name[..NameKeep] + "…" : l.Name;
             var desc = l.Description ?? "";
             if (desc.Length > DescriptionKeep) desc = desc[..(char.IsHighSurrogate(desc[DescriptionKeep - 1]) ? DescriptionKeep - 1 : DescriptionKeep)] + "…";
             var schema = l.InputSchema.ValueKind == JsonValueKind.Undefined ? "{}" : l.InputSchema.GetRawText();
             if (schema.Length > SchemaKeep) schema = "";   // too big to keep: never announced (unfit)
-            tools.Add(old.TryGetValue(l.Name, out var t)
+            tools.Add(old.TryGetValue(name, out var t)
                 ? t with { Description = desc, Schema = schema, Hash = hash }
-                : new McpTool(l.Name, desc, schema, hash, null, false, ToolGrant.Ask, false, null));
+                : new McpTool(name, desc, schema, hash, null, false, ToolGrant.Ask, false, null));
         }
         return server with { Tools = tools };
     }
@@ -74,7 +93,10 @@ public static class McpCatalog
     private static McpToolsFile Replace(McpToolsFile f, McpServer s, McpTool t) =>
         f with { Servers = f.Servers.Select(x => x.Id != s.Id ? x : x with { Tools = x.Tools.Select(y => y.Name == t.Name ? t : y).ToList() }).ToList() };
 
-    public static bool Sensitive(McpTool t) => t.HisSensitive || ToolSafety.IsSensitive(t.Name, t.Description);
+    public static bool Sensitive(McpTool t) => t.HisSensitive || ToolSafety.IsSensitive(t.Name, ToolOutput.Sanitize(t.Description));
+
+    /// <summary>The page's words for a tool: cleaned and at most <see cref="DescriptionMax"/> characters (the status is one pipe line).</summary>
+    private static string PageWords(string description) => Cut(ToolOutput.Sanitize(description).Trim(), DescriptionMax);
 
     /// <summary>What the decision loop may propose: enabled, approved, fitting tools of unpaused servers, and the media tools
     /// once checked (voice only with a Groq key).</summary>
@@ -103,8 +125,8 @@ public static class McpCatalog
     {
         var servers = f.Servers.Select(s => new ToolsServerInfo(s.Id, s.Name, s.Slug, s.Kind, s.Kind == "url" ? s.Url ?? "" : s.Exe ?? "", s.Args,
             s.Paused ? "paused" : serverStates.GetValueOrDefault(s.Id, "unknown"), s.SecretKind is not null,
-            s.Tools.Select(t => new ToolsToolInfo(t.Name, McpSchema.Qualified(s.Slug, t.Name) ?? "", t.Description, Args(t), t.Enabled, t.Grant,
-                Sensitive(t), ToolSafety.IsSensitive(t.Name, t.Description), StateOf(t, s.Slug))).ToList())).ToList();
+            s.Tools.Select(t => new ToolsToolInfo(t.Name, McpSchema.Qualified(s.Slug, t.Name) ?? "", PageWords(t.Description), Args(t), t.Enabled, t.Grant,
+                Sensitive(t), ToolSafety.IsSensitive(t.Name, ToolOutput.Sanitize(t.Description)), StateOf(t, s.Slug))).ToList())).ToList();
         var m = f.Media;
         return new ToolsInfo(servers, Announced(f, groqKey), new ToolsMediaInfo(m.ImageChecked, m.VoiceChecked, groqKey, m.ImageGrant, m.VoiceGrant, imageTest, voiceTest),
             result, resultServer);

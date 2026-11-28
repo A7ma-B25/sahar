@@ -22,7 +22,7 @@ public static partial class MediaTools
     public const string VoiceModel = "canopylabs/orpheus-arabic-saudi";
 
     public static ToolSpec Image { get; } = new("image.make",
-        "ارسميله صورة لما يطلب: prompt_en = وصف قصير للصورة بالإنكليزي",
+        "ارسميله صورة لما يطلب: prompt_en = وصف قصير للصورة بالإنكليزي. الوصف بيروح لخدمة برّا: أبداً لا تحطي فيه أسماء ولا أماكن ولا أي شي شخصي عنه",
         [new("prompt_en", ArgType.String, true, MaxLength: PromptMax)], ActionClass.B, Source: ToolSource.Media);
 
     public static ToolSpec Voice { get; } = new("voice.make",

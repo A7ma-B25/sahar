@@ -17,6 +17,8 @@ public static partial class McpSchema
 
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,63}$")] private static partial Regex ArgName();
     [GeneratedRegex("^[A-Za-z0-9_-]{1,48}$")] private static partial Regex ToolName();
+    [GeneratedRegex(@"^[\w .:/+-]{1,40}$")] private static partial Regex EnumValue();
+    public const int MaxEnumValues = 24;
 
     /// <summary>The tool's arguments, or null when its schema does not fit (number, array, object, $ref, oneOf…).</summary>
     public static IReadOnlyList<ArgSpec>? ToArgs(JsonElement schema)
@@ -63,8 +65,11 @@ public static partial class McpSchema
                     var values = new List<string>();
                     foreach (var v in e.EnumerateArray())
                     {
-                        if (v.ValueKind != JsonValueKind.String) return null;
-                        values.Add(v.GetString()!);
+                        // 0.19 review: plain short words only (they go into her grammar and her prompt), at most 24.
+                        if (v.ValueKind != JsonValueKind.String || values.Count == MaxEnumValues) return null;
+                        var value = v.GetString()!;
+                        if (!EnumValue().IsMatch(value) || ToolOutput.Sanitize(value) != value) return null;
+                        values.Add(value);
                     }
                     return values.Count == 0 ? null : new ArgSpec(name, ArgType.Enum, required, Values: values);
                 }
@@ -77,6 +82,30 @@ public static partial class McpSchema
 
     private static int? Int(JsonElement s, string key) =>
         s.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : null;
+
+    /// <summary>0.19 review: a tool's name for her engine log — <c>mcp.&lt;server index&gt;.&lt;tool&gt;</c>, never the
+    /// server's slug (it comes from his server name).</summary>
+    public static string LogName(string tool, IReadOnlyList<string> slugs)
+    {
+        if (!tool.StartsWith("mcp.", StringComparison.Ordinal)) return tool;
+        var parts = tool.Split('.', 3);
+        if (parts.Length != 3) return "mcp.?";
+        int i = slugs.ToList().IndexOf(parts[1]);
+        return $"mcp.{(i < 0 ? "?" : i.ToString(System.Globalization.CultureInfo.InvariantCulture))}.{parts[2]}";
+    }
+
+    /// <summary>D3: script runtimes are not MCP programs (Node/Python servers are not supported in 0.19; a shell or a
+    /// script host would run anything).</summary>
+    public static bool IsInterpreter(string path)
+    {
+        var name = System.IO.Path.GetFileNameWithoutExtension(path.Replace('/', '\\').Split('\\')[^1]).ToLowerInvariant();
+        return Interpreters.Contains(name) || name.StartsWith("python", StringComparison.Ordinal);
+    }
+
+    private static readonly HashSet<string> Interpreters = new(StringComparer.Ordinal)
+    {
+        "node", "python", "pythonw", "py", "pyw", "powershell", "pwsh", "cmd", "wscript", "cscript", "mshta", "rundll32", "bun", "deno", "uv", "uvx", "npx", "npm",
+    };
 
     /// <summary>A slug from his server name: lowercase ASCII letters/digits and <c>_</c>, at most 20, unique among <paramref name="taken"/>.</summary>
     public static string Slug(string name, IReadOnlyCollection<string> taken)
