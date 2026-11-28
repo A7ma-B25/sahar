@@ -22,7 +22,7 @@ const STATE = { ok: 'tlStateOk', paused: 'tlStatePaused', 'exe-changed': 'tlStat
   error: 'tlStateError', offline: 'tlStateError', timeout: 'tlStateError', unknown: 'tlStateUnknown' };
 const RESULT = { added: 'tlResultAdded', listed: 'tlResultListed', 'bad-url': 'tlResultBadUrl', 'bad-exe': 'tlResultBadExe', 'bad-name': 'tlResultBadName',
   'bad-secret': 'tlResultBadSecret', limit: 'tlLimit', oauth: 'tlStateOauth', timeout: 'tlResultTimeout', error: 'tlStateError', offline: 'tlStateError',
-  'exe-changed': 'tlStatePaused', missing: 'tlStateMissing' };
+  'exe-changed': 'tlStatePaused', missing: 'tlStateMissing', busy: 'tlResultBusy', 'too-many': 'tlResultTooMany' };
 const CHECK = { ok: 'tlCheckOk', offline: 'tlCheckOffline', failed: 'tlCheckFailed', 'key-bad': 'tlCheckKeyBad', quota: 'tlCheckQuota', 'no-key': 'tlVoiceNeedsKey', timeout: 'tlCheckOffline' };
 const lower = (g) => String(g || 'ask').toLowerCase();
 

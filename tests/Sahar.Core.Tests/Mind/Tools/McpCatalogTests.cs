@@ -189,3 +189,32 @@ public sealed class McpArgsTests
     public void CommandLine_TrailingBackslashInQuotes() =>
         Assert.Equal(@"""x.exe"" ""C:\dir a\\""", McpCatalog.CommandLine("x.exe", [@"C:\dir a\"]));
 }
+
+/// <summary>0.19 final review: a server cannot flood her status (the pipe drops lines over 256 KB) or the page.</summary>
+public sealed class McpCatalogCapTests
+{
+    private static System.Text.Json.JsonElement J(string s) => System.Text.Json.JsonDocument.Parse(s).RootElement.Clone();
+    private static McpServer Server() => new("s1", "Files", "files", "exe", null, @"C:\t\f.exe", [], "ab", null, null, false, []);
+
+    [Fact]
+    public void Merge_LongDescription_Capped()
+    {
+        var t = McpCatalog.Merge(Server(), [new ListedTool("read", new string('x', 50_000), J("""{"type":"object"}"""), null)]).Tools.Single();
+        Assert.True(t.Description.Length <= McpCatalog.DescriptionKeep + 1);
+        Assert.EndsWith("…", t.Description);
+        Assert.Equal(McpSchema.Hash("read", new string('x', 50_000), J("""{"type":"object"}"""), null), t.Hash);   // the pin is on what the server said
+    }
+
+    [Fact]
+    public void Merge_HugeSchema_IsUnfit()
+    {
+        var props = string.Join(',', Enumerable.Range(0, 2000).Select(i => $"\"p{i}\":{{\"type\":\"string\",\"description\":\"{new string('d', 20)}\"}}"));
+        var t = McpCatalog.Merge(Server(), [new ListedTool("big", "d", J("{\"type\":\"object\",\"properties\":{" + props + "}}"), null)]).Tools.Single();
+        Assert.True(t.Schema.Length <= McpCatalog.SchemaKeep);
+        Assert.Equal(McpCatalog.Unfit, McpCatalog.StateOf(t, "files"));
+    }
+
+    [Fact]
+    public void Merge_ManyTools_Capped() =>
+        Assert.Equal(McpCatalog.ToolsKeep, McpCatalog.Merge(Server(), Enumerable.Range(0, 500).Select(i => new ListedTool("t" + i, "d", J("""{"type":"object"}"""), null)).ToList()).Tools.Count);
+}

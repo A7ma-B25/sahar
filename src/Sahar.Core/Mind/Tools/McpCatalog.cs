@@ -14,6 +14,8 @@ public sealed record ListedTool(string Name, string? Description, JsonElement In
 public static class McpCatalog
 {
     public const int MaxEnabled = 12, DescriptionMax = 300;
+    /// <summary>What she keeps of a server's listing (its status must fit the 256 KB pipe line; the page stays readable).</summary>
+    public const int DescriptionKeep = 2000, SchemaKeep = 16 * 1024, ToolsKeep = 64;
     public const string Ok = "ok", New = "new", Changed = "changed", Unfit = "unfit";
 
     public static McpToolsFile Empty { get; } = new([], new MediaConfig(false, false, ToolGrant.Ask, ToolGrant.Ask));
@@ -35,11 +37,13 @@ public static class McpCatalog
     {
         var old = server.Tools.ToDictionary(t => t.Name, StringComparer.Ordinal);
         var tools = new List<McpTool>();
-        foreach (var l in listed.GroupBy(l => l.Name, StringComparer.Ordinal).Select(g => g.First()))
+        foreach (var l in listed.GroupBy(l => l.Name, StringComparer.Ordinal).Select(g => g.First()).Take(ToolsKeep))
         {
             var hash = McpSchema.Hash(l.Name, l.Description, l.InputSchema, l.Annotations);
             var desc = l.Description ?? "";
+            if (desc.Length > DescriptionKeep) desc = desc[..(char.IsHighSurrogate(desc[DescriptionKeep - 1]) ? DescriptionKeep - 1 : DescriptionKeep)] + "…";
             var schema = l.InputSchema.ValueKind == JsonValueKind.Undefined ? "{}" : l.InputSchema.GetRawText();
+            if (schema.Length > SchemaKeep) schema = "";   // too big to keep: never announced (unfit)
             tools.Add(old.TryGetValue(l.Name, out var t)
                 ? t with { Description = desc, Schema = schema, Hash = hash }
                 : new McpTool(l.Name, desc, schema, hash, null, false, ToolGrant.Ask, false, null));

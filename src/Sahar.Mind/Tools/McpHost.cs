@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Sahar.Core.Mind;
-using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Tools;
 using Sahar.Core.Mind.Turn;
@@ -23,7 +22,6 @@ namespace Sahar.Mind.Tools;
 internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindMsg> send, Func<string?> groqKey) : IMindTools, IAsyncDisposable
 {
     public static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(30), ConnectLimit = TimeSpan.FromSeconds(20);
-    private const string ConfigName = "tools", SecretsName = "tools-secrets";
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, (McpLink Link, JobProcess? Proc)> _links = [];
@@ -31,40 +29,47 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
     private readonly MediaHost _media = new();
     private readonly SocketsHttpHandler _remote = new() { UseProxy = true, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) };
     private readonly SocketsHttpHandler _local = new() { UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) };
-    private ISecretBox? _box;
+    private ToolsBox? _box;
     private McpToolsFile? _file;
     private string? _imageTest, _voiceTest, _result, _resultServer;
 
-    private ISecretBox Box => _box ??= MindParts.SecretBox(MindPaths.Personal);
+    private ToolsBox Box => _box ??= new ToolsBox(MindParts.SecretBox(MindPaths.Personal));
     private ToolsLedger Ledger => new(Path.Combine(MindPaths.Personal, "tools-ledger.json"));
 
-    private McpToolsFile File
+    /// <summary>The config as read; null while her box cannot be read this moment (busy or locked: final review — never
+    /// taken for "no servers", so nothing below can save over his).</summary>
+    private McpToolsFile? Loaded
     {
         get
         {
             if (_file is { } f) return f;
-            try { _file = McpCatalog.Parse(Box.Read(ConfigName) is { } b ? Encoding.UTF8.GetString(b) : null); }
-            catch (Exception e) { MindLog.Write($"tools: config unreadable ({e.GetType().Name})"); _file = McpCatalog.Empty; }
+            try { _file = Box.Load(); }
+            catch (Exception e) { MindLog.Write($"tools: config unreadable ({e.GetType().Name})"); }
             return _file;
         }
     }
 
+    /// <summary>For showing and announcing: nothing while unreadable.</summary>
+    private McpToolsFile File => Loaded ?? McpCatalog.Empty;
+
     private void Save(McpToolsFile f)
     {
+        if (_file is null) return;   // never over a config she could not read
         _file = f;
-        try { Box.Write(ConfigName, Encoding.UTF8.GetBytes(McpCatalog.Serialize(f))); }
+        try { Box.Save(f); }
         catch (Exception e) { MindLog.Write($"tools: config not kept ({e.GetType().Name})"); }
     }
 
-    private Dictionary<string, string> Secrets()
+    /// <summary>The servers' secrets; null while the box cannot be read.</summary>
+    private Dictionary<string, string>? Secrets()
     {
-        try { return Box.Read(SecretsName) is { } b ? JsonSerializer.Deserialize(b, ToolsJson.Default.DictionaryStringString) ?? [] : []; }
-        catch (Exception) { return []; }
+        try { return Box.Secrets(); }
+        catch (Exception) { return null; }
     }
 
     private void SaveSecrets(Dictionary<string, string> s)
     {
-        try { Box.Write(SecretsName, JsonSerializer.SerializeToUtf8Bytes(s, ToolsJson.Default.DictionaryStringString)); }
+        try { Box.SaveSecrets(s); }
         catch (Exception e) { MindLog.Write($"tools: secret not kept ({e.GetType().Name})"); }
     }
 
@@ -105,6 +110,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             _result = null;
             _resultServer = m.Model;
             var now = DateTimeOffset.Now;
+            if (Loaded is null && m.Op != "status") { _result = "busy"; MindLog.Write($"tools: {m.Op} busy"); return; }
             var f = File;
             switch (m.Op)
             {
@@ -112,8 +118,9 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
                 case "add": await AddAsync(m, ct); break;
                 case "remove" when f.Servers.FirstOrDefault(s => s.Id == m.Model) is { } gone:
                     await CloseAsync(gone.Id);
-                    Save(f with { Servers = f.Servers.Where(s => s.Id != gone.Id).ToList() });
                     var secrets = Secrets();
+                    if (secrets is null) { _result = "busy"; break; }
+                    Save(f with { Servers = f.Servers.Where(s => s.Id != gone.Id).ToList() });
                     if (secrets.Remove(gone.Id)) SaveSecrets(secrets);
                     _states.Remove(gone.Id);
                     Ledger.Append(new LedgerEntry(now, "removed", gone.Slug, null, null));
@@ -201,16 +208,17 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             if (!okName || secret is not { Length: > 0 and <= 4096 } || secret.Any(char.IsControl)) { _result = "bad-secret"; return; }
         }
         if (f.Servers.Count >= 20) { _result = "too-many"; return; }
+        var known = secretKind is null ? null : Secrets();
+        if (secretKind is not null && known is null) { _result = "busy"; return; }
         var id = "s" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4));
         var slug = McpSchema.Slug(name, f.Servers.Select(s => s.Slug).ToList());
         var server = new McpServer(id, name, slug, kind, url, exe, kind == "exe" ? McpCatalog.SplitArgs(S("args")) : [], sha, secretKind,
             secretKind is null ? null : secretName, false, []);
         Save(f with { Servers = [.. f.Servers, server] });
-        if (secretKind is not null)
+        if (known is not null)
         {
-            var secrets = Secrets();
-            secrets[id] = secret!;
-            SaveSecrets(secrets);
+            known[id] = secret!;
+            SaveSecrets(known);
         }
         Ledger.Append(new LedgerEntry(DateTimeOffset.Now, "added", slug, null, sha));
         _resultServer = id;
@@ -283,7 +291,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         var f = File;
         if (f.Servers.FirstOrDefault(s => s.Id == serverId) is not { } s) return null;
         if (s.Paused) { _states[serverId] = "exe-changed"; return null; }
-        var secret = s.SecretKind is null ? null : Secrets().GetValueOrDefault(serverId);
+        var secret = s.SecretKind is null ? null : Secrets()?.GetValueOrDefault(serverId);
         var sw = Stopwatch.StartNew();
         McpLink link;
         JobProcess? proc = null;
