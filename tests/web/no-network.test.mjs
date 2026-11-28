@@ -25,8 +25,8 @@ test('no-network: no page file names an address outside https://sahar.settings, 
       if (u.startsWith('http://www.w3.org/')) continue;
       // 0.17.1: a pattern with no host (the custom URL's placeholder «https://…/v1», «https://» in a hint) is no request.
       if (!/^https?:\/\/[\p{L}\p{N}]/u.test(u)) continue;
-      // 0.19: https://sahar.pictures is her Pictures\Sahar folder mapped by the surface host (local, never a network address).
-      assert.ok(u.startsWith('https://sahar.settings') || u.startsWith('https://sahar.pictures'), `${p}: ${u}`);
+      // 0.19: https://sahar-pictures.example is her Pictures\Sahar folder mapped by the surface host (a reserved name, local).
+      assert.ok(u.startsWith('https://sahar.settings') || /^https:\/\/sahar-pictures\.example(?![\w.-])/.test(u), `${p}: ${u}`);
     }
     assert.doesNotMatch(text, /@import\s+url\(/, p);
   }

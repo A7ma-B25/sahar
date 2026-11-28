@@ -44,6 +44,7 @@ public static partial class MindBridges
             if (kind == "url" && !(Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && u.IsLoopback))))
                 return MindBridgeReply.Fail("bad-url");
             if (kind == "exe" && (exe.Length is 0 or > 1024 || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))) return MindBridgeReply.Fail("bad-exe");
+            if (kind == "exe" && Sahar.Core.Mind.Tools.McpSchema.IsInterpreter(exe)) return MindBridgeReply.Fail("interpreter");   // D3
             var secretKind = Str(req, "secretKind") is "header" or "env" ? Str(req, "secretKind") : null;
             var secret = secretKind is null ? null : Str(req, "secret");
             if (secretKind is not null && (secret is not { Length: > 0 and <= 4096 } || Str(req, "secretName") is not { Length: > 0 and <= 64 })) return MindBridgeReply.Fail("bad-secret");

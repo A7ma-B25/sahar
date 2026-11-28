@@ -45,7 +45,7 @@ internal sealed class MindHost : ITurnIO
     {
         _pipe = pipe;
         _out = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
-        _runtime = script is null ? new RuntimeHost(_registry, Settings) : new ScriptRuntime(script);
+        _runtime = script is null ? new RuntimeHost(_registry, Settings) { FellBack = () => _runner = null } : new ScriptRuntime(script);
         _online = new OnlineHost(Settings, Send);
         _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey);
     }
@@ -124,7 +124,7 @@ internal sealed class MindHost : ITurnIO
                 if (_big is null && _runtime is RuntimeHost)
                 {
                     // 0.18: the file he downloaded with his browser is found, checked and used by itself.
-                    _big = new BigWatch(_registry, msg => { _lastUse = DateTimeOffset.UtcNow; Send(msg); }, Models, () => { _runner = null; _ = Unload(); });
+                    _big = new BigWatch(_registry, msg => { _lastUse = DateTimeOffset.UtcNow; Send(msg); }, Models, Switched);
                     _big.Start();
                 }
                 _ = Task.Run(async () => { try { await _online.HandleAsync(new MindMsg { T = "online", Op = "status" }, _quit.Token); } catch (Exception e) when (e is not OperationCanceledException) { MindLog.Write($"online: status failed ({e.GetType().Name})"); } catch (OperationCanceledException) { } });
@@ -174,7 +174,8 @@ internal sealed class MindHost : ITurnIO
                     var chain = _online.Chain();
                     // Review I2: a distress cue goes to the local runner (the fixed reply, and her quiet day after).
                     bool distressCue = MindParts.PromptParts(Store).Distress(turn.Text ?? "") is not null;
-                    var (brain, reason) = BrainRouter.Decide(new RouteInput(source, true, turn.Brain, s.MindLocalOnly, s.MindOnlineConsent, turn.Text ?? "", _online.AnyUsable(chain), distressCue));
+                    var (brain, reason) = BrainRouter.Decide(new RouteInput(source, true, turn.Brain, s.MindLocalOnly, s.MindOnlineConsent, turn.Text ?? "", _online.AnyUsable(chain), distressCue)
+                        { ToolWords = _tools.Words });   // 0.19 review: a line naming one of his tools runs locally
                     MindLog.Write($"turn: route {(brain == BrainChoice.Online ? "online" : "local")} ({reason})");
                     if (brain == BrainChoice.Online)
                     {
@@ -233,6 +234,7 @@ internal sealed class MindHost : ITurnIO
                 MindLog.Write($"turn: {source} {sw.ElapsedMilliseconds}ms{(_timing is { } tm ? $" ({tm})" : "")}");
                 _timing = null;
                 if (_turn?.Id == id) _turn = null;
+                if (_turn is null && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }   // 0.19 review: never mid-turn
                 _lastUse = DateTimeOffset.UtcNow;
                 Send(new MindMsg { T = "state", Id = id, Phase = "idle" });   // always: the header's «عم فكّر…» ends
             }
@@ -240,6 +242,15 @@ internal sealed class MindHost : ITurnIO
     }
 
     private const int LocalLineMax = 1000;
+    private int _switchAfterTurn;
+
+    /// <summary>0.18 → 0.19 review: the big brain he downloaded is active now — her runner and model change after the
+    /// running turn ends, never under it.</summary>
+    private void Switched()
+    {
+        if (_turn is null) { _runner = null; _ = Unload(); }
+        else Interlocked.Exchange(ref _switchAfterTurn, 1);
+    }
     private readonly SemaphoreSlim _onlineOps = new(1, 1);
 
     /// <summary>0.17: the page's key, test, status and bench — one at a time (review), each ending with an online-status.</summary>

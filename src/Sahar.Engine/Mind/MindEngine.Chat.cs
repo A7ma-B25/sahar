@@ -512,7 +512,7 @@ internal sealed partial class MindEngine
             d = new AutonomyDecision(Verdict.Refuse, "gate:" + closed.ClosedBy);   // her own action waits for a calm moment, re-checked now
         if (d.Verdict == Verdict.Act && call.Tool is "timer.start" or "timer.cancel" && _tools.HisTimerRunning)
             d = new AutonomyDecision(Verdict.Ask, "his-timer");   // his timer: never replaced or stopped without his yes
-        Log.Write($"mind: call {call.Tool} {d.Verdict.ToString().ToLowerInvariant()}{(d.Reason is { } r ? $" ({r})" : "")}");
+        Log.Write($"mind: call {LogName(call.Tool)} {d.Verdict.ToString().ToLowerInvariant()}{(d.Reason is { } r ? $" ({r})" : "")}");
         if (spec.MindSide && d.Verdict != Verdict.Refuse)
         {
             // 0.19: an MCP or media tool runs in the Mind: the engine's yes is an answer{yes}; his «لا» a refusal.
@@ -522,7 +522,7 @@ internal sealed partial class MindEngine
                 SendMind(new MindMsg { T = "answer", Id = id, Call = n, Yes = true });
             }
             if (d.Verdict == Verdict.Act) { Go(ActionOutcome.Done); return; }
-            var ask = ToolTemplates.Ask(spec);
+            var ask = ToolTemplates.Ask(spec, call);   // 0.19 review: the question shows what goes to the tool
             _ask.Ask(ask, yes => Safe(() =>
             {
                 if (yes) Go(ActionOutcome.AskedYes);
@@ -584,7 +584,7 @@ internal sealed partial class MindEngine
         var tool = m.Tool ?? "";
         var kind = m.Kind ?? "none";
         if (kind == "text" && m.Text is { Length: > 0 }) _tainted.Add(id);
-        Log.Write($"mind: tool-out {tool} {kind} {(m.Ok == true ? "ok" : m.Error ?? "failed")}");
+        Log.Write($"mind: tool-out {LogName(tool)} {kind} {(m.Ok == true ? "ok" : m.Error ?? "failed")}");
         if (Chat is not { } chat) return;
         if (kind == "text" && m.Text is { Length: > 0 } text) chat.Card(Sahar.Core.Chat.ChatLine.Tool, tool, text);
         else if (m.Ok == true && m.Data is { } file && MediaTools.IsMediaFile(file))
@@ -596,9 +596,13 @@ internal sealed partial class MindEngine
     {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Sahar");
         Directory.CreateDirectory(dir);
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { dir }, UseShellExecute = false });
+        var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");   // never one found on PATH
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(explorer) { ArgumentList = { dir }, UseShellExecute = false });
         Log.Write("mind: pictures folder opened");
     }
+
+    /// <summary>0.19 review: an MCP tool as her log names it — the server's index, never its slug (his server's name).</summary>
+    private string LogName(string tool) => McpSchema.LogName(tool, _toolbox?.Servers.Select(s => s.Slug).ToList() ?? []);
 
     /// <summary>0.19: her tools (the Mind's tools-status): the engine validates and decides MCP and media calls too.</summary>
     partial void ToolsSeen(ToolsInfo info)

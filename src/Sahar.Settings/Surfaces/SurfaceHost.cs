@@ -166,7 +166,8 @@ internal sealed class SurfaceHost
         view.Navigate(Origin + "surfaces/" + (s.Name == "chat" ? "chat.html" : "panel.html"));
     }
 
-    public const string PicturesHost = "sahar.pictures", PicturesOrigin = "https://" + PicturesHost + "/";
+    // A reserved name (.example): never a real site.
+    public const string PicturesHost = "sahar-pictures.example", PicturesOrigin = "https://" + PicturesHost + "/";
     private static string PicturesFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Sahar");
 
     // ---- engine → host ----

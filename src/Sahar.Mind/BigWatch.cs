@@ -11,12 +11,13 @@ namespace Sahar.Mind;
 /// Downloads folder and the models folder — when the Mind starts and whenever a .gguf lands there while it runs. A hit
 /// is hashed on a low-priority thread; a match is moved into the models folder when on the same drive (else used where
 /// it is), marked installed, and — the big brain only, once ever — made active. A bad file is never deleted (it is his)
-/// and is not hashed again this session. Logs kinds only, never paths or names.
+/// and is not hashed again (kept across restarts). Logs kinds only, never paths or names.
 /// </summary>
 internal sealed class BigWatch(ModelRegistry registry, Action<MindMsg> send, Func<MindMsg> models, Action switched) : IDisposable
 {
-    private readonly HashSet<(string, long, DateTime)> _bad = [];
-    private FileSystemWatcher? _watcher;
+    // 0.19 review: kept across her restarts (a broken 20 GB file is hashed once, not at every start).
+    private readonly BadFiles _bad = new(Path.Combine(MindPaths.Models, "big-bad"));
+    private FileSystemWatcher? _watcher, _models;
     private Timer? _debounce;
     private int _busy;
 
@@ -37,6 +38,17 @@ internal sealed class BigWatch(ModelRegistry registry, Action<MindMsg> send, Fun
             }
         }
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { MindLog.Write($"big: no watcher ({e.GetType().Name})"); }
+        try
+        {
+            // 0.19 review: a file he puts straight into her models folder is found too.
+            Directory.CreateDirectory(MindPaths.Models);
+            _models = new FileSystemWatcher(MindPaths.Models, "*.gguf") { IncludeSubdirectories = false, NotifyFilter = NotifyFilters.FileName | NotifyFilters.Size };
+            _models.Created += (_, _) => Soon();
+            _models.Renamed += (_, _) => Soon();
+            _models.Changed += (_, _) => Soon();
+            _models.EnableRaisingEvents = true;
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { MindLog.Write($"big: no models watcher ({e.GetType().Name})"); }
         Soon(TimeSpan.FromSeconds(5));
     }
 
@@ -56,15 +68,15 @@ internal sealed class BigWatch(ModelRegistry registry, Action<MindMsg> send, Fun
             foreach (var hit in BigFinder.Scan([Native.Downloads(), MindPaths.Models], pins))
             {
                 var info = new FileInfo(hit.Path);
-                var key = (hit.Path.ToLowerInvariant(), info.Length, info.LastWriteTimeUtc);
-                if (_bad.Contains(key)) continue;
+                var key = BadFiles.Key(hit.Path, info.Length, info.LastWriteTimeUtc);
+                if (_bad.Has(key)) continue;
                 bool big = hit.Pin.Id == ModelCatalog.BigId;
                 MindLog.Write($"big: found {(big ? "big" : "pin")} file, checking");
                 Report(hit.Pin, big ? "found" : "verifying");
                 var sha = await HashAsync(hit.Path);
                 if (!string.Equals(sha, hit.Pin.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    _bad.Add(key);
+                    if (sha is not null) _bad.Add(key);   // unreadable (still being written): tried again later
                     MindLog.Write($"big: {(sha is null ? "unreadable" : "mismatch")}");
                     Report(hit.Pin, "local-mismatch");
                     continue;
@@ -126,6 +138,7 @@ internal sealed class BigWatch(ModelRegistry registry, Action<MindMsg> send, Fun
     public void Dispose()
     {
         _watcher?.Dispose();
+        _models?.Dispose();
         _debounce?.Dispose();
     }
 }

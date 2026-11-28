@@ -27,6 +27,9 @@ internal sealed class MediaHost
     private readonly HttpClient _groq = new(new SocketsHttpHandler { UseProxy = ProviderProfiles.TestBase is null, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(15) })
     { Timeout = Timeout.InfiniteTimeSpan };
     private DateTimeOffset _lastImage = DateTimeOffset.MinValue;
+    private readonly VoiceQuota _voiceQuota = new();
+    /// <summary>Groq said «none left today»: voice.make is not offered again until tomorrow (she said so once).</summary>
+    public bool VoiceOutToday => _voiceQuota.Out(DateOnly.FromDateTime(DateTime.Now));
 
     /// <summary>Pictures\Sahar (created on first use).</summary>
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Sahar");
@@ -96,7 +99,11 @@ internal sealed class MediaHost
             req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
             using var res = await _groq.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             MindLog.Write($"tool: voice {(int)res.StatusCode} {sw.ElapsedMilliseconds}ms");
-            if (res.StatusCode == HttpStatusCode.TooManyRequests) return new(false, "none", ToolTemplates.VoiceOut, Error: "quota");
+            if (res.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                _voiceQuota.MarkOut(DateOnly.FromDateTime(DateTime.Now));
+                return new(false, "none", ToolTemplates.VoiceOut, Error: "quota");
+            }
             if (res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return new(false, "none", ToolTemplates.ToolFailed, Error: "key-bad");
             if (!res.IsSuccessStatusCode) return Fail("failed");
             var bytes = await res.Content.ReadAsByteArrayAsync(limit.Token);

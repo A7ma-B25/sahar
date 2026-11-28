@@ -120,7 +120,13 @@ class H(BaseHTTPRequestHandler):
             return self._json(200, {"data": [{"id": "openai/gpt-oss-120b"}]})
         self._json(405 if u.path.startswith("/mcp") else 404, {})
 
-    def do_DELETE(self):
+    def do_DELETE(self):   # the session's goodbye; /_mode?p=delete&mode=hang: never answered (her close must not wait)
+        count("DELETE " + urlparse(self.path).path)
+        with LOCK:
+            hang = MODE.get("delete") == "hang"
+        if hang:
+            import time
+            time.sleep(300)
         self._send(405)
 
     def _body(self):

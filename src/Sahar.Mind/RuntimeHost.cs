@@ -32,6 +32,8 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
     public ILlm Llm => _client ?? throw new MindRuntimeException("model-missing");
     public RuntimeReady? Ready => Loaded ? _ready : null;
     public int ServerPid => _server is { HasExited: false } s ? s.Id : 0;
+    /// <summary>0.19 review: the big brain fell back to the small one (her runner is made again: the small budget).</summary>
+    public Action? FellBack { get; set; }
 
     [GeneratedRegex(@"(Vulkan\d+|CUDA\d+)[^=\n]*buffer size\s*=\s*([\d.]+)\s*MiB")]
     private static partial Regex GpuBuffer();
@@ -77,6 +79,7 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
         var back = registry.List().Where(m => m.Installed && m.Id != failed.Id).OrderBy(m => m.Id == ModelCatalog.DefaultId ? 0 : 1).FirstOrDefault();
         if (back is null || !registry.Use(back.Id)) return false;
         MindLog.Write("runtime: back to the small brain");
+        FellBack?.Invoke();
         return true;
     }
 

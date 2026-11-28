@@ -33,8 +33,10 @@ internal sealed class McpLink : IAsyncDisposable
         {
             Endpoint = endpoint, TransportMode = HttpTransportMode.StreamableHttp, Name = "mcp",
             AdditionalHeaders = headers.ToDictionary(h => h.Key, h => h.Value), ConnectionTimeout = TimeSpan.FromSeconds(15),
+            EnableStandaloneGetStream = false,   // request/answer only: nothing stays open between calls
         };
-        var http = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+        // 0.19 review: a finite timeout — a server that never answers (a call, or its close) cannot hold her.
+        var http = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(40) };
         var transport = new HttpClientTransport(options, http, null, ownsHttpClient: true);
         return new McpLink(await McpClient.CreateAsync(transport, Options(), null, ct));
     }

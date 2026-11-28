@@ -84,14 +84,21 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             var s = settings();
             var f = File;
             if (s.MindLocalOnly) f = f with { Servers = f.Servers.Where(Local).ToList(), Media = f.Media with { ImageChecked = false, VoiceChecked = false } };
-            return McpCatalog.Announced(f, groqKey() is not null);
+            var list = McpCatalog.Announced(f, groqKey() is not null);
+            return _media.VoiceOutToday ? list.Where(t => t.Name != MediaTools.Voice.Name).ToList() : list;
         }
     }
 
+    /// <summary>0.19 review: the names a line may use for his tools (enabled tools and their servers) — such a line is
+    /// routed to the local brain, which can call them.</summary>
+    public IReadOnlyList<string> Words =>
+        File.Servers.Where(s => !s.Paused && s.Tools.Any(t => t.Enabled)).SelectMany(s => s.Tools.Where(t => t.Enabled).Select(t => t.Name).Append(s.Slug).Append(s.Name)).ToList();
+
     private static bool Local(McpServer s) => s.Kind == "exe" || (Uri.TryCreate(s.Url, UriKind.Absolute, out var u) && u.IsLoopback);
 
+    /// <summary>Always one pipe line (MindWire.MaxLine), however much his servers list (0.19 review).</summary>
     public void SendStatus() =>
-        send(new MindMsg { T = "tools-status", Toolbox = McpCatalog.Info(File, groqKey() is not null, _states, _imageTest, _voiceTest, _result, _resultServer) with { Announced = Announced } });
+        send(new MindMsg { T = "tools-status", Toolbox = McpCatalog.Fit(McpCatalog.Info(File, groqKey() is not null, _states, _imageTest, _voiceTest, _result, _resultServer) with { Announced = Announced }, MindWire.MaxLine - 8192) });
 
     private int Index(string serverId) => File.Servers.ToList().FindIndex(s => s.Id == serverId);
 
@@ -197,6 +204,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         {
             exe = S("exe");
             if (exe is null || !Path.IsPathFullyQualified(exe) || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !System.IO.File.Exists(exe)) { _result = "bad-exe"; return; }
+            if (McpSchema.IsInterpreter(exe)) { _result = "interpreter"; return; }   // D3: no Node/Python/shell as the program
             if ((sha = Sha(exe)) is null) { _result = "bad-exe"; return; }
         }
         var secretKind = S("secretKind") is "header" or "env" ? S("secretKind") : null;
@@ -325,16 +333,28 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         return link;
     }
 
-    private async Task CloseAsync(string serverId)
+    /// <summary>0.19 review: closing never holds her — the program dies first (its job), and the link's own goodbye gets at
+    /// most 5 s in the background, outside every lock.</summary>
+    private Task CloseAsync(string serverId)
     {
-        if (!_links.Remove(serverId, out var c)) return;
-        try { await c.Link.DisposeAsync(); } catch (Exception) { }
+        if (!_links.Remove(serverId, out var c)) return Task.CompletedTask;
         c.Proc?.Dispose();
+        _ = Task.Run(() => Bye(c.Link));
+        return Task.CompletedTask;
+    }
+
+    private static async Task Bye(McpLink link)
+    {
+        try { await link.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (Exception) { }   // a server that never answers its close is simply left
     }
 
     private async Task CloseAllAsync()
     {
-        foreach (var id in _links.Keys.ToList()) await CloseAsync(id);
+        var all = _links.Values.ToList();
+        _links.Clear();
+        foreach (var c in all) c.Proc?.Dispose();
+        await Task.WhenAll(all.Select(c => Bye(c.Link)));
     }
 
     public async ValueTask DisposeAsync() => await CloseAllAsync();

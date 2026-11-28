@@ -458,10 +458,10 @@ internal sealed class ChatHub
                 j.S("kind", "tool").S("text", m.Text).O("tool").S("label", "من " + Sahar.Core.Mind.Tools.ToolTemplates.Iso(label)).End();
                 break;
             case ChatLine.Image:
-                j.S("kind", "image").S("src", "https://sahar.pictures/" + Uri.EscapeDataString(m.Text)).S("alt", "صورة رسمتها").S("open", "افتح المجلد");
+                j.S("kind", "image").S("src", "https://sahar-pictures.example/" + Uri.EscapeDataString(m.Text)).S("alt", "صورة رسمتها").S("open", "افتح المجلد");
                 break;
             case ChatLine.Voice:
-                j.S("kind", "voice").S("src", "https://sahar.pictures/" + Uri.EscapeDataString(m.Text)).S("label", "ملف صوتي").S("play", "شغّل").S("open", "افتح المجلد");
+                j.S("kind", "voice").S("src", "https://sahar-pictures.example/" + Uri.EscapeDataString(m.Text)).S("label", "ملف صوتي").S("play", "شغّل").S("open", "افتح المجلد");
                 break;
             case ChatLine.Receipt:
                 var parts = m.Text.Split('\n', 2);

@@ -42,6 +42,7 @@ public sealed class MindToolsBridgeTests : IDisposable
     [InlineData("""{"id":1,"type":"mind-tools-add","name":"x","kind":"url","url":"http://evil.example/mcp"}""", "bad-url")]
     [InlineData("""{"id":1,"type":"mind-tools-add","name":"x","kind":"exe","exe":"server.bat"}""", "bad-exe")]
     [InlineData("""{"id":1,"type":"mind-tools-op","op":"add"}""", "bad-op")]
+    [InlineData("""{"id":1,"type":"mind-tools-add","name":"x","kind":"exe","exe":"C:\\Python312\\python.exe"}""", "interpreter")]
     [InlineData("""{"id":1,"type":"mind-tools-op","op":"enable"}""", "bad-request")]
     public async Task BadRequests_Refused(string json, string error)
     {
