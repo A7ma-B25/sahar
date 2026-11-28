@@ -141,12 +141,14 @@ internal sealed class SurfaceHost
         set.AreHostObjectsAllowed = false;
         set.IsSwipeNavigationEnabled = false;
         view.SetVirtualHostNameToFolderMapping(Host, WebHost.WebFolder, CoreWebView2HostResourceAccessKind.DenyCors);
+        // 0.19: her picture and voice cards read Pictures\Sahar (only the files she saved there; the chat names them).
+        try { Directory.CreateDirectory(PicturesFolder); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+        view.SetVirtualHostNameToFolderMapping(PicturesHost, PicturesFolder, CoreWebView2HostResourceAccessKind.DenyCors);
         view.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
         view.WebResourceRequested += (_, e) =>
         {
-            // 0.19: her own picture and voice files from Pictures\Sahar (a bare sahar-image/voice name only; anything else 404).
-            if (e.Request.Uri.StartsWith(Origin + "pictures/", StringComparison.OrdinalIgnoreCase)) { e.Response = Picture(e.Request.Uri[(Origin.Length + 9)..]); return; }
             if (e.Request.Uri.StartsWith(Origin, StringComparison.OrdinalIgnoreCase)) return;
+            if (e.Request.Uri.StartsWith(PicturesOrigin, StringComparison.OrdinalIgnoreCase)) return;   // 0.19: her pictures folder (local)
             _blocked++;
             SettingsLog.Write("surfaces: blocked a request");
             e.Response = _env!.CreateWebResourceResponse(null, 403, "Forbidden", "");
@@ -164,20 +166,8 @@ internal sealed class SurfaceHost
         view.Navigate(Origin + "surfaces/" + (s.Name == "chat" ? "chat.html" : "panel.html"));
     }
 
-    /// <summary>A file of Pictures\Sahar by its bare name (her media names only), or 404.</summary>
-    private CoreWebView2WebResourceResponse Picture(string name)
-    {
-        name = Uri.UnescapeDataString(name.Split('?', '#')[0]);
-        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Sahar", name);
-        if (!Sahar.Core.Mind.Tools.MediaTools.IsMediaFile(name) || !File.Exists(path)) return _env!.CreateWebResourceResponse(null, 404, "Not Found", "");
-        try
-        {
-            var type = name.EndsWith(".wav", StringComparison.Ordinal) ? "audio/wav" : name.EndsWith(".png", StringComparison.Ordinal) ? "image/png" : "image/jpeg";
-            var bytes = File.ReadAllBytes(path);
-            return _env!.CreateWebResourceResponse(new MemoryStream(bytes), 200, "OK", $"Content-Type: {type}\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store");
-        }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return _env!.CreateWebResourceResponse(null, 404, "Not Found", ""); }
-    }
+    public const string PicturesHost = "sahar.pictures", PicturesOrigin = "https://" + PicturesHost + "/";
+    private static string PicturesFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Sahar");
 
     // ---- engine → host ----
 

@@ -87,6 +87,10 @@ function Stage-MindTools {
                 SOk 'emulate' ('{"theme":"' + $theme + '"}')
                 Start-Sleep -Milliseconds 600
                 Capture "app-tools-empty-$theme"
+                Js "document.getElementById('tl-add').scrollIntoView({ block: 'end' }); true" | Out-Null
+                Start-Sleep -Milliseconds 300
+                Capture "app-tools-add-$theme"
+                Js "window.scrollTo(0, 0); document.querySelector('.main').scrollTop = 0; true" | Out-Null
             }
             SOk 'emulate' '{"theme":""}'
         }
@@ -144,7 +148,7 @@ function Stage-MindTools {
             foreach ($theme in 'light', 'dark') {
                 SOk 'emulate' ('{"theme":"' + $theme + '"}')
                 Start-Sleep -Milliseconds 600
-                Js "window.scrollTo(0, 0); document.querySelector('main, .content, body').scrollTop = 0; true" | Out-Null
+                Js "document.querySelector('.main').scrollTop = 0; true" | Out-Null
                 Capture "app-tools-ready-$theme"
                 Js "document.getElementById('tl-server-$($script:tlFake)').scrollIntoView({ block: 'start' }); true" | Out-Null
                 Start-Sleep -Milliseconds 300
