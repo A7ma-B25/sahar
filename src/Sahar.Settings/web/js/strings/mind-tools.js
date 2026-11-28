@@ -58,7 +58,7 @@ addStrings({
     tlResultAdded: 'انضاف ✓ شوف أدواته تحت',
     tlResultListed: 'تحدّث ✓',
     tlResultBadUrl: 'الرابط لازم يبلّش بـ ⁦https://⁩ أو يكون عجهازك',
-    tlResultBadExe: 'اختار ملف ⁦.exe⁩ موجود',
+    tlResultBadExe: 'اختار برنامج موجود (ملف exe)',
     tlResultBadName: 'حط اسم (لحد ٤٠ حرف)',
     tlResultBadSecret: 'السرّ أو اسمه مو مزبوط',
     tlResultTimeout: 'ما ردّ بالوقت',
@@ -78,7 +78,7 @@ addStrings({
     tlAddSecret: 'قيمته',
     tlAddGo: 'ضيف',
     tlAdding: 'عم ضيف وجرّب…',
-    tlAddNote: 'بس رابط أو برنامج ⁦.exe⁩. برامج Node وPython مو مدعومة بعد.',
+    tlAddNote: 'بس رابط، أو برنامج (ملف exe). برامج Node وPython مو مدعومة بعد.',
     tlSecretNote: 'السرّ بينقفل عندي وما بيروح غير لهالسيرفر، وما رح شوّفك ياه مرة تانية.',
   },
   en: {

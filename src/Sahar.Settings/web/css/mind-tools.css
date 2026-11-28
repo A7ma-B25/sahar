@@ -37,6 +37,7 @@
 .tl-fctl > .input, .tl-line > .input { inline-size: 100%; max-inline-size: 440px; }
 .tl-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tl-line > .input { flex: 1 1 220px; inline-size: auto; min-inline-size: 0; }
+.tl-fctl > .track { align-self: flex-start; }   /* «رابط | برنامج» as wide as its two choices */
 .tl-secret { display: flex; flex-direction: column; gap: 12px; }
 .tl-secret[hidden], .tl-field[hidden] { display: none; }
 @media (max-width: 640px) {

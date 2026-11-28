@@ -55,6 +55,12 @@ function render() {
   stage.replaceChildren(el);
   const t = thread();
   if (t) t.scrollTop = where.toBottom ? t.scrollHeight : top;
+  // 0.19: a picture that loads after the render grows the thread: at the bottom, he stays at the bottom.
+  if (t && where.toBottom) {
+    for (const img of stage.querySelectorAll('.mediacard img')) {
+      if (!img.complete) img.addEventListener('load', () => { const tt = thread(); if (tt) tt.scrollTop = tt.scrollHeight; }, { once: true });
+    }
+  }
   const box = stage.querySelector('[data-id=composer]');
   if (box) {
     grow(box);
