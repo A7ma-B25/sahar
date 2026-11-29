@@ -78,7 +78,7 @@ internal sealed class LinkServer : IDisposable
         var s = new PipeSecurity();
         s.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
         s.SetOwner(me);
-        s.AddAccessRule(new PipeAccessRule(me, PipeAccessRights.ReadWrite | PipeAccessRights.CreateNewInstance, AccessControlType.Allow));
+        s.AddAccessRule(new PipeAccessRule(me, PipeAccessRights.FullControl, AccessControlType.Allow));   // him alone (no other user, no group)
         s.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
         return s;
     }

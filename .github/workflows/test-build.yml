@@ -135,6 +135,19 @@ jobs:
           $il = @(Select-String -Path mind-publish.log -Pattern 'warning IL\d+' | ForEach-Object { $_.Line } | Sort-Object -Unique)
           Write-Host "Mind publish: $($il.Count) IL (trim/AOT) warning(s)"
           if ($il.Count) { $il | ForEach-Object { Write-Host "  $_" }; throw 'the Mind publish has trim/AOT warnings (0.19 gate: zero)' }
+      # 0.21 AOT gate: «باب Claude»'s stdio MCP server (ModelContextProtocol.Core 2.4.0, server side) — zero IL warnings too.
+      - name: Publish Sahar.Link (Native AOT, next to the engine; zero IL warnings)
+        shell: pwsh
+        run: |
+          dotnet publish src/Sahar.Link -c Release -r win-x64 -o artifacts/link-exe 2>&1 | Tee-Object -FilePath link-publish.log
+          if ($LASTEXITCODE -ne 0) { throw "Sahar.Link did not publish ($LASTEXITCODE)" }
+          $il = @(Select-String -Path link-publish.log -Pattern 'warning IL\d+' | ForEach-Object { $_.Line } | Sort-Object -Unique)
+          Write-Host "Link publish: $($il.Count) IL (trim/AOT) warning(s)"
+          if ($il.Count) { $il | ForEach-Object { Write-Host "  $_" }; throw 'the Sahar.Link publish has trim/AOT warnings (0.21 gate: zero)' }
+          Copy-Item artifacts/link-exe/Sahar.Link.exe artifacts/engine/
+      # 0.21 CI only: an MCP client (the official SDK's client side) that starts Sahar.Link.exe as Claude would; never packaged.
+      - name: The link probe (CI only)
+        run: dotnet publish tests/fakes/LinkProbe -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/engine/ci-fakes
       # 0.19 CI only: the stdio MCP test program (the official SDK's server side) for the mind stage; never packaged.
       - name: The MCP test program (CI only)
         run: dotnet publish tests/fakes/McpFake -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/engine/ci-fakes
@@ -193,6 +206,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           Copy-Item artifacts/engine/Sahar.Engine.exe $dir
           Copy-Item artifacts/engine/Sahar.Mind.exe $dir
+          Copy-Item artifacts/engine/Sahar.Link.exe $dir
           Copy-Item artifacts/engine/Sahar.Settings $dir -Recurse
           # 0.14: llama-server ships for Vulkan only (its CPU backends run when there is no GPU); CUDA is downloaded on his yes.
           New-Item -ItemType Directory -Force -Path "$dir/runtime" | Out-Null
@@ -203,7 +217,7 @@ jobs:
           Compress-Archive -Path "$dir/*" -DestinationPath "$dir.zip" -Force
           $names = (Get-ChildItem $dir).Name | Sort-Object
           Write-Host "zip contains: $($names -join ', ')"
-          if (($names -join ',') -ne 'README-test-build.txt,runtime,Sahar.Engine.exe,Sahar.Mind.exe,Sahar.Settings,THIRD-PARTY.txt') { throw "unexpected zip contents: $names" }
+          if (($names -join ',') -ne 'README-test-build.txt,runtime,Sahar.Engine.exe,Sahar.Link.exe,Sahar.Mind.exe,Sahar.Settings,THIRD-PARTY.txt') { throw "unexpected zip contents: $names" }
           if (-not (Test-Path "$dir/runtime/vulkan/llama-server.exe")) { throw 'the runtime is incomplete' }
           if (-not (Test-Path "$dir/Sahar.Settings/Sahar.Settings.exe") -or -not (Test-Path "$dir/Sahar.Settings/web/index.html")) { throw 'the settings app is incomplete' }
           Write-Host ("zip size: {0:0.0} MB" -f ((Get-Item "$dir.zip").Length / 1MB))

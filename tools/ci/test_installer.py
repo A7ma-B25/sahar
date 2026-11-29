@@ -121,6 +121,7 @@ class Release014Tests(unittest.TestCase):
         files = re.search(r"(?ms)^\[Files\]\n(.*?)^\[", self.iss).group(1)
         for line in (
             r'Source: "{#EngineDir}\Sahar.Mind.exe"; DestDir: "{app}"; Flags: ignoreversion',
+            r'Source: "{#EngineDir}\Sahar.Link.exe"; DestDir: "{app}"; Flags: ignoreversion',   # 0.21 «باب Claude»
             r'Source: "{#EngineDir}\Sahar.Settings\*"; DestDir: "{app}\Sahar.Settings"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs',
             r'Source: "{#RuntimeDir}\vulkan\*"; DestDir: "{app}\runtime\vulkan"; Flags: ignoreversion recursesubdirs createallsubdirs',
             r'Source: "{#RuntimeDir}\cpu\*"; DestDir: "{app}\runtime\cpu"; Flags: ignoreversion recursesubdirs createallsubdirs',
@@ -131,7 +132,7 @@ class Release014Tests(unittest.TestCase):
 
     def test_build_checks_every_part_and_says_the_size(self):
         ps = read("packaging", "installer", "build.ps1")
-        for part in ("Sahar.Mind.exe", r"Sahar.Settings\Sahar.Settings.exe", r"Sahar.Settings\web\index.html",
+        for part in ("Sahar.Mind.exe", "Sahar.Link.exe", r"Sahar.Settings\Sahar.Settings.exe", r"Sahar.Settings\web\index.html",
                      r"vulkan\llama-server.exe", r"cpu\llama-server.exe", "THIRD-PARTY.txt", "/DRuntimeDir=", "/DThirdPartyFile="):
             self.assertIn(part, ps)
         self.assertIn("*.gguf", ps)

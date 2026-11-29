@@ -38,7 +38,7 @@ if (-not (Test-Path (Join-Path $Tools 'Languages\Arabic.isl'))) { throw "Arabic.
 
 $engineDir = (Resolve-Path $Engine).Path
 $runtimeDir = (Resolve-Path $(if ($Runtime) { $Runtime } else { Join-Path $engineDir 'runtime' })).Path
-foreach ($part in 'Sahar.Engine.exe', 'Sahar.Mind.exe', 'Sahar.Settings\Sahar.Settings.exe', 'Sahar.Settings\web\index.html') {
+foreach ($part in 'Sahar.Engine.exe', 'Sahar.Mind.exe', 'Sahar.Link.exe', 'Sahar.Settings\Sahar.Settings.exe', 'Sahar.Settings\web\index.html') {
     if (-not (Test-Path (Join-Path $engineDir $part))) { throw "no $part in $engineDir" }
 }
 foreach ($part in 'vulkan\llama-server.exe', 'cpu\llama-server.exe') {

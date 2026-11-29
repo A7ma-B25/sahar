@@ -5019,6 +5019,7 @@ function Stage-Activities {
 . (Join-Path $PSScriptRoot 'mind-autonomy.ps1')
 . (Join-Path $PSScriptRoot 'mind-online.ps1')   # 0.17: the online brain against a fake provider on 127.0.0.1
 . (Join-Path $PSScriptRoot 'mind-tools.ps1')   # 0.19: her tools against a fake MCP program and fake services on 127.0.0.1
+. (Join-Path $PSScriptRoot 'mind-link.ps1')   # 0.21: «باب Claude» — Sahar.Link.exe started by an MCP client, as Claude would
 . (Join-Path $PSScriptRoot 'mind-eval.ps1')   # 0.14.1: opt-in, mind-eval.yml only
 . (Join-Path $PSScriptRoot 'look.ps1')   # 0.16: the new surfaces, light and dark
 function Stage-Mind {
@@ -5027,6 +5028,7 @@ function Stage-Mind {
     Stage-MindAutonomy
     Stage-MindOnline
     Stage-MindTools
+    Stage-MindLink
 }
 
 # ---- installer + update (owner roadmap: installer + auto-update; review fixes 2026-11-13) ----
@@ -5164,7 +5166,7 @@ function Stage-Install {
     Step 'silent install: files, Start-menu shortcut, uninstall entry, start with Windows, and she starts' {
         Run-Setup -Name 'setup-install' | Out-Null
         $script:installed = Wait-Sahar 'after the install'
-        foreach ($f in 'Sahar.Engine.exe', 'README-test-build.txt', 'unins000.exe', 'THIRD-PARTY.txt', 'Sahar.Mind.exe',
+        foreach ($f in 'Sahar.Engine.exe', 'README-test-build.txt', 'unins000.exe', 'THIRD-PARTY.txt', 'Sahar.Mind.exe', 'Sahar.Link.exe',
                 'Sahar.Settings\Sahar.Settings.exe', 'Sahar.Settings\web\index.html', 'runtime\vulkan\llama-server.exe', 'runtime\cpu\llama-server.exe') {
             if (-not (Test-Path (Join-Path $InstallDir $f))) { throw "$f not in $InstallDir" }
         }
