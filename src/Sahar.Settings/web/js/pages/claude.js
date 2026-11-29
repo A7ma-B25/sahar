@@ -22,7 +22,8 @@ export function left(until, now = Date.now(), tx = (k) => k) {
   const mins = Math.ceil(ms / 60000);
   const hh = Math.floor(mins / 60), mm = mins % 60;
   const ar = getLang() === 'ar';
-  return hh > 0 ? `${num(hh)}:${num(String(mm).padStart(2, '0'))} ${ar ? 'ساعة' : 'h'}` : `${num(mm)} ${ar ? 'دقيقة' : 'min'}`;
+  // h:mm isolated left-to-right (in the Arabic line «٢:٠٠» otherwise reads as «٠٠:٢»).
+  return hh > 0 ? `\u2066${num(hh)}:${num(String(mm).padStart(2, '0'))}\u2069 ${ar ? 'ساعة' : 'h'}` : `${num(mm)} ${ar ? 'دقيقة' : 'min'}`;
 }
 
 export async function render({ S, tx, ask }) {

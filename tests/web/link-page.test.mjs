@@ -68,7 +68,7 @@ test('link page: connected, the countdown, the never list and the setup block', 
   const until = new Date(Date.now() + 105 * 60000).toISOString();
   const { roots } = await draw({ linkLevel: 'Try', linkTryUntil: until }, { connected: true, config: CONFIG });
   assert.match(text(byId(roots, 'lk-live')), new RegExp(tx('lkConnected')));
-  assert.match(text(byId(roots, 'lk-left')), /١:٤٥/);
+  assert.match(text(byId(roots, 'lk-left')), /\u2066١:٤٥\u2069/);
   assert.equal(byId(roots, 'lk-never').children.length, 7);
   assert.equal(text(byId(roots, 'lk-json')), CONFIG);
   assert.ok(byId(roots, 'lk-copy'));
