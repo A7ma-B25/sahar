@@ -23,7 +23,11 @@ function Lk-Calls([object[]]$calls, [int]$hold = 0, [switch]$Background) {
 function Lk-Call([string]$tool, [hashtable]$a = @{}) { (Lk-Calls @(@{ tool = $tool; args = $a }))[0] }
 function Lk-Debug { Kv 'debug-link' }
 function Lk-Level([string]$level, [string]$until = $null) {
-    $s = (Settings-Json | ConvertFrom-Json)
+    # settings.json may be being replaced by her this moment (CI 46248338497 read it empty and wrote "null").
+    $s = $null
+    $deadline = (Get-Date).AddSeconds(5)
+    do { $j = Settings-Json; if ($j) { try { $s = $j | ConvertFrom-Json } catch { $s = $null } }; if (-not $s) { Start-Sleep -Milliseconds 100 } } while (-not $s -and (Get-Date) -lt $deadline)
+    if (-not $s) { throw 'settings.json could not be read' }
     $s | Add-Member -NotePropertyName linkLevel -NotePropertyValue $level -Force
     $s | Add-Member -NotePropertyName linkTryUntil -NotePropertyValue $until -Force
     Write-Settings ($s | ConvertTo-Json -Depth 5)

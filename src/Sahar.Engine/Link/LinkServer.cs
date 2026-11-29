@@ -74,10 +74,13 @@ internal sealed class LinkServer : IDisposable
 
     private static PipeSecurity Security()
     {
-        var me = WindowsIdentity.GetCurrent().User ?? throw new InvalidOperationException("no user");
+        using var id = WindowsIdentity.GetCurrent();
+        var me = id.User ?? throw new InvalidOperationException("no user");
         var s = new PipeSecurity();
         s.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        s.SetOwner(me);
+        // The owner is the token's default owner — what a CurrentUserOnly client checks (CI 46248338497: with the user's
+        // own SID as owner an elevated runner's client refused the pipe); only the user himself may read or write it.
+        s.SetOwner(id.Owner ?? me);
         s.AddAccessRule(new PipeAccessRule(me, PipeAccessRights.FullControl, AccessControlType.Allow));   // him alone (no other user, no group)
         s.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
         return s;
