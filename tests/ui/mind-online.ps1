@@ -148,6 +148,8 @@ function Stage-MindOnline {
             Write-Settings ($s | ConvertTo-Json -Depth 5)
             Reload-Settings | Out-Null
             $before = Fake-Total
+            # 0.20 (CI 46232908266): the line was typed 7 ms before her last turn ended and was refused as busy.
+            Wait-Until { (Kv 'debug-autonomy').windowTurn -eq '-' -and (Kv 'debug-chat').typing -eq 'false' } 20000 'her last turn did not end'
             Window-Line 'شو رأيك بالقمر؟'
             Wait-Until { @(Routes)[-1] -eq 'local:local-only' } 15000 "route: $(@(Routes)[-1])"
             Send '{"type":"cmd","name":"mind-online","args":{"op":"test","provider":"groq"}}' | Out-Null

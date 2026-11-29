@@ -76,7 +76,8 @@ export async function render({ S, tx, ask }) {
     grant.hidden = !checked || needsKey;
     const head = h('div', { class: 'tl-head' },
       h('span', { class: 'label tl-name', text: tx(kind === 'image' ? 'tlImage' : 'tlVoice') }),
-      chip(checked && !needsKey ? tx('tlReady') : tx('tlNotChecked'), checked && !needsKey ? 'accent' : null));
+      // 0.20: she checks by herself — «عم جرّب…» before her first check, «مو جاهزة هلق» after one that failed.
+      chip(checked && !needsKey ? tx('tlReady') : test == null && !needsKey ? tx('tlChecking') : tx('tlNotReady'), checked && !needsKey ? 'accent' : null));
     const el = card(head,
       h('p', { class: 'desc tl-hint', text: tx(kind === 'image' ? 'tlImageHint' : 'tlVoiceHint') }),
       needsKey ? h('p', { class: 'desc tl-need', text: tx('tlVoiceNeedsKey') }) : null,

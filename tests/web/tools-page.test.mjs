@@ -129,6 +129,7 @@ test('tools page shows the Groq terms line', async () => {
   assert.deepEqual(asks.at(-1), ['mind-tools-terms', {}]);
   const { roots: ok } = await draw({ servers: [], announced: [], media: { ...media, groqKey: true, voiceTest: 'ok', voiceChecked: true } });
   assert.ok(!byId(ok, 'tl-voice-terms'), 'hidden once the voice works');
+  assert.match(text(byId(roots, 'tl-voice')), new RegExp(tx('tlNotReady')), 'the chip says it is not ready (it was tried)');
 });
 
 test('tools page names the real check outcome', async () => {

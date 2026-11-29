@@ -74,6 +74,7 @@ function Stage-MindTools {
     $env:SAHAR_MIND_SCRIPT = $script_
     $env:SAHAR_MIND_ONLINE_BASE = "http://127.0.0.1:$tlPort"
     $env:SAHAR_MIND_IMAGE_GAP_S = '30'   # 0.20: the second picture comes inside the gap: she waits it out
+    $env:SAHAR_MIND_MEDIA_CHECKS = '1'   # 0.20: her quiet media checks, against these fakes only (other stages: off)
     try {
         Step 'tools: the fakes are up (127.0.0.1 only) and the test server program is there' {
             Wait-Until { try { Tl-Fake '/_stats' | Out-Null; $true } catch { $false } } 10000 'fake_tools.py did not start'
@@ -354,7 +355,7 @@ function Stage-MindTools {
         Get-Process -Name 'Sahar.Mind', 'McpFake' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
         if ($fake -and -not $fake.HasExited) { $fake.Kill() }
         Copy-Item (Join-Path $tlHome 'mind.log') (Join-Path $Out 'mind-tools.log') -ErrorAction SilentlyContinue
-        Remove-Item Env:SAHAR_MIND_HOME, Env:SAHAR_MIND_SCRIPT, Env:SAHAR_MIND_ONLINE_BASE, Env:SAHAR_MIND_IMAGE_GAP_S -ErrorAction SilentlyContinue
+        Remove-Item Env:SAHAR_MIND_HOME, Env:SAHAR_MIND_SCRIPT, Env:SAHAR_MIND_ONLINE_BASE, Env:SAHAR_MIND_IMAGE_GAP_S, Env:SAHAR_MIND_MEDIA_CHECKS -ErrorAction SilentlyContinue
         if ($kept) { Set-Content -Path $script:SettingsFile -Value $kept -Encoding UTF8 } else { Remove-Item $script:SettingsFile -ErrorAction SilentlyContinue }
         Get-ChildItem $pictures -Filter 'sahar-*' -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Name } | Remove-Item -ErrorAction SilentlyContinue
         Remove-Item -Recurse -Force $tlHome -ErrorAction SilentlyContinue
