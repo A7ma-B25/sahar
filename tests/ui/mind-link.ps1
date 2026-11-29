@@ -9,17 +9,24 @@
 function Lk-Sid { [Security.Principal.WindowsIdentity]::GetCurrent().User.Value }
 function Lk-PipeThere { Test-Path ("\\.\pipe\sahar-link-" + (Lk-Sid)) }
 # One MCP session (like Claude's app) for all the calls; each answer is one JSON object.
-function Lk-Calls([object[]]$calls, [int]$hold = 0, [switch]$Background) {
+function Lk-Calls([object[]]$calls, [int]$hold = 0, [switch]$Background, [string]$LinkExe = '', [string]$OutFile = '') {
     $file = Join-Path $script:lkHome ("calls-" + [guid]::NewGuid().ToString('N') + ".json")
     ConvertTo-Json -InputObject @($calls) -Depth 6 -Compress | Set-Content -Path $file -Encoding UTF8
-    $exe = Join-Path (Split-Path $Exe) 'Sahar.Link.exe'
+    $exe = if ($LinkExe) { $LinkExe } else { Join-Path (Split-Path $Exe) 'Sahar.Link.exe' }
     $probe = Join-Path (Split-Path $Exe) 'ci-fakes\LinkProbe.exe'
     $argList = @("`"$exe`"", "`"$file`"", '--hold', $hold, '--png-dir', "`"$($script:lkHome)`"")
+    if ($OutFile) { $argList += @('--out', "`"$OutFile`"") }
     if ($Background) { return Start-Process -FilePath $probe -ArgumentList $argList -PassThru -WindowStyle Hidden }
     $out = & $probe $exe $file --hold $hold --png-dir $script:lkHome
-    if ($LASTEXITCODE -ne 0) { throw "LinkProbe exited $LASTEXITCODE" }
+    if ($LASTEXITCODE -ne 0) { throw "LinkProbe exited $LASTEXITCODE (Sahar.Link must never die of pipe trouble)" }
     @($out | Where-Object { $_ -match '^\{' } | ForEach-Object { $_ | ConvertFrom-Json })
 }
+# 0.21.1: a background client's answers so far (its --out file, UTF-8).
+function Lk-Lines([string]$file) {
+    if (-not (Test-Path $file)) { return @() }
+    @(Get-Content $file -Encoding utf8 | Where-Object { $_ -match '^\{' } | ForEach-Object { $_ | ConvertFrom-Json })
+}
+function Lk-EngineLog { Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Raw -Encoding utf8 }
 function Lk-Call([string]$tool, [hashtable]$a = @{}) { (Lk-Calls @(@{ tool = $tool; args = $a }))[0] }
 function Lk-Debug { Kv 'debug-link' }
 function Lk-Level([string]$level, [string]$until = $null) {
@@ -65,7 +72,7 @@ function Stage-MindLink {
             $r = Lk-Calls @(@{ tool = '*list*' }, @{ tool = 'sahar_status'; args = @{} })
             $names = @($r[0].tools)
             Write-Host "    tools: $($names -join ', ')"
-            if ($names.Count -ne 13 -or $names -notcontains 'sahar_chat' -or $names -notcontains 'sahar_screenshot') { throw "tools: $($names -join ', ')" }
+            if ($names.Count -ne 14 -or $names -notcontains 'sahar_chat' -or $names -notcontains 'sahar_screenshot' -or $names -notcontains 'sahar_windows') { throw "tools: $($names -join ', ')" }
             if (-not $r[1].isError -or $r[1].text -notmatch 'الباب مسكّر') { throw "closed door: $($r[1].text)" }
         }
         Step 'link: «بس يشوف» — every read tool answers, a PNG of her window only; a try tool and a never-name are refused' {
@@ -172,6 +179,23 @@ function Stage-MindLink {
                 }
             }
             if ((Lk-Debug).level -ne 'try' -or -not (Lk-PipeThere)) { throw 'the page''s «يشوف ويجرّب» did not open the door' }
+            # 0.21.1: «ضيف سحر لـ Claude» opens her Sahar.mcpb (test mode: said in settings.log, nothing opened); the JSON is folded.
+            if (-not (Js "!!document.getElementById('lk-add')")) { throw 'no «ضيف سحر لـ Claude» button (Sahar.mcpb beside her?)' }
+            if ((Js "document.getElementById('lk-manual').open") -ne $false) { throw 'the manual way is not folded' }
+            $sl = Join-Path $env:LOCALAPPDATA 'Sahar\settings.log'
+            $sBefore = (Get-Content $sl -Raw -Encoding utf8).Length
+            SClick '#lk-add'
+            SClick '#lk-show'
+            Wait-Until { $t = (Get-Content $sl -Raw -Encoding utf8).Substring($sBefore); $t -match 'link: extension open \(test\)' -and $t -match 'link: extension show \(test\)' } 5000 'the page did not ask to open / show Sahar.mcpb'
+            foreach ($theme in 'light', 'dark') {
+                SOk 'emulate' ('{"theme":"' + $theme + '"}')
+                Start-Sleep -Milliseconds 400
+                Capture "app-link-extension-$theme"
+            }
+            Js "document.getElementById('lk-manual').open = true" | Out-Null
+            Start-Sleep -Milliseconds 400
+            Capture 'app-link-manual-open'
+            Js "document.getElementById('lk-manual').open = false" | Out-Null
             $p = Lk-Calls @(@{ tool = 'sahar_screenshot'; args = @{ surface = 'settings' } }) -hold 15 -Background
             Wait-Until { (Js "document.getElementById('lk-live')?.getAttribute('data-connected')") -eq 'true' } 15000 'the page does not say «متصل هلق»'
             foreach ($theme in 'light', 'dark') {
@@ -204,6 +228,108 @@ function Stage-MindLink {
             $o2 = Lk-Call 'sahar_open' @{ page = 'today' }
             if (-not $o2.isError) { throw '«شو عملت اليوم» was opened' }
         }
+        Step 'link 0.21.1: the newest client wins — A works; B starts while A is alive and works; A''s next call reconnects and works' {
+            Lk-Level 'See'
+            Wait-Until { Lk-PipeThere } 10000 'the link pipe did not appear'
+            $before = (Lk-EngineLog).Length
+            $outA = Join-Path $lkHome 'client-a.jsonl'
+            $goA = Join-Path $lkHome 'client-a.go'
+            $a = Lk-Calls @(@{ tool = 'sahar_status'; args = @{} }, @{ tool = '*wait*'; args = @{ file = $goA } }, @{ tool = 'sahar_status'; args = @{} }) -Background -OutFile $outA
+            Wait-Until { (Lk-Lines $outA).Count -ge 1 } 20000 'client A did not answer'
+            $first = (Lk-Lines $outA)[0]
+            if ($first.isError -or $first.text -notmatch 'door: see') { throw "client A: $($first.text)" }
+            if ($a.HasExited) { throw 'client A is gone' }
+            $b = Lk-Calls @(@{ tool = 'sahar_status'; args = @{} }, @{ tool = 'sahar_windows'; args = @{} })
+            if ($b[0].isError -or $b[0].text -notmatch 'door: see') { throw "client B (A still alive): $($b[0].text)" }
+            if ($b[1].isError) { throw "client B windows: $($b[1].text)" }
+            $mid = (Lk-EngineLog).Substring($before)
+            if ($mid -notmatch 'link: client replaced') { throw 'the engine did not hand the door to the newer client' }
+            if ($mid -match 'link: client left') { throw 'the takeover said «left» (the sign flickered)' }
+            Set-Content -Path $goA -Value 'go'
+            if (-not $a.WaitForExit(60000)) { throw 'client A did not finish' }
+            if ($a.ExitCode -ne 0) { throw "client A exited $($a.ExitCode) (its Sahar.Link died)" }
+            $last = (Lk-Lines $outA)[-1]
+            Write-Host "    A again: $($last.text -split "`n" | Select-Object -First 1)"
+            if ($last.isError -or $last.text -notmatch 'door: see') { throw "client A after B: $($last.text)" }
+        }
+        Step 'link 0.21.1: a refused connect never ends Sahar.Link; the door off → on while it is alive: the next call works' {
+            Lk-Level 'Off'
+            Wait-Until { -not (Lk-PipeThere) } 5000 'the pipe stayed with the door closed'
+            $outC = Join-Path $lkHome 'client-c.jsonl'
+            $goC = Join-Path $lkHome 'client-c.go'
+            $c = Lk-Calls @(@{ tool = 'sahar_status'; args = @{} }, @{ tool = '*wait*'; args = @{ file = $goC } }, @{ tool = 'sahar_status'; args = @{} }) -Background -OutFile $outC
+            Wait-Until { (Lk-Lines $outC).Count -ge 1 } 30000 'client C did not answer with the door closed'
+            $closed = (Lk-Lines $outC)[0]
+            if (-not $closed.isError -or $closed.text -notmatch 'الباب مسكّر') { throw "closed door: $($closed.text)" }
+            Start-Sleep -Seconds 1
+            if ($c.HasExited) { throw "the client ended after a refused connect ($($c.ExitCode))" }
+            if (-not (Get-Process -Name 'Sahar.Link' -ErrorAction SilentlyContinue)) { throw 'Sahar.Link exited after a refused connect' }
+            Lk-Level 'See'
+            Wait-Until { Lk-PipeThere } 10000 'the link pipe did not come back'
+            Set-Content -Path $goC -Value 'go'
+            if (-not $c.WaitForExit(60000)) { throw 'client C did not finish' }
+            if ($c.ExitCode -ne 0) { throw "client C exited $($c.ExitCode)" }
+            $again = (Lk-Lines $outC)[-1]
+            if ($again.isError -or $again.text -notmatch 'door: see') { throw "after the door opened again: $($again.text)" }
+        }
+        Step 'link 0.21.1: Sahar.Link from Claude''s extension folder trusts her engine at her install location, refuses any other, and stays up' {
+            $ext = Join-Path $lkHome 'Claude Extensions\sahar\server'
+            New-Item -ItemType Directory -Force -Path $ext | Out-Null
+            Copy-Item (Join-Path (Split-Path $Exe) 'Sahar.Link.exe') $ext
+            $linkExt = Join-Path $ext 'Sahar.Link.exe'
+            $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{B24750DD-9A27-4894-8A97-D099CBA9B19C}_is1'
+            $had = Test-Path $key
+            $was = if ($had) { (Get-ItemProperty $key -ErrorAction SilentlyContinue).InstallLocation } else { $null }
+            try {
+                if (-not $had) { New-Item -Path $key -Force | Out-Null }
+                Set-ItemProperty -Path $key -Name InstallLocation -Value ((Split-Path $Exe) + '\')
+                $ok = Lk-Calls @(@{ tool = 'sahar_status'; args = @{} }) -LinkExe $linkExt
+                if ($ok[0].isError -or $ok[0].text -notmatch 'door: see') { throw "from the extension folder: $($ok[0].text)" }
+                Set-ItemProperty -Path $key -Name InstallLocation -Value ((Join-Path $lkHome 'elsewhere') + '\')
+                $no = Lk-Calls @(@{ tool = 'sahar_status'; args = @{} }, @{ tool = 'sahar_perf'; args = @{} }) -LinkExe $linkExt
+                foreach ($r in $no) { if (-not $r.isError -or $r.text -notmatch 'مو سحر' -or $r.text -match 'مسكّر') { throw "an engine elsewhere: $($r.text)" } }
+            }
+            finally {
+                if ($had) { if ($null -ne $was) { Set-ItemProperty -Path $key -Name InstallLocation -Value $was } else { Remove-ItemProperty -Path $key -Name InstallLocation -ErrorAction SilentlyContinue } }
+                else { Remove-Item -Path $key -Recurse -Force -ErrorAction SilentlyContinue }
+            }
+        }
+        Step 'link 0.21.1: sahar_menu presses through her command path — «timer» lists, timer-5 really starts a timer, timer-cancel stops it' {
+            Lk-Level 'Try' ((Get-Date).ToUniversalTime().AddHours(2).ToString('o'))
+            Send '{"type":"cmd","name":"menu-close"}' | Out-Null
+            $before = (Lk-EngineLog).Length
+            $r = Lk-Calls @(
+                @{ tool = 'sahar_menu'; args = @{ item = 'timer' } }, @{ tool = 'sahar_menu'; args = @{ item = 'timer-5' } },
+                @{ tool = 'sahar_status'; args = @{} }, @{ tool = 'sahar_menu'; args = @{ item = 'timer-cancel' } },
+                @{ tool = 'sahar_status'; args = @{} }, @{ tool = 'sahar_menu'; args = @{ item = 'timer-cancel' } })
+            if (-not $r[0].isError -or $r[0].text -notmatch 'timer opens a list: press one of .*timer-5') { throw "«timer» alone: $($r[0].text)" }
+            if ($r[1].isError) { throw "timer-5: $($r[1].text)" }
+            if ($r[2].text -notmatch 'timer=running') { throw "no timer after timer-5: $($r[2].text)" }
+            if ($r[3].isError) { throw "timer-cancel: $($r[3].text)" }
+            if ($r[4].text -notmatch 'timer=off') { throw "the timer still runs after timer-cancel: $($r[4].text)" }
+            if (-not $r[5].isError -or $r[5].text -notmatch 'items: ') { throw "timer-cancel with no timer: $($r[5].text)" }
+            $log = (Lk-EngineLog).Substring($before)
+            if ($log -notmatch 'menu: timer-5 \(link\)' -or $log -notmatch 'menu: timer-cancel \(link\)') { throw 'the presses are not in the log' }
+            if ($log -match 'menu: open \(link\)') { throw 'the menu card was opened (the press must not need it)' }
+        }
+        Step 'link 0.21.1: sahar_windows lists her own windows only — the overlay is click-through, the body''s input window takes the mouse' {
+            Lk-Level 'See'
+            $np = Start-Process notepad.exe -PassThru
+            try {
+                Start-Sleep -Milliseconds 800
+                $w = Lk-Call 'sahar_windows'
+            } finally { Stop-Process -Id $np.Id -Force -ErrorAction SilentlyContinue }
+            if ($w.isError -or $w.text -notmatch '^windows: \d+ \(take the mouse: \d+\)') { throw "sahar_windows: $($w.text)" }
+            Set-Content -Path (Join-Path $Out 'link-windows.txt') -Value $w.text -Encoding utf8
+            $lines = @($w.text -split "`n" | Select-Object -Skip 1)
+            foreach ($l in @($lines | Where-Object { $_ -match 'visible=true' } | Select-Object -First 10)) { Write-Host "    $l" }
+            $odd = @($lines | Where-Object { $_ -notmatch '^(overlay|overlay-spare|input-body|input-bubble|input-tag|menu|chat-field|game|tray|knock|settings|surface|engine:[\w.:-]+|settings:[\w.:-]+|webview2:[\w.:-]+) rect=-?\d+,-?\d+,\d+x\d+ visible=(true|false) alpha=\d+ flags=\S+ mouse=(true|false)$' })
+            if ($odd.Count) { throw "lines that are not hers or not well formed:`n      $($odd -join "`n      ")" }
+            if ($w.text -match '(?i)notepad') { throw 'another app''s window was listed' }
+            $ov = @($lines | Where-Object { $_ -match '^overlay rect' -and $_ -match 'visible=true' })
+            if (-not $ov -or ($ov | Where-Object { $_ -notmatch 'TRANSPARENT' -or $_ -notmatch 'mouse=false' })) { throw "the overlay: $($ov -join ' / ')" }
+            if (-not ($lines | Where-Object { $_ -match '^input-body .*visible=true .*mouse=true' })) { throw 'the body''s input window does not take the mouse' }
+        }
         Step 'link: closing the door drops the client and the pipe at once; Sahar.Link answers «الباب مسكّر»' {
             SNav 'claude'
             $p = Lk-Calls @(@{ tool = 'sahar_status'; args = @{} }) -hold 20 -Background
@@ -232,7 +358,7 @@ function Stage-MindLink {
             }
             $link = @(Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Encoding utf8 | Where-Object { $_ -match ' link: ' })
             Write-Host "    $($link.Count) link lines, e.g. $($link | Select-Object -Last 2)"
-            $odd = @($link | Where-Object { $_ -notmatch ' link: ((sahar_\w+|unknown) (ok|refused|error) \d+ms|door open|door closed|client connected|client left|try ended \(see\)|pipe not made \(\w+\)|\d+ old link file\(s\) removed)$' })
+            $odd = @($link | Where-Object { $_ -notmatch ' link: ((sahar_\w+|unknown) (ok|refused|error) \d+ms|door open|door closed|client connected|client left|client replaced|try ended \(see\)|pipe not made \(\w+\)|\d+ old link file\(s\) removed)$' })
             if ($odd.Count) { throw "odd link lines:`n      $($odd -join "`n      ")" }
         }
     }
