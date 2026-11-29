@@ -6,7 +6,9 @@ Routes:
                                   not fit), delete_note (sensitive)
   POST /mcp-oauth                 always 401 with a Bearer challenge (a server that needs a sign-in)
   GET  /pollinations/prompt/<p>   a 320x320 PNG (a moon over the sea), or 402 + Retry-After: 30 (/_mode?p=image&mode=402)
-  POST /groq/audio/speech         a 1 s WAV for the good key ("good-groq"), or 429 (/_mode?p=voice&mode=429)
+  GET  /pollinations/models       the model list (0.20: her quiet check — no prompt, no picture); 503 with image mode "down"
+  POST /groq/audio/speech         a 1 s WAV for the good key ("good-groq"), or 429 (/_mode?p=voice&mode=429), or 400
+                                  "model_terms_required" (/_mode?p=voice&mode=terms: the voice model's terms not accepted)
   GET  /groq/models               200 for the good key (the 0.17 key test), else 401
   POST /_mode?p=<p>&mode=<m>      what <p> does next (sticky)
   GET  /_stats                    JSON: requests per route, and whether any body or URL held a marker (/_marker?w=...)
@@ -114,6 +116,12 @@ class H(BaseHTTPRequestHandler):
                 return self._json(402, {"error": "Payment Required"}, {"Retry-After": "30"})
             return self._send(200, PNG, "image/png")
         count(u.path)
+        if u.path == "/pollinations/models":
+            with LOCK:
+                mode = MODE.get("image", "ok")
+            if mode == "down":
+                return self._json(503, {"error": "down"})
+            return self._json(200, ["flux", "turbo"])
         if u.path == "/groq/models":
             if self.headers.get("Authorization", "") != "Bearer good-groq":
                 return self._json(401, {"error": {"message": "bad key"}})
@@ -166,6 +174,9 @@ class H(BaseHTTPRequestHandler):
                 mode = MODE.get("voice", "ok")
             if mode == "429":
                 return self._json(429, {"error": {"message": "rate"}}, {"retry-after": "3600"})
+            if mode == "terms":
+                return self._json(400, {"error": {"message": "The model `canopylabs/orpheus-arabic-saudi` requires terms acceptance. Please have the org admin accept the terms at https://console.groq.com/playground?model=canopylabs/orpheus-arabic-saudi",
+                                                  "type": "invalid_request_error", "code": "model_terms_required"}})
             return self._send(200, WAV, "audio/wav")
         if u.path == "/mcp":
             return self._mcp(body)

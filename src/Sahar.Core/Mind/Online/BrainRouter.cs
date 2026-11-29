@@ -74,18 +74,45 @@ public static class Intents
 
     public const int LongLine = 160;
 
-    // 0.19: image.make and voice.make (a picture, a voice clip), in his words.
-    private static readonly string[] MediaWords = Phrases.FoldAll([
-        "ارسم*", "رسمه", "رسمي*", "صوره", "صورة", "ملف صوتي", "مقطع صوتي", "تسجيل صوتي", "رساله صوتيه", "صوتيه",
-        "draw*", "picture", "image of", "an image", "voice clip", "audio clip", "voice note", "voice message", "say it out loud",
+    // 0.19 → 0.20: image.make and voice.make, in his words. A drawing verb is enough («بدي ترسمي» went online in his first
+    // test); a picture noun needs a request beside it (plain talk about a photo stays online).
+    private static readonly string[] DrawWords = Phrases.FoldAll([
+        "ارسم*", "ترسم*", "نرسم*", "رسميلي*", "رسملي*", "رسميلنا*", "رسمها", "رسميها",
+        "draw", "draw me", "paint me", "sketch me",
     ]);
 
-    /// <summary>0.19: does he ask for a picture or a voice clip (and not to write about one)?</summary>
-    public static bool Media(string? line)
+    private static readonly string[] PictureWords = Phrases.FoldAll([
+        "صوره", "صورة", "صور", "رسمه", "رسمة", "لوحه",
+        "picture", "pic", "image", "drawing", "painting", "illustration",
+    ]);
+
+    private static readonly string[] RequestWords = Phrases.FoldAll([
+        "بدي", "بدنا", "ممكن", "اعمليلي*", "اعملي", "اعملّي", "سويلي*", "اعطيني", "عطيني", "ابعتيلي*", "ابعتلي*", "بعتيلي*",
+        "جيبيلي*", "طلعيلي*", "ولديلي*", "فرجيني*", "وريني*",
+        "make", "make me", "give me", "send me", "generate", "create", "i want", "i'd like", "show me",
+    ]);
+
+    private static readonly string[] VoiceWords = Phrases.FoldAll([
+        "ملف صوتي", "مقطع صوتي", "تسجيل صوتي", "رساله صوتيه", "صوتيه", "قولي بصوت*", "قوليلي بصوت*", "قوليها بصوت*",
+        "قولها بصوت*", "احكيها بصوت*",
+        "voice clip", "audio clip", "voice note", "voice message", "say it out loud", "read it out loud", "say it in your voice",
+    ]);
+
+    private static readonly string[] RecordWords = Phrases.FoldAll(["سجلي*", "سجليلي*", "record*"]);
+    private static readonly string[] SoundWords = Phrases.FoldAll(["صوت*", "بصوت*", "voice", "audio"]);
+
+    /// <summary>0.20: "image" | "voice" when he asks for a picture or a voice clip (and not to write about one); else null.</summary>
+    public static string? MediaKind(string? line)
     {
         var f = Phrases.Fold(line);
-        return f.Length > 0 && Phrases.Any(f, MediaWords) && !Phrases.Any(f, WritingWords);
+        if (f.Length == 0 || Phrases.Any(f, WritingWords)) return null;
+        if (Phrases.Any(f, VoiceWords) || (Phrases.Any(f, RecordWords) && Phrases.Any(f, SoundWords))) return "voice";
+        if (Phrases.Any(f, DrawWords) || (Phrases.Any(f, PictureWords) && Phrases.Any(f, RequestWords))) return "image";
+        return null;
     }
+
+    /// <summary>0.19: does he ask for a picture or a voice clip (and not to write about one)?</summary>
+    public static bool Media(string? line) => MediaKind(line) is not null;
 
     /// <summary>0.19: does the line name one of his tools or servers (whole words; 3+ letters)?</summary>
     public static bool Names(string? line, IReadOnlyList<string> words)

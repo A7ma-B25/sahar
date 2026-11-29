@@ -33,6 +33,8 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
     public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
     public Action<string>? Log { get; init; }
+    /// <summary>0.20: her tool events in this conversation (Core templates), for the online brain.</summary>
+    public Tools.ToolEvents? ToolEvents { get; init; }
     /// <summary>Partials at most this often (a 1500-token answer is not 1500 pipe lines); the last words always go in the say.</summary>
     public TimeSpan PartialEvery { get; init; } = TimeSpan.Zero;
     /// <summary>No first word from any provider within this: the online try ends and her local brain answers.</summary>
@@ -68,7 +70,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         foreach (var (p, key) in usable)
         {
             tried++;
-            var messages = OnlinePrompt.Build(persona, onlinePairs, personal, turn.Situation, line, p.PromptCap);
+            var messages = OnlinePrompt.Build(persona, onlinePairs, personal, turn.Situation, line, p.PromptCap, ToolEvents?.Note());
             string? model = null;
             for (int attempt = 1; attempt <= 2; attempt++)
             {

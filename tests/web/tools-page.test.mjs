@@ -115,3 +115,26 @@ test('tools page: adding a «برنامج» sends its fields once, the secret ne
   assert.deepEqual(body, { name: 'ملفاتي', kind: 'exe', url: '', exe: 'C:\\t\\files.exe', args: '--root "C:\\My Files"', secretKind: 'env', secretName: 'API_KEY', secret: 'sekret' });
   assert.equal(byId(roots, 'tl-add-secret').value, '');
 });
+
+// ---- 0.20 ----
+
+test('tools page shows the Groq terms line', async () => {
+  const { roots, asks } = await draw({ servers: [], announced: [], media: { ...media, groqKey: true, voiceTest: 'terms', termsUrl: ['https:', '', 'console.groq.com', 'playground?model=canopylabs', 'orpheus-arabic-saudi'].join('/') } });
+  const line = byId(roots, 'tl-voice-terms');
+  assert.ok(line, 'the terms line is there');
+  assert.match(text(line), /لازم تقبل شروط نموذج الصوت مرة وحدة بموقع Groq/);
+  assert.match(text(line), /console\.groq\.com\/playground\?model=canopylabs\/orpheus-arabic-saudi/);
+  byId(roots, 'tl-voice-terms-open').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(asks.at(-1), ['mind-tools-terms', {}]);
+  const { roots: ok } = await draw({ servers: [], announced: [], media: { ...media, groqKey: true, voiceTest: 'ok', voiceChecked: true } });
+  assert.ok(!byId(ok, 'tl-voice-terms'), 'hidden once the voice works');
+});
+
+test('tools page names the real check outcome', async () => {
+  const { roots } = await draw({ servers: [], announced: [], media: { ...media, imageTest: 'http-503', groqKey: true, voiceTest: 'network' } });
+  assert.match(text(byId(roots, 'tl-image-result')), /٥٠٣/);
+  assert.equal(text(byId(roots, 'tl-voice-result')), tx('tlCheckOffline'));
+  const { roots: first } = await draw({ servers: [], announced: [], media: { ...media, groqKey: true } });
+  assert.equal(text(byId(first, 'tl-image-result')), tx('tlCheckingAuto'), 'before her first check: she is trying by herself');
+});

@@ -29,4 +29,37 @@ public sealed class ToolRouteTests
 
     [Fact]
     public void WritingAboutPictures_StaysOnline() => Assert.Equal((BrainChoice.Online, "chat"), D("اكتبلي قصيدة عن الصور القديمة"));
+
+    // ---- 0.20: «بدي ترسمي» went online in his first test ----
+
+    [Theory]
+    [InlineData("بدي ترسمي")]
+    [InlineData("بدك ترسميلي قمر؟")]
+    [InlineData("ترسميلي بحر")]
+    [InlineData("ارسم قطة")]
+    [InlineData("ارسمي غيمة")]
+    [InlineData("ارسميلي شكلك")]
+    [InlineData("بدي رسمة لقمر")]
+    [InlineData("اعمليلي صورة لغيمة")]
+    [InlineData("ممكن صورة لقطة؟")]
+    [InlineData("draw a moon")]
+    [InlineData("can you make a picture of a cat")]
+    [InlineData("generate an image of a fox")]
+    [InlineData("give me a picture of the sea")]
+    [InlineData("قوليلي بصوتك صباح الخير")]
+    [InlineData("قولي بصوت عالي أهلين")]
+    [InlineData("سجليلي بصوتك أهلين")]
+    [InlineData("ابعتيلي رسالة صوتية")]
+    [InlineData("send me a voice clip")]
+    public void Media020_GoesLocal(string line) => Assert.Equal(BrainChoice.Local, D(line).Item1);
+
+    [Theory]
+    [InlineData("شفت صورة حلوة اليوم")]
+    [InlineData("عندي صورة قديمة لجدي")]
+    [InlineData("I saw a nice picture today")]
+    [InlineData("this image is beautiful")]
+    [InlineData("رسمت رسمة بالمدرسة")]
+    [InlineData("بدي ايميل رسمي للشغل")]
+    [InlineData("the drawer is stuck")]
+    public void PlainTalkAboutPictures_StaysOnline(string line) => Assert.Equal((BrainChoice.Online, "chat"), D(line));
 }

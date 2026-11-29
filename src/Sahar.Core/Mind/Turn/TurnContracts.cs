@@ -27,7 +27,8 @@ public interface IMindTools
 {
     /// <summary>What may be announced now (enabled, approved, fitting; media once checked). Only for his own chat/voice turns.</summary>
     IReadOnlyList<Tools.ToolSpec> Announced { get; }
-    Task<MindToolResult> RunAsync(Tools.ToolCall call, CancellationToken ct);
+    /// <summary><paramref name="progress"/>: a short line of hers while it takes long (0.20: «لحظة، عم حضّر الرسمة…»).</summary>
+    Task<MindToolResult> RunAsync(Tools.ToolCall call, Action<string> progress, CancellationToken ct);
 }
 
 /// <summary>One Mind-side run. <see cref="Kind"/>: text | image | voice | none; <see cref="Say"/> her template line

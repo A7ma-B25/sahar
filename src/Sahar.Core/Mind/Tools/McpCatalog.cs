@@ -128,7 +128,8 @@ public static class McpCatalog
             s.Tools.Select(t => new ToolsToolInfo(t.Name, McpSchema.Qualified(s.Slug, t.Name) ?? "", PageWords(t.Description), Args(t), t.Enabled, t.Grant,
                 Sensitive(t), ToolSafety.IsSensitive(t.Name, ToolOutput.Sanitize(t.Description)), StateOf(t, s.Slug))).ToList())).ToList();
         var m = f.Media;
-        return new ToolsInfo(servers, Announced(f, groqKey), new ToolsMediaInfo(m.ImageChecked, m.VoiceChecked, groqKey, m.ImageGrant, m.VoiceGrant, imageTest, voiceTest),
+        return new ToolsInfo(servers, Announced(f, groqKey), new ToolsMediaInfo(m.ImageChecked, m.VoiceChecked, groqKey, m.ImageGrant, m.VoiceGrant, imageTest, voiceTest,
+            voiceTest == "terms" ? MediaTools.VoiceTermsUrl : null),
             result, resultServer);
     }
 

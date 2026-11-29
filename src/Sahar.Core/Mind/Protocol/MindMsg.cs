@@ -89,7 +89,7 @@ public sealed record ToolsToolInfo(string Name, string Qualified, string Descrip
 
 /// <summary>The media tools on the page: checked once, a Groq key, his grants, the last «جرّب» codes.</summary>
 public sealed record ToolsMediaInfo(bool ImageChecked, bool VoiceChecked, bool GroqKey, Tools.ToolGrant ImageGrant, Tools.ToolGrant VoiceGrant,
-    string? ImageTest, string? VoiceTest);
+    string? ImageTest, string? VoiceTest, string? TermsUrl = null);   // 0.20: Groq's terms page while its 400 says so
 
 /// <summary>One provider as the page and the engine see it: never its key, only whether one is sealed.</summary>
 public sealed record OnlineProvider(string Id, string Model, bool Key, int Used, int? Limit, bool Exhausted);

@@ -23,7 +23,7 @@ const STATE = { ok: 'tlStateOk', paused: 'tlStatePaused', 'exe-changed': 'tlStat
 const RESULT = { added: 'tlResultAdded', listed: 'tlResultListed', 'bad-url': 'tlResultBadUrl', 'bad-exe': 'tlResultBadExe', 'bad-name': 'tlResultBadName',
   'bad-secret': 'tlResultBadSecret', limit: 'tlLimit', oauth: 'tlStateOauth', timeout: 'tlResultTimeout', error: 'tlStateError', offline: 'tlStateError',
   'exe-changed': 'tlStatePaused', missing: 'tlStateMissing', busy: 'tlResultBusy', interpreter: 'tlResultInterpreter', 'too-many': 'tlResultTooMany' };
-const CHECK = { ok: 'tlCheckOk', offline: 'tlCheckOffline', failed: 'tlCheckFailed', 'key-bad': 'tlCheckKeyBad', quota: 'tlCheckQuota', 'no-key': 'tlVoiceNeedsKey', timeout: 'tlCheckOffline' };
+const CHECK = { ok: 'tlCheckOk', offline: 'tlCheckOffline', network: 'tlCheckOffline', failed: 'tlCheckFailed', 'key-bad': 'tlCheckKeyBad', quota: 'tlCheckQuota', timeout: 'tlCheckOffline', checking: 'tlCheckingAuto' };
 const lower = (g) => String(g || 'ask').toLowerCase();
 
 export async function render({ S, tx, ask }) {
@@ -35,7 +35,11 @@ export async function render({ S, tx, ask }) {
   const info = () => (st.ok && st.info ? st.info : null);
   const local = () => !!S.value.mindLocalOnly;
   const enabledCount = () => (info()?.servers || []).reduce((n, s) => n + (s.tools || []).filter((t) => t.enabled).length, 0);
-  const checkLine = (code) => (code && code.startsWith('wait:') ? tx('tlCheckWait', { s: num(code.slice(5)) }) : CHECK[code] ? tx(CHECK[code]) : '');
+  // 0.20: the real outcome of her last check (she checks by herself; null = not yet).
+  const checkLine = (code) => (code == null ? tx('tlCheckingAuto')
+    : code.startsWith('wait:') ? tx('tlCheckWait', { s: num(code.slice(5)) })
+    : /^http-\d{3}$/.test(code) ? tx('tlCheckHttp', { code: num(code.slice(5)) })
+    : CHECK[code] ? tx(CHECK[code]) : '');
 
   async function op(key, body) {
     results[key] = tx('tlWorking');
@@ -57,7 +61,9 @@ export async function render({ S, tx, ask }) {
     const m = info()?.media || {};
     const checked = kind === 'image' ? m.imageChecked : m.voiceChecked;
     const needsKey = kind === 'voice' && !m.groqKey;
-    const result = h('p', { class: 'desc tl-result', id: `tl-${kind}-result`, 'aria-live': 'polite', text: results[kind] ?? checkLine(kind === 'image' ? m.imageTest : m.voiceTest) });
+    const test = kind === 'image' ? m.imageTest : m.voiceTest;
+    const terms = kind === 'voice' && !needsKey && test === 'terms';
+    const result = h('p', { class: 'desc tl-result', id: `tl-${kind}-result`, 'aria-live': 'polite', text: results[kind] ?? (needsKey || terms ? '' : checkLine(test)) });
     const check = ghost(tx('tlCheck'), async () => {
       results[kind] = tx('tlChecking');
       draw();
@@ -74,10 +80,23 @@ export async function render({ S, tx, ask }) {
     const el = card(head,
       h('p', { class: 'desc tl-hint', text: tx(kind === 'image' ? 'tlImageHint' : 'tlVoiceHint') }),
       needsKey ? h('p', { class: 'desc tl-need', text: tx('tlVoiceNeedsKey') }) : null,
+      terms ? termsLine(m.termsUrl) : null,
       h('div', { class: 'btn-row tl-actions' }, check, grant),
       result);
     el.id = `tl-${kind}`;
     el.classList.add('tl-card');
+    return el;
+  }
+
+  // 0.20: Groq answers 400 until he accepts the voice model's terms once: say so, show where (the address comes from
+  // her status, never from this file), and the settings app opens that one fixed page — the page sends no address.
+  function termsLine(url) {
+    const open = ghost(tx('tlTermsOpen'), async () => { await ask('mind-tools-terms', {}); }, { id: 'tl-voice-terms-open' });
+    const el = h('div', { class: 'tl-terms', id: 'tl-voice-terms' },
+      h('p', { class: 'desc tl-need', text: tx('tlCheckTerms') }),
+      url ? h('p', { class: 'desc tl-url', dir: 'ltr', text: url }) : null,
+      h('div', { class: 'btn-row' }, open),
+      h('p', { class: 'desc', text: tx('tlTermsAfter') }));
     return el;
   }
 

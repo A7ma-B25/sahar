@@ -36,6 +36,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     public TurnHistory? History { get; init; }
     /// <summary>0.19: the MCP and media tools the Mind runs itself (announced for his chat/voice turns only).</summary>
     public IMindTools? MindTools { get; init; }
+    /// <summary>0.20: what her tools did in this conversation (template lines), shared with the online brain.</summary>
+    public ToolEvents? ToolEvents { get; init; }
     /// <summary>0.19 spec §7: at most this many Mind-side runs per turn.</summary>
     public const int MaxMindRuns = 3;
 
@@ -58,7 +60,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
 
     /// <summary><see cref="Output"/>: a Mind-side tool's sanitized text, read once in the tool-less step; <see cref="Stop"/>:
     /// a Mind-side run failed — the turn ends here (spec §7).</summary>
-    internal sealed record Outcome(string Tool, bool Ok, string Summary, string? Data, bool Read, string? Output = null, bool Stop = false);
+    internal sealed record Outcome(string Tool, bool Ok, string Summary, string? Data, bool Read, string? Output = null, bool Stop = false, bool Fixed = false);
 
     public string Prefix(MindMsg hello, string source = "chat") => Prefix(hello, source, Tools(hello, source));
 
@@ -123,11 +125,13 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             Task<Outcome>? Start(Decision.Act action)
             {
                 var call = new ToolCall(action.Tool, action.Args, action.Why);
+                // 0.20: «ارسميلي شكلك» draws her real look, never the model's guess.
+                if (call.Tool == MediaTools.Image.Name && MediaTools.IsSelfPortrait(line)) call = MediaTools.WithHerLook(call);
                 if (!registry.Validate(call).Ok) return null;
                 var spec = registry.Announced.First(t => t.Name == call.Tool);
                 if (ToolCatalog.MindLocal.Contains(call.Tool)) return Task.FromResult(Local(io, id, call, chat && learn));
                 int n = ++calls;
-                io.Send(new MindMsg { T = "call", Id = id, Call = n, Tool = call.Tool, Data = action.Args.GetRawText(), Why = action.Why });
+                io.Send(new MindMsg { T = "call", Id = id, Call = n, Tool = call.Tool, Data = call.Args.GetRawText(), Why = action.Why });
                 return spec.MindSide ? MindReply(io, id, n, call, spec, () => ++mindRuns <= MaxMindRuns, ct) : Reply(io, id, n, call, spec.ReadOnly, ct);
             }
 
@@ -243,7 +247,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 var outputs = outcomes.Where(o => o.Output is not null).ToList();
                 if (outputs.Count > 0)
                 {
-                    keepInstead = string.Join("، ", outputs.Select(o => o.Summary));
+                    keepInstead = ToolTemplates.Join(outputs.Select(o => o.Summary));
                     var noTools = MindParts.ToolRegistry([]).DecisionSchema();
                     messages.Add(new ChatMessage("assistant", reply.Text));
                     messages.Add(new ChatMessage("user", string.Join("\n", outputs.Select(o => ToolOutput.Block(o.Tool, o.Output!))) + "\n" + ReadOutputLine));
@@ -307,10 +311,13 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         if (r.T != "answer")
             return new(call.Tool, false, r.Text is { Length: > 0 } t ? t : r.Error == "asked-no" ? ToolTemplates.AskedNo : ToolTemplates.Failed, null, false);
         if (MindTools is not { } tools || !mayRun()) { Dropped?.Invoke("tool-limit"); return new(call.Tool, false, ToolTemplates.Failed, null, false, Stop: true); }
-        var res = await tools.RunAsync(call, ct);
+        var res = await tools.RunAsync(call, line => io.Send(new MindMsg { T = "say", Id = id, Text = line, Final = false, Kind = "note", Brain = "local" }), ct);
         io.Send(new MindMsg { T = "tool-out", Id = id, Call = n, Tool = call.Tool, Ok = res.Ok, Kind = res.Kind, Text = res.Text, Data = res.File, Error = res.Ok ? null : res.Error ?? "failed" });
-        var summary = res.Say.Length > 0 ? res.Say : res.Ok ? ToolTemplates.MindDone(spec) : ToolTemplates.ToolFailed;
-        return new(call.Tool, res.Ok, summary, null, false, res.Ok && res.Kind == "text" && res.Text is { Length: > 0 } ? res.Text : null, Stop: !res.Ok);
+        ToolEvents?.Add(call.Tool, res.Ok, res.Ok ? null : res.Error ?? "failed");
+        bool media = res.Ok && res.Kind is "image" or "voice";
+        // 0.20: after a picture or a clip her line is the past-tense template, never the model's words from before it ran.
+        var summary = media ? ToolTemplates.MindDone(spec) : res.Say.Length > 0 ? res.Say : res.Ok ? ToolTemplates.MindDone(spec) : ToolTemplates.ToolFailed;
+        return new(call.Tool, res.Ok, summary, null, false, res.Ok && res.Kind == "text" && res.Text is { Length: > 0 } ? res.Text : null, Stop: !res.Ok, Fixed: media);
     }
 
     private static void TimedOut(ITurnIO io, string id)
@@ -394,8 +401,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         var acted = outcomes.Where(o => !o.Read).ToList();
         if (invalid && acted.Count == 0) return ToolTemplates.BadOutput;
         if (acted.Count == 0) return Claims(say) ? ToolTemplates.NothingDone : say;
-        if (acted.All(o => o.Ok) && !invalid) return say.Length > 0 ? say : string.Join("، ", acted.Select(o => o.Summary));
-        return string.Join("، ", acted.Select(o => o.Summary));
+        if (acted.All(o => o.Ok) && !invalid && !acted.Any(o => o.Fixed)) return say.Length > 0 ? say : ToolTemplates.Join(acted.Select(o => o.Summary));
+        return ToolTemplates.Join(acted.Select(o => o.Summary));
     }
 
     /// <summary>Does a line claim she did something ("I set…", «شغّلت…»)? Then it needs an outcome behind it.</summary>

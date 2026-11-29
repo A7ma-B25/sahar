@@ -82,7 +82,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         get
         {
             var s = settings();
-            var f = File;
+            var f = Live(File);
             if (s.MindLocalOnly) f = f with { Servers = f.Servers.Where(Local).ToList(), Media = f.Media with { ImageChecked = false, VoiceChecked = false } };
             var list = McpCatalog.Announced(f, groqKey() is not null);
             return _media.VoiceOutToday ? list.Where(t => t.Name != MediaTools.Voice.Name).ToList() : list;
@@ -98,7 +98,103 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
 
     /// <summary>Always one pipe line (MindWire.MaxLine), however much his servers list (0.19 review).</summary>
     public void SendStatus() =>
-        send(new MindMsg { T = "tools-status", Toolbox = McpCatalog.Fit(McpCatalog.Info(File, groqKey() is not null, _states, _imageTest, _voiceTest, _result, _resultServer) with { Announced = Announced }, MindWire.MaxLine - 8192) });
+        send(new MindMsg { T = "tools-status", Toolbox = McpCatalog.Fit(McpCatalog.Info(Live(File), groqKey() is not null, _states, _imageTest, _voiceTest, _result, _resultServer) with { Announced = Announced }, MindWire.MaxLine - 8192) });
+
+    /// <summary>0.20: a media tool is offered while its last check (by itself or «جرّب») passed — not because it passed once
+    /// long ago (his file keeps whether the voice's terms were ever accepted: then a quiet list check is enough).</summary>
+    private McpToolsFile Live(McpToolsFile f) => f with { Media = f.Media with { ImageChecked = _imageTest == "ok", VoiceChecked = _voiceTest == "ok" } };
+
+    /// <summary>0.20: her plain line for a picture or a clip she cannot offer now (MindHost says it instead of a turn).</summary>
+    public string? Unavailable(string kind)
+    {
+        var name = kind == "image" ? MediaTools.Image.Name : MediaTools.Voice.Name;
+        if (Announced.Any(t => t.Name == name)) return null;
+        var s = settings();
+        return MediaTools.Unavailable(kind, new MediaReadiness(kind == "image" ? _imageTest : _voiceTest, s.MindLocalOnly, groqKey() is not null, _media.VoiceOutToday));
+    }
+
+    // ---- 0.20: the media checks run by themselves ----
+
+    /// <summary>False under the UI tests without the loopback fakes (Program sets it from <c>--test-mode</c>).</summary>
+    public static bool AutoChecks { get; set; } = true;
+    private readonly Dictionary<string, (int Failures, DateTimeOffset Due, string Env)> _checks = [];
+    private readonly SemaphoreSlim _wake = new(0, 1);
+    private Task? _watch;
+
+    /// <summary>At her start: each media tool is checked quietly now, again when «محلي فقط», his Groq key or the network
+    /// changes, and after a failure with a growing pause (30 s … 15 min). Never a prompt or a picture.</summary>
+    public void StartChecks(CancellationToken ct)
+    {
+        if (_watch is not null || !AutoChecks) return;
+        System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += (_, _) => Recheck();
+        _watch = Task.Run(async () =>
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    foreach (var kind in (string[])["image", "voice"]) await AutoCheckAsync(kind, ct);
+                    await _wake.WaitAsync(TimeSpan.FromSeconds(30), ct);
+                }
+                catch (OperationCanceledException) { break; }
+                catch (Exception e) { MindLog.Write($"tools: auto-check failed ({e.GetType().Name})"); }
+            }
+        }, ct);
+    }
+
+    /// <summary>Something changed (a key, the network): every media tool is checked again soon.</summary>
+    public void Recheck()
+    {
+        lock (_checks) _checks.Clear();
+        try { _wake.Release(); } catch (SemaphoreFullException) { }
+    }
+
+    private string Env(string kind) =>
+        (settings().MindLocalOnly ? "L" : "N") + (kind == "voice" ? (groqKey() is { } k ? "K" + k.GetHashCode(StringComparison.Ordinal).ToString(System.Globalization.CultureInfo.InvariantCulture) : "-") : "");
+
+    private async Task AutoCheckAsync(string kind, CancellationToken ct)
+    {
+        var env = Env(kind);
+        var now = DateTimeOffset.UtcNow;
+        lock (_checks)
+            if (_checks.TryGetValue(kind, out var c) && c.Env == env && (c.Due == DateTimeOffset.MaxValue || c.Due > now)) return;
+        await _gate.WaitAsync(ct);
+        string code;
+        try
+        {
+            code = await CheckAsync(kind, speak: false, ct);
+            MindLog.Write($"tools: auto-check {kind} {code}");
+        }
+        finally { _gate.Release(); }
+        Plan(kind, code, env);
+        SendStatus();
+    }
+
+    /// <summary>One check (under the gate): sets the test code the page and the announcement read.</summary>
+    private async Task<string> CheckAsync(string kind, bool speak, CancellationToken ct)
+    {
+        if (kind == "image")
+        {
+            _imageTest = settings().MindLocalOnly ? "local-only" : await _media.CheckImageAsync(ct);
+            if (_imageTest == "ok" && !File.Media.ImageChecked) Save(File with { Media = File.Media with { ImageChecked = true } });
+            return _imageTest;
+        }
+        // The voice speaks once until his terms are known to be accepted; after that a quiet list check is enough.
+        _voiceTest = settings().MindLocalOnly ? "local-only" : await _media.CheckVoiceAsync(groqKey(), speak || !File.Media.VoiceChecked, ct);
+        if (_voiceTest == "ok" && !File.Media.VoiceChecked) Save(File with { Media = File.Media with { VoiceChecked = true } });
+        if (_voiceTest == "terms" && File.Media.VoiceChecked) Save(File with { Media = File.Media with { VoiceChecked = false } });
+        return _voiceTest;
+    }
+
+    private void Plan(string kind, string code, string env)
+    {
+        lock (_checks)
+        {
+            int failures = code == "ok" ? 0 : (_checks.TryGetValue(kind, out var c) && c.Env == env ? c.Failures + 1 : 1);
+            var next = MediaTools.NextCheck(code, failures - 1);
+            _checks[kind] = (failures, next is { } d ? DateTimeOffset.UtcNow + d : DateTimeOffset.MaxValue, env);
+        }
+    }
 
     private int Index(string serverId) => File.Servers.ToList().FindIndex(s => s.Id == serverId);
 
@@ -165,17 +261,15 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
                     Save(f with { Media = m.Model == "image" ? f.Media with { ImageGrant = grant } : f.Media with { VoiceGrant = grant } });
                     _result = "granted";
                     break;
-                case "check-image":
-                    _imageTest = settings().MindLocalOnly ? "local-only" : await _media.CheckImageAsync(ct);
-                    if (_imageTest == "ok" && !File.Media.ImageChecked) Save(File with { Media = File.Media with { ImageChecked = true } });
-                    break;
-                case "check-voice":
-                    _voiceTest = settings().MindLocalOnly ? "local-only" : await _media.CheckVoiceAsync(groqKey(), ct);
-                    if (_voiceTest == "ok" && !File.Media.VoiceChecked) Save(File with { Media = File.Media with { VoiceChecked = true } });
+                case "check-image" or "check-voice":
+                    // «جرّب»: now, whatever the plan said (the voice speaks one short line: it is how terms show up).
+                    var kind = m.Op == "check-image" ? "image" : "voice";
+                    _result = await CheckAsync(kind, speak: true, ct);
+                    Plan(kind, _result, Env(kind));
                     break;
                 default: _result = "bad-op"; break;
             }
-            MindLog.Write($"tools: {m.Op} {_result ?? _imageTest ?? "-"}");
+            MindLog.Write($"tools: {m.Op} {_result ?? "-"}");   // 0.20: each op's own outcome (the voice check logged the picture's)
         }
         finally
         {
@@ -361,12 +455,12 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
 
     // ---- a call in a turn (after the engine's yes) ----
 
-    public async Task<MindToolResult> RunAsync(ToolCall call, CancellationToken ct)
+    public async Task<MindToolResult> RunAsync(ToolCall call, Action<string> progress, CancellationToken ct)
     {
         if (call.Tool == MediaTools.Image.Name)
-            return await _media.ImageAsync(Str(call, "prompt_en") ?? "", save: true, ct);
+            return Learn("image", await _media.ImageAsync(Str(call, "prompt_en") ?? "", save: true, progress, ct));
         if (call.Tool == MediaTools.Voice.Name)
-            return await _media.VoiceAsync(Str(call, "text") ?? "", groqKey(), save: true, ct);
+            return Learn("voice", await _media.VoiceAsync(Str(call, "text") ?? "", groqKey(), save: true, ct));
         if (Announced.FirstOrDefault(t => t.Name == call.Tool) is not { ServerId: { } sid } spec)
             return new(false, "none", ToolTemplates.ToolChanged, Error: "changed");
         var tool = ToolTemplates.McpParts(call.Tool).Tool;
@@ -388,7 +482,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
                 }
                 var o = await link.CallAsync(tool, call.Args, limit.Token);
                 var text = ToolOutput.Sanitize(o.Text);
-                if (o.IsError) return Log(sid, tool, "tool-error", sw, new(false, "text", ToolTemplates.ToolFailed, Text: text.Length > 0 ? text : null, Error: "tool-error"));
+                if (o.IsError) return Log(sid, tool, "tool-error", sw, new(false, "text", ToolTemplates.ToolErrored(call.Tool), Text: text.Length > 0 ? text : null, Error: "tool-error"));
                 if (text.Trim().Length == 0 && o.Images is [var (data, mime), ..])
                 {
                     var name = SaveImage(data, mime == "image/png" ? "png" : "jpg");
@@ -409,6 +503,18 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             }
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>0.20: a real run tells the same as a check: terms, a bad key or no network hide the tool and plan a check.</summary>
+    private MindToolResult Learn(string kind, MindToolResult r)
+    {
+        string? code = r.Ok ? "ok" : r.Error switch { "terms" or "key-bad" => r.Error, "offline" or "timeout" => "network", { } e when e.StartsWith("http-", StringComparison.Ordinal) => e, _ => null };
+        if (code is null || code == (kind == "image" ? _imageTest : _voiceTest)) return r;
+        if (kind == "image") _imageTest = code; else _voiceTest = code;
+        if (code == "terms" && File.Media.VoiceChecked) Save(File with { Media = File.Media with { VoiceChecked = false } });
+        Plan(kind, code, Env(kind));
+        SendStatus();
+        return r;
     }
 
     private MindToolResult Log(string sid, string tool, string code, Stopwatch sw, MindToolResult r)

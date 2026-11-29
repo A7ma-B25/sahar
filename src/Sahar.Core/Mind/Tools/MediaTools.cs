@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Sahar.Core.Mind.Online;
+using Sahar.Core.Mind.Safety;
 
 namespace Sahar.Core.Mind.Tools;
 
@@ -36,6 +38,10 @@ public static partial class MediaTools
 
     public static Uri VoiceUri() => new(ProviderProfiles.Groq().BaseUrl, "audio/speech");
 
+    /// <summary>0.20: the quiet checks — a list, never a picture or a prompt (Pollinations' model list; Groq's).</summary>
+    public static Uri ImageCheckUri() => new((ProviderProfiles.TestBase is { } t ? t + "pollinations/" : "https://image.pollinations.ai/") + "models");
+    public static Uri VoiceCheckUri() => new(ProviderProfiles.Groq().BaseUrl, "models");
+
     public static string FileName(string kind, DateTimeOffset at) =>
         $"sahar-{kind}-{at.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.{(kind == "image" ? "jpg" : "wav")}";
 
@@ -43,4 +49,73 @@ public static partial class MediaTools
 
     /// <summary>Only her own picture and voice files (a bare name, never a path): what the chat window may show.</summary>
     public static bool IsMediaFile(string name) => MediaName().IsMatch(name);
+
+    // ---- 0.20 ----
+
+    /// <summary>Her real look, for «ارسميلي شكلك» (his first test drew a girl hugging a creature). English, for the
+    /// picture service; ≤ <see cref="PromptMax"/>.</summary>
+    public const string SaharLook = "a small soft ghost-like floating creature, white/lavender glowing body with a tiny night sky and stars inside, "
+        + "a little green sprout leaf with a glowing bud on its head, big gentle dark eyes and rosy cheeks, a small pet moon orbiting her, "
+        + "stars around her, cute and soft, no human";
+
+    private static readonly string[] SelfWords = Phrases.FoldAll([
+        "شكلك", "حالك", "نفسك", "صورتك", "انتي نفسك", "yourself", "of you", "draw you", "paint you",
+    ]);
+
+    /// <summary>Does he ask her to draw herself (a picture request about «شكلك / حالك / yourself / you»)?</summary>
+    public static bool IsSelfPortrait(string? line) => Intents.MediaKind(line) == "image" && Phrases.Any(Phrases.Fold(line), SelfWords);
+
+    /// <summary>The same call with <c>prompt_en</c> = <see cref="SaharLook"/> (never the model's own guess at her).</summary>
+    public static ToolCall WithHerLook(ToolCall call)
+    {
+        var buf = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var w = new Utf8JsonWriter(buf)) { w.WriteStartObject(); w.WriteString("prompt_en", SaharLook); w.WriteEndObject(); }
+        using var doc = JsonDocument.Parse(buf.WrittenMemory);
+        return call with { Args = doc.RootElement.Clone() };
+    }
+
+    /// <summary>Where he accepts the voice model's terms once (Groq answers 400 until he does).</summary>
+    public const string VoiceTermsUrl = "https://console.groq.com/playground?model=" + VoiceModel;
+
+    /// <summary>A failed Groq speech answer as a code (the body is read only for this and never logged or kept):
+    /// terms | key-bad | quota | http-NNN.</summary>
+    public static string VoiceCode(int status, string? body) => status switch
+    {
+        401 or 403 => "key-bad",
+        429 => "quota",
+        400 when body is not null && body.Contains("terms", StringComparison.OrdinalIgnoreCase) => "terms",
+        _ => HttpCode(status),
+    };
+
+    public static string HttpCode(int status) => "http-" + status.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>When to check a media tool again after <paramref name="failures"/> failed checks in a row; null = not by
+    /// itself (it works, or only he can change it: «محلي فقط», no key, a bad key — a change there checks again).</summary>
+    public static TimeSpan? NextCheck(string? code, int failures) => code switch
+    {
+        "ok" or "local-only" or "no-key" or "key-bad" => null,
+        _ => TimeSpan.FromSeconds(Math.Min(15 * 60, 30 * Math.Pow(2, Math.Clamp(failures, 0, 10)))),
+    };
+
+    /// <summary>Her plain line when he asks for a picture or a voice clip she cannot offer now (never pretending).</summary>
+    public static string Unavailable(string kind, MediaReadiness r)
+    {
+        bool image = kind == "image";
+        string what = image ? "الرسم" : "الصوت";
+        if (r.LocalOnly) return $"{what} بيحتاج النت، وأنا هلق على «محلي فقط».";
+        if (!image && !r.GroqKey) return "الملف الصوتي بدو مفتاح Groq، حطّه بصفحة «أونلاين».";
+        if (!image && r.VoiceOut) return ToolTemplates.VoiceOut;
+        return r.Test switch
+        {
+            "terms" when !image => ToolTemplates.VoiceTerms,
+            "key-bad" when !image => "مفتاح Groq ما زبط مع الصوت، شوفه بصفحة «أونلاين».",
+            "network" or "offline" or "timeout" => $"{what} مو جاهز هلق، النت مقطوع؟",
+            null or "checking" or "ok" => $"{what} مو جاهز هلق، عم جرّبه… اطلبه كمان شوي.",
+            _ => $"{what} مو جاهز هلق، {(image ? "Pollinations" : "Groq")} ما عم تردّ منيح.",
+        };
+    }
 }
+
+/// <summary>0.20: what decides whether a media tool is offered now (the last check's code, «محلي فقط», his Groq key,
+/// Groq's daily limit).</summary>
+public sealed record MediaReadiness(string? Test, bool LocalOnly, bool GroqKey, bool VoiceOut);

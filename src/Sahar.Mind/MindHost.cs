@@ -38,6 +38,7 @@ internal sealed class MindHost : ITurnIO
     private ITurnRunner? _runner;
     private int _busy;   // a bench running: never unloaded under it
     private readonly OnlineHost _online;
+    private readonly Sahar.Core.Mind.Tools.ToolEvents _events = new();
     private readonly Tools.McpHost _tools;
     private BigWatch? _big;
 
@@ -121,6 +122,7 @@ internal sealed class MindHost : ITurnIO
                 _hello = m;
                 Send(Models());
                 _tools.SendStatus();   // 0.19: the engine knows her tools before any turn can call one
+                _tools.StartChecks(_quit.Token);   // 0.20: the picture and the voice are checked by themselves (no «جرّب» needed)
                 if (_big is null && _runtime is RuntimeHost)
                 {
                     // 0.18: the file he downloaded with his browser is found, checked and used by itself.
@@ -139,7 +141,7 @@ internal sealed class MindHost : ITurnIO
             case "warm": _ = Warm(); break;
             case "unload": _ = Unload(); break;
             case "quit": _quit.Cancel(); break;
-            case "store-changed": _store = null; _runner = null; _online.Reset(); _online.SendStatus(); _ = _tools.ResetAsync().ContinueWith(_ => _tools.SendStatus(), TaskScheduler.Default); break;   // 0.17: a forget takes the keys too: the chip hides
+            case "store-changed": _store = null; _runner = null; _events.Clear(); _online.Reset(); _online.SendStatus(); _ = _tools.ResetAsync().ContinueWith(_ => { _tools.Recheck(); _tools.SendStatus(); }, TaskScheduler.Default); break;   // 0.17: a forget takes the keys too: the chip hides
             case "download": Download(m); break;
             case "bench": _ = Bench(m.Model == "quick"); break;
             case "model": Model(m); break;
@@ -167,6 +169,14 @@ internal sealed class MindHost : ITurnIO
             var sw = Stopwatch.StartNew();
             try
             {
+                // 0.20: a picture or a clip she cannot offer now: she says plainly why (never pretends, never a turn).
+                if (source is "chat" or "voice" && Intents.MediaKind(turn.Text) is { } kind && _tools.Unavailable(kind) is { } why
+                    && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is null)   // a distress cue always gets the fixed reply first
+                {
+                    MindLog.Write($"turn: media unavailable ({kind})");
+                    Send(new MindMsg { T = "say", Id = id, Text = why, Final = true, Brain = "local" });
+                    return;
+                }
                 // 0.17: the chat window's free words may go online (spec §5); everything else stays local, untouched.
                 if (source == "chat" && turn.Window == true)
                 {
@@ -179,7 +189,7 @@ internal sealed class MindHost : ITurnIO
                     MindLog.Write($"turn: route {(brain == BrainChoice.Online ? "online" : "local")} ({reason})");
                     if (brain == BrainChoice.Online)
                     {
-                        var o = await _online.Turn(MindParts.PromptParts(Store), Store).RunAsync(turn with { Id = id }, _hello, chain, this, cts.Token);
+                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events).RunAsync(turn with { Id = id }, _hello, chain, this, cts.Token);
                         MindLog.Write(o.Answered
                             ? FormattableString.Invariant($"turn: online {o.Provider ?? "fixed"} first={o.FirstMs}ms total={o.TotalMs}ms out={o.OutTokens}")
                             : $"turn: online fell through ({o.LastError ?? "none"}){(o.Note == OnlineTurn.ToldLine ? ", told" : o.Note is not null ? ", offline told" : "")}");
@@ -222,6 +232,7 @@ internal sealed class MindHost : ITurnIO
                         Dropped = kind => MindLog.Write($"turn: dropped {kind}"),
                         Timed = t => _timing = t,   // 0.15.0: where the time went, on the turn's own line
                         MindTools = _tools,         // 0.19: MCP servers he added, image.make, voice.make
+                        ToolEvents = _events,       // 0.20: shared with the online brain
                     };
                     await _runner.RunAsync(turn with { Id = id }, _hello, this, cts.Token);
                 }
@@ -264,6 +275,7 @@ internal sealed class MindHost : ITurnIO
                 await _onlineOps.WaitAsync(_quit.Token);
                 try { await _online.HandleAsync(m, _quit.Token); }
                 finally { _onlineOps.Release(); }
+                if (m.Op is "key" or "forget") _tools.Recheck();   // 0.20: a new or removed Groq key checks the voice again
             }
             catch (OperationCanceledException) { }
             catch (Exception e) { MindLog.Write($"online: {m.Op} failed ({e.GetType().Name})"); _online.SendStatus(); }

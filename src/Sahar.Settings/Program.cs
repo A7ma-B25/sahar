@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Sahar.Core;
 using Sahar.Core.Diagnostics;
 using Sahar.Core.Settings;
@@ -55,6 +56,16 @@ internal static class Program
             // 0.14 «النماذج»: «اختاري ملف» opens Windows' own file dialog for a .gguf.
             MindBridges.PickGguf = () => Task.FromResult(GgufDialog.Pick(window.Hwnd));
             MindBridges.PickExe = () => Task.FromResult(GgufDialog.PickExe(window.Hwnd));
+            // 0.20: Groq's terms page for the voice model, in his browser (the bridge passes only that fixed link). Test
+            // mode opens nothing (CI has no browser): it only says it would.
+            MindBridges.OpenLink = url =>
+            {
+                if (url != Sahar.Core.Mind.Tools.MediaTools.VoiceTermsUrl) return false;
+                SettingsLog.Write("tools: terms link");
+                if (options.TestMode) return true;
+                try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); return true; }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }
+            };
             var web = new WebHost(window, options, bridge);
             bool closing = false;
             window.CloseRequested += async () =>

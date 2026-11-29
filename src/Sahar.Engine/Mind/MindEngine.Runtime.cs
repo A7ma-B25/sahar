@@ -155,6 +155,7 @@ internal sealed partial class MindEngine
         psi.ArgumentList.Add("--parent");
         psi.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (Script is { } script) { psi.ArgumentList.Add("--script"); psi.ArgumentList.Add(script); }
+        if (TestMode) psi.ArgumentList.Add("--test-mode");   // 0.20: her own media checks reach loopback fakes only (never the internet from CI)
         try { _mindProc = Process.Start(psi); }
         catch (Exception e) { Log.Write($"mind: could not start ({e.GetType().Name})"); pipe.Dispose(); return; }
         _starts++;

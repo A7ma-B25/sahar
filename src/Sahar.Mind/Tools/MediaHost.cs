@@ -34,17 +34,39 @@ internal sealed class MediaHost
     /// <summary>Pictures\Sahar (created on first use).</summary>
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Sahar");
 
-    /// <summary>The check on «الأدوات»: a tiny picture is fetched and thrown away. Codes: ok | wait:&lt;s&gt; | offline | failed.</summary>
-    public async Task<string> CheckImageAsync(CancellationToken ct)
+    /// <summary>0.20: the quiet check (by itself at her start, after a change, again later after a failure, or «جرّب»):
+    /// Pollinations' model list — no prompt, no picture, and the 45 s gap stays free. Codes: ok | network | http-NNN.</summary>
+    public async Task<string> CheckImageAsync(CancellationToken ct) => await ListAsync(_images, MediaTools.ImageCheckUri(), null, "image", ct);
+
+    /// <summary>A GET of a list: ok | network | key-bad | http-NNN (logs the code and ms only).</summary>
+    private static async Task<string> ListAsync(HttpClient http, Uri uri, string? key, string kind, CancellationToken ct)
     {
-        var r = await ImageAsync("a small paper star, simple", save: false, ct);
-        return r.Ok ? "ok" : r.Error ?? "failed";
+        var sw = Stopwatch.StartNew();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(20));
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, uri);
+            if (key is not null) req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+            using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+            var code = res.IsSuccessStatusCode ? "ok" : res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden && key is not null ? "key-bad" : MediaTools.HttpCode((int)res.StatusCode);
+            MindLog.Write($"tool: {kind} check {code} {sw.ElapsedMilliseconds}ms");
+            return code;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { MindLog.Write($"tool: {kind} check network (timeout)"); return "network"; }
+        catch (HttpRequestException e) { MindLog.Write($"tool: {kind} check network ({e.HttpRequestError})"); return "network"; }
     }
 
-    public async Task<MindToolResult> ImageAsync(string prompt, bool save, CancellationToken ct)
+    /// <summary><paramref name="progress"/>: inside Pollinations' 45 s gap she waits the rest herself and says so once
+    /// (0.20: his test got a refusal instead).</summary>
+    public async Task<MindToolResult> ImageAsync(string prompt, bool save, Action<string>? progress, CancellationToken ct)
     {
         var since = DateTimeOffset.UtcNow - _lastImage;
-        if (since < ImageGap) return Wait((int)Math.Ceiling((ImageGap - since).TotalSeconds));
+        if (since < ImageGap)
+        {
+            progress?.Invoke(ToolTemplates.ImagePreparing);
+            await Task.Delay(ImageGap - since, ct);
+        }
         var sw = Stopwatch.StartNew();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(Limit);
@@ -54,7 +76,7 @@ internal sealed class MediaHost
             using var res = await _images.GetAsync(MediaTools.ImageUri(prompt, Random.Shared.Next(1, int.MaxValue)), HttpCompletionOption.ResponseHeadersRead, limit.Token);
             MindLog.Write($"tool: image {(int)res.StatusCode} {sw.ElapsedMilliseconds}ms");
             if (res.StatusCode is HttpStatusCode.PaymentRequired or HttpStatusCode.TooManyRequests) return Wait(RetryAfter(res) ?? 45);
-            if (!res.IsSuccessStatusCode) return Fail("failed");
+            if (!res.IsSuccessStatusCode) return Fail(MediaTools.HttpCode((int)res.StatusCode));
             var bytes = await res.Content.ReadAsByteArrayAsync(limit.Token);
             string? ext = bytes is [0xFF, 0xD8, 0xFF, ..] ? "jpg" : bytes is [0x89, 0x50, 0x4E, 0x47, ..] ? "png" : null;
             if (ext is null || bytes.Length > 20 << 20) return Fail("failed");
@@ -66,12 +88,15 @@ internal sealed class MediaHost
         catch (HttpRequestException e) { MindLog.Write($"tool: image offline ({e.HttpRequestError})"); return new(false, "none", ToolTemplates.NoInternet, Error: "offline"); }
     }
 
-    /// <summary>The voice check: one short line (one of the day's requests). Codes: ok | no-key | key-bad | quota | offline | failed.</summary>
-    public async Task<string> CheckVoiceAsync(string? key, CancellationToken ct)
+    /// <summary>The voice check. <paramref name="speak"/>: one short line (one of the day's requests; the only way to learn
+    /// whether he accepted the model's terms) — else Groq's model list (key and network only). Codes: ok | no-key |
+    /// key-bad | terms | quota | network | http-NNN | failed.</summary>
+    public async Task<string> CheckVoiceAsync(string? key, bool speak, CancellationToken ct)
     {
         if (key is null) return "no-key";
+        if (!speak) return await ListAsync(_groq, MediaTools.VoiceCheckUri(), key, "voice", ct);
         var r = await VoiceAsync("أهلين", key, save: false, ct);
-        return r.Ok ? "ok" : r.Error ?? "failed";
+        return r.Ok ? "ok" : r.Error is "offline" or "timeout" ? "network" : r.Error ?? "failed";
     }
 
     public async Task<MindToolResult> VoiceAsync(string text, string? key, bool save, CancellationToken ct)
@@ -105,7 +130,21 @@ internal sealed class MediaHost
                 return new(false, "none", ToolTemplates.VoiceOut, Error: "quota");
             }
             if (res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return new(false, "none", ToolTemplates.ToolFailed, Error: "key-bad");
-            if (!res.IsSuccessStatusCode) return Fail("failed");
+            if (!res.IsSuccessStatusCode)
+            {
+                // 0.20: a 400 may be «accept the model's terms first»: its first 4 KB are read for that word only (never logged).
+                string? answer = null;
+                if (res.StatusCode == HttpStatusCode.BadRequest)
+                {
+                    var buf = new byte[4096];
+                    await using var st = await res.Content.ReadAsStreamAsync(limit.Token);
+                    int got = 0, r;
+                    while (got < buf.Length && (r = await st.ReadAsync(buf.AsMemory(got), limit.Token)) > 0) got += r;
+                    answer = Encoding.UTF8.GetString(buf, 0, got);
+                }
+                var code = MediaTools.VoiceCode((int)res.StatusCode, answer);
+                return new(false, "none", code == "terms" ? ToolTemplates.VoiceTerms : ToolTemplates.ToolFailed, Error: code);
+            }
             var bytes = await res.Content.ReadAsByteArrayAsync(limit.Token);
             if (bytes is not [0x52, 0x49, 0x46, 0x46, ..] || bytes.Length > 30 << 20) return Fail("failed");   // RIFF
             if (!save) return new MindToolResult(true, "voice", ToolTemplates.MindDone(MediaTools.Voice));

@@ -41,6 +41,8 @@ internal static class Program
         try { pipe.Connect(5000); }
         catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException) { MindLog.Write($"mind: no engine pipe ({e.GetType().Name})"); return 3; }
         MindLog.Write($"mind: start {(Arg("--script") is null ? "model" : "script")}");
+        // 0.20: under the UI tests her quiet media checks run only against the loopback fakes (CI never calls Pollinations or Groq).
+        Tools.McpHost.AutoChecks = !args.Contains("--test-mode") || Sahar.Core.Mind.Online.ProviderProfiles.TestBase is not null;
         return new MindHost(pipe, Arg("--script")).RunAsync(parent).GetAwaiter().GetResult();
     }
 }

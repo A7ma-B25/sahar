@@ -44,6 +44,8 @@ public static class ToolTemplates
     public const string ToolTimeout = "الأداة ما ردّت بالوقت.";
     public const string ToolFailed = "الأداة ما زبطت هلق.";
     public const string NoInternet = "ما قدرت أوصل للخدمة هلق.";
+    /// <summary>0.20: Groq answers 400 until he accepts the voice model's terms once (the link is on «الأدوات»).</summary>
+    public const string VoiceTerms = "لازم تقبل شروط نموذج الصوت مرة وحدة بموقع Groq، الرابط بصفحة «الأدوات».";
     public static string ImageWait(int seconds) => $"Pollinations بدها نستنى {Num(seconds)} ثانية قبل الصورة الجاية.";
 
     /// <summary>The ask card's question for a Mind-side tool (spec §8: the image ask says where the prompt goes).</summary>
@@ -69,16 +71,53 @@ public static class ToolTemplates
             var v = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString()! : p.Value.GetRawText();
             v = ToolOutput.Sanitize(v).Replace('\n', ' ').Replace('\t', ' ').Trim();
             if (v.Length > AskValueMax) v = v[..(char.IsHighSurrogate(v[AskValueMax - 2]) ? AskValueMax - 2 : AskValueMax - 1)] + "…";
-            lines.Add(Iso(ToolOutput.Sanitize(p.Name) + ": " + v));
+            lines.Add(ArgLine(ToolOutput.Sanitize(p.Name), v));
         }
         return lines.Count == 0 ? q : q + "\n" + string.Join("\n", lines);
     }
 
     public const int AskValueMax = 120, AskLines = 4;
 
+    /// <summary>0.20: one «key: value» line that reads left to right in her RTL card whatever the value's language: the
+    /// line is LRI…PDI and the value FSI…PDI inside it (his test showed «اهلين يا صديقي :text»).</summary>
+    public static string ArgLine(string key, string value) => "\u2066" + key + ": " + Iso(value) + "\u2069";
+
+    /// <summary>0.20: her line while she waits out Pollinations' gap herself.</summary>
+    public const string ImagePreparing = "لحظة، عم حضّر الرسمة…";
+
+    /// <summary>0.20: an MCP tool that answered with an error (its words are on the card above her line).</summary>
+    public static string ToolErrored(string tool) => $"{Iso(McpParts(tool).Tool)} رجّعت غلط، شوف الكرت فوق";
+
+    /// <summary>0.20: her lines one after another — «، » between plain ones, a space after one that already ends
+    /// (. ! ? … ؟ or an emoji), never ".،".</summary>
+    public static string Join(IEnumerable<string> parts)
+    {
+        var b = new System.Text.StringBuilder();
+        foreach (var raw in parts)
+        {
+            var p = raw.Trim();
+            if (p.Length == 0) continue;
+            if (b.Length > 0)
+            {
+                while (b.Length > 0 && b[^1] == '،') b.Length--;
+                b.Append(Ends(b) ? " " : "، ");
+            }
+            b.Append(p);
+        }
+        return b.ToString();
+    }
+
+    private static bool Ends(System.Text.StringBuilder b)
+    {
+        var s = b.ToString().TrimEnd('\u2069', '\uFE0F');
+        if (s.Length == 0) return true;
+        char c = s[^1];
+        return c is '.' or '!' or '?' or '…' or '؟' || char.IsSurrogate(c) || char.GetUnicodeCategory(c) == UnicodeCategory.OtherSymbol;
+    }
+
     /// <summary>Her line after a Mind-side tool ran well (the card beside it shows the tool's own output).</summary>
     public static string MindDone(ToolSpec spec) =>
-        spec.Name == MediaTools.Image.Name ? "رسمتلك ياها." : spec.Name == MediaTools.Voice.Name ? "عملتلك الملف الصوتي." : $"هاد اللي رجّعته {Iso(McpParts(spec.Name).Tool)}.";
+        spec.Name == MediaTools.Image.Name ? "رسمتلك ياها 🎨" : spec.Name == MediaTools.Voice.Name ? "عملتلك الملف الصوتي 🎙️" : $"هاد اللي رجّعته {Iso(McpParts(spec.Name).Tool)}.";
 
     /// <summary>A Latin name inside her Arabic line, isolated (FSI…PDI) so punctuation stays where it belongs (no «» around
     /// it: mirrored guillemets beside a Latin run came out reversed in the chat).</summary>

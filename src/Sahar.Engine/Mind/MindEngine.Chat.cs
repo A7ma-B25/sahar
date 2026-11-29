@@ -350,10 +350,11 @@ internal sealed partial class MindEngine
                 Chat?.Partial(windowPartial.Length == 0 ? "" : Address.For(Address.You, ChatWords(windowPartial)));
                 break;
             case "say" when m.Final == false && m.Kind == "note" && m.Id is not null && m.Id == _chatTurn && FromWindow(m.Id):
-                // 0.17: «خلّصت طلبات الأونلاين لليوم» before her local answer: a line of its own; the turn goes on.
+                // 0.17: «خلّصت طلبات الأونلاين لليوم» before her local answer (0.20: or «لحظة، عم حضّر الرسمة…» while she
+                // waits for Pollinations): a line of its own; the turn goes on.
                 Chat?.Said(Address.For(Address.You, ChatWords(m.Text ?? "")), brain: "local");
                 Chat?.Thinking(true);
-                Log.Write("mind: online is out for today (told)");
+                Log.Write("mind: a note before her answer (told)");
                 break;
             case "state" when m.Id is not null && m.Id == _chatTurn:
                 if (m.Phase == "thinking") Menu.MindThinking(true);

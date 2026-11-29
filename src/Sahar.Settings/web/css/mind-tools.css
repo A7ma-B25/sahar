@@ -8,6 +8,9 @@
 .tl-name { line-height: 1.4; margin-inline-end: 4px; }
 .tl-hint, .tl-need, .tl-emptyline, .tl-addnote { margin: 0; line-height: 1.6; max-inline-size: 64ch; }
 .tl-need { color: var(--warn); }
+.tl-terms { display: grid; gap: 6px; }
+.tl-terms .desc { margin: 0; }
+.tl-url { direction: ltr; unicode-bidi: isolate; text-align: start; overflow-wrap: anywhere; font-size: 12px; opacity: .85; }
 .tl-actions { padding-block-start: 2px; }
 .tl-grant { inline-size: auto; min-inline-size: 170px; block-size: 34px; font-size: 14px; }
 .tl-result { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }

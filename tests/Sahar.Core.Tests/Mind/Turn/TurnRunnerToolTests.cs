@@ -16,7 +16,13 @@ public sealed class TurnRunnerToolTests
         public readonly List<ToolCall> Calls = [];
         public Func<ToolCall, MindToolResult> Result = c => new MindToolResult(true, "text", "هاد اللي رجّعته «read_file».", Text: "محتوى الملف");
         public IReadOnlyList<ToolSpec> Announced => specs;
-        public Task<MindToolResult> RunAsync(ToolCall call, CancellationToken ct) { Calls.Add(call); return Task.FromResult(Result(call)); }
+        public string? Progress;
+        public Task<MindToolResult> RunAsync(ToolCall call, Action<string> progress, CancellationToken ct)
+        {
+            Calls.Add(call);
+            if (Progress is { } p) progress(p);
+            return Task.FromResult(Result(call));
+        }
     }
 
     private static readonly ToolSpec Read = new("mcp.files.read_file", "بيقرا ملف", [new("path", ArgType.String, true, MaxLength: 200)], ActionClass.B,
@@ -26,7 +32,8 @@ public sealed class TurnRunnerToolTests
     private readonly FakeIO _io = new() { Engine = c => new MindMsg { T = "answer", Id = c.Id, Call = c.Call, Yes = true } };
     private readonly FakeTools _tools = new(Read, MediaTools.Image);
 
-    private TurnRunner Runner() => new(_llm, new FakePrompts(), new FakeStore()) { MindTools = _tools };
+    private readonly ToolEvents _events = new();
+    private TurnRunner Runner() => new(_llm, new FakePrompts(), new FakeStore()) { MindTools = _tools, ToolEvents = _events };
 
     private static MindMsg Hello() => new()
     {
@@ -34,8 +41,8 @@ public sealed class TurnRunnerToolTests
         Caps = new MindCaps(true, true, Sahar.Core.Mind.Memory.MindVoice.Complementary),
     };
 
-    private Task Run(string source = "chat") =>
-        Runner().RunAsync(new MindMsg { T = "turn", Id = "t1", Source = source, Text = "اقرالي الملف", Situation = new Sahar.Core.Mind.Situation("10:12", "fri") }, Hello(), _io, default);
+    private Task Run(string source = "chat", string text = "اقرالي الملف") =>
+        Runner().RunAsync(new MindMsg { T = "turn", Id = "t1", Source = source, Text = text, Situation = new Sahar.Core.Mind.Situation("10:12", "fri") }, Hello(), _io, default);
 
     private const string ReadAct = """{"tool":"mcp.files.read_file","args":{"path":"a.txt"},"why":"طلب"}""";
     private const string ImageAct = """{"tool":"image.make","args":{"prompt_en":"a cat"},"why":"طلب"}""";
@@ -129,7 +136,80 @@ public sealed class TurnRunnerToolTests
         Assert.Single(_llm.Requests);
         var o = _io.Of("tool-out").Single();
         Assert.Equal(("image", "sahar-image-20261128-090507.png"), (o.Kind, o.Data));
-        Assert.Equal("رسمتلك ياها.", _io.Final.Text);
+        Assert.Equal(ToolTemplates.MindDone(MediaTools.Image), _io.Final.Text);
+    }
+
+    // ---- 0.20 ----
+
+    [Fact]
+    public async Task SelfPortrait_CarriesHerLook()
+    {
+        _tools.Result = _ => new MindToolResult(true, "image", ToolTemplates.MindDone(MediaTools.Image), File: "sahar-image-20261129-090507.jpg");
+        _llm.Reply(Decision($"[{ImageAct}]", say: ""));
+        await Run(text: "ارسميلي شكلك");
+        Assert.Equal(MediaTools.SaharLook, _tools.Calls.Single().Args.GetProperty("prompt_en").GetString());
+        Assert.Contains("ghost-like", _io.Of("call").Single().Data);   // the ask card shows what goes out
+    }
+
+    [Fact]
+    public async Task NotASelfPortrait_KeepsHerPrompt()
+    {
+        _tools.Result = _ => new MindToolResult(true, "image", ToolTemplates.MindDone(MediaTools.Image), File: "sahar-image-20261129-090507.jpg");
+        _llm.Reply(Decision($"[{ImageAct}]", say: ""));
+        await Run(text: "ارسميلي قطة");
+        Assert.Equal("a cat", _tools.Calls.Single().Args.GetProperty("prompt_en").GetString());
+    }
+
+    [Fact]
+    public async Task MediaDone_IsTheTemplate()
+    {
+        _tools.Result = _ => new MindToolResult(true, "voice", ToolTemplates.MindDone(MediaTools.Voice), File: "sahar-voice-20261129-090507.wav");
+        _llm.Reply(Decision("""[{"tool":"voice.make","args":{"text":"أهلين"},"why":"طلب"}]""", say: "رح اعملك الملف هلق"));
+        await RunWith(MediaTools.Voice, "اعمليلي ملف صوتي بيقول أهلين");
+        Assert.Equal("عملتلك الملف الصوتي 🎙️", _io.Final.Text);
+    }
+
+    [Fact]
+    public async Task Progress_IsANoteLineBeforeTheResult()
+    {
+        _tools.Progress = "لحظة، عم حضّر الرسمة…";
+        _tools.Result = _ => new MindToolResult(true, "image", ToolTemplates.MindDone(MediaTools.Image), File: "sahar-image-20261129-090507.jpg");
+        _llm.Reply(Decision($"[{ImageAct}]", say: ""));
+        await Run(text: "ارسميلي قطة");
+        var note = _io.Sent.Single(m => m.T == "say" && m.Final == false);
+        Assert.Equal(("note", "لحظة، عم حضّر الرسمة…"), (note.Kind, note.Text));
+        Assert.Equal("رسمتلك ياها 🎨", _io.Final.Text);
+    }
+
+    [Fact]
+    public async Task FinalJoin_NoFullStopThenComma()
+    {
+        int n = 0;
+        _tools.Result = _ => ++n == 1
+            ? new MindToolResult(true, "image", ToolTemplates.MindDone(MediaTools.Image), File: "sahar-image-20261129-090507.jpg")
+            : new MindToolResult(false, "none", ToolTemplates.ImageWait(40), Error: "wait:40");
+        _llm.Reply(Decision($"[{ImageAct},{ImageAct}]", say: "رسمتلك ياها."));
+        await Run(text: "ارسميلي قطتين");
+        Assert.DoesNotContain(".،", _io.Final.Text);
+        Assert.StartsWith("رسمتلك ياها 🎨", _io.Final.Text);
+    }
+
+    [Fact]
+    public async Task ToolEvents_AreRecorded()
+    {
+        _tools.Result = _ => new MindToolResult(false, "text", ToolTemplates.ToolErrored("mcp.files.read_file"), Text: "boom", Error: "tool-error");
+        _llm.Reply(Decision($"[{ReadAct}]", say: ""));
+        await Run();
+        Assert.Contains("استعملت أداة read_file من files ورجّعت غلط", _events.Note());
+        Assert.DoesNotContain("boom", _events.Note());
+        Assert.DoesNotContain("a.txt", _events.Note());
+    }
+
+    private Task RunWith(ToolSpec extra, string text)
+    {
+        var tools = new FakeTools(Read, MediaTools.Image, extra) { Result = _tools.Result };
+        var r = new TurnRunner(_llm, new FakePrompts(), new FakeStore()) { MindTools = tools };
+        return r.RunAsync(new MindMsg { T = "turn", Id = "t1", Source = "chat", Text = text, Situation = new Sahar.Core.Mind.Situation("10:12", "fri") }, Hello(), _io, default);
     }
 
     [Fact]

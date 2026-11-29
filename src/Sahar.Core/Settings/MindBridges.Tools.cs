@@ -11,6 +11,10 @@ public static partial class MindBridges
     /// <summary>The settings app sets this: Windows' open-file dialog for an .exe (null = cancelled).</summary>
     public static Func<Task<string?>>? PickExe { get; set; }
 
+    /// <summary>0.20: the settings app sets this — opens one fixed link in his browser (only
+    /// <see cref="Sahar.Core.Mind.Tools.MediaTools.VoiceTermsUrl"/>: the page never sends an address).</summary>
+    public static Func<string, bool>? OpenLink { get; set; }
+
     private static readonly HashSet<string> ToolOps = new(StringComparer.Ordinal)
     {
         "status", "remove", "enable", "disable", "grant", "sensitive", "approve", "refresh", "media-grant", "check-image", "check-voice",
@@ -81,6 +85,9 @@ public static partial class MindBridges
             var kv = await ctx.Engine.CommandAsync("mind-tools", args);
             return kv is null ? MindBridgeReply.Fail(EngineOff) : new MindBridgeReply(true, _ => { });
         };
+        // 0.20: «افتح صفحة الشروط» → Groq's page for the voice model's terms (a fixed link; nothing from the page).
+        t["mind-tools-terms"] = _ =>
+            Task.FromResult(OpenLink?.Invoke(Sahar.Core.Mind.Tools.MediaTools.VoiceTermsUrl) == true ? new MindBridgeReply(true, _ => { }) : MindBridgeReply.Fail("cancelled"));
         // → {path} (Windows' own dialog; nothing is read here)
         t["mind-tools-pick"] = async _ =>
         {

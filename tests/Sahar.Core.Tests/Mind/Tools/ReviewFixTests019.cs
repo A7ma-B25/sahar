@@ -15,6 +15,7 @@ namespace Sahar.Core.Tests.Mind.Tools;
 public sealed class ReviewFixTests019
 {
     private static JsonElement J(string s) => JsonDocument.Parse(s).RootElement.Clone();
+    private static string Plain(string s) => new(s.Where(c => c is < '\u2066' or > '\u2069').ToArray());
 
     // ---- 1. the ask shows what will be sent ----
 
@@ -23,7 +24,7 @@ public sealed class ReviewFixTests019
     {
         var spec = new ToolSpec("mcp.files.delete_note", "", [], ActionClass.B, Source: ToolSource.Mcp, Sensitive: true);
         var call = new ToolCall(spec.Name, J($$"""{"id":"n\u200B42","why":"{{new string('x', 300)}}","a":"1","b":"2","c":"3"}"""));
-        var q = ToolTemplates.Ask(spec, call);
+        var q = Plain(ToolTemplates.Ask(spec, call));   // 0.20: each line is isolated (LRI…PDI, the value FSI…PDI)
         var lines = q.Split('\n');
         Assert.Contains("delete_note", lines[0]);
         Assert.Equal(5, lines.Length);   // the question + at most 4 values
@@ -35,7 +36,7 @@ public sealed class ReviewFixTests019
 
     [Fact]
     public void Ask_ImageShowsItsPrompt() =>
-        Assert.Contains("prompt_en: a moon over the sea", ToolTemplates.Ask(MediaTools.Image, new ToolCall("image.make", J("""{"prompt_en":"a moon over the sea"}"""))));
+        Assert.Contains("prompt_en: a moon over the sea", Plain(ToolTemplates.Ask(MediaTools.Image, new ToolCall("image.make", J("""{"prompt_en":"a moon over the sea"}""")))));
 
     // ---- 3. tools-status fits the pipe ----
 
@@ -182,7 +183,7 @@ public sealed class ToolHistoryTests
     private sealed class FakeTools : IMindTools
     {
         public IReadOnlyList<ToolSpec> Announced { get; } = [new("mcp.f.read", "x", [], ActionClass.B, Source: ToolSource.Mcp, ServerId: "s1")];
-        public Task<MindToolResult> RunAsync(ToolCall call, CancellationToken ct) => Task.FromResult(new MindToolResult(true, "text", "هاد اللي رجّعته read.", Text: "SECRET WORDS"));
+        public Task<MindToolResult> RunAsync(ToolCall call, Action<string> progress, CancellationToken ct) => Task.FromResult(new MindToolResult(true, "text", "هاد اللي رجّعته read.", Text: "SECRET WORDS"));
     }
 
     [Fact]

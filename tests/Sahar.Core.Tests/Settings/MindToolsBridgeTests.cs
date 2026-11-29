@@ -79,6 +79,22 @@ public sealed class MindToolsBridgeTests : IDisposable
         Assert.Equal("engine-off", r.GetProperty("error").GetString());
     }
 
+    [Fact]
+    public async Task TermsLink_OpensOnlyGroqsFixedPage()
+    {
+        var opened = new List<string>();
+        var before = MindBridges.OpenLink;
+        MindBridges.OpenLink = u => { opened.Add(u); return true; };
+        try
+        {
+            var r = await Ask("""{"id":1,"type":"mind-tools-terms","url":"https://evil.example/"}""");
+            Assert.True(r.GetProperty("ok").GetBoolean());
+            Assert.Equal(["https://console.groq.com/playground?model=canopylabs/orpheus-arabic-saudi"], opened);
+            Assert.Empty(_engine.Calls);
+        }
+        finally { MindBridges.OpenLink = before; }
+    }
+
     private sealed class Engine : IEngineLink
     {
         public bool Running { get; set; } = true;
