@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- 0.21 «باب Claude»: the stdio MCP server Claude starts. No logic: each tool is one line on her link pipe. -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <AssemblyName>Sahar.Link</AssemblyName>
+    <RootNamespace>Sahar.Link</RootNamespace>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Sahar.Core\Sahar.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The official MCP C# SDK, server side (pinned; the AOT gate checks zero trim/AOT warnings). -->
+    <PackageReference Include="ModelContextProtocol.Core" Version="[2.4.0]" />
+  </ItemGroup>
+</Project>
