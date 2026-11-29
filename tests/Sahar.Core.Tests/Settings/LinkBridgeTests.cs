@@ -86,6 +86,53 @@ public sealed class LinkBridgeTests : IDisposable
         Assert.False(none.TryGetProperty("config", out _));   // no Sahar.Link.exe beside her: no copy button
     }
 
+    // ---- 0.21.1: the Claude extension (Sahar.mcpb beside her) ----
+
+    private readonly List<(string Verb, string Path)> _shell = [];
+
+    private SettingsBridge Shell(string engine) => new(Path.Combine(_dir, "settings.json"), new Engine(this), new NoLocator(), () => Now, _dir)
+    {
+        EnginePath = engine,
+        OpenFile = p => { _shell.Add(("open", p)); return true; },
+        ShowFile = p => { _shell.Add(("show", p)); return true; },
+    };
+
+    [Fact]
+    public async Task Mcpb_Status_SaysWhetherTheExtensionIsBesideHer()
+    {
+        var engine = Path.Combine(_dir, "Sahar.Engine.exe");
+        Assert.False((await Ask("""{"id":1,"type":"link-status"}""", engine)).GetProperty("mcpb").GetBoolean());
+        File.WriteAllText(Path.Combine(_dir, "Sahar.mcpb"), "x");
+        Assert.True((await Ask("""{"id":2,"type":"link-status"}""", engine)).GetProperty("mcpb").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Mcpb_OpenAndShow_TheInstalledFileOnly_NeverWritesClaudesFiles()
+    {
+        var engine = Path.Combine(_dir, "Sahar.Engine.exe");
+        var mcpb = Path.Combine(_dir, "Sahar.mcpb");
+        File.WriteAllText(mcpb, "x");
+        var b = Shell(engine);
+        var before = Directory.GetFiles(_dir).Order().ToList();
+        var open = JsonDocument.Parse(await b.HandleAsync("""{"id":1,"type":"link-mcpb","action":"open","path":"C:\\evil.exe"}""")).RootElement;
+        Assert.True(open.GetProperty("ok").GetBoolean());
+        var show = JsonDocument.Parse(await b.HandleAsync("""{"id":2,"type":"link-mcpb","action":"show"}""")).RootElement;
+        Assert.True(show.GetProperty("ok").GetBoolean());
+        Assert.Equal([("open", mcpb), ("show", mcpb)], _shell);   // the page names no path: only hers is opened
+        var junk = JsonDocument.Parse(await b.HandleAsync("""{"id":3,"type":"link-mcpb","action":"run"}""")).RootElement;
+        Assert.False(junk.GetProperty("ok").GetBoolean());
+        Assert.Equal(before, Directory.GetFiles(_dir).Order().ToList());   // nothing written (Claude's config least of all)
+    }
+
+    [Fact]
+    public async Task Mcpb_Missing_IsRefused_NothingOpened()
+    {
+        var b = Shell(Path.Combine(_dir, "Sahar.Engine.exe"));
+        var r = JsonDocument.Parse(await b.HandleAsync("""{"id":1,"type":"link-mcpb","action":"open"}""")).RootElement;
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Empty(_shell);
+    }
+
     private sealed class Engine(LinkBridgeTests t) : IEngineLink
     {
         public bool Running => true;

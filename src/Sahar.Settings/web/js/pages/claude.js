@@ -1,7 +1,7 @@
 // 0.21 «باب Claude» (spec 2026-11-29 §3, §6): the door's three levels, each with one plain sentence; the try level's
 // countdown; «متصل هلق»; what it can never do; and the block for Claude's own settings with his real path (copied, never
 // written into Claude's config by her). The level is its own bridge message (never a settings key).
-import { h, title, sub, section, group, note, ghost } from '../controls.js';
+import { h, title, sub, section, group, note, ghost, pri } from '../controls.js';
 import { getLang } from '../i18n.js';
 import { toArabicIndic } from '../digits.js';
 import { chip } from '../mind-ui.js';
@@ -11,7 +11,7 @@ import { startPoll, stopPoll } from '../poll.js';
 
 const LEVELS = [['Off', 'off', 'lkOff', 'lkOffHint'], ['See', 'see', 'lkSee', 'lkSeeHint'], ['Try', 'try', 'lkTry', 'lkTryHint']];
 const num = (s) => (getLang() === 'ar' ? toArabicIndic(String(s)) : String(s));
-let status = { connected: false, config: null, engine: true };
+let status = { connected: false, config: null, engine: true, mcpb: false };
 
 export function leave() { stopPoll('link'); }
 
@@ -31,7 +31,7 @@ export async function render({ S, tx, ask }) {
   leave();
   const level = S.value.linkLevel || 'Off';
   const r = await ask('link-status');
-  if (r && r.ok) status = { connected: !!r.connected, config: r.config || null, engine: r.engine !== false };
+  if (r && r.ok) status = { connected: !!r.connected, config: r.config || null, engine: r.engine !== false, mcpb: !!r.mcpb };
   const live = h('div', { class: 'lk-live', id: 'lk-live', 'aria-live': 'polite' });
 
   function drawLive() {
@@ -81,18 +81,35 @@ export async function render({ S, tx, ask }) {
     }
     copied.textContent = ok ? tx('lkCopied') : '';
   }, { id: 'lk-copy' });
-  const setup = status.config
-    ? group(h('div', { class: 'lk-setup' },
-      h('p', { class: 'desc', text: tx('lkHow1') }),
-      h('p', { class: 'desc', text: tx('lkHow2') }),
-      h('pre', { class: 'lk-json', dir: 'ltr', id: 'lk-json', text: status.config }),
-      h('div', { class: 'btn-row' }, copy, copied)))
+  // 0.21.1: the new way — Claude Desktop's own install dialog for her Sahar.mcpb (an MCP Bundle); the hand-pasted JSON
+  // stays behind «طريقة يدوية». Nothing here writes Claude's files.
+  const said = h('span', { class: 'desc', id: 'lk-add-said', 'aria-live': 'polite' });
+  async function shell(action) {
+    const res = await ask('link-mcpb', { action });
+    said.textContent = res && res.ok ? (action === 'open' ? tx('lkAdded') : '') : tx('lkAddFailed');
+  }
+  const extension = status.mcpb
+    ? [h('div', { class: 'btn-row' }, pri(tx('lkAdd'), () => shell('open'), { id: 'lk-add' }), said),
+      h('div', { class: 'btn-row lk-drag-row' }, h('p', { class: 'desc', id: 'lk-drag', text: tx('lkDrag') }), ghost(tx('lkShow'), () => shell('show'), { id: 'lk-show' }))]
+    : [note(tx('lkNoMcpb'))];
+  const manual = status.config
+    ? h('details', { class: 'lk-manual', id: 'lk-manual' },
+      h('summary', { text: tx('lkManual') }),
+      h('div', { class: 'lk-manual-body' },
+        h('p', { class: 'desc', text: tx('lkHow1') }),
+        h('p', { class: 'desc', text: tx('lkHow2') }),
+        h('pre', { class: 'lk-json', dir: 'ltr', id: 'lk-json', text: status.config }),
+        h('div', { class: 'btn-row' }, copy, copied)))
     : note(tx('lkNoExe'));
+  const setup = group(h('div', { class: 'lk-setup' },
+    ...extension,
+    h('p', { class: 'desc', id: 'lk-dup', text: tx('lkDup') }),
+    manual));
 
   drawLive();
   startPoll('link', async () => {
     const s = await ask('link-status');
-    if (s && s.ok) status = { connected: !!s.connected, config: s.config || status.config, engine: s.engine !== false };
+    if (s && s.ok) status = { connected: !!s.connected, config: s.config || status.config, engine: s.engine !== false, mcpb: !!s.mcpb };
     drawLive();
   });
 

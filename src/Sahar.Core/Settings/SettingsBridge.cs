@@ -65,6 +65,11 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
     /// whether it is on the Desktop, or null).</summary>
     public Func<(string Name, bool OnDesktop)?>? DiagLocal { get; init; }
 
+    /// <summary>0.21.1: the shell's open verb on a file (Claude Desktop shows its extension install dialog for a .mcpb).</summary>
+    public Func<string, bool>? OpenFile { get; init; }
+    /// <summary>0.21.1: Explorer with the file selected (to drag it onto Claude → Settings → Extensions).</summary>
+    public Func<string, bool>? ShowFile { get; init; }
+
     private static readonly Prayer.Prayer[] Five =
         [Prayer.Prayer.Fajr, Prayer.Prayer.Dhuhr, Prayer.Prayer.Asr, Prayer.Prayer.Maghrib, Prayer.Prayer.Isha];
 
@@ -99,6 +104,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
                 "persona-restore" => Persona(id, "persona-restore", p => p.Restore()),
                 "link-level" => await LinkLevel(id, req),
                 "link-status" => await LinkStatus(id),
+                "link-mcpb" => LinkMcpb(id, req),
                 "page-shown" => await PageShown(id, req),
                 _ when type.StartsWith("mind-", StringComparison.Ordinal) => await Mind(id, type, req),
                 _ => Reply(id, "error", w => Fail(w, "bad-type")),
@@ -260,9 +266,25 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
         return Reply(id, "link-status", w =>
         {
             w.WriteBoolean("engine", kv is not null);
+            w.WriteBoolean("mcpb", McpbPath() is not null);
             w.WriteBoolean("connected", kv?.GetValueOrDefault("connected") == "true");
             if (there) w.WriteString("config", Link.LinkConfig.Json(exe!));
         }, true);
+    }
+
+    /// <summary>0.21.1: Sahar.mcpb beside her engine (the setup and the zip put it there), or null.</summary>
+    private string? McpbPath() =>
+        EnginePath is { } e && Path.Combine(Path.GetDirectoryName(e)!, Link.LinkConfig.McpbName) is var p && File.Exists(p) ? p : null;
+
+    /// <summary>0.21.1 «ضيف سحر لـ Claude»: opens (or shows in Explorer) her own Sahar.mcpb — never a path from the page, and
+    /// never a write to Claude's files: Claude Desktop's own dialog installs it.</summary>
+    private string LinkMcpb(long? id, JsonElement req)
+    {
+        var action = req.TryGetProperty("action", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() : null;
+        var run = action switch { "open" => OpenFile, "show" => ShowFile, _ => null };
+        if (run is null) return Reply(id, "link-mcpb", w => Fail(w, SettingsPatch.BadValue));
+        if (McpbPath() is not { } path) return Reply(id, "link-mcpb", w => Fail(w, "no-mcpb"));
+        return Reply(id, "link-mcpb", _ => { }, run(path));
     }
 
     /// <summary>The weather goes back to the prayer place (owner ruling 4): its own city is forgotten.</summary>

@@ -63,6 +63,10 @@ internal static class Program
                 EnginePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Sahar.Engine.exe")) is var exe && File.Exists(exe) ? exe : null,
                 // 0.15 T7: «ابعت سجلّي» works without her too.
                 DiagLocal = () => Diag.Make(options.TestMode),
+                // 0.21.1 «ضيف سحر لـ Claude»: the shell opens her Sahar.mcpb (Claude Desktop shows its install dialog), or
+                // Explorer shows it to drag. She never writes Claude's files. Test mode opens nothing (no Claude in CI).
+                OpenFile = path => Shell("open", options.TestMode, () => new ProcessStartInfo(path) { UseShellExecute = true, Verb = "open" }),
+                ShowFile = path => Shell("show", options.TestMode, () => new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = false }),
             };
             // 0.14 «النماذج»: «اختاري ملف» opens Windows' own file dialog for a .gguf.
             MindBridges.PickGguf = () => Task.FromResult(GgufDialog.Pick(window.Hwnd));
@@ -129,6 +133,19 @@ internal static class Program
         finally
         {
             mutex.ReleaseMutex();
+        }
+    }
+
+    /// <summary>0.21.1: one shell action on her own Sahar.mcpb; settings.log gets the action only (never the path).</summary>
+    private static bool Shell(string what, bool testMode, Func<ProcessStartInfo> psi)
+    {
+        SettingsLog.Write($"link: extension {what}{(testMode ? " (test)" : "")}");
+        if (testMode) return true;
+        try { Process.Start(psi())?.Dispose(); return true; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)
+        {
+            SettingsLog.Write($"link: extension {what} failed ({Sahar.Core.Diagnostics.LogRules.Kind(e)})");
+            return false;
         }
     }
 }

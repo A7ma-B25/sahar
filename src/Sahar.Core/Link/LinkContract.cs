@@ -149,6 +149,8 @@ public static class LinkArgs
 public static class LinkConfig
 {
     public const string ExeName = "Sahar.Link.exe";
+    /// <summary>0.21.1: the MCP Bundle (Claude extension) the setup and the zip put beside her.</summary>
+    public const string McpbName = "Sahar.mcpb";
 
     public static string Json(string exePath)
     {

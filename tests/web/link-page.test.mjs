@@ -109,7 +109,44 @@ test('link page: a level she did not take now is told, never shown as done (0.21
   assert.equal(text(byId(ok.roots, 'lk-applied')), '');
 });
 
+test('link page (0.21.1): «ضيف سحر لـ Claude» opens her Sahar.mcpb; the drag line shows it; the manual way is folded away', async () => {
+  const { roots, asks } = await draw({ linkLevel: 'See' }, { connected: false, config: CONFIG, mcpb: true });
+  const add = byId(roots, 'lk-add');
+  assert.ok(add);
+  assert.match(add.className, /\bpri\b/);
+  assert.equal(add.textContent, 'ضيف سحر لـ Claude');
+  add.click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(asks.find((a) => a[0] === 'link-mcpb'), ['link-mcpb', { action: 'open' }]);
+  assert.equal(text(byId(roots, 'lk-drag')), 'أو اسحب الملف Sahar.mcpb لـ Claude ← الإعدادات ← Extensions');
+  byId(roots, 'lk-show').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(asks.filter((a) => a[0] === 'link-mcpb').map((a) => a[1].action), ['open', 'show']);
+  assert.equal(text(byId(roots, 'lk-dup')), 'إذا كنت ضايف سحر بالطريقة اليدوية قبل، شيلها من ملف Claude لتجنّب نسختين');
+  const manual = byId(roots, 'lk-manual');
+  assert.equal(manual.tagName, 'DETAILS');
+  assert.ok(!('open' in manual.attrs));   // folded
+  assert.match(text(manual), /طريقة يدوية/);
+  assert.ok([...walk(manual)].some((e) => e.id === 'lk-json'));
+  assert.ok([...walk(manual)].some((e) => e.id === 'lk-copy'));
+  assert.ok(!asks.some((a) => a[0] === 'set'));   // never a write anywhere
+});
+
+test('link page (0.21.1): without Sahar.mcpb beside her there is no add button (hidden, not greyed); a failed open is said', async () => {
+  const none = await draw({ linkLevel: 'See' }, { connected: false, config: CONFIG, mcpb: false });
+  assert.ok(!byId(none.roots, 'lk-add'));
+  assert.ok(!byId(none.roots, 'lk-show'));
+  assert.ok(all(none.roots).some((e) => e.textContent === tx('lkNoMcpb')));
+  const S = { value: { linkLevel: 'See' } };
+  const ask = async (type) => (type === 'link-status' ? { ok: true, engine: true, config: CONFIG, mcpb: true } : { ok: false });
+  const roots = await page.render({ S, tx, ask });
+  page.leave();
+  byId(roots, 'lk-add').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(text(byId(roots, 'lk-add-said')), tx('lkAddFailed'));
+});
+
 test('link page: en mirrors every new word', () => {
-  for (const k of ['lkNotApplied', 'lkCapture', 'lkNeverList']) assert.ok(strings.en[k], k);
+  for (const k of ['lkNotApplied', 'lkCapture', 'lkNeverList', 'lkAdd', 'lkDrag', 'lkShow', 'lkDup', 'lkManual', 'lkNoMcpb', 'lkAddFailed', 'lkAdded']) assert.ok(strings.en[k], k);
   assert.equal(strings.en.lkNeverList.split('|').length, strings.ar.lkNeverList.split('|').length);
 });
