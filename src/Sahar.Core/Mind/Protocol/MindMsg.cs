@@ -67,6 +67,9 @@ public sealed record MindMsg
     public string? Brain { get; init; }
     /// <summary>turn: he typed it in the chat window (only those may go online).</summary>
     public bool? Window { get; init; }
+    /// <summary>0.21 turn: a line of the «تجربة Claude 🔗» conversation — never learned from (no proposals, no history in
+    /// or out, no personal block): Claude's words are not his.</summary>
+    public bool? Link { get; init; }
     /// <summary>online-status: the providers, keys present, today's quota, the last key test and bench.</summary>
     public OnlineInfo? Online { get; init; }
 

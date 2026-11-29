@@ -55,7 +55,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
     public const string Unreadable = "unreadable";
 
     /// <summary>The pages shown (plan Ruling 1: الأصوات and Claude Code stay hidden until they work).</summary>
-    public static IReadOnlyList<string> Pages { get; } = ["sahar", "menu", "brain", "persona", "online", "tools", "models", "you", "today", "prayer", "listen", "activities", "general", "privacy", "about"];
+    public static IReadOnlyList<string> Pages { get; } = ["sahar", "menu", "brain", "persona", "online", "tools", "models", "you", "today", "prayer", "listen", "activities", "general", "privacy", "claude", "about"];
 
     /// <summary>0.13: the engine's exe (Claude Code's hooks run it) and Claude Code's settings file.</summary>
     public string? EnginePath { get; init; }
@@ -97,6 +97,8 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
                 "persona-get" => Persona(id, "persona-get", null),
                 "persona-save" => PersonaSave(id, req),
                 "persona-restore" => Persona(id, "persona-restore", p => p.Restore()),
+                "link-level" => await LinkLevel(id, req),
+                "link-status" => await LinkStatus(id),
                 _ when type.StartsWith("mind-", StringComparison.Ordinal) => await Mind(id, type, req),
                 _ => Reply(id, "error", w => Fail(w, "bad-type")),
             };
@@ -211,6 +213,35 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
         }
         bool linked = Activities.ClaudeLinkFile.Linked(ClaudeSettingsPath, EnginePath);
         return Reply(id, type, w => w.WriteBoolean("linked", linked), true);
+    }
+
+    // ---- 0.21 «باب Claude» ----
+
+    /// <summary>The door's level, chosen on its page: its own message (never a settings.set key, so neither her tools nor
+    /// the link can change it). «يشوف ويجرّب» gets its 2-hour deadline here.</summary>
+    private async Task<string> LinkLevel(long? id, JsonElement req)
+    {
+        var level = Link.LinkLevels.Parse(req.TryGetProperty("level", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null);
+        if (level is not { } chosen) return Reply(id, "link-level", w => Fail(w, SettingsPatch.BadValue));
+        if (!SettingsStore.TryUpdate(settingsPath, s => Link.LinkLevels.Choose(s, chosen, now()), out var saved))
+            return Reply(id, "link-level", w => Fail(w, Unreadable));
+        await engine.ReloadAsync();
+        return Reply(id, "link-level", w => Value(w, saved!), true);
+    }
+
+    /// <summary>{connected, config (the JSON for Claude's settings with his real path, or absent when Sahar.Link.exe is not
+    /// beside her)}.</summary>
+    private async Task<string> LinkStatus(long? id)
+    {
+        var kv = await engine.CommandAsync("link-status", null);
+        var exe = EnginePath is { } e ? Path.Combine(Path.GetDirectoryName(e)!, Link.LinkConfig.ExeName) : null;
+        bool there = exe is not null && File.Exists(exe);
+        return Reply(id, "link-status", w =>
+        {
+            w.WriteBoolean("engine", kv is not null);
+            w.WriteBoolean("connected", kv?.GetValueOrDefault("connected") == "true");
+            if (there) w.WriteString("config", Link.LinkConfig.Json(exe!));
+        }, true);
     }
 
     /// <summary>The weather goes back to the prayer place (owner ruling 4): its own city is forgotten.</summary>

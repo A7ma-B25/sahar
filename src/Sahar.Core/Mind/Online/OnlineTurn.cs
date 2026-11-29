@@ -57,8 +57,9 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         if (usable.Count == 0) return new(false, null, OnlineErrors.Quota, AllOut(chain) && state.TellOnce() ? ToldLine : null, 0, 0, 0);
         io.Send(new MindMsg { T = "state", Id = id, Phase = "thinking" });
         var persona = prompts.Persona(hello.Caps?.Voice ?? MindVoice.Complementary, hello.Address ?? new MindAddress(Settings.Gender.Unknown, null));
-        var personal = OnlinePolicy.Personal(store, line, PromptBuilder.PersonalTokens);
-        var onlinePairs = history.Recent().Where(t => t.Brain == "online").ToList();
+        bool link = turn.Link == true;   // 0.21: the link conversation: nothing of his in, nothing kept
+        var personal = link ? "" : OnlinePolicy.Personal(store, line, PromptBuilder.PersonalTokens);
+        var onlinePairs = link ? [] : history.Recent().Where(t => t.Brain == "online").ToList();
         using var cap = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cap.CancelAfter(FirstWordCap);
         bool firstWord = false;
@@ -98,7 +99,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                     if (said.Length == 0) { last = OnlineErrors.BadOutput; Log?.Invoke($"{p.Id} {last}"); break; }
                     var guarded = Guard(said, english);
                     io.Send(new MindMsg { T = "say", Id = id, Text = guarded.Text, Mood = guarded.Mood, Final = true, Brain = "online" });
-                    history.Add(line, guarded.Text ?? said, "online");
+                    if (!link) history.Add(line, guarded.Text ?? said, "online");
                     return new(true, p.Id, null, null, first < 0 ? (int)sw.ElapsedMilliseconds : first, (int)sw.ElapsedMilliseconds, reply.OutputTokens);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested && cap.IsCancellationRequested)

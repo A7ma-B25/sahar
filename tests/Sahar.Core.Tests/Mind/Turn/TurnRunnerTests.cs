@@ -70,7 +70,8 @@ public sealed class TurnRunnerTests
         public bool Edit(string id, string text) => false;
         public bool Reject(string id) => false;
         public bool Delete(string id) => false;
-        public IReadOnlyList<ProfileItem> ForPrompt(string line, int maxTokens) => [];
+        public readonly List<ProfileItem> Known = [];   // 0.21: what the personal block would carry
+        public IReadOnlyList<ProfileItem> ForPrompt(string line, int maxTokens) => Known;
         public IReadOnlyList<MemoryItem> Memories(string? search = null) => [];
         public MemoryItem AddMemory(string text, MemoryKind kind, Sensitivity sensitive = Sensitivity.None) => throw new NotSupportedException();
         public bool DeleteMemory(string id) => false;

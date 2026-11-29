@@ -37,6 +37,7 @@ public static class SettingsChanges
             || a.MindCustomUrl != b.MindCustomUrl || a.MindCustomModel != b.MindCustomModel || a.MindChatBrain != b.MindChatBrain
             || !SameItems(a.MindOnlineKeys, b.MindOnlineKeys)) list.Add("mind");
         if (a.AllowCapture != b.AllowCapture) list.Add("capture");
+        if (a.LinkLevel != b.LinkLevel || a.LinkTryUntil != b.LinkTryUntil) list.Add("link");   // 0.21 «باب Claude»
         return list;
     }
 

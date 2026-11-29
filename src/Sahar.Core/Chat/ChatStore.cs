@@ -47,6 +47,9 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
 
     public static string FileName(string id) => "chat-" + id;
 
+    /// <summary>0.21 «باب Claude»: the conversation Claude's lines go to («تجربة Claude 🔗»); never learned from.</summary>
+    public const string LinkId = "claude-link";
+
     private sealed class Conversation
     {
         public string Id { get; set; } = "";
@@ -118,8 +121,10 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         bool fresh = false;
         if (id is null || !all.TryGetValue(id, out var c))
         {
-            id = NewId();
-            c = new Conversation { Id = id, Created = m.At };
+            // 0.21: the link conversation keeps its own id and name (one, created on first use).
+            bool link = id == LinkId;
+            id = link ? LinkId : NewId();
+            c = new Conversation { Id = id, Created = m.At, Title = link ? Sahar.Core.Link.LinkWords.ConversationTitle : "", Named = link };
             all[id] = c;
             fresh = true;
         }

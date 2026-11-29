@@ -1,0 +1,79 @@
+using System.Text.Json;
+using Sahar.Core.Link;
+using Sahar.Core.Settings;
+
+namespace Sahar.Core.Tests.Settings;
+
+/// <summary>0.21 «باب Claude» page: the level is its own message (try gets 2 hours), and the status carries the JSON for
+/// Claude's settings with the real path beside the engine.</summary>
+public sealed class LinkBridgeTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("sahar-lb-").FullName;
+    private static readonly DateTimeOffset Now = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
+    private bool _connected;
+    private int _reloads;
+
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    private SettingsBridge Bridge(string? engine = null) =>
+        new(Path.Combine(_dir, "settings.json"), new Engine(this), new NoLocator(), () => Now, _dir) { EnginePath = engine };
+
+    private async Task<JsonElement> Ask(string json, string? engine = null) => JsonDocument.Parse(await Bridge(engine).HandleAsync(json)).RootElement.Clone();
+
+    [Fact]
+    public async Task Level_Try_GetsTwoHours_AndReloads()
+    {
+        var r = await Ask("""{"id":1,"type":"link-level","level":"try"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        var s = SettingsStore.Load(Path.Combine(_dir, "settings.json"));
+        Assert.Equal((LinkLevel.Try, (DateTimeOffset?)Now.AddHours(2)), (s.LinkLevel, s.LinkTryUntil));
+        Assert.Equal("Try", r.GetProperty("value").GetProperty("linkLevel").GetString());
+        Assert.Equal(1, _reloads);
+        await Ask("""{"id":2,"type":"link-level","level":"off"}""");
+        s = SettingsStore.Load(Path.Combine(_dir, "settings.json"));
+        Assert.Equal((LinkLevel.Off, (DateTimeOffset?)null), (s.LinkLevel, s.LinkTryUntil));
+    }
+
+    [Fact]
+    public async Task Level_Junk_Refused()
+    {
+        var r = await Ask("""{"id":1,"type":"link-level","level":"Try2"}""");
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal(0, _reloads);
+        var set = await Ask("""{"id":2,"type":"set","key":"linkLevel","value":"Try"}""");   // never through the generic edit
+        Assert.False(set.GetProperty("ok").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Status_CarriesConnectedAndTheConfigWithTheRealPath()
+    {
+        var engine = Path.Combine(_dir, "Sahar.Engine.exe");
+        File.WriteAllText(Path.Combine(_dir, "Sahar.Link.exe"), "x");
+        _connected = true;
+        var r = await Ask("""{"id":1,"type":"link-status"}""", engine);
+        Assert.True(r.GetProperty("connected").GetBoolean());
+        using var cfg = JsonDocument.Parse(r.GetProperty("config").GetString()!);
+        Assert.Equal(Path.Combine(_dir, "Sahar.Link.exe"), cfg.RootElement.GetProperty("mcpServers").GetProperty("sahar").GetProperty("command").GetString());
+        File.Delete(Path.Combine(_dir, "Sahar.Link.exe"));
+        var none = await Ask("""{"id":2,"type":"link-status"}""", engine);
+        Assert.False(none.TryGetProperty("config", out _));   // no Sahar.Link.exe beside her: no copy button
+    }
+
+    private sealed class Engine(LinkBridgeTests t) : IEngineLink
+    {
+        public bool Running => true;
+        public Task<bool> ReloadAsync(bool askHello = false) { t._reloads++; return Task.FromResult(true); }
+        public Task<(bool Ok, string? Reason)> TryShortcutAsync(string value) => Task.FromResult((true, (string?)null));
+        public Task<CityResult> FindCityAsync(string text) => Task.FromResult(new CityResult(null, null));
+        public Task<bool> ClearClipboardAsync() => Task.FromResult(true);
+        public Task<EraseOutcome?> EraseAllAsync() => Task.FromResult<EraseOutcome?>(new EraseOutcome([], true));
+        public Task<IReadOnlyDictionary<string, string>?> CommandAsync(string name, Dictionary<string, string>? args) =>
+            Task.FromResult<IReadOnlyDictionary<string, string>?>(name == "link-status"
+                ? new Dictionary<string, string> { ["connected"] = t._connected ? "true" : "false" } : null);
+    }
+
+    private sealed class NoLocator : ILocator
+    {
+        public Task<(double Lat, double Lon)?> LocateAsync() => Task.FromResult<(double, double)?>(null);
+    }
+}

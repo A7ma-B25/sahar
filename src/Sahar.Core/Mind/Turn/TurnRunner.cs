@@ -83,6 +83,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         var id = turn.Id ?? "";
         var source = turn.Source ?? "chat";
         bool chat = source is "chat" or "voice" or "draft";
+        bool link = turn.Link == true;   // 0.21: the «تجربة Claude 🔗» conversation is never learned from
         var line = turn.Text ?? "";
         io.Send(new MindMsg { T = "state", Id = id, Phase = "thinking" });
         try
@@ -90,7 +91,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             if (chat && prompts.Distress(line) is { } distress)
             {
                 var text = distress.Help.Count > 0 ? distress.Text + "\n" + string.Join("\n", distress.Help) : distress.Text;
-                _distressAt = Now();
+                if (!link) _distressAt = Now();   // 0.21: Claude's words never give him a quiet day
                 io.Send(new MindMsg { T = "say", Id = id, Text = text, Mood = "distress", Final = true });
                 return;
             }
@@ -98,10 +99,10 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             var tools = Tools(hello, source);
             var registry = MindParts.ToolRegistry(tools);
             var schema = registry.DecisionSchema();
-            var messages = PromptBuilder.Build(Prefix(hello, source, tools), source == "draft" ? [] : Recent(),
-                chat || source == "initiative" ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line);
+            var messages = PromptBuilder.Build(Prefix(hello, source, tools), source == "draft" || link ? [] : Recent(),
+                (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line);
             var budget = source == "reflect" ? ReflectBudget : ChatBudget;
-            bool learn = hello.Caps?.Learn != false && !(_distressAt is { } at && Now() - at < DistressQuiet);
+            bool learn = !link && hello.Caps?.Learn != false && !(_distressAt is { } at && Now() - at < DistressQuiet);
             var clock = new Stopwatch();
             var outcomes = new List<Outcome>();
             int calls = 0, steps = 0, promptTokens = 0, outTokens = 0, mindRuns = 0;
@@ -281,7 +282,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             var final = Final(say, outcomes, invalid);
             if (final == ToolTemplates.NothingDone) Dropped?.Invoke("claims-undone");
             if (chat && final.Trim().Length == 0) { Dropped?.Invoke("empty-say"); final = ToolTemplates.BadOutput; }   // he asked: never silence
-            if (chat && source != "draft" && !Fallback(final)) Keep(line, keepInstead ?? final);
+            if (chat && source != "draft" && !link && !Fallback(final)) Keep(line, keepInstead ?? final);
             io.Send(new MindMsg { T = "say", Id = id, Text = final, Mood = mood, Final = true, Risk = risk });
             if (firstWord < 0) firstWord = turnClock.ElapsedMilliseconds;
             Report();

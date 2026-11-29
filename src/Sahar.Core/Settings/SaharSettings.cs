@@ -141,4 +141,9 @@ public sealed record SaharSettings
     /// <summary>0.17: which providers have a key sealed in her box (flags only, written by the engine from the Mind's
     /// status; never the keys themselves).</summary>
     public IReadOnlyList<string> MindOnlineKeys { get; set; } = [];
+    /// <summary>0.21 «باب Claude»: off (no pipe) | see | try. Changed only by the settings app (its own bridge message,
+    /// never a settings.set key) and by her own 2-hour fall-back from try to see.</summary>
+    public Sahar.Core.Link.LinkLevel LinkLevel { get; set; }
+    /// <summary>0.21: when «يشوف ويجرّب» ends (2 hours after he chose it); null for off/see.</summary>
+    public DateTimeOffset? LinkTryUntil { get; set; }
 }
