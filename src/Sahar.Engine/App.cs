@@ -1024,6 +1024,7 @@ internal sealed unsafe class App
             speech.Say(Sahar.Core.Link.LinkWords.TryEnded);
         });
         linkTimer.Start();
+        linkParts.FallBackTimer = linkTimer;
         // The settings app's side (production): whether Claude is connected (its page), and the page on screen.
         pipe.Register("link-status", _ => new PipeReply(true, $"connected={(door.Connected ? "true" : "false")} open={(door.IsOpen ? "true" : "false")}"));
         pipe.Register("settings-page", r => { linkParts.SettingsPage = r.Args?.GetValueOrDefault("page"); return new PipeReply(true); });

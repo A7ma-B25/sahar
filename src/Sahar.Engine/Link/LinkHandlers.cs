@@ -35,6 +35,10 @@ internal sealed class LinkHandlers
     private int _chatSince = -1;
     private string? _page;
 
+    /// <summary>Her 2-hour fall-back timer, held here so it lives as long as the door (a timer nobody holds may be collected
+    /// and stop: CI 46249924442 never fell back).</summary>
+    public Windows.System.DispatcherQueueTimer? FallBackTimer { get; set; }
+
     /// <summary>The settings app's page on screen (its own report); only an id of the shown pages is kept.</summary>
     public string? SettingsPage
     {

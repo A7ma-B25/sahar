@@ -29,7 +29,8 @@ function Lk-Level([string]$level, [string]$until = $null) {
     do { $j = Settings-Json; if ($j) { try { $s = $j | ConvertFrom-Json } catch { $s = $null } }; if (-not $s) { Start-Sleep -Milliseconds 100 } } while (-not $s -and (Get-Date) -lt $deadline)
     if (-not $s) { throw 'settings.json could not be read' }
     $s | Add-Member -NotePropertyName linkLevel -NotePropertyValue $level -Force
-    $s | Add-Member -NotePropertyName linkTryUntil -NotePropertyValue $until -Force
+    # A [string] $null is '' in PowerShell, and "" is no date (CI 46249924442: the whole file was refused): no deadline, no key.
+    if ($until) { $s | Add-Member -NotePropertyName linkTryUntil -NotePropertyValue $until -Force } else { $s.PSObject.Properties.Remove('linkTryUntil') }
     Write-Settings ($s | ConvertTo-Json -Depth 5)
     Reload-Settings | Out-Null
 }
