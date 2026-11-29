@@ -1,0 +1,97 @@
+{
+  "manifest_version": "0.3",
+  "name": "sahar",
+  "display_name": "Sahar · سَحَر",
+  "version": "0.21.1",
+  "description": "Lets Claude look at Sahar, the Windows desktop companion, and try her out while her owner watches («باب Claude»).",
+  "long_description": "Sahar.Link bridges Claude to Sahar on this PC through her own named pipe. It does nothing until her owner opens the door in Sahar's settings («باب Claude»): «بس يشوف» (look only) or «يشوف ويجرّب» (look and try, for two hours). Keys, servers, grants, memory, deleting, installing and running programs have no tool at all. Her answers are Arabic.",
+  "author": {
+    "name": "Sahar",
+    "url": "https://github.com/A7ma-B25/sahar"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/A7ma-B25/sahar"
+  },
+  "homepage": "https://github.com/A7ma-B25/sahar",
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/Sahar.Link.exe",
+    "mcp_config": {
+      "command": "${__dirname}/server/Sahar.Link.exe",
+      "args": [],
+      "env": {}
+    }
+  },
+  "tools": [
+    {
+      "name": "sahar_status",
+      "description": "Sahar's state: version, her brain (active model, local/online, today's online quota), the picture/voice tools' last check codes, MCP servers by index and state, the door level, uptime."
+    },
+    {
+      "name": "sahar_perf",
+      "description": "Her performance numbers (the same as perf.txt)."
+    },
+    {
+      "name": "sahar_logs",
+      "description": "The last lines of one of her own logs (engine, mind or settings). Logs never hold typed text, titles, file names or the user's name."
+    },
+    {
+      "name": "sahar_screenshot",
+      "description": "A PNG of one of her own windows only (body, menu, chat, settings) — never the desktop or other apps. Her private settings pages are never captured; chat only while the «تجربة Claude 🔗» conversation is open."
+    },
+    {
+      "name": "sahar_windows",
+      "description": "Her own top-level windows only (overlay, input windows, menu, chat field, surfaces, settings, and their WebView2 host): role, screen rect, visible, layered alpha, the TRANSPARENT/LAYERED/TOPMOST/NOACTIVATE flags, and whether each takes the mouse now. Never another app's windows. For finding which of hers blocks clicks on other apps."
+    },
+    {
+      "name": "sahar_chat",
+      "description": "Say something to her in the «تجربة Claude 🔗» conversation (he sees it). Returns her reply, its route (local/online/tool) and timing. A tool ask is answered by him on screen: then use sahar_chat_wait."
+    },
+    {
+      "name": "sahar_chat_wait",
+      "description": "Waits for her reply to the last sahar_chat (at most 25 s per call; call it again)."
+    },
+    {
+      "name": "sahar_open",
+      "description": "Opens one of her settings pages (not «عنك» or «شو عملت اليوم»)."
+    },
+    {
+      "name": "sahar_menu",
+      "description": "Clicks one of her menu's current working items (opens the menu first)."
+    },
+    {
+      "name": "sahar_motion",
+      "description": "Plays one of her motions (the «فرجيني حركاتك» list)."
+    },
+    {
+      "name": "sahar_expression",
+      "description": "Shows one of her expressions."
+    },
+    {
+      "name": "sahar_tool_check",
+      "description": "The «الأدوات» page's «جرّب» for the picture or voice tool (a check draws no picture)."
+    },
+    {
+      "name": "sahar_show",
+      "description": "Shows her (her normal show)."
+    },
+    {
+      "name": "sahar_hide",
+      "description": "Hides her for an hour (her normal hide)."
+    }
+  ],
+  "tools_generated": false,
+  "keywords": [
+    "sahar",
+    "desktop companion",
+    "windows",
+    "testing"
+  ],
+  "compatibility": {
+    "platforms": [
+      "win32"
+    ]
+  }
+}

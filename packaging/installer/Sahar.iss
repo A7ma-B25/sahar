@@ -94,6 +94,7 @@ Type: filesandordirs; Name: "{app}\Sahar.Settings"
 Source: "{#EngineDir}\Sahar.Engine.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#EngineDir}\Sahar.Mind.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#EngineDir}\Sahar.Link.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#EngineDir}\Sahar.mcpb"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#EngineDir}\Sahar.Settings\*"; DestDir: "{app}\Sahar.Settings"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RuntimeDir}\vulkan\*"; DestDir: "{app}\runtime\vulkan"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RuntimeDir}\cpu\*"; DestDir: "{app}\runtime\cpu"; Flags: ignoreversion recursesubdirs createallsubdirs

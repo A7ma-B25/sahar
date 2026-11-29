@@ -1,5 +1,5 @@
 # Builds Sahar-Setup-<version>.exe and its .sha256 ("<hex>  <name>", as sha256sum writes) from the published engine
-# folder as the 0.14 build lays it out: Sahar.Engine.exe, Sahar.Mind.exe, Sahar.Settings\ (self-contained, web\ inside),
+# folder as the 0.14 build lays it out: Sahar.Engine.exe, Sahar.Mind.exe, Sahar.Link.exe and Sahar.mcpb (0.21.1), Sahar.Settings\ (self-contained, web\ inside),
 # and the pinned llama.cpp runtime (-Runtime: vulkan\ and cpu\, default <engine>\runtime). Never a model (*.gguf).
 # Inno Setup is not on the windows-latest image (runner-images #11644): the pinned official build is downloaded from
 # its release page (linked from jrsoftware.org), its SHA-256 checked, and installed into a tools folder of its own —
@@ -38,7 +38,7 @@ if (-not (Test-Path (Join-Path $Tools 'Languages\Arabic.isl'))) { throw "Arabic.
 
 $engineDir = (Resolve-Path $Engine).Path
 $runtimeDir = (Resolve-Path $(if ($Runtime) { $Runtime } else { Join-Path $engineDir 'runtime' })).Path
-foreach ($part in 'Sahar.Engine.exe', 'Sahar.Mind.exe', 'Sahar.Link.exe', 'Sahar.Settings\Sahar.Settings.exe', 'Sahar.Settings\web\index.html') {
+foreach ($part in 'Sahar.Engine.exe', 'Sahar.Mind.exe', 'Sahar.Link.exe', 'Sahar.mcpb', 'Sahar.Settings\Sahar.Settings.exe', 'Sahar.Settings\web\index.html') {
     if (-not (Test-Path (Join-Path $engineDir $part))) { throw "no $part in $engineDir" }
 }
 foreach ($part in 'vulkan\llama-server.exe', 'cpu\llama-server.exe') {

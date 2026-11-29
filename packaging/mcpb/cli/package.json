@@ -1,0 +1,9 @@
+{
+  "name": "sahar-mcpb-cli",
+  "private": true,
+  "description": "0.21.1: the official MCP Bundle CLI, pinned (with its lockfile), to validate and pack Sahar.mcpb in CI.",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "2.1.2"
+  }
+}

@@ -5181,7 +5181,7 @@ function Stage-Install {
     Step 'silent install: files, Start-menu shortcut, uninstall entry, start with Windows, and she starts' {
         Run-Setup -Name 'setup-install' | Out-Null
         $script:installed = Wait-Sahar 'after the install'
-        foreach ($f in 'Sahar.Engine.exe', 'README-test-build.txt', 'unins000.exe', 'THIRD-PARTY.txt', 'Sahar.Mind.exe', 'Sahar.Link.exe',
+        foreach ($f in 'Sahar.Engine.exe', 'README-test-build.txt', 'unins000.exe', 'THIRD-PARTY.txt', 'Sahar.Mind.exe', 'Sahar.Link.exe', 'Sahar.mcpb',
                 'Sahar.Settings\Sahar.Settings.exe', 'Sahar.Settings\web\index.html', 'runtime\vulkan\llama-server.exe', 'runtime\cpu\llama-server.exe') {
             if (-not (Test-Path (Join-Path $InstallDir $f))) { throw "$f not in $InstallDir" }
         }

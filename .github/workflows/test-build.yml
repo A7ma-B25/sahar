@@ -145,6 +145,10 @@ jobs:
           Write-Host "Link publish: $($il.Count) IL (trim/AOT) warning(s)"
           if ($il.Count) { $il | ForEach-Object { Write-Host "  $_" }; throw 'the Sahar.Link publish has trim/AOT warnings (0.21 gate: zero)' }
           Copy-Item artifacts/link-exe/Sahar.Link.exe artifacts/engine/
+      # 0.21.1: Sahar.mcpb, the one-click Claude extension (official MCPB CLI 2.1.2, pinned with its lockfile), beside the engine.
+      - name: Sahar.mcpb (Claude extension)
+        shell: pwsh
+        run: ./packaging/mcpb/pack.ps1 -Version (Select-Xml -Path Directory.Build.props -XPath '//Version').Node.InnerText -Link artifacts/link-exe/Sahar.Link.exe -Out artifacts/engine/Sahar.mcpb
       # 0.21 CI only: an MCP client (the official SDK's client side) that starts Sahar.Link.exe as Claude would; never packaged.
       - name: The link probe (CI only)
         run: dotnet publish tests/fakes/LinkProbe -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/engine/ci-fakes
@@ -207,6 +211,7 @@ jobs:
           Copy-Item artifacts/engine/Sahar.Engine.exe $dir
           Copy-Item artifacts/engine/Sahar.Mind.exe $dir
           Copy-Item artifacts/engine/Sahar.Link.exe $dir
+          Copy-Item artifacts/engine/Sahar.mcpb $dir
           Copy-Item artifacts/engine/Sahar.Settings $dir -Recurse
           # 0.14: llama-server ships for Vulkan only (its CPU backends run when there is no GPU); CUDA is downloaded on his yes.
           New-Item -ItemType Directory -Force -Path "$dir/runtime" | Out-Null
@@ -217,7 +222,7 @@ jobs:
           Compress-Archive -Path "$dir/*" -DestinationPath "$dir.zip" -Force
           $names = (Get-ChildItem $dir).Name | Sort-Object
           Write-Host "zip contains: $($names -join ', ')"
-          if (($names -join ',') -ne 'README-test-build.txt,runtime,Sahar.Engine.exe,Sahar.Link.exe,Sahar.Mind.exe,Sahar.Settings,THIRD-PARTY.txt') { throw "unexpected zip contents: $names" }
+          if (($names -join ',') -ne 'README-test-build.txt,runtime,Sahar.Engine.exe,Sahar.Link.exe,Sahar.mcpb,Sahar.Mind.exe,Sahar.Settings,THIRD-PARTY.txt') { throw "unexpected zip contents: $names" }
           if (-not (Test-Path "$dir/runtime/vulkan/llama-server.exe")) { throw 'the runtime is incomplete' }
           if (-not (Test-Path "$dir/Sahar.Settings/Sahar.Settings.exe") -or -not (Test-Path "$dir/Sahar.Settings/web/index.html")) { throw 'the settings app is incomplete' }
           Write-Host ("zip size: {0:0.0} MB" -f ((Get-Item "$dir.zip").Length / 1MB))
@@ -231,6 +236,10 @@ jobs:
           path: |
             artifacts/installer/Sahar-Setup-${{ env.SAHAR_VERSION }}.exe
             artifacts/installer/Sahar-Setup-${{ env.SAHAR_VERSION }}.exe.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sahar-mcpb-${{ env.SAHAR_VERSION }}
+          path: artifacts/engine/Sahar.mcpb
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -255,6 +264,6 @@ jobs:
         run: |
           if ($env:GITHUB_REF -ne 'refs/heads/main') { throw "only main signs and publishes (this run is $env:GITHUB_REF)" }
           gh release delete test-build --yes --cleanup-tag 2>$null
-          gh release create test-build "artifacts/Sahar-$env:SAHAR_VERSION-test-win-x64.zip" "artifacts/installer/Sahar-Setup-$env:SAHAR_VERSION.exe" "artifacts/installer/Sahar-Setup-$env:SAHAR_VERSION.exe.sha256" artifacts/installer/Sahar-update.json artifacts/installer/Sahar-update.json.sig artifacts/ui/gallery.png --prerelease `
+          gh release create test-build "artifacts/Sahar-$env:SAHAR_VERSION-test-win-x64.zip" "artifacts/installer/Sahar-Setup-$env:SAHAR_VERSION.exe" "artifacts/installer/Sahar-Setup-$env:SAHAR_VERSION.exe.sha256" artifacts/engine/Sahar.mcpb artifacts/installer/Sahar-update.json artifacts/installer/Sahar-update.json.sig artifacts/ui/gallery.png --prerelease `
             --target $env:GITHUB_SHA --title "Sahar $env:SAHAR_VERSION test build" `
-            --notes "Test build ($env:GITHUB_SHA). Install: download Sahar-Setup-$env:SAHAR_VERSION.exe and run it (SmartScreen: More info, Run anyway). Portable: the zip, extract, run Sahar.Engine.exe. Sahar's own update check reads Sahar-update.json and checks its signature. See README-test-build.txt."
+            --notes "Test build ($env:GITHUB_SHA). Install: download Sahar-Setup-$env:SAHAR_VERSION.exe and run it (SmartScreen: More info, Run anyway). Portable: the zip, extract, run Sahar.Engine.exe. Claude: open Sahar.mcpb (or «ضيف سحر لـ Claude» in her settings). Sahar's own update check reads Sahar-update.json and checks its signature. See README-test-build.txt."

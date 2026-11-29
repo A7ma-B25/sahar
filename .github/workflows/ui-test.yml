@@ -125,6 +125,9 @@ jobs:
         with:
           path: artifacts/mind/downloads
           key: mind-runtime-vulkan-cpu-${{ hashFiles('tools/mind/pins.json') }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Settings store on Windows (two writers, sharing violations, File.Replace)
         run: dotnet test tests/Sahar.Core.Tests -c Release --filter FullyQualifiedName~SettingsStore
       - name: Publish engine (Native AOT)
@@ -150,6 +153,10 @@ jobs:
           Write-Host "Link publish: $($il.Count) IL (trim/AOT) warning(s)"
           if ($il.Count) { $il | ForEach-Object { Write-Host "  $_" }; throw 'the Sahar.Link publish has trim/AOT warnings (0.21 gate: zero)' }
           Copy-Item artifacts/link-exe/Sahar.Link.exe artifacts/engine/
+      # 0.21.1: Sahar.mcpb, the one-click Claude extension (official MCPB CLI 2.1.2, pinned with its lockfile), beside the engine.
+      - name: Sahar.mcpb (Claude extension)
+        shell: pwsh
+        run: ./packaging/mcpb/pack.ps1 -Version (Select-Xml -Path Directory.Build.props -XPath '//Version').Node.InnerText -Link artifacts/link-exe/Sahar.Link.exe -Out artifacts/engine/Sahar.mcpb
       # 0.21 CI only: an MCP client (the official SDK's client side) that starts Sahar.Link.exe as Claude would; never packaged.
       - name: The link probe (CI only)
         run: dotnet publish tests/fakes/LinkProbe -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/engine/ci-fakes
