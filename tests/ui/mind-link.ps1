@@ -188,12 +188,13 @@ function Stage-MindLink {
             SClick '#lk-add'
             SClick '#lk-show'
             Wait-Until { $t = (Get-Content $sl -Raw -Encoding utf8).Substring($sBefore); $t -match 'link: extension open \(test\)' -and $t -match 'link: extension show \(test\)' } 5000 'the page did not ask to open / show Sahar.mcpb'
+            Js "document.getElementById('lk-add').scrollIntoView({block:'center'})" | Out-Null
             foreach ($theme in 'light', 'dark') {
                 SOk 'emulate' ('{"theme":"' + $theme + '"}')
                 Start-Sleep -Milliseconds 400
                 Capture "app-link-extension-$theme"
             }
-            Js "document.getElementById('lk-manual').open = true" | Out-Null
+            Js "document.getElementById('lk-manual').open = true; document.getElementById('lk-manual').scrollIntoView({block:'center'})" | Out-Null
             Start-Sleep -Milliseconds 400
             Capture 'app-link-manual-open'
             Js "document.getElementById('lk-manual').open = false" | Out-Null
