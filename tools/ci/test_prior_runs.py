@@ -77,3 +77,27 @@ class PriorRunsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GhJsonTests(unittest.TestCase):
+    def test_reads_gh_output_as_utf8_whatever_the_console_code_page(self):
+        # CI 46235801224: a run titled with Arabic («…») broke the Windows runner's cp1252 decoding.
+        import subprocess
+        import prior_runs
+        seen = {}
+
+        class Done:
+            stdout = '{"workflow_runs": [{"display_title": "fix(tools): «جرّب»"}]}'
+
+        def fake(cmd, **kw):
+            seen.update(kw)
+            return Done()
+
+        real = subprocess.run
+        subprocess.run = fake
+        try:
+            out = prior_runs.gh_json("repos/x/y/actions/runs")
+        finally:
+            subprocess.run = real
+        self.assertEqual("utf-8", seen.get("encoding"))
+        self.assertEqual("fix(tools): «جرّب»", out["workflow_runs"][0]["display_title"])

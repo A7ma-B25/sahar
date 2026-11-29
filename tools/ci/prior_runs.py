@@ -53,7 +53,8 @@ def mindeval_passed(jobs_by_run):
 
 
 def gh_json(path):
-    out = subprocess.run(["gh", "api", path], check=True, capture_output=True, text=True).stdout
+    # UTF-8 always: run titles carry Arabic, and Windows runners decode with cp1252 by default (CI 46235801224).
+    out = subprocess.run(["gh", "api", path], check=True, capture_output=True, text=True, encoding="utf-8").stdout
     return json.loads(out)
 
 
