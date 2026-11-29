@@ -218,6 +218,41 @@ begin
   if Result then WaitForMind();
 end;
 
+{ 0.21 review I7: Claude's app keeps Sahar.Link.exe running while it is open. A running exe cannot be replaced or
+  removed, but it can be renamed: it goes aside as Sahar.Link.exe.old-N (in ToDir) and keeps running from there; her
+  engine removes the leftovers at its next start. }
+function InUse(const F: String): Boolean;
+var
+  S: TFileStream;
+begin
+  Result := False;
+  try
+    S := TFileStream.Create(F, fmOpenReadWrite or fmShareExclusive);
+    S.Free;
+  except
+    Result := True;
+  end;
+end;
+
+procedure MoveLinkAside(const ToDir: String);
+var
+  Exe, Dest: String;
+  N: Integer;
+begin
+  Exe := ExpandConstant('{app}\Sahar.Link.exe');
+  if not FileExists(Exe) or not InUse(Exe) then Exit;
+  N := 1;
+  Dest := ToDir + '\Sahar.Link.exe.old-1';
+  while FileExists(Dest) and (N < 99) do
+  begin
+    N := N + 1;
+    Dest := ToDir + '\Sahar.Link.exe.old-' + IntToStr(N);
+  end;
+  if RenameFile(Exe, Dest) then Log('Sahar.Link.exe is running: moved aside')
+  else if RenameFile(Exe, ExpandConstant('{app}\Sahar.Link.exe.old-') + IntToStr(N)) then Log('Sahar.Link.exe is running: moved aside beside her')
+  else Log('Sahar.Link.exe is running and could not be moved');
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
@@ -245,7 +280,11 @@ begin
     else
       QuitByUs := EngineWas;
   end;
-  if Result = '' then WaitForMind();
+  if Result = '' then
+  begin
+    WaitForMind();
+    MoveLinkAside(ExpandConstant('{app}'));
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -283,6 +322,8 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  { 0.21 review I7: a Sahar.Link.exe Claude still runs goes to the temp folder, so her folder can go. }
+  if CurUninstallStep = usUninstall then MoveLinkAside(ExpandConstant('{%TEMP}'));
   { Her settings, notes and log stay unless you say yes; a silent uninstall always keeps them. }
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
     if MsgBox(CustomMessage('RemoveData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then

@@ -118,7 +118,10 @@ let shownPage = null;
 export async function render(keepFocus = true, entering = false) {
   const seq = ++renderSeq;
   const focusId = keepFocus ? document.activeElement?.id : null;
-  const mod = await pageModule(S.page);
+  const want = S.page;
+  // 0.21 review I5: before another page draws, «-» (nothing may be photographed until it says which page it is).
+  if (shownPage !== want) { shownPage = null; try { await request('page-shown', { page: '-' }); } catch { /* the bridge clears it first */ } }
+  const mod = await pageModule(want);
   if (seq !== renderSeq) return;
   const scroller = document.querySelector('.main');
   const scroll = scroller && !entering ? scroller.scrollTop : 0;
@@ -132,7 +135,7 @@ export async function render(keepFocus = true, entering = false) {
   document.body.replaceChildren(h('div', { class: 'app' }, nav(), main));
   main.scrollTop = scroll;
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
-  if (shownPage !== S.page) { shownPage = S.page; request('page-shown', { page: S.page }).catch(() => {}); }   // 0.21: her link never photographs «عنك» / «شو عملت اليوم»
+  if (shownPage !== want) { shownPage = want; request('page-shown', { page: want }).catch(() => {}); }   // 0.21: her link never photographs «عنك» / «شو عملت اليوم»
 }
 
 export function go(id) {

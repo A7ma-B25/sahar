@@ -152,6 +152,8 @@ internal sealed class MindHost : ITurnIO
     {
         var id = turn.Id ?? Guid.NewGuid().ToString("n");
         string source = turn.Source ?? "chat";
+        // 0.21 review I2: a line of «تجربة Claude 🔗» is never a draft (a draft is his style, his samples, his name).
+        if (source == "draft" && !Sahar.Core.Link.LinkTurns.MayDraft(turn.Link == true, draftAsk: true)) source = "chat";
         if (_turn is { } running)
         {
             if (source is "chat" or "voice" or "draft" && running.Source is not ("chat" or "voice" or "draft")) running.Cts.Cancel();

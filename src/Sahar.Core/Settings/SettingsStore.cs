@@ -144,6 +144,21 @@ public static class SettingsStore
         }
     }
 
+    /// <summary>0.21 review I8: the settings on disk as they are now, read without any side effect (no ".bad" copy, nothing
+    /// remembered): defaults when missing or blank, null when busy through every retry or not settings JSON.</summary>
+    public static SaharSettings? Peek(string path)
+    {
+        if (!File.Exists(path)) return new SaharSettings();
+        string text;
+        try
+        {
+            using (Lock()) text = Retry(() => File.ReadAllText(path));
+        }
+        catch (FileNotFoundException) { return new SaharSettings(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        return string.IsNullOrWhiteSpace(text) ? new SaharSettings() : Parse(text);
+    }
+
     /// <summary>Whether the file is usable, unreadable (not settings JSON), or only busy: a file another program holds
     /// through every retry is not "unreadable" (review fix: a lock must never offer «نبلّش من جديد»).</summary>
     public static SettingsHealth Health(string path, Func<string, string>? read = null)

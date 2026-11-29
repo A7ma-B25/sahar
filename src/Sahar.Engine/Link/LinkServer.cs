@@ -23,9 +23,17 @@ internal sealed class LinkServer : IDisposable
     private readonly DispatcherQueue _ui;
     private readonly Func<LinkLevel> _level;
     private readonly Dictionary<string, Func<JsonElement, CancellationToken, Task<LinkReply>>> _handlers = new(StringComparer.Ordinal);
-    private CancellationTokenSource? _open;
-    private NamedPipeServerStream? _client;
+    /// <summary>One opening of the door: its own stop and its own client (review M7: an older opening's late end never
+    /// touches a newer one's client or state).</summary>
+    private sealed class Opening
+    {
+        public readonly CancellationTokenSource Stop = new();
+        public NamedPipeServerStream? Client;
+    }
+
+    private Opening? _open;
     private bool _connected;
+    private bool _toldNoPipe;
 
     /// <summary>A client connected (true) or left (false); raised on the UI thread.</summary>
     public event Action<bool>? ConnectedChanged;
@@ -55,20 +63,19 @@ internal sealed class LinkServer : IDisposable
     {
         if (level == LinkLevel.Off) { Close(); return; }
         if (_open is not null) return;
-        _open = new CancellationTokenSource();
-        var token = _open.Token;
-        _ = Task.Run(() => AcceptLoop(token));
+        var opening = _open = new Opening();
+        _ = Task.Run(() => AcceptLoop(opening));
         Log.Write("link: door open");
     }
 
     private void Close()
     {
-        if (_open is null) return;
-        _open.Cancel();
-        _open.Dispose();
+        if (_open is not { } opening) return;
         _open = null;
-        try { _client?.Dispose(); } catch (IOException) { }   // the client goes at once
-        _client = null;
+        opening.Stop.Cancel();
+        try { opening.Client?.Dispose(); } catch (IOException) { }   // the client goes at once
+        opening.Client = null;
+        Changed(false);   // review M7: closed is disconnected now, not when the old loop gets round to it
         Log.Write("link: door closed");
     }
 
@@ -86,8 +93,9 @@ internal sealed class LinkServer : IDisposable
         return s;
     }
 
-    private async Task AcceptLoop(CancellationToken stop)
+    private async Task AcceptLoop(Opening opening)
     {
+        var stop = opening.Stop.Token;
         string name;
         try { name = LinkPipe.Name(WindowsIdentity.GetCurrent().User!.Value); }
         catch (Exception e) { Log.Write($"link: no pipe ({e.GetType().Name})"); return; }
@@ -96,12 +104,14 @@ internal sealed class LinkServer : IDisposable
             NamedPipeServerStream pipe;
             try
             {
-                // One instance only: while Claude is connected nobody else can open a second one.
-                pipe = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, Security());
+                // One instance only: while Claude is connected nobody else can open a second one. Review M1: and the first
+                // instance of that name — a pipe another program made first is never joined.
+                pipe = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 0, 0, Security());
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Log.Write($"link: pipe not made ({e.GetType().Name})");
+                if (!_toldNoPipe) { _toldNoPipe = true; Log.Write($"link: pipe not made ({e.GetType().Name})"); }   // once, not every second
                 try { await Task.Delay(1000, stop); } catch (OperationCanceledException) { return; }
                 continue;
             }
@@ -112,27 +122,28 @@ internal sealed class LinkServer : IDisposable
                 if (stop.IsCancellationRequested) return;
                 continue;
             }
-            _client = pipe;
-            SetConnected(true);
+            _toldNoPipe = false;
+            opening.Client = pipe;
+            SetConnected(opening, true);
             try { await Serve(pipe, stop); }
             finally
             {
                 try { await pipe.DisposeAsync(); } catch (IOException) { }
-                _client = null;
-                SetConnected(false);
+                if (opening.Client == pipe) opening.Client = null;
+                SetConnected(opening, false);
             }
         }
     }
 
-    private void SetConnected(bool on)
+    private void SetConnected(Opening opening, bool on) =>
+        _ui.TryEnqueue(() => { if (opening == _open) Changed(on); });   // an opening that was closed says nothing more
+
+    private void Changed(bool on)
     {
-        _ui.TryEnqueue(() =>
-        {
-            if (_connected == on) return;
-            _connected = on;
-            Log.Write(on ? "link: client connected" : "link: client left");
-            try { ConnectedChanged?.Invoke(on); } catch (Exception e) { Log.Write($"link: sign failed ({e.GetType().Name})"); }
-        });
+        if (_connected == on) return;
+        _connected = on;
+        Log.Write(on ? "link: client connected" : "link: client left");
+        try { ConnectedChanged?.Invoke(on); } catch (Exception e) { Log.Write($"link: sign failed ({e.GetType().Name})"); }
     }
 
     private async Task Serve(NamedPipeServerStream pipe, CancellationToken stop)

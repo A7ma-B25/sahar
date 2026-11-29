@@ -687,12 +687,15 @@ internal sealed unsafe class App
             // Answered while the window was closed: a content-free line, never in full screen or quiet.
             AnsweredWhileClosed = () => Safe(() => { if (!director.Quiet && !_state.Hidden) speech.Say(Address.ToYou("ردّيت عليك، بالحكي")); }),
         };
-        void ChatLine(string text, bool window)
+        void ChatLine(string text, bool window, bool link = false)
         {
             var c = Sahar.Core.Chat.ChatCommands.Parse(text);
             Log.Write($"chat: {c.Kind}{(window ? " (window)" : "")}");
             if (c.Kind == Sahar.Core.Chat.ChatKind.Empty) return;
-            if (window ? mind?.TakeWindowChat(c, text) == true : mind?.TakeChat(c, text) == true) return;   // 0.14: the Mind took a line the fast path does not run
+            if (window ? mind?.TakeWindowChat(c, text, link) == true : mind?.TakeChat(c, text) == true) return;   // 0.14: the Mind took a line the fast path does not run
+            // 0.21: Claude never saves or opens his notes, nor opens a card of his (prayer) from the link.
+            if (link && c.Kind is Sahar.Core.Chat.ChatKind.Note) { chat.Said(Sahar.Core.Link.LinkWords.HisOnly); return; }
+            if (link && c.Kind is Sahar.Core.Chat.ChatKind.Prayer && prayer.Next() is null) { chat.Said(Sahar.Core.Link.LinkWords.HisOnly); return; }
             var reply = Sahar.Core.Chat.ChatReply.For(c, new Sahar.Core.Chat.ChatContext(prayer.Next(), greetings), Address.You);
             void Away(Action act)
             {
@@ -1001,23 +1004,44 @@ internal sealed unsafe class App
         };
         mind.Attach();
         // ---- 0.21 «باب Claude»: her link pipe (only while the door is open; its own table; Core's gate first) ----
-        linkDoor = new Sahar.Engine.Link.LinkServer(ui, () => Sahar.Core.Link.LinkLevels.Effective(settings, DateTimeOffset.Now));
+        // 0.21 review I8: the gate takes the stricter of the level she holds and the level on disk (a «مسكّر» he chose is
+        // closed even when her reload did not arrive; an unreadable file reads as closed).
+        Sahar.Core.Link.LinkLevel LinkLevelNow()
+        {
+            var mine = Sahar.Core.Link.LinkLevels.Effective(settings, DateTimeOffset.Now);
+            if (mine == Sahar.Core.Link.LinkLevel.Off) return mine;
+            if (SettingsStore.Peek(SettingsStore.DefaultPath) is not { } disk) return Sahar.Core.Link.LinkLevel.Off;   // unreadable: closed
+            return Sahar.Core.Link.LinkLevels.Strictest(mine, Sahar.Core.Link.LinkLevels.Effective(disk, DateTimeOffset.Now));
+        }
+        linkDoor = new Sahar.Engine.Link.LinkServer(ui, LinkLevelNow);
         var door = linkDoor;
+        Sahar.Engine.Link.LinkFiles.SweepOld();   // review I7: a Sahar.Link.exe the installer moved aside while it ran
         var linkParts = new Sahar.Engine.Link.LinkHandlers(door, new Sahar.Engine.Link.LinkDeps(
             () => settings, () => _state.Hidden, () => _state.Expression, menu, chat, () => mind, () => stage.Hwnd,
-            kind => motion.Play(kind), key => Express(key, true), span => director.HideFor(span), text => ChatLine(text, window: true), _options.TestMode));
+            kind => motion.Play(kind), key => Express(key, true), span => director.HideFor(span), text => chat.ForLink(() => ChatLine(text, window: true, link: true)), _options.TestMode,
+            () => _options.Capturable || settings.AllowCapture));
+        // Review I10: her sign and tooltip follow the pipe; her words only a real visit (no line for a reconnect within
+        // 30 s, «طلع» once he has been gone 30 s).
+        var presence = new Sahar.Core.Link.LinkPresence();
+        var gone = ui.CreateTimer();
+        gone.IsRepeating = false;
+        gone.Interval = Sahar.Core.Link.LinkPresence.Quiet + TimeSpan.FromSeconds(1);
+        gone.Tick += (_, _) => Safe(() => { if (presence.Gone(DateTimeOffset.Now)) speech.Say(Sahar.Core.Link.LinkWords.Disconnected); });
+        linkParts.GoneTimer = gone;
         door.ConnectedChanged += on => Safe(() =>
         {
             player.SetLinked(on);   // the drawn sign beside her
             tray.Status(on ? Sahar.Core.Link.LinkWords.Tooltip : null);
-            speech.Say(Address.ToYou(on ? Sahar.Core.Link.LinkWords.Connected : Sahar.Core.Link.LinkWords.Disconnected));
+            if (on) { gone.Stop(); if (presence.Connected(DateTimeOffset.Now)) speech.Say(Sahar.Core.Link.LinkWords.Connected); }
+            else { presence.Left(DateTimeOffset.Now); gone.Stop(); gone.Start(); }
         });
-        door.Apply(Sahar.Core.Link.LinkLevels.Effective(settings, DateTimeOffset.Now));
+        door.Apply(LinkLevelNow());
         // «يشوف ويجرّب» lasts two hours: then «بس يشوف» by itself, and she says so once.
         var linkTimer = ui.CreateTimer();
         linkTimer.Interval = TimeSpan.FromSeconds(30);
         linkTimer.Tick += (_, _) => Safe(() =>
         {
+            door.Apply(LinkLevelNow());   // review I8: a door closed on disk closes here even without her reload
             if (Sahar.Core.Link.LinkLevels.FallBack(settings, DateTimeOffset.Now) is null) return;
             Save(s => Sahar.Core.Link.LinkLevels.FallBack(s, DateTimeOffset.Now) ?? s);
             Log.Write("link: try ended (see)");
@@ -1029,8 +1053,19 @@ internal sealed unsafe class App
         pipe.Register("link-status", _ => new PipeReply(true, $"connected={(door.Connected ? "true" : "false")} open={(door.IsOpen ? "true" : "false")}"));
         pipe.Register("settings-page", r => { linkParts.SettingsPage = r.Args?.GetValueOrDefault("page"); return new PipeReply(true); });
         if (_options.TestMode)
+        {
+            // C1 CI step: one of her yes/no questions on the card (as her brain asks), for the link to be refused under it.
+            pipe.Register("debug-link-ask", _ =>
+            {
+                menu.Open("pipe");
+                menu.MindAsk("سؤال تجربة؟", yes => Log.Write($"link: test ask answered ({(yes ? "yes" : "no")})"));
+                return new PipeReply(true);
+            });
+            pipe.Register("debug-link-ask-end", _ => { menu.MindAskEnd(); return new PipeReply(true); });
+        }
+        if (_options.TestMode)
             pipe.Register("debug-link", _ => new PipeReply(true,
-                $"open={(door.IsOpen ? "true" : "false")} connected={(door.Connected ? "true" : "false")} sign={(player.Linked ? "true" : "false")} level={Sahar.Core.Link.LinkLevels.Effective(settings, DateTimeOffset.Now).ToString().ToLowerInvariant()} page={linkParts.SettingsPage ?? "-"} inLink={(chat.InLink ? "true" : "false")}"));
+                $"open={(door.IsOpen ? "true" : "false")} connected={(door.Connected ? "true" : "false")} sign={(player.Linked ? "true" : "false")} level={Sahar.Core.Link.LinkLevels.Effective(settings, DateTimeOffset.Now).ToString().ToLowerInvariant()} page={linkParts.SettingsPage ?? "-"} inLink={(chat.InLink ? "true" : "false")} asking={(menu.Asking ? "true" : "false")} chatOpen={(chat.IsOpen ? "true" : "false")}"));
         pipe.Register("state", _ => new PipeReply(true, State: _state.Snapshot()));
         pipe.Register("quit", _ => new PipeReply(true), afterReply: () => Native.PostQuitMessage(0));
         pipe.Register("pose", r =>

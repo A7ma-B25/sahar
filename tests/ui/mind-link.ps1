@@ -104,7 +104,7 @@ function Stage-MindLink {
             if (-not $r[1].png) { throw "no chat PNG: $($r[1].text)" }
             Copy-Item $r[1].png (Join-Path $Out 'link-shot-chat.png')
             if ($r[2].isError -or $r[3].isError) { throw "expression/motion: $($r[2].text) / $($r[3].text)" }
-            if (-not $r[4].isError -or $r[4].text -notmatch 'items:') { throw "an unknown menu item: $($r[4].text)" }
+            if (-not $r[4].isError -or $r[4].text -notmatch 'item: one of') { throw "an unknown menu item: $($r[4].text)" }   # review C1: Core's list
             if ($r[5].isError -or $r[6].isError) { throw 'hide/show' }
             $d = Lk-Debug
             if ($d.inLink -ne 'true') { throw 'the chat is not on the link conversation' }
@@ -117,7 +117,33 @@ function Stage-MindLink {
             Start-Sleep -Milliseconds 500
             $fresh = Lk-Call 'sahar_screenshot' @{ surface = 'chat' }
             if (-not $fresh.isError -or $fresh.text -notmatch 'مو تبع التجربة') { throw "another conversation was photographed: $($fresh.text)" }
+            # Review I4: his window on his own conversation is never switched, and Claude's line waits («مشغولة»).
+            $busy = Lk-Call 'sahar_chat' @{ text = 'SENTINELBUSY' }
+            if (-not $busy.isError -or $busy.text -notmatch 'عم ينحكى معي هلق') { throw "a line over his conversation: $($busy.text)" }
+            if ((Lk-Debug).inLink -ne 'false') { throw 'Claude''s line switched his window to the link conversation' }
             Send '{"type":"cmd","name":"chat-close"}' | Out-Null
+            # Review I4: his window never continues Claude's conversation by itself.
+            Send '{"type":"cmd","name":"chat-open"}' | Out-Null
+            Wait-Until { (Lk-Debug).chatOpen -eq 'true' } 5000 'his window did not open'
+            if ((Lk-Debug).inLink -ne 'false') { throw 'his window opened on «تجربة Claude 🔗»' }
+            Send '{"type":"cmd","name":"chat-close"}' | Out-Null
+        }
+        Step 'link: under one of her yes/no questions nothing is pressed or said — «ask-yes» refused, the question still waits (review C1)' {
+            $before = (Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Raw)
+            Send '{"type":"cmd","name":"debug-link-ask"}' | Out-Null
+            Wait-Until { (Lk-Debug).asking -eq 'true' } 5000 'no question on her card'
+            $r = Lk-Calls @(
+                @{ tool = 'sahar_menu'; args = @{ item = 'ask-yes' } }, @{ tool = 'sahar_menu'; args = @{ item = 'ask-no' } },
+                @{ tool = 'sahar_menu'; args = @{ item = 'timer-5' } }, @{ tool = 'sahar_chat'; args = @{ text = 'SENTINELASK' } })
+            if (-not $r[0].isError -or -not $r[1].isError) { throw "her yes/no was pressed: $($r[0].text) / $($r[1].text)" }
+            if (-not $r[2].isError -or $r[2].text -notmatch 'في سؤال عم يستنى') { throw "a menu item under her question: $($r[2].text)" }
+            if (-not $r[3].isError -or $r[3].text -notmatch 'عم ينحكى معي هلق') { throw "a line under her question: $($r[3].text)" }
+            Start-Sleep -Milliseconds 500
+            if ((Lk-Debug).asking -ne 'true') { throw 'her question is no longer waiting' }
+            $after = (Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Raw)
+            if ($after.Substring($before.Length) -match 'link: test ask answered') { throw 'the link answered her question' }
+            Send '{"type":"cmd","name":"debug-link-ask-end"}' | Out-Null
+            Send '{"type":"cmd","name":"menu-close"}' | Out-Null
         }
         Step 'link: her drawn sign beside her and the tray tip while Claude is connected; gone when it leaves' {
             $p = Lk-Calls @(@{ tool = 'sahar_status'; args = @{} }) -hold 12 -Background
@@ -161,8 +187,20 @@ function Stage-MindLink {
             Wait-Until { (Lk-Debug).page -eq 'you' } 5000 'the engine did not hear the page'
             $priv = Lk-Call 'sahar_screenshot' @{ surface = 'settings' }
             if (-not $priv.isError -or $priv.text -notmatch 'خاصة') { throw "«عنك» was photographed: $($priv.text)" }
-            $o = Lk-Call 'sahar_open' @{ page = 'tools' }
-            Wait-Until { (Js 'window.sahar.state().page') -eq 'tools' } 10000 'sahar_open did not open «الأدوات»'
+            # Review I6: «الأدوات», «سحورة» and «الصلاة» are private too (the window itself says which page it draws).
+            foreach ($pg in 'tools', 'sahar', 'prayer') {
+                SNav $pg
+                Start-Sleep -Milliseconds 500
+                $pv = Lk-Call 'sahar_screenshot' @{ surface = 'settings' }
+                if (-not $pv.isError -or $pv.text -notmatch 'خاصة') { throw "«$pg» was photographed: $($pv.text)" }
+                $op = Lk-Call 'sahar_open' @{ page = $pg }
+                if (-not $op.isError) { throw "sahar_open opened «$pg»" }
+            }
+            # Review M10: at most one sahar_open every 3 s.
+            $o = Lk-Calls @(@{ tool = 'sahar_open'; args = @{ page = 'general' } }, @{ tool = 'sahar_open'; args = @{ page = 'about' } })
+            if ($o[0].isError) { throw "sahar_open general: $($o[0].text)" }
+            if (-not $o[1].isError -or $o[1].text -notmatch 'شوي شوي') { throw "a second sahar_open at once: $($o[1].text)" }
+            Wait-Until { (Js 'window.sahar.state().page') -eq 'general' } 10000 'sahar_open did not open «عام»'
             $o2 = Lk-Call 'sahar_open' @{ page = 'today' }
             if (-not $o2.isError) { throw '«شو عملت اليوم» was opened' }
         }
@@ -194,7 +232,7 @@ function Stage-MindLink {
             }
             $link = @(Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Encoding utf8 | Where-Object { $_ -match ' link: ' })
             Write-Host "    $($link.Count) link lines, e.g. $($link | Select-Object -Last 2)"
-            $odd = @($link | Where-Object { $_ -notmatch ' link: ((sahar_\w+|unknown) (ok|refused|error) \d+ms|door open|door closed|client connected|client left|try ended \(see\))$' })
+            $odd = @($link | Where-Object { $_ -notmatch ' link: ((sahar_\w+|unknown) (ok|refused|error) \d+ms|door open|door closed|client connected|client left|try ended \(see\)|pipe not made \(\w+\)|\d+ old link file\(s\) removed)$' })
             if ($odd.Count) { throw "odd link lines:`n      $($odd -join "`n      ")" }
         }
     }

@@ -145,6 +145,8 @@ function Stage-MindTools {
             Wait-Until { @(Setting 'mindOnlineKeys') -contains 'groq' } 20000 'the Groq key was not sealed'
             Wait-Until { (Announced) -contains 'voice.make' } 30000 "the voice was not checked by itself after the key: $(Announced)"
             if ((Tl-MindLog) -notmatch 'tools: auto-check voice ok') { throw 'the voice''s own check is not logged' }
+            # 0.21 review I9: her own voice check only lists the models, it never speaks (no speech quota spent by itself).
+            if ((Tl-Count '/groq/audio/speech') -ne 0) { throw "her own voice check spoke $(Tl-Count '/groq/audio/speech') time(s)" }
             SNav 'today'
             SNav 'tools'
             Wait-Until { (SText '#tl-image-result') -match 'زبطت' -and (SText '#tl-voice-result') -match 'زبطت' } 15000 "the page: $(SText '#tl-image-result') / $(SText '#tl-voice-result')"

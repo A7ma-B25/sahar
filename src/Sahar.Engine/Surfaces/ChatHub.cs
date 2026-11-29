@@ -91,10 +91,17 @@ internal sealed class ChatHub
     /// <summary>Opens beside her on her monitor: the conversation of the last 6 hours, or the empty state.</summary>
     public void Open(bool fresh = false)
     {
-        if (!fresh && _conv is null && _store.List().FirstOrDefault() is { } last && _now() - last.Last < Continue) _conv = last.Id;
+        // 0.21 review I4: his window never continues «تجربة Claude 🔗» by itself (only his tap on it in «كل الحكي»).
+        if (!_open && _conv == ChatStore.LinkId) _conv = null;
+        if (!fresh && _conv is null && _store.LastOwn() is { } last && _now() - last.Last < Continue) _conv = last.Id;
         if (fresh) _conv = null;
         _view = "thread";
-        if (_open) { Push(); _client.Focus(Surface); return; }
+        Show();
+    }
+
+    private void Show(bool focus = true)
+    {
+        if (_open) { Push(); if (focus) _client.Focus(Surface); return; }
         _open = true;
         int seq = 0;
         seq = _client.Show(Surface, "chat", "window", Model(), _body(), e => Event(seq, e));
@@ -159,37 +166,62 @@ internal sealed class ChatHub
     /// <summary>The open conversation is «تجربة Claude 🔗» (its turns are never learned from).</summary>
     public bool InLink => _conv == ChatStore.LinkId;
 
-    /// <summary>Opens the window on the link conversation (he watches what Claude says).</summary>
-    public void OpenLink()
+    /// <summary>Opens the window on the link conversation (he watches what Claude says). 0.21 review I4: never over a window
+    /// he has open on another conversation (false then).</summary>
+    public bool OpenLink()
     {
+        if (_open && _conv != ChatStore.LinkId) return false;
         _conv = ChatStore.LinkId;
         _view = "thread";
-        Open();
-        if (_open) Push();
+        Show(focus: false);   // Claude's line never takes his keyboard
+        return true;
     }
+
+    /// <summary>0.21 review I4: while a link turn's words come back, they go to «تجربة Claude 🔗» whatever he has open.</summary>
+    public void ForLink(Action a)
+    {
+        var old = _target;
+        _target = ChatStore.LinkId;
+        try { a(); }
+        finally { _target = old; }
+    }
+
+    private string? _target;
+
+    /// <summary>A line goes to the link conversation (inside <see cref="ForLink"/>) or to the one shown.</summary>
+    private string Write(ChatEntry m)
+    {
+        if (_target is { } t) return _store.Append(t, m);
+        return _conv = _store.Append(_conv, m);
+    }
+
+    /// <summary>A link line's live words only show while the window is on it.</summary>
+    private bool Elsewhere => _target is { } t && t != _conv;
+
+    /// <summary>0.21 review I3: the window shows the link conversation's thread (never «كل الحكي»).</summary>
+    public bool OnLinkThread => _open && _conv == ChatStore.LinkId && _view == "thread";
+
+    /// <summary>What the window shows (compared before and after a screenshot: any change drops the picture).</summary>
+    public string ShownKey => $"{_open}|{_conv}|{_view}|{_seq}";
+
+    public bool Typing => _typing;
+    public bool AskPending => _ask is not null;
 
     /// <summary>Lines in the link conversation so far (the mark a link chat waits from).</summary>
     public int LinkCount => _store.Load(ChatStore.LinkId).Count;
 
-    /// <summary>What came after <paramref name="since"/> in the link conversation: her final line (text and route:
-    /// tool | online | local), or an ask still waiting for him, or nothing yet.</summary>
-    public (bool Done, bool Asking, string? Text, string Route) LinkSince(int since)
-    {
-        var lines = _store.Load(ChatStore.LinkId);
-        var after = lines.Skip(Math.Max(0, since)).ToList();
-        bool tool = after.Any(m => m.Kind is ChatLine.Tool or ChatLine.Image or ChatLine.Voice);
-        if (_ask is { } a && a.Conv == ChatStore.LinkId) return (false, true, null, "tool");
-        var last = after.LastOrDefault(m => m.Who == ChatWho.Her);
-        if (last is null || _typing || last.Kind is not (ChatLine.Text or ChatLine.Receipt)) return (false, false, null, "local");
-        return (true, false, last.Text, tool ? "tool" : last.Brain ?? "local");
-    }
+    /// <summary>0.21 review I4: her fast-path line in the link conversation after <paramref name="since"/> (a command she ran
+    /// at once, never a turn), or null.</summary>
+    public string? LinkLineAfter(int since) =>
+        _store.Load(ChatStore.LinkId).Skip(Math.Max(0, since)).LastOrDefault(m => m.Who == ChatWho.Her && m.Kind is ChatLine.Text or ChatLine.Receipt)?.Text;
 
     // ---- what goes in ----
 
-    public void Mine(string text) => _conv = _store.Append(_conv, new ChatEntry(_now(), ChatWho.Me, ChatLine.Text, text));
+    public void Mine(string text) => Write(new ChatEntry(_now(), ChatWho.Me, ChatLine.Text, text));
 
     public void Thinking(bool on)
     {
+        if (on && Elsewhere) return;
         _typing = on;
         if (!on) { _partial = null; _partialTimer.Stop(); }
         if (_open) Push();
@@ -199,6 +231,7 @@ internal sealed class ChatHub
     /// second; the last one always arrives (a trailing send).</summary>
     public void Partial(string words)
     {
+        if (Elsewhere) return;
         bool first = !_typing || _partial is null;
         _partial = words;
         _typing = true;
@@ -227,7 +260,7 @@ internal sealed class ChatHub
         _partialTimer.Stop();
         var m = new ChatEntry(_now(), ChatWho.Her, receipt is null ? ChatLine.Text : ChatLine.Receipt,
             receipt is null ? text : text + "\n" + receiptIcon + "\u0001" + receipt) { Brain = brain };
-        _conv = _store.Append(_conv, m);
+        Write(m);
         if (_open) Push();
         else AnsweredWhileClosed?.Invoke();
     }
@@ -239,8 +272,10 @@ internal sealed class ChatHub
     /// The window opens for it (like a draft).</summary>
     public void Card(ChatLine kind, string tool, string text)
     {
-        _conv = _store.Append(_conv, new ChatEntry(_now(), ChatWho.Her, kind, text) { Tool = tool });
-        if (_open) Push(); else Open();
+        Write(new ChatEntry(_now(), ChatWho.Her, kind, text) { Tool = tool });
+        if (_open) Push();
+        else if (_target == ChatStore.LinkId) OpenLink();
+        else Open();
     }
 
     /// <summary>«بصوتك»: her draft card in the thread (the window opens for it). She never sends it.</summary>
@@ -248,8 +283,8 @@ internal sealed class ChatHub
     {
         _typing = false;
         _partial = null;
-        _conv = _store.Append(_conv, new ChatEntry(_now(), ChatWho.Her, ChatLine.Draft, text) { Answer = label });
-        _copy[_store.Load(_conv).Count - 1] = copy;
+        var conv = Write(new ChatEntry(_now(), ChatWho.Her, ChatLine.Draft, text) { Answer = label });
+        _copy[_store.Load(conv).Count - 1] = copy;
         Drafts++;
         if (_open) Push(); else Open();
     }
@@ -282,8 +317,8 @@ internal sealed class ChatHub
     {
         if (!_open) return false;
         _askLabels = (yes, no);
-        _conv = _store.Append(_conv, new ChatEntry(_now(), ChatWho.Her, ChatLine.Ask, question));
-        var ask = (_conv, _store.Load(_conv).Count - 1, answer);
+        var askConv = Write(new ChatEntry(_now(), ChatWho.Her, ChatLine.Ask, question));
+        var ask = (askConv, _store.Load(askConv).Count - 1, answer);
         _ask = ask;
         Push();
         if (timeout is { } after)

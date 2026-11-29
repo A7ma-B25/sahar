@@ -39,7 +39,7 @@ public static class LinkCatalog
         new("sahar_chat", LinkKind.Try,
             "Say something to her in the «تجربة Claude 🔗» conversation (he sees it). Returns her reply, its route (local/online/tool) and timing. A tool ask is answered by him on screen: then use sahar_chat_wait.",
             """{"type":"object","properties":{"text":{"type":"string","minLength":1,"maxLength":500}},"required":["text"],"additionalProperties":false}"""),
-        new("sahar_chat_wait", LinkKind.Try, "Waits for her reply to the last sahar_chat (up to 120 s).",
+        new("sahar_chat_wait", LinkKind.Try, "Waits for her reply to the last sahar_chat (at most 25 s per call; call it again).",
             """{"type":"object","properties":{"seconds":{"type":"integer","minimum":1,"maximum":120}},"additionalProperties":false}"""),
         new("sahar_open", LinkKind.Try, "Opens one of her settings pages (not «عنك» or «شو عملت اليوم»).",
             """{"type":"object","properties":{"page":{"type":"string","enum":[""" + string.Join(",", LinkPages.Allowed.Select(p => "\"" + p + "\"")) + """]}},"required":["page"],"additionalProperties":false}"""),
@@ -80,8 +80,14 @@ public static class LinkLevels
 {
     public static readonly TimeSpan TryFor = TimeSpan.FromHours(2);
 
+    /// <summary>Review M11: a deadline further than 2 hours away is not believed (it fails closed to «بس يشوف»).</summary>
     public static LinkLevel Effective(SaharSettings s, DateTimeOffset now) =>
-        s.LinkLevel == LinkLevel.Try && !(s.LinkTryUntil is { } until && now < until) ? LinkLevel.See : s.LinkLevel;
+        s.LinkLevel == LinkLevel.Try && !(s.LinkTryUntil is { } until && now < until && until <= now + TryFor + Slack) ? LinkLevel.See : s.LinkLevel;
+
+    private static readonly TimeSpan Slack = TimeSpan.FromMinutes(1);
+
+    /// <summary>Review I8: the stricter of two levels (her memory and the file on disk): closing always closes.</summary>
+    public static LinkLevel Strictest(LinkLevel a, LinkLevel b) => (LinkLevel)Math.Min((int)a, (int)b);
 
     /// <summary>The settings as he chose: try gets its deadline now; see/off carry none.</summary>
     public static SaharSettings Choose(SaharSettings s, LinkLevel level, DateTimeOffset now) =>
@@ -97,7 +103,9 @@ public static class LinkLevels
 /// <summary>Settings pages Claude may open or photograph: all shown pages except «عنك» and «شو عملت اليوم» (personal).</summary>
 public static class LinkPages
 {
-    public static IReadOnlyList<string> Private { get; } = ["you", "today"];
+    /// <summary>Review I6: «سحورة» (his name), «الأدوات» (his servers' links and programs, which may hold tokens or his
+    /// user name) and «الصلاة» (his city) too.</summary>
+    public static IReadOnlyList<string> Private { get; } = ["you", "today", "sahar", "tools", "prayer"];
     public static IReadOnlyList<string> Allowed { get; } = SettingsBridge.Pages.Where(p => !Private.Contains(p)).ToList();
     public static bool IsAllowed(string? page) => page is not null && Allowed.Contains(page, StringComparer.Ordinal);
 }
@@ -124,14 +132,14 @@ public static class LinkArgs
             "sahar_chat" => S("text") is not { } t || t.Trim().Length == 0 || t.Length > LinkCatalog.ChatMax ? "text: 1..500 characters" : null,
             "sahar_chat_wait" => Has("seconds") && I("seconds") is not (>= 1 and <= LinkCatalog.WaitMax) ? "seconds: 1..120" : null,
             "sahar_open" => !LinkPages.IsAllowed(S("page")) ? "page: one of " + string.Join(", ", LinkPages.Allowed) : null,
-            "sahar_menu" => Name(S("item")) ? null : "item: 1..40 characters",
-            "sahar_motion" or "sahar_expression" => Name(S("name")) ? null : "name: 1..40 characters",
+            "sahar_menu" => LinkMenu.IsAllowed(S("item")) ? null : "item: one of " + string.Join(", ", LinkMenu.Allowed),
+            "sahar_motion" => LinkNames.Motion(S("name")) is not null ? null : "name: one of " + string.Join(", ", LinkNames.Motions),
+            "sahar_expression" => LinkNames.IsExpression(S("name")) ? null : "name: one of " + string.Join(", ", LinkNames.Expressions),
             "sahar_tool_check" => !Kinds.Contains(S("kind")) ? "kind: image | voice" : null,
             _ => null,
         };
     }
 
-    private static bool Name(string? v) => v is { Length: > 0 and <= LinkCatalog.NameMax } && v.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 }
 
 /// <summary>The block he pastes into Claude's settings (spec §6; Sahar never edits Claude's config).</summary>
@@ -185,7 +193,11 @@ public static class LinkWords
     public const string NotLinkChat = "المحادثة المفتوحة مو تبع التجربة";
     public const string Private = "هالصفحة خاصة، ما بصوّرها";
     public const string NotOpen = "هالشبّاك مو مفتوح هلق";
-    public const string Busy = "عم تحكي بشي تاني هلق، جرّب بعد شوي";
+    public const string Busy = "عم ينحكى معي هلق، جرّب بعد شوي";
+    public const string Asking = "في سؤال عم يستنى جوابو منو، ما بكبس شي هلق";
+    public const string NoCapture = "التصوير مسكّر من الخصوصية";
+    public const string TooSoon = "شوي شوي، جرّب كمان ٣ ثواني";
+    public const string HisOnly = "هالشي إلو هو، مو للتجربة";
     public const string Done = "تمام";
     public const string Tooltip = "Claude متصل بسحر";
     public const string Connected = "Claude فات من الباب، عم يجرّبني 🔗";

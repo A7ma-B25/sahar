@@ -64,18 +64,19 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
 
     public string Prefix(MindMsg hello, string source = "chat") => Prefix(hello, source, Tools(hello, source));
 
-    private string Prefix(MindMsg hello, string source, IReadOnlyList<ToolSpec> tools) =>
+    private string Prefix(MindMsg hello, string source, IReadOnlyList<ToolSpec> tools, bool link = false) =>
         PromptBuilder.Prefix(prompts.Persona(source == "draft" ? MindVoice.Self : hello.Caps?.Voice ?? MindVoice.Complementary,
-            hello.Address ?? new MindAddress(Settings.Gender.Unknown, null)), tools);
+            Sahar.Core.Link.LinkTurns.Address(hello.Address, link)), tools);   // 0.21 review M2: in the link she talks to Claude
 
     /// <summary>The engine's tools, plus (his own chat/voice lines only) the Mind's MCP and media tools.</summary>
-    private IReadOnlyList<ToolSpec> Tools(MindMsg hello, string source)
+    private IReadOnlyList<ToolSpec> Tools(MindMsg hello, string source, bool link = false)
     {
         if (source == "draft") return [];
         var tools = hello.Tools ?? [];
-        if (source is not ("chat" or "voice") || MindTools is not { } mt) return tools;
+        if (source is not ("chat" or "voice") || MindTools is not { } mt) return Sahar.Core.Link.LinkTurns.Tools(tools, link);
         var extra = mt.Announced.Where(t => t.MindSide && tools.All(x => x.Name != t.Name)).ToList();
-        return extra.Count == 0 ? tools : [.. tools, .. extra];
+        // 0.21 review I1: a link turn sees no MCP tool at all (his or announced by the engine), and the picture/voice ask him.
+        return Sahar.Core.Link.LinkTurns.Tools(extra.Count == 0 ? tools : [.. tools, .. extra], link);
     }
 
     public async Task RunAsync(MindMsg turn, MindMsg hello, ITurnIO io, CancellationToken ct)
@@ -96,10 +97,10 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 return;
             }
             // A draft (Ruling 6: «اكتبلي رد بأسلوبي…») is words only: no tool is announced, so nothing can run or send.
-            var tools = Tools(hello, source);
+            var tools = Tools(hello, source, link);
             var registry = MindParts.ToolRegistry(tools);
             var schema = registry.DecisionSchema();
-            var messages = PromptBuilder.Build(Prefix(hello, source, tools), source == "draft" || link ? [] : Recent(),
+            var messages = PromptBuilder.Build(Prefix(hello, source, tools, link), source == "draft" || link ? [] : Recent(),
                 (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line);
             var budget = source == "reflect" ? ReflectBudget : ChatBudget;
             bool learn = !link && hello.Caps?.Learn != false && !(_distressAt is { } at && Now() - at < DistressQuiet);
@@ -133,7 +134,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 if (ToolCatalog.MindLocal.Contains(call.Tool)) return Task.FromResult(Local(io, id, call, chat && learn));
                 int n = ++calls;
                 io.Send(new MindMsg { T = "call", Id = id, Call = n, Tool = call.Tool, Data = call.Args.GetRawText(), Why = action.Why });
-                return spec.MindSide ? MindReply(io, id, n, call, spec, () => ++mindRuns <= MaxMindRuns, ct) : Reply(io, id, n, call, spec.ReadOnly, ct);
+                return spec.MindSide ? MindReply(io, id, n, call, spec, () => ++mindRuns <= MaxMindRuns, link, ct) : Reply(io, id, n, call, spec.ReadOnly, ct);
             }
 
             for (int step = 1; step <= MaxSteps; step++)
@@ -299,7 +300,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
 
     /// <summary>0.19: a Mind-side call — the engine's yes (answer yes) runs it here; its output goes to him as the tool's
     /// (tool-out); a failed run stops the turn.</summary>
-    private async Task<Outcome> MindReply(ITurnIO io, string id, int n, ToolCall call, ToolSpec spec, Func<bool> mayRun, CancellationToken ct)
+    private async Task<Outcome> MindReply(ITurnIO io, string id, int n, ToolCall call, ToolSpec spec, Func<bool> mayRun, bool link, CancellationToken ct)
     {
         MindMsg r;
         using (var wait = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -314,7 +315,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         if (MindTools is not { } tools || !mayRun()) { Dropped?.Invoke("tool-limit"); return new(call.Tool, false, ToolTemplates.Failed, null, false, Stop: true); }
         var res = await tools.RunAsync(call, line => io.Send(new MindMsg { T = "say", Id = id, Text = line, Final = false, Kind = "note", Brain = "local" }), ct);
         io.Send(new MindMsg { T = "tool-out", Id = id, Call = n, Tool = call.Tool, Ok = res.Ok, Kind = res.Kind, Text = res.Text, Data = res.File, Error = res.Ok ? null : res.Error ?? "failed" });
-        ToolEvents?.Add(call.Tool, res.Ok, res.Ok ? null : res.Error ?? "failed");
+        if (!link) ToolEvents?.Add(call.Tool, res.Ok, res.Ok ? null : res.Error ?? "failed");   // 0.21 review M2: Claude's are not his events
         bool media = res.Ok && res.Kind is "image" or "voice";
         // 0.20: after a picture or a clip her line is the past-tense template, never the model's words from before it ran.
         var summary = media ? ToolTemplates.MindDone(spec) : res.Say.Length > 0 ? res.Say : res.Ok ? ToolTemplates.MindDone(spec) : ToolTemplates.ToolFailed;

@@ -56,8 +56,8 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         var usable = chain.Where(c => state.Usable(c.P.Id)).ToList();
         if (usable.Count == 0) return new(false, null, OnlineErrors.Quota, AllOut(chain) && state.TellOnce() ? ToldLine : null, 0, 0, 0);
         io.Send(new MindMsg { T = "state", Id = id, Phase = "thinking" });
-        var persona = prompts.Persona(hello.Caps?.Voice ?? MindVoice.Complementary, hello.Address ?? new MindAddress(Settings.Gender.Unknown, null));
         bool link = turn.Link == true;   // 0.21: the link conversation: nothing of his in, nothing kept
+        var persona = prompts.Persona(hello.Caps?.Voice ?? MindVoice.Complementary, Sahar.Core.Link.LinkTurns.Address(hello.Address, link));
         var personal = link ? "" : OnlinePolicy.Personal(store, line, PromptBuilder.PersonalTokens);
         var onlinePairs = link ? [] : history.Recent().Where(t => t.Brain == "online").ToList();
         using var cap = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -71,7 +71,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         foreach (var (p, key) in usable)
         {
             tried++;
-            var messages = OnlinePrompt.Build(persona, onlinePairs, personal, turn.Situation, line, p.PromptCap, ToolEvents?.Note());
+            var messages = OnlinePrompt.Build(persona, onlinePairs, personal, turn.Situation, line, p.PromptCap, link ? null : ToolEvents?.Note());
             string? model = null;
             for (int attempt = 1; attempt <= 2; attempt++)
             {

@@ -25,6 +25,9 @@ internal sealed unsafe class HostWindow
     public event Action? SettingChanged;
     /// <summary>0.21: a second start asked for a page (its id; checked against the shown pages by the caller).</summary>
     public event Action<string>? PageAsked;
+    /// <summary>0.21 review I5: the page drawn now (the bridge's own), for the engine's question before and after a picture.</summary>
+    public Func<string?>? ShownPage { get; set; }
+    private static readonly List<string> SettingsBridgePages = [.. Sahar.Core.Settings.SettingsBridge.Pages];
 
     public HostWindow(UiSyncContext ui)
     {
@@ -156,6 +159,9 @@ internal sealed unsafe class HostWindow
                 case Native.WM_COPYDATA:
                 {
                     var cd = (Native.COPYDATASTRUCT*)lParam;
+                    // 0.21 review I5: her engine asks which page is drawn now (1 + its index in the list; 0 = none or drawing).
+                    if (cd->DwData == Native.PageQuery)
+                        return self?.ShownPage?.Invoke() is { } shown ? SettingsBridgePages.IndexOf(shown) + 1 : 0;
                     if (cd->DwData == Native.PageMarker && cd->CbData is > 0 and <= 64 && cd->CbData % 2 == 0 && cd->LpData != 0)
                         self?.PageAsked?.Invoke(new string((char*)cd->LpData, 0, (int)cd->CbData / 2));
                     return 1;

@@ -118,6 +118,8 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
     /// <summary>False under the UI tests without the loopback fakes (Program sets it from <c>--test-mode</c>).</summary>
     public static bool AutoChecks { get; set; } = true;
     private readonly Dictionary<string, (int Failures, DateTimeOffset Due, string Env)> _checks = [];
+    private readonly Dictionary<string, string> _checkedEnv = [];   // review I9: what the last check saw (a Recheck keeps it)
+    private DateTimeOffset? _lastNet;
     private readonly SemaphoreSlim _wake = new(0, 1);
     private Task? _watch;
 
@@ -126,7 +128,13 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
     public void StartChecks(CancellationToken ct)
     {
         if (_watch is not null || !AutoChecks) return;
-        System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += (_, _) => Recheck();
+        // 0.21 review I9: a flapping network checks again at most once every 10 minutes.
+        System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += (_, _) =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            lock (_checks) { if (!MediaTools.NetRecheckDue(_lastNet, now)) return; _lastNet = now; }
+            Recheck();
+        };
         _watch = Task.Run(async () =>
         {
             while (!ct.IsCancellationRequested)
@@ -157,7 +165,13 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         var env = Env(kind);
         var now = DateTimeOffset.UtcNow;
         lock (_checks)
+        {
             if (_checks.TryGetValue(kind, out var c) && c.Env == env && (c.Due == DateTimeOffset.MaxValue || c.Due > now)) return;
+            // 0.21 review I9: after terms, quota or a bad key (the same key) only «جرّب» or a real request learns it again.
+            bool envChanged = !_checkedEnv.TryGetValue(kind, out var seen) || seen != env;
+            if (!MediaTools.AutoCheckAllowed(kind, kind == "image" ? _imageTest : _voiceTest, envChanged)) return;
+            _checkedEnv[kind] = env;
+        }
         await _gate.WaitAsync(ct);
         string code;
         try
@@ -179,9 +193,10 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             if (_imageTest == "ok" && !File.Media.ImageChecked) Save(File with { Media = File.Media with { ImageChecked = true } });
             return _imageTest;
         }
-        // The voice speaks once until his terms are known to be accepted; after that a quiet list check is enough.
-        _voiceTest = settings().MindLocalOnly ? "local-only" : await _media.CheckVoiceAsync(groqKey(), speak || !File.Media.VoiceChecked, ct);
-        if (_voiceTest == "ok" && !File.Media.VoiceChecked) Save(File with { Media = File.Media with { VoiceChecked = true } });
+        // 0.21 review I9: an automatic check only lists the models (GET /models), never speech; only «جرّب» speaks one
+        // short line (it is how terms show up), and only that marks his terms as accepted.
+        _voiceTest = settings().MindLocalOnly ? "local-only" : await _media.CheckVoiceAsync(groqKey(), speak, ct);
+        if (speak && _voiceTest == "ok" && !File.Media.VoiceChecked) Save(File with { Media = File.Media with { VoiceChecked = true } });
         if (_voiceTest == "terms" && File.Media.VoiceChecked) Save(File with { Media = File.Media with { VoiceChecked = false } });
         return _voiceTest;
     }

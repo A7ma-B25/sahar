@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Sahar.Core.Chat;
+using Sahar.Core.Link;
 using Sahar.Core.Menu;
 using Sahar.Core.Mind;
 using Sahar.Core.Mind.Autonomy;
@@ -152,11 +153,18 @@ internal sealed partial class MindEngine
     private string? _windowTurn;
 
     /// <summary>A line from the chat window: like the card's row, but her answer comes back to the window.</summary>
-    public bool TakeWindowChat(ChatCommand c, string text)
+    public bool TakeWindowChat(ChatCommand c, string text, bool link = false)
     {
+        if (link)
+        {
+            // 0.21 review I4: Claude's line, as typed in «تجربة Claude 🔗» (no suggestion, never a draft, never his).
+            _linkNext = true;
+            try { return TakeWindowChat(c, text); }
+            finally { _linkNext = false; }
+        }
         // 0.17 spec §9: with the chip on «محلي», a writing line gets one suggestion per conversation (never a silent switch).
         var s = Settings();
-        if (_brainOnce is null && c.Kind == ChatKind.Unknown && s.MindChatBrain == "local" && OnlineChain.Usable(s) && Intents.Writing(text)
+        if (!_linkNext && _brainOnce is null && c.Kind == ChatKind.Unknown && s.MindChatBrain == "local" && OnlineChain.Usable(s) && Intents.Writing(text)
             && !Intents.Action(text) && IsDraftAsk?.Invoke(text) != true && Chat is { } ch && ch.SuggestOnce()
             && ch.Ask(Address.For(Address.You, SuggestLine), yes => Ui.TryEnqueue(() => Safe(() =>
             {
@@ -175,6 +183,48 @@ internal sealed partial class MindEngine
     }
 
     private bool _fromWindowNext;
+
+    // ---- 0.21 review I4, I1, M3: Claude's turns ----
+
+    /// <summary>The next line is Claude's (from the link's sahar_chat).</summary>
+    private bool _linkNext;
+    /// <summary>Turns of «تجربة Claude 🔗» (Claude's, or his own line typed there): their words go to that conversation, their
+    /// actions always ask him and are never logged as his.</summary>
+    private readonly HashSet<string> _linkTurns = [];
+    private readonly HashSet<string> _linkTool = [];
+    /// <summary>The turn Claude's last line started, and its end (her final line and its route), once it ended.</summary>
+    public string? LinkTurnId { get; private set; }
+    private (string Text, string Route)? _linkEnd;
+
+    /// <summary>Her brain waits for his yes/no (on the card, in the chat or in her bubble).</summary>
+    public bool Asking => _ask.Where is not null;
+
+    /// <summary>A turn of hers is running (Claude's line waits: his turn is never cancelled by Claude's).</summary>
+    public bool TurnRunning => _chatTurn is not null || _ask.Where is not null;
+
+    /// <summary>Where Claude's turn <paramref name="id"/> stands: ended (her line, route), waiting on his yes/no, or still going.</summary>
+    public (bool Done, bool Asking, string? Text, string Route) LinkReply(string id)
+    {
+        if (id != LinkTurnId) return (true, false, LinkWords.Busy, "replaced");
+        if (_linkEnd is { } end) return (true, false, end.Text, end.Route);
+        return (false, _ask.Where is not null || Chat?.AskPending == true || Menu.Asking, null, "");
+    }
+
+    /// <summary>Her words as he reads them; review M2: in a link turn she talks to Claude (no agreement with him).</summary>
+    private string To(string? id, string text) => id is not null && _linkTurns.Contains(id) ? text : Address.For(Address.You, text);
+
+    private void LinkEnded(string id, string text, string? brain)
+    {
+        if (id != LinkTurnId) return;
+        _linkEnd = (text, _linkTool.Contains(id) ? "tool" : brain ?? "local");
+    }
+
+    private void LinkGone(string id)
+    {
+        if (id == LinkTurnId && _linkEnd is null) _linkEnd = (LinkWords.Busy, "replaced");
+        _linkTurns.Remove(id);
+        _linkTool.Remove(id);
+    }
     /// <summary>His answer to the suggestion, for the one line it was about.</summary>
     private string? _brainOnce;
     private const string SuggestLine = "هيدا بيطلع أحلى أونلاين، بدّك جاوبك أونلاين؟";
@@ -218,13 +268,14 @@ internal sealed partial class MindEngine
     /// commands stay instant and are logged as she runs them.</summary>
     private bool OnChat(ChatCommand c, string text)
     {
-        if (_awaitingAnswerSince is not null) { _awaitingAnswerSince = null; _dismissed = 0; }   // he answered her
-        bool draft = MindReady() && IsDraftAsk?.Invoke(text) == true;
+        bool link = _linkNext || (_fromWindowNext && Chat?.InLink == true);
+        if (_awaitingAnswerSince is not null && !_linkNext) { _awaitingAnswerSince = null; _dismissed = 0; }   // he answered her
+        bool draft = LinkTurns.MayDraft(link, MindReady() && IsDraftAsk?.Invoke(text) == true);   // 0.21 review I2
         bool free = draft || c.Kind is ChatKind.Unknown or ChatKind.Greeting || (c.Kind == ChatKind.Timer && c.OutOfRange);
         if (!free)
         {
             bool hushBefore = Dnd.On;
-            Ui.TryEnqueue(() => Safe(() => LogFastPath(c, text, hushBefore)));
+            if (!link) Ui.TryEnqueue(() => Safe(() => LogFastPath(c, text, hushBefore)));   // 0.21 review M3: not his
             return false;
         }
         var s0 = Settings();
@@ -240,7 +291,7 @@ internal sealed partial class MindEngine
         if (!MindReady() && !(_fromWindowNext && online))
         {
             var today = DateOnly.FromDateTime(DateTime.Now);
-            if (c.Kind == ChatKind.Unknown && _offeredOn != today && !Settings().MindEnabled)
+            if (!link && c.Kind == ChatKind.Unknown && _offeredOn != today && !Settings().MindEnabled)
             {
                 _offeredOn = today;
                 Ui.TryEnqueue(() => Safe(() => OfferDownload?.Invoke()));   // after today's reply
@@ -248,11 +299,14 @@ internal sealed partial class MindEngine
             return false;
         }
         var id = "c" + (++_turnSeq).ToString(CultureInfo.InvariantCulture);
-        if (_chatTurn is { } running) { SendMind(new MindMsg { T = "cancel", Id = running }); _turns.Remove(running); Forget(running); EndWindowTurn(running); }
+        if (_linkNext && _chatTurn is not null) return false;   // review I4: Claude's line never replaces a turn (the door said «مشغولة»)
+        if (_chatTurn is { } running) { SendMind(new MindMsg { T = "cancel", Id = running }); _turns.Remove(running); Forget(running); EndWindowTurn(running); LinkGone(running); }
         var source = draft ? "draft" : "chat";
         var turnMsg = new MindMsg { T = "turn", Id = id, Source = source, Text = text, Situation = Moment() };
-        if (_fromWindowNext) turnMsg = turnMsg with { Window = true, Brain = _brainOnce ?? s0.MindChatBrain, Link = Chat?.InLink == true ? true : null };   // 0.21: «تجربة Claude 🔗» is never learned from
+        if (_fromWindowNext) turnMsg = turnMsg with { Window = true, Brain = _brainOnce ?? s0.MindChatBrain, Link = link ? true : null };   // 0.21: «تجربة Claude 🔗» is never learned from
         if (!SendMind(turnMsg)) return false;
+        if (link) _linkTurns.Add(id);
+        if (_linkNext) { LinkTurnId = id; _linkEnd = null; }
         ThinkingFace(true);   // 0.17 spec §8: her body answers before any word
         _turns[id] = (ActSource.User, Clip(text, 60), source);
         _chatTurn = id;
@@ -340,6 +394,13 @@ internal sealed partial class MindEngine
 
     private void OnMind(MindMsg m)
     {
+        // 0.21 review I4: a link turn's words land in «تجربة Claude 🔗», whatever conversation his window shows now.
+        if (m.Id is { } lid && _linkTurns.Contains(lid) && Chat is { } hub) hub.ForLink(() => OnMindNow(m));
+        else OnMindNow(m);
+    }
+
+    private void OnMindNow(MindMsg m)
+    {
         switch (m.T)
         {
             case "state" when m.Id is not null && m.Id == _chatTurn && FromWindow(m.Id):
@@ -352,7 +413,7 @@ internal sealed partial class MindEngine
             case "say" when m.Final == false && m.Kind == "note" && m.Id is not null && m.Id == _chatTurn && FromWindow(m.Id):
                 // 0.17: «خلّصت طلبات الأونلاين لليوم» before her local answer (0.20: or «لحظة، عم حضّر الرسمة…» while she
                 // waits for Pollinations): a line of its own; the turn goes on.
-                Chat?.Said(Address.For(Address.You, ChatWords(m.Text ?? "")), brain: "local");
+                Chat?.Said(To(m.Id, ChatWords(m.Text ?? "")), brain: "local");
                 Chat?.Thinking(true);
                 Log.Write("mind: a note before her answer (told)");
                 break;
@@ -390,7 +451,8 @@ internal sealed partial class MindEngine
                 if (m.Id == _chatTurn) ThinkingFace(false);
                 if (m.Id == _chatTurn && FromWindow(m.Id))
                 {
-                    if (ErrorLine(m.Error) is { } errLine) Chat?.Said(Address.For(Address.You, errLine));
+                    if (ErrorLine(m.Error) is { } errLine) Chat?.Said(To(m.Id, errLine));
+                    if (m.Error != "timeout") LinkEnded(m.Id, ErrorLine(m.Error) ?? "error: " + (m.Error ?? "failed"), "error");
                     if (m.Error != "timeout") { EndWindowTurn(m.Id); _chatTurn = null; }   // review I3: a timeout's line follows
                 }
                 else if (m.Id == _chatTurn)
@@ -403,7 +465,7 @@ internal sealed partial class MindEngine
                     }
                     if (m.Error != "timeout") _chatTurn = null;   // a timeout's line follows
                 }
-                if (m.Error != "timeout") { _turns.Remove(m.Id); Forget(m.Id); }
+                if (m.Error != "timeout") { _turns.Remove(m.Id); Forget(m.Id); LinkGone(m.Id); }
                 break;
             case "draft" when m.Id is not null && m.Id == _chatTurn:   // stream B shows it («بصوتك» + copy)
                 _turns.Remove(m.Id);
@@ -448,16 +510,19 @@ internal sealed partial class MindEngine
         }
         _ran.Remove(id, out var ran);
         if (id == _chatTurn) ThinkingFace(false);
-        if (id != _chatTurn) { _turns.Remove(id); Forget(id); Log.Write("mind: said dropped (late)"); return; }   // a replaced turn's late words
+        if (id != _chatTurn) { _turns.Remove(id); Forget(id); LinkGone(id); Log.Write("mind: said dropped (late)"); return; }   // a replaced turn's late words
         _chatTurn = null;
         _turns.Remove(id);
         if (FromWindow(id))
         {
             _windowTurn = null;
             text = ChatWords(m.Text ?? "");
-            if (text.Length == 0) { Chat?.Thinking(false); Log.Write("mind: said dropped (empty)"); return; }
+            if (text.Length == 0) { Chat?.Thinking(false); LinkEnded(id, "-", m.Brain); LinkGone(id); Log.Write("mind: said dropped (empty)"); return; }
             Log.Write($"mind: said to the chat ({text.Length} chars, {(m.Brain == "online" ? "online" : "local")})");
-            Chat?.Said(Address.For(Address.You, text), brain: m.Brain == "online" ? "online" : "local");
+            var said = To(id, text);
+            Chat?.Said(said, brain: m.Brain == "online" ? "online" : "local");
+            LinkEnded(id, said, m.Brain == "online" ? "online" : "local");
+            LinkGone(id);
             return;
         }
         Menu.MindThinking(false);
@@ -508,6 +573,18 @@ internal sealed partial class MindEngine
         var ctx = Context(turn.Kind) with { Tainted = _tainted.Contains(id) };   // 0.19: untrusted output in this turn → ask again
         var d = _policy.Decide(spec, call, cls, source, ctx);
         var why = source == ActSource.User ? turn.Line : Clip(call.Why, 80);
+        bool link = _linkTurns.Contains(id);
+        if (link)
+        {
+            // 0.21 review I1: in a link turn his MCP servers never run, and whatever she would just do she asks him first.
+            _linkTool.Add(id);
+            var v = LinkTurns.Decide(d.Verdict, link: true, spec.Source);
+            if (v != d.Verdict) d = new AutonomyDecision(v, "link");
+        }
+        void Rec(ActionOutcome how, string? summary = null)
+        {
+            if (!link) Append(call.Tool, call, source, why, how, null, summary);   // 0.21 review M3: Claude's are not his
+        }
         bool callPause = ctx.CallStarting && call.Tool == "music.control" && EngineTools.Str(call, "op") == "pause";
         if (source == ActSource.Self && d.Verdict != Verdict.Refuse && !callPause && _gate.Check(GateInputs()) is { Open: false } closed)
             d = new AutonomyDecision(Verdict.Refuse, "gate:" + closed.ClosedBy);   // her own action waits for a calm moment, re-checked now
@@ -519,7 +596,7 @@ internal sealed partial class MindEngine
             // 0.19: an MCP or media tool runs in the Mind: the engine's yes is an answer{yes}; his «لا» a refusal.
             void Go(ActionOutcome how)
             {
-                Append(call.Tool, call, source, why, how, null);
+                Rec(how);
                 SendMind(new MindMsg { T = "answer", Id = id, Call = n, Yes = true });
             }
             if (d.Verdict == Verdict.Act) { Go(ActionOutcome.Done); return; }
@@ -529,7 +606,7 @@ internal sealed partial class MindEngine
                 if (yes) Go(ActionOutcome.AskedYes);
                 else
                 {
-                    Append(call.Tool, call, source, why, ActionOutcome.AskedNo, null, "سألتك: " + ask);
+                    Rec(ActionOutcome.AskedNo, "سألتك: " + ask);
                     Reply(id, n, false, "asked-no", ToolTemplates.AskedNo);
                 }
             }));
@@ -538,7 +615,7 @@ internal sealed partial class MindEngine
         switch (d.Verdict)
         {
             case Verdict.Act:
-                Run(id, n, call, source, why, ActionOutcome.Done);
+                Run(id, n, call, source, why, ActionOutcome.Done, link);
                 break;
             case Verdict.Ask:
                 if (source == ActSource.Self) _selfAsks.Add(DateTimeOffset.Now);
@@ -547,30 +624,30 @@ internal sealed partial class MindEngine
                     : ToolTemplates.Question(call);
                 _ask.Ask(question, yes => Safe(() =>
                 {
-                    if (yes) Run(id, n, call, source, why, ActionOutcome.AskedYes);
+                    if (yes) Run(id, n, call, source, why, ActionOutcome.AskedYes, link);
                     else
                     {
-                        Append(call.Tool, call, source, why, ActionOutcome.AskedNo, null, "سألتك: " + question);
+                        Rec(ActionOutcome.AskedNo, "سألتك: " + question);
                         Reply(id, n, false, "asked-no", ToolTemplates.AskedNo);
                     }
                 }));
                 break;
             default:
                 var line = d.PointTo ?? ToolTemplates.Failed;
-                Append(call.Tool, call, source, why, ActionOutcome.Refused, null, (source == ActSource.User ? "ما عملتها: " : "ما عملتها لحالي: ") + ToolTemplates.Done(call));
+                Rec(ActionOutcome.Refused, (source == ActSource.User ? "ما عملتها: " : "ما عملتها لحالي: ") + ToolTemplates.Done(call));
                 Reply(id, n, false, "refused", line);
                 break;
         }
     }
 
-    private void Run(string id, int n, ToolCall call, ActSource source, string? why, ActionOutcome done)
+    private void Run(string id, int n, ToolCall call, ActSource source, string? why, ActionOutcome done, bool link = false)
     {
         if (_tools.Get(call.Tool) is not { } tool) { Reply(id, n, false, "unavailable", ToolTemplates.Unavailable); return; }
         _tools.Source = source;
         tool.RunAsync(call).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
         {
             var o = t.IsCompletedSuccessfully ? t.Result : ToolOutcome.Fail("failed", ToolTemplates.Failed);
-            if (!tool.Spec.ReadOnly)
+            if (!tool.Spec.ReadOnly && !link)
                 Append(call.Tool, call, source, why, o.Ok ? done : ActionOutcome.Failed, o.UndoToken,
                     done == ActionOutcome.AskedYes ? o.Summary : o.Ok ? o.Summary : "ما زبطت: " + ToolTemplates.Done(call));
             if (o.Ok && !tool.Spec.ReadOnly && id == _chatTurn) _ran[id] = o.Summary;   // her short line if the card closes

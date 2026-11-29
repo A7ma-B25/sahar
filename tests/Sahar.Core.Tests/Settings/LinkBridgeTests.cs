@@ -12,6 +12,8 @@ public sealed class LinkBridgeTests : IDisposable
     private static readonly DateTimeOffset Now = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
     private bool _connected;
     private int _reloads;
+    private bool _reloadFails;
+    private readonly List<string> _pages = [];
 
     public void Dispose() => Directory.Delete(_dir, true);
 
@@ -32,6 +34,31 @@ public sealed class LinkBridgeTests : IDisposable
         await Ask("""{"id":2,"type":"link-level","level":"off"}""");
         s = SettingsStore.Load(Path.Combine(_dir, "settings.json"));
         Assert.Equal((LinkLevel.Off, (DateTimeOffset?)null), (s.LinkLevel, s.LinkTryUntil));
+    }
+
+    [Fact]
+    public async Task Level_NotTakenByHer_PageIsTold()   // 0.21 review I8
+    {
+        _reloadFails = true;
+        var r = await Ask("""{"id":1,"type":"link-level","level":"off"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());   // saved on disk (her gate reads it too)
+        Assert.False(r.GetProperty("applied").GetBoolean());
+        _reloadFails = false;
+        Assert.True((await Ask("""{"id":2,"type":"link-level","level":"see"}""")).GetProperty("applied").GetBoolean());
+    }
+
+    [Fact]
+    public async Task PageShown_DashFirst_ThenThePage_NoStalePage()   // 0.21 review I5
+    {
+        var b = Bridge();
+        await b.HandleAsync("""{"id":1,"type":"page-shown","page":"claude"}""");
+        Assert.Equal("claude", b.Shown);
+        await b.HandleAsync("""{"id":2,"type":"page-shown","page":"-"}""");
+        Assert.Null(b.Shown);
+        Assert.Equal(["claude"], _pages);   // «-» never waits on her
+        var bad = JsonDocument.Parse(await b.HandleAsync("""{"id":3,"type":"page-shown","page":"../you"}""")).RootElement;
+        Assert.False(bad.GetProperty("ok").GetBoolean());
+        Assert.Null(b.Shown);   // a refused report never leaves the last allowed page
     }
 
     [Fact]
@@ -62,14 +89,17 @@ public sealed class LinkBridgeTests : IDisposable
     private sealed class Engine(LinkBridgeTests t) : IEngineLink
     {
         public bool Running => true;
-        public Task<bool> ReloadAsync(bool askHello = false) { t._reloads++; return Task.FromResult(true); }
+        public Task<bool> ReloadAsync(bool askHello = false) { t._reloads++; return Task.FromResult(!t._reloadFails); }
         public Task<(bool Ok, string? Reason)> TryShortcutAsync(string value) => Task.FromResult((true, (string?)null));
         public Task<CityResult> FindCityAsync(string text) => Task.FromResult(new CityResult(null, null));
         public Task<bool> ClearClipboardAsync() => Task.FromResult(true);
         public Task<EraseOutcome?> EraseAllAsync() => Task.FromResult<EraseOutcome?>(new EraseOutcome([], true));
-        public Task<IReadOnlyDictionary<string, string>?> CommandAsync(string name, Dictionary<string, string>? args) =>
-            Task.FromResult<IReadOnlyDictionary<string, string>?>(name == "link-status"
+        public Task<IReadOnlyDictionary<string, string>?> CommandAsync(string name, Dictionary<string, string>? args)
+        {
+            if (name == "settings-page") t._pages.Add(args!["page"]);
+            return Task.FromResult<IReadOnlyDictionary<string, string>?>(name == "link-status"
                 ? new Dictionary<string, string> { ["connected"] = t._connected ? "true" : "false" } : null);
+        }
     }
 
     private sealed class NoLocator : ILocator

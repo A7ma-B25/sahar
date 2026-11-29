@@ -33,14 +33,15 @@ internal static class SettingsLauncher
     /// <summary>The settings app could not start WebView2 (it exited 2); raised on a worker thread.</summary>
     public static Action? StartFailed { get; set; }
 
-    public static bool Open(bool testMode, string? page = null)
+    /// <param name="focus">0.21 review M10: false for her link (the settings window never takes his keyboard for Claude).</param>
+    public static bool Open(bool testMode, string? page = null, bool focus = true)
     {
         if (!Available) return false;
         try
         {
             // A second start only brings the open window to the front (the app's own single-instance rule); she may let
             // it take the foreground, as the click was hers.
-            Native.AllowSetForegroundWindow(0xFFFFFFFF /* ASFW_ANY */);
+            if (focus) Native.AllowSetForegroundWindow(0xFFFFFFFF /* ASFW_ANY */);
             var psi = new ProcessStartInfo(ExePath) { UseShellExecute = false };
             if (testMode) psi.ArgumentList.Add("--test-mode");
             if (page is not null && Sahar.Core.Link.LinkPages.IsAllowed(page)) { psi.ArgumentList.Add("--page"); psi.ArgumentList.Add(page); }   // 0.21: her link's sahar_open

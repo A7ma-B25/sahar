@@ -5072,6 +5072,21 @@ Add-Type -Namespace SaharIcons -Name Shell -MemberDefinition @'
 
 function Sahars { @(Get-Process Sahar.Engine -ErrorAction SilentlyContinue) }
 
+# 0.21 review I7: Sahar.Link.exe as Claude's app holds it — started and waiting on its stdin for MCP lines.
+function Start-HeldLink {
+    $psi = [Diagnostics.ProcessStartInfo]::new((Join-Path $InstallDir 'Sahar.Link.exe'))
+    $psi.UseShellExecute = $false; $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::Start($psi)
+    Start-Sleep -Milliseconds 800
+    if ($p.HasExited) { throw "Sahar.Link.exe exited at once ($($p.ExitCode))" }
+    $p
+}
+function Stop-HeldLink($p) {
+    if (-not $p -or $p.HasExited) { return }
+    try { $p.StandardInput.Close() } catch { }
+    if (-not $p.WaitForExit(5000)) { $p.Kill() }
+}
+
 function Run-Setup([string[]]$Extra = @(), [string]$Exe = $script:setupExe, [string]$Name = 'setup', [switch]$Fail) {
     $log = Join-Path $Out "$Name.log"
     $p = Start-Process -FilePath $Exe -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=`"$log`"") + $Extra) -PassThru
@@ -5209,6 +5224,33 @@ function Stage-Install {
         if ($since -notmatch '(?m) exit 0\s*$') { throw "the old run did not end with exit 0:`n$since" }
         if ($since -match 'previous run ended without exit') { throw "the old run was cut short:`n$since" }
         Assert-DataKept 'after the upgrade'
+    }
+
+    Step 'an upgrade while Claude runs Sahar.Link.exe: it goes aside, the setup finishes, her next start sweeps it (0.21 review I7)' {
+        $old = (Wait-Sahar 'before the link upgrade').Id
+        $link = Start-HeldLink
+        try {
+            Run-Setup -Name 'setup-link-running' | Out-Null
+            Wait-Gone $old 5 'the old Sahar'
+            $script:installed = Wait-Sahar 'after the link upgrade' -notPid $old
+            if (-not (Test-Path (Join-Path $InstallDir 'Sahar.Link.exe'))) { throw 'no new Sahar.Link.exe after the upgrade' }
+            $aside = @(Get-ChildItem $InstallDir -Filter 'Sahar.Link.exe.old-*')
+            Write-Host "    moved aside: $($aside.Name -join ', ')"
+            if ($aside.Count -lt 1) { throw 'the running Sahar.Link.exe was not moved aside' }
+            if ((Get-Content (Join-Path $Out 'setup-link-running.log') -Raw) -notmatch 'Sahar\.Link\.exe is running: moved aside') { throw 'the setup log does not say it moved Sahar.Link.exe aside' }
+            if ($link.HasExited) { throw 'the setup stopped Claude''s Sahar.Link.exe' }
+        }
+        finally { Stop-HeldLink $link }
+        $id = $script:installed.Id
+        $before = Log-Lines
+        $q = Start-Process -FilePath $InstalledExe -ArgumentList '--quit' -PassThru
+        if (-not $q.WaitForExit(30000)) { throw '--quit did not return' }
+        Wait-Gone $id 5 'Sahar before her next start'
+        Start-Process -FilePath $InstalledExe | Out-Null
+        $script:installed = Wait-Sahar 'her next start' -notPid $id
+        $left = @(Get-ChildItem $InstallDir -Filter 'Sahar.Link.exe.old-*')
+        if ($left.Count) { throw "her start did not sweep $($left.Name -join ', ')" }
+        if ((Log-Since $before) -notmatch 'link: \d+ old link file\(s\) removed') { throw 'her log does not say she swept the old link file' }
     }
 
     Step 'start with Windows off removes the Run value; on brings it back' {
@@ -5483,8 +5525,13 @@ function Stage-Install {
         $hook = @{ type = 'command'; command = $InstalledExe; args = @('hook'); async = $true; timeout = 10 }
         $linked = @{ theme = 'dark'; hooks = @{ PreToolUse = @(@{ hooks = @($hook) }); Stop = @(@{ hooks = @($hook) }) } }
         Set-Content $ClaudeSettings ($linked | ConvertTo-Json -Depth 8) -Encoding utf8NoBOM
+        $link = Start-HeldLink   # 0.21 review I7: Claude's app still holds Sahar.Link.exe; the folder must go anyway
         $p = Start-Process -FilePath (Join-Path $InstallDir 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru
-        if (-not $p.WaitForExit(120000)) { throw 'uninstall did not finish' }
+        if (-not $p.WaitForExit(120000)) { Stop-HeldLink $link; throw 'uninstall did not finish' }
+        if ($p.ExitCode -ne 0) { Stop-HeldLink $link; throw "uninstall exit code $($p.ExitCode) with Sahar.Link.exe running" }
+        if ($link.HasExited) { throw 'the uninstall stopped Claude''s Sahar.Link.exe' }
+        Stop-HeldLink $link
+        Get-ChildItem $env:TEMP -Filter 'Sahar.Link.exe.old-*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
         Wait-Gone $id 30 'Sahar during the uninstall'
         $deadline = (Get-Date).AddSeconds(30)
         while ((Test-Path $InstallDir) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }   # the uninstaller removes itself last

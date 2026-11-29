@@ -6,6 +6,7 @@ import { getLang } from '../i18n.js';
 import { toArabicIndic } from '../digits.js';
 import { chip } from '../mind-ui.js';
 import '../strings/link.js';
+import '../strings/diag-capture.js';
 import { startPoll, stopPoll } from '../poll.js';
 
 const LEVELS = [['Off', 'off', 'lkOff', 'lkOffHint'], ['See', 'see', 'lkSee', 'lkSeeHint'], ['Try', 'try', 'lkTry', 'lkTryHint']];
@@ -45,9 +46,12 @@ export async function render({ S, tx, ask }) {
     if (status.connected) live.setAttribute('data-connected', 'true'); else live.removeAttribute('data-connected');
   }
 
+  const applied = h('p', { class: 'desc lk-applied', id: 'lk-applied', 'aria-live': 'polite' });
   async function choose(value) {
     const res = await ask('link-level', { level: value });
     if (res && res.ok && res.value) S.value = res.value;
+    // 0.21 review I8: saved but not taken by her now: said plainly (her gate reads the file too, so «مسكّر» holds).
+    applied.textContent = res && res.ok && res.applied === false ? tx('lkNotApplied') : '';
     rows.forEach((b) => b.setAttribute('aria-checked', b.dataset.value === (S.value.linkLevel || 'Off') ? 'true' : 'false'));
     drawLive();
   }
@@ -97,10 +101,12 @@ export async function render({ S, tx, ask }) {
     sub(tx('lkSub')),
     section(tx('lkLevel'), 'lk-level-title'),
     levels,
+    applied,
     live,
     note(tx('lkChatNote')),
     section(tx('lkNever')),
     never,
+    h('p', { class: 'desc', id: 'lk-capture', text: tx('lkCapture') }),
     section(tx('lkSetup')),
     setup,
   ];

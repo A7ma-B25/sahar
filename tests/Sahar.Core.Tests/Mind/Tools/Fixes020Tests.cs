@@ -46,7 +46,7 @@ public sealed class Fixes020Tests
         Assert.Null(MediaTools.NextCheck("key-bad", 0));
         Assert.Equal(TimeSpan.FromSeconds(30), MediaTools.NextCheck("network", 0));
         Assert.Equal(TimeSpan.FromSeconds(120), MediaTools.NextCheck("http-503", 2));
-        Assert.Equal(TimeSpan.FromMinutes(15), MediaTools.NextCheck("terms", 12));
+        Assert.Null(MediaTools.NextCheck("terms", 12));   // 0.21 review I9: only «جرّب» or a real request learns it again
         Assert.Equal(TimeSpan.FromMinutes(15), MediaTools.NextCheck("network", 40));
     }
 

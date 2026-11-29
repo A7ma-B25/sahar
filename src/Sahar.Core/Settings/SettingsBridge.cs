@@ -226,16 +226,26 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
         if (level is not { } chosen) return Reply(id, "link-level", w => Fail(w, SettingsPatch.BadValue));
         if (!SettingsStore.TryUpdate(settingsPath, s => Link.LinkLevels.Choose(s, chosen, now()), out var saved))
             return Reply(id, "link-level", w => Fail(w, Unreadable));
-        await engine.ReloadAsync();
-        return Reply(id, "link-level", w => Value(w, saved!), true);
+        // 0.21 review I8: whether she took it now. When not, the page says so; her gate also reads the level on disk (the
+        // stricter wins), so a closed door is closed even before she reloads.
+        bool applied = !engine.Running || await engine.ReloadAsync();
+        return Reply(id, "link-level", w => { Value(w, saved!); w.WriteBoolean("applied", applied); }, true);
     }
+
+    /// <summary>0.21 review I5: the page drawn now (null while one draws, or before the first).</summary>
+    public string? Shown { get; private set; }
 
     /// <summary>0.21: the page on screen, for the engine (her link photographs the settings window only on pages that are
     /// not personal). An id from the list only.</summary>
     private async Task<string> PageShown(long? id, JsonElement req)
     {
         var page = req.TryGetProperty("page", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+        // 0.21 review I5: «-» first (a page is about to draw: nothing may be photographed), then its id once drawn. The
+        // window answers the engine's own question from this (never a page it was told about earlier).
+        Shown = null;
+        if (page == "-") return Reply(id, "page-shown", _ => { }, true);   // at once: the engine asks the window itself
         if (page is null || !Pages.Contains(page)) return Reply(id, "page-shown", w => Fail(w, SettingsPatch.BadValue));
+        Shown = page;
         await engine.CommandAsync("settings-page", new() { ["page"] = page });
         return Reply(id, "page-shown", _ => { }, true);
     }

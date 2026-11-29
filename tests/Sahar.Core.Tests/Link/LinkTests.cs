@@ -91,10 +91,11 @@ public sealed class LinkTests
         Assert.Contains("claude", SettingsBridge.Pages);
         Assert.DoesNotContain("you", LinkPages.Allowed);
         Assert.DoesNotContain("today", LinkPages.Allowed);
-        Assert.True(LinkPages.IsAllowed("tools"));
+        Assert.False(LinkPages.IsAllowed("tools"));   // 0.21 review I6: his servers, grants and the action log
+        Assert.True(LinkPages.IsAllowed("general"));
         Assert.False(LinkPages.IsAllowed("you"));
         Assert.False(LinkPages.IsAllowed("../you"));
-        Assert.Equal(SettingsBridge.Pages.Count - 2, LinkPages.Allowed.Count);
+        Assert.Equal(SettingsBridge.Pages.Count - 5, LinkPages.Allowed.Count);
     }
 
     [Theory]
@@ -109,7 +110,7 @@ public sealed class LinkTests
     [InlineData("sahar_chat_wait", """{}""", true)]
     [InlineData("sahar_open", """{"page":"today"}""", false)]
     [InlineData("sahar_open", """{"page":"claude"}""", true)]
-    [InlineData("sahar_motion", """{"name":"dance"}""", true)]
+    [InlineData("sahar_motion", """{"name":"Dance"}""", true)]
     [InlineData("sahar_motion", """{"name":"..\\x"}""", false)]
     [InlineData("sahar_tool_check", """{"kind":"video"}""", false)]
     [InlineData("sahar_status", """[1]""", false)]

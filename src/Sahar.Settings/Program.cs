@@ -98,6 +98,7 @@ internal static class Program
             }
             if (options.Page is { } asked) { bool once = false; web.PageReady += () => { if (!once) { once = true; Navigate(asked); } }; }
             window.PageAsked += page => ui.Post(_ => Navigate(page), null);
+            window.ShownPage = () => bridge.Shown;
             ui.Post(async _ =>
             {
                 try

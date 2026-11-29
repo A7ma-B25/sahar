@@ -130,6 +130,21 @@ class Release014Tests(unittest.TestCase):
             self.assertIn(line, files)
         self.assertNotRegex(files, r"(?i)gguf|models|cuda")   # models are downloaded in the app; CUDA on his yes
 
+    def test_review_021_a_running_link_is_moved_aside_never_blocks(self):
+        # 0.21 review I7: Claude keeps Sahar.Link.exe running; install and uninstall rename it (a running exe can be
+        # renamed, never replaced), and her engine sweeps the leftovers at its start.
+        prep = re.search(r"(?ms)^function PrepareToInstall.*?^end;", self.iss).group(0)
+        self.assertIn("MoveLinkAside(ExpandConstant('{app}'));", prep)
+        unins = re.search(r"(?ms)^procedure CurUninstallStepChanged.*?^end;", self.iss).group(0)
+        self.assertIn("if CurUninstallStep = usUninstall then MoveLinkAside(ExpandConstant('{%TEMP}'));", unins)
+        aside = re.search(r"(?ms)^procedure MoveLinkAside.*?^end;", self.iss).group(0)
+        self.assertIn("InUse(Exe)", aside)
+        self.assertIn("Sahar.Link.exe.old-", aside)
+        self.assertIn("fmOpenReadWrite or fmShareExclusive", self.iss)
+        engine = read("src", "Sahar.Engine", "Link", "LinkFiles.cs")
+        self.assertIn('Sahar.Core.Link.LinkConfig.ExeName + ".old-*"', engine)
+        self.assertIn("Sahar.Engine.Link.LinkFiles.SweepOld();", read("src", "Sahar.Engine", "App.cs"))
+
     def test_build_checks_every_part_and_says_the_size(self):
         ps = read("packaging", "installer", "build.ps1")
         for part in ("Sahar.Mind.exe", "Sahar.Link.exe", r"Sahar.Settings\Sahar.Settings.exe", r"Sahar.Settings\web\index.html",

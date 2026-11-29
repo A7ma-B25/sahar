@@ -91,8 +91,8 @@ internal sealed class PipeLink : IDisposable
                 await _writer!.WriteLineAsync(LinkWire.Encode(new LinkRequest(id, tool, args)).AsMemory(), ct);
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 limit.CancelAfter(TimeSpan.FromSeconds(LinkCatalog.WaitMax + 30));
-                var line = await _reader!.ReadLineAsync(limit.Token);
-                if (LinkWire.DecodeReply(line) is { } reply && reply.Id == id) return reply;
+                // 0.21 review I10: a reply to a call Claude gave up on is skipped (never taken as this one's).
+                if (await LinkWire.ReadReplyAsync(_reader!, id, limit.Token) is { } reply) return reply;
                 Drop();
                 return new LinkReply(id, false, LinkWords.Closed, Code: "closed");
             }
@@ -121,10 +121,38 @@ internal sealed class PipeLink : IDisposable
             await pipe.DisposeAsync();
             return false;
         }
+        // 0.21 review M1: the pipe's maker must be her engine, Sahar.Engine.exe from this program's own folder.
+        if (!LinkTrust.Server(ServerExe(pipe), AppContext.BaseDirectory))
+        {
+            await pipe.DisposeAsync();
+            return false;
+        }
         _pipe = pipe;
         _reader = new StreamReader(pipe, Utf8, false, 1 << 16);
         _writer = new StreamWriter(pipe, Utf8, 1 << 12) { NewLine = "\n", AutoFlush = true };
         return true;
+    }
+
+    private static string? ServerExe(NamedPipeClientStream pipe)
+    {
+        try
+        {
+            if (!Native.GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint pid) || pid == 0) return null;
+            // Limited query: works for an engine started elevated too, and reads nothing of the process but its path.
+            var h = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+            if (h == 0) return null;
+            try
+            {
+                unsafe
+                {
+                    char* buf = stackalloc char[1024];
+                    uint n = 1024;
+                    return Native.QueryFullProcessImageName(h, 0, buf, ref n) && n > 0 ? new string(buf, 0, (int)n) : null;
+                }
+            }
+            finally { Native.CloseHandle(h); }
+        }
+        catch (Exception e) when (e is ObjectDisposedException or InvalidOperationException) { return null; }
     }
 
     private void Drop()
@@ -136,4 +164,24 @@ internal sealed class PipeLink : IDisposable
     }
 
     public void Dispose() => Drop();
+}
+
+internal static partial class Native
+{
+    public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    [System.Runtime.InteropServices.LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    public static partial bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out uint pid);
+
+    [System.Runtime.InteropServices.LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial nint OpenProcess(uint access, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool inherit, uint pid);
+
+    [System.Runtime.InteropServices.LibraryImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    public static unsafe partial bool QueryFullProcessImageName(nint process, uint flags, char* name, ref uint size);
+
+    [System.Runtime.InteropServices.LibraryImport("kernel32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    public static partial bool CloseHandle(nint handle);
 }

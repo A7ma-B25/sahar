@@ -83,9 +83,26 @@ public static partial class MediaTools
     {
         401 or 403 => "key-bad",
         429 => "quota",
-        400 when body is not null && body.Contains("terms", StringComparison.OrdinalIgnoreCase) => "terms",
+        400 when Terms(body) => "terms",
         _ => HttpCode(status),
     };
+
+    /// <summary>Review M9: Groq's docs name no code for «accept the model's terms» (checked 2026-11-29), so: an error whose
+    /// code says terms, or an invalid_request_error whose message speaks of the model and its terms.</summary>
+    public static bool Terms(string? body)
+    {
+        if (body is null) return false;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("error", out var e) || e.ValueKind != System.Text.Json.JsonValueKind.Object) return false;
+            string? S(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+            if (S("code") is { } code && code.Contains("terms", StringComparison.OrdinalIgnoreCase)) return true;
+            return S("type") == "invalid_request_error" && S("message") is { } m
+                && m.Contains("terms", StringComparison.OrdinalIgnoreCase) && m.Contains("model", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
 
     public static string HttpCode(int status) => "http-" + status.ToString(CultureInfo.InvariantCulture);
 
@@ -93,9 +110,18 @@ public static partial class MediaTools
     /// itself (it works, or only he can change it: «محلي فقط», no key, a bad key — a change there checks again).</summary>
     public static TimeSpan? NextCheck(string? code, int failures) => code switch
     {
-        "ok" or "local-only" or "no-key" or "key-bad" => null,
+        "ok" or "local-only" or "no-key" or "key-bad" or "terms" or "quota" => null,   // review I9: only «جرّب» or a real request re-learns these
         _ => TimeSpan.FromSeconds(Math.Min(15 * 60, 30 * Math.Pow(2, Math.Clamp(failures, 0, 10)))),
     };
+
+    /// <summary>Review I9: an automatic check (a list, never speech) may run unless the voice's last answer was terms or
+    /// quota, or a bad key that did not change since.</summary>
+    public static bool AutoCheckAllowed(string kind, string? last, bool envChanged) =>
+        kind != "voice" || last switch { "terms" or "quota" => false, "key-bad" => envChanged, _ => true };
+
+    /// <summary>Review I9: a network change checks again at most once every 10 minutes.</summary>
+    public static readonly TimeSpan NetRecheckEvery = TimeSpan.FromMinutes(10);
+    public static bool NetRecheckDue(DateTimeOffset? last, DateTimeOffset now) => last is not { } l || now - l >= NetRecheckEvery;
 
     /// <summary>Her plain line when he asks for a picture or a voice clip she cannot offer now (never pretending).</summary>
     public static string Unavailable(string kind, MediaReadiness r)

@@ -69,6 +69,7 @@ internal static unsafe partial class Native
     // 0.21: «افتح صفحة» from her link: a second start hands the page id to the open window.
     public const uint WM_COPYDATA = 0x004A;
     public const nint PageMarker = 0x5A1;
+    public const nint PageQuery = 0x5A2;   // 0.21 review I5: «which page is drawn?» from her engine
     [StructLayout(LayoutKind.Sequential)] public struct COPYDATASTRUCT { public nint DwData; public uint CbData; public nint LpData; }
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")] public static partial nint SendMessage(nint hwnd, uint msg, nint wParam, nint lParam);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool GetClientRect(nint hwnd, RECT* r);

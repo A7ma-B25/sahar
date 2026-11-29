@@ -18,7 +18,7 @@ namespace Sahar.Engine.Link;
 internal sealed record LinkDeps(
     Func<SaharSettings> Settings, Func<bool> Hidden, Func<string> Expression, MenuCard Menu, ChatHub Chat,
     Func<Mind.MindEngine?> Mind, Func<nint> StageHwnd, Func<MotionKind, bool> PlayMotion, Action<string> Express,
-    Action<TimeSpan> HideFor, Action<string> ChatLine, bool TestMode);
+    Action<TimeSpan> HideFor, Action<string> ChatLine, bool TestMode, Func<bool> Capturable);
 
 /// <summary>
 /// 0.21 «باب Claude» spec §4: one handler per catalog tool, registered on <see cref="LinkServer"/> (which has already
@@ -32,12 +32,19 @@ internal sealed class LinkHandlers
     private readonly LinkDeps _d;
     private readonly DateTimeOffset _started = DateTimeOffset.Now;
     private readonly Stopwatch _chatClock = new();
-    private int _chatSince = -1;
+    private string? _chatTurn;          // review I4: the turn Claude's last line started (its reply is matched to it)
+    private bool _chatAsked;
     private string? _page;
+    private DateTimeOffset _lastOpen = DateTimeOffset.MinValue;
+
+    /// <summary>Review I10: one sahar_chat waits about 25 s; then sahar_chat_wait (each call under 30 s).</summary>
+    public const int ChatWait = 25;
 
     /// <summary>Her 2-hour fall-back timer, held here so it lives as long as the door (a timer nobody holds may be collected
     /// and stop: CI 46249924442 never fell back).</summary>
     public Windows.System.DispatcherQueueTimer? FallBackTimer { get; set; }
+    /// <summary>Review I10: the 30 s «طلع» timer, held here for the same reason.</summary>
+    public Windows.System.DispatcherQueueTimer? GoneTimer { get; set; }
 
     /// <summary>The settings app's page on screen (its own report); only an id of the shown pages is kept.</summary>
     public string? SettingsPage
@@ -54,18 +61,26 @@ internal sealed class LinkHandlers
         door.Handle("sahar_logs", (a, _) => Task.FromResult(Logs(a)));
         door.Handle("sahar_screenshot", Screenshot);
         door.Handle("sahar_chat", Chat);
-        door.Handle("sahar_chat_wait", (a, ct) => _chatSince < 0 ? Task.FromResult(Said(LinkWords.NoChat)) : WaitChat(Num(a, "seconds") ?? 60, ct));
+        door.Handle("sahar_chat_wait", (a, ct) => _chatTurn is null && !_chatAsked ? Task.FromResult(Said(LinkWords.NoChat))
+            : WaitChat(Math.Clamp(Num(a, "seconds") ?? ChatWait, 1, ChatWait), ct));
         door.Handle("sahar_open", (a, _) => door.OnUi(() =>
-            SettingsLauncher.Open(d.TestMode, Arg(a, "page")) ? Said(LinkWords.Done) : Said(LinkWords.NotOpen, ok: false, code: "error")));
+        {
+            // Review M10: at most one every 3 s, and never his keyboard focus.
+            var now = DateTimeOffset.Now;
+            if (now - _lastOpen < TimeSpan.FromSeconds(3)) return Said(LinkWords.TooSoon, ok: false, code: "refused");
+            _lastOpen = now;
+            return SettingsLauncher.Open(d.TestMode, Arg(a, "page"), focus: false) ? Said(LinkWords.Done) : Said(LinkWords.NotOpen, ok: false, code: "error");
+        }));
         door.Handle("sahar_menu", (a, _) => door.OnUi(() => Menu(Arg(a, "item")!)));
+        // Review M6: only the «فرجيني حركاتك» names (Core checked them already; this is the same list).
         door.Handle("sahar_motion", (a, _) => door.OnUi(() =>
-            Enum.TryParse<MotionKind>(Arg(a, "name"), ignoreCase: false, out var kind) && Enum.IsDefined(kind) && d.PlayMotion(kind)
-                ? Said(LinkWords.Done) : Said("motions: " + string.Join(",", Enum.GetNames<MotionKind>()), ok: false, code: "bad-args")));
+            LinkNames.Motion(Arg(a, "name")) is { } kind && d.PlayMotion(kind)
+                ? Said(LinkWords.Done) : Said(LinkWords.NotOpen, ok: false, code: "error")));
         door.Handle("sahar_expression", (a, _) => door.OnUi(() =>
         {
-            var preset = ExpressionCatalog.All.FirstOrDefault(e => e.Key == Arg(a, "name"));
-            if (preset is null) return Said("expressions: " + string.Join(",", ExpressionCatalog.All.Select(e => e.Key)), ok: false, code: "bad-args");
-            d.Express(preset.Key);
+            var name = Arg(a, "name");
+            if (!LinkNames.IsExpression(name)) return Said("expressions: " + string.Join(",", LinkNames.Expressions), ok: false, code: "bad-args");
+            d.Express(name!);
             return Said(LinkWords.Done);
         }));
         door.Handle("sahar_tool_check", ToolCheck);
@@ -95,8 +110,9 @@ internal sealed class LinkHandlers
         b.Append('\n');
         b.Append($"shown: {(_d.Hidden() ? "hidden" : "yes")} expression={_d.Expression()} menu={(_d.Menu.IsOpen ? "open" : "closed")} chat={(chat.IsOpen ? (chat.InLink ? "link" : "other") : "closed")}\n");
         b.Append(_d.Mind()?.LinkStatus() ?? "brain: none");
-        b.Append("\nmotions: " + string.Join(",", Enum.GetNames<MotionKind>()));
-        b.Append("\nexpressions: " + string.Join(",", ExpressionCatalog.All.Select(e => e.Key)));
+        b.Append("\nmotions: " + string.Join(",", LinkNames.Motions));
+        b.Append("\nexpressions: " + string.Join(",", LinkNames.Expressions));
+        b.Append("\nmenu: " + string.Join(",", LinkMenu.Allowed));
         b.Append("\npages: " + string.Join(",", LinkPages.Allowed));
         return Said(b.ToString());
     }
@@ -135,53 +151,82 @@ internal sealed class LinkHandlers
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
     }
 
+    /// <summary>Review I3, I5, M5: what may be photographed is decided in Core before, and checked again after, the picture
+    /// is drawn; anything that changed in between drops it. The settings window is asked itself which page it draws.</summary>
     private async Task<LinkReply> Screenshot(JsonElement a, CancellationToken _)
     {
-        var surface = Arg(a, "surface");
+        var surface = Arg(a, "surface") ?? "";
         var chat = _d.Chat;
-        var (hwnd, why) = await _door.OnUi<(nint, string?)>(() => surface switch
-        {
-            "body" => _d.Hidden() ? (0, LinkWords.NotOpen) : (_d.StageHwnd(), null),
-            "menu" => _d.Menu.IsOpen && !_d.Hidden() ? (_d.StageHwnd(), null) : (0, LinkWords.NotOpen),
-            "chat" => !chat.IsOpen ? (0, LinkWords.NotOpen) : !chat.InLink ? (0, LinkWords.NotLinkChat) : (-1, null),
-            _ => _page is null ? (0, LinkWords.NotOpen) : !LinkPages.IsAllowed(_page) ? (0, LinkWords.Private) : (-2, null),
-        });
-        if (why is not null) return Said(why, ok: false, code: "refused");
-        if (hwnd == -1) hwnd = LinkShots.FindOwned(LinkShots.SurfaceClass, LinkShots.ChatTitle, SettingsLauncher.ExePath);
-        if (hwnd == -2) hwnd = LinkShots.FindOwned(LinkShots.SettingsClass, null, SettingsLauncher.ExePath);
+        bool settings = surface == "settings";
+        nint hwnd = settings ? LinkShots.FindOwned(LinkShots.SettingsClass, null, SettingsLauncher.ExePath) : 0;
+        // Review I5: a window that does not say which page it draws (drawing one, hung, an old app) is private.
+        string? page = settings && hwnd != 0 ? LinkShots.SettingsPage(hwnd) ?? "-" : null;
+        var before = await _door.OnUi(() => (Why: Why(surface, page), Key: Key(surface)));
+        if (before.Why is { } why) return Said(why, ok: false, code: "refused");
+        if (!settings) hwnd = surface == "chat" ? LinkShots.FindOwned(LinkShots.SurfaceClass, LinkShots.ChatTitle, SettingsLauncher.ExePath) : await _door.OnUi(_d.StageHwnd);
         var png = LinkShots.Capture(hwnd);
         if (png is null) return Said(LinkWords.NotOpen, ok: false, code: "refused");
+        string? pageAfter = settings ? LinkShots.SettingsPage(hwnd) ?? "-" : null;
+        var after = await _door.OnUi(() => (Why: Why(surface, pageAfter), Key: Key(surface)));
+        if (after.Why is { } late) return Said(late, ok: false, code: "refused");
+        if (after.Key != before.Key || pageAfter != page) return Said(LinkWords.NotOpen, ok: false, code: "refused");   // it changed under the picture
         var size = Png.Size(png)!.Value;
         return new LinkReply(0, true, FormattableString.Invariant($"{surface} {size.Width}x{size.Height}"), Convert.ToBase64String(png));
     }
 
+    private string? Why(string surface, string? page) =>
+        LinkScreens.Why(surface, _d.Capturable(), _d.Hidden(), _d.Menu.IsOpen, _d.Chat.OnLinkThread, _d.Chat.IsOpen, page);
+
+    /// <summary>What the surface shows (a change between before and after drops the picture).</summary>
+    private string Key(string surface) => surface switch
+    {
+        "chat" => _d.Chat.ShownKey,
+        "menu" => _d.Menu.IsOpen + "|" + _d.Hidden() + "|" + _d.Menu.Asking,
+        "body" => _d.Hidden().ToString(),
+        _ => "",
+    };
+
     /// <summary>A line in «تجربة Claude 🔗» as if typed there (he watches it), then her final line, route and time.</summary>
+    /// <summary>A line in «تجربة Claude 🔗» as if typed there (he watches it), then her final line, route and time. Review I4:
+    /// never over his window open on another conversation, never while a turn of hers runs (his is never cancelled), and
+    /// the answer is the one to this line's own turn.</summary>
     private async Task<LinkReply> Chat(JsonElement a, CancellationToken ct)
     {
         var text = Arg(a, "text")!.Trim();
-        await _door.OnUi(() =>
+        var start = await _door.OnUi<(string? Busy, string? Turn, string? Fast)>(() =>
         {
-            _d.Chat.OpenLink();
-            _d.Chat.Mine(text);
-            _chatSince = _d.Chat.LinkCount;
+            var chat = _d.Chat;
+            var mind = _d.Mind();
+            bool running = mind?.TurnRunning == true || chat.Typing || chat.AskPending || _d.Menu.Asking;
+            if (!LinkTurns.MayChat(chat.IsOpen, chat.InLink, running) || !chat.OpenLink()) return (LinkWords.Busy, null, null);
+            int since = chat.LinkCount;
+            chat.ForLink(() => chat.Mine(text));
             _chatClock.Restart();
             Log.Write($"chat: sent ({text.Length} chars, link)");
-            _d.ChatLine(text);
-            return true;
+            var before = mind?.LinkTurnId;
+            _d.ChatLine(text);   // the fast path answers now; or her brain takes a turn
+            var turn = mind?.LinkTurnId;
+            if (turn is not null && turn != before) return (null, turn, null);
+            return (null, null, chat.LinkLineAfter(since + 1) ?? "-");
         });
-        return await WaitChat(60, ct);
+        if (start.Busy is { } busy) return Said(busy, ok: false, code: "refused");
+        _chatAsked = true;
+        _chatTurn = start.Turn;
+        if (start.Fast is { } fast) return Said(fast + FormattableString.Invariant($"\n\n— route: fast, {_chatClock.ElapsedMilliseconds} ms"));
+        return await WaitChat(ChatWait, ct);
     }
 
     private async Task<LinkReply> WaitChat(int seconds, CancellationToken ct)
     {
+        if (_chatTurn is not { } turn) return Said(LinkWords.NoChat);
         var until = DateTime.UtcNow.AddSeconds(seconds);
         while (true)
         {
-            var since = _chatSince;
-            var r = await _door.OnUi(() => _d.Chat.LinkSince(since));
-            if (r.Done) return Said(r.Text + FormattableString.Invariant($"\n\n— route: {r.Route}, {_chatClock.ElapsedMilliseconds} ms"));
-            if (r.Asking) return Said(LinkWords.Waiting);
-            if (DateTime.UtcNow >= until) return Said(LinkWords.NoReplyYet);
+            var r = await _door.OnUi(() => _d.Mind()?.LinkReply(turn));
+            if (r is not { } now) return Said(LinkWords.NotOpen, ok: false, code: "error");
+            if (now.Done) return Said(now.Text + FormattableString.Invariant($"\n\n— route: {now.Route}, {_chatClock.ElapsedMilliseconds} ms"));
+            if (now.Asking) return Said(LinkWords.Waiting);
+            if (DateTime.UtcNow >= until) return Said(LinkWords.NoReplyYet + " — sahar_chat_wait");
             await Task.Delay(250, ct);
         }
     }
@@ -189,12 +234,16 @@ internal sealed class LinkHandlers
     /// <summary>One of the menu's current working items (its open card's buttons).</summary>
     private LinkReply Menu(string item)
     {
+        // Review C1: never while she waits for his yes/no (on the card, in the chat, or her brain's ask), and only her own
+        // items (Core's list: never ask-*, send, chat or the fact line).
+        if (_d.Menu.Asking || _d.Chat.AskPending || _d.Mind()?.Asking == true) return Said(LinkWords.Asking, ok: false, code: "refused");
+        if (!LinkMenu.IsAllowed(item)) return Said(LinkWords.Unknown, ok: false, code: "bad-args");
         if (_d.Hidden()) return Said(LinkWords.NotOpen, ok: false, code: "refused");
         if (!_d.Menu.IsOpen) _d.Menu.Open("link");
         var d = _d.Menu.Describe();
         int at = d.IndexOf("buttons=", StringComparison.Ordinal);
         var ids = at < 0 ? [] : d[(at + 8)..].Split(';', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':')[0]).ToList();
-        if (!ids.Contains(item)) return Said("items: " + string.Join(",", ids), ok: false, code: "bad-args");
+        if (!ids.Contains(item)) return Said("items: " + string.Join(",", ids.Where(LinkMenu.IsAllowed)), ok: false, code: "bad-args");
         _d.Menu.Press(item);
         return Said(LinkWords.Done);
     }

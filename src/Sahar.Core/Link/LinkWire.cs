@@ -37,4 +37,18 @@ public static class LinkWire
         try { return JsonSerializer.Deserialize(line, LinkJson.Default.LinkReply); }
         catch (JsonException) { return null; }
     }
+
+    /// <summary>Review I10: the reply to request <paramref name="id"/>; a stale line (an earlier call's late answer) is
+    /// skipped, never taken for this one. Null at the end of the stream or after a junk line.</summary>
+    public static async Task<LinkReply?> ReadReplyAsync(TextReader reader, int id, CancellationToken ct)
+    {
+        for (int skipped = 0; skipped < 64; skipped++)
+        {
+            var line = await reader.ReadLineAsync(ct);
+            if (line is null) return null;
+            if (DecodeReply(line) is not { } r) return null;
+            if (r.Id == id) return r;
+        }
+        return null;
+    }
 }

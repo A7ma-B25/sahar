@@ -111,6 +111,9 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         Live().Select(c => new ChatInfo(c.Id, c.Title, c.Created, c.Messages[^1].At, c.Messages.Count, c.Messages[^1].Text))
             .OrderByDescending(c => c.Last).ToList();
 
+    /// <summary>0.21 review I4: his latest conversation (never «تجربة Claude 🔗»: his window does not continue Claude's).</summary>
+    public ChatInfo? LastOwn() => List().FirstOrDefault(c => c.Id != LinkId);
+
     public IReadOnlyList<ChatEntry> Load(string id) =>
         Live().FirstOrDefault(c => c.Id == id)?.Messages ?? (IReadOnlyList<ChatEntry>)[];
 

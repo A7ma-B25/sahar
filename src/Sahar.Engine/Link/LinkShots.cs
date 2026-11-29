@@ -54,6 +54,26 @@ internal static unsafe partial class LinkShots
         }
     }
 
+    private const uint WM_COPYDATA = 0x004A, SMTO_ABORTIFHUNG = 0x0002, SMTO_BLOCK = 0x0001;
+    private const nint PageQuery = 0x5A2;   // the settings app's «which page is drawn?» (HostWindow)
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct COPYDATASTRUCT { public nint DwData; public uint CbData; public nint LpData; }
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+    private static partial nint SendMessageTimeout(nint hwnd, uint msg, nint wParam, nint lParam, uint flags, uint timeoutMs, out nint result);
+
+    /// <summary>0.21 review I5: the page the settings window draws now, asked of the window itself (null: none, drawing,
+    /// no answer within 500 ms, or not one of the pages).</summary>
+    public static string? SettingsPage(nint hwnd)
+    {
+        if (hwnd == 0) return null;
+        var cd = new COPYDATASTRUCT { DwData = PageQuery };
+        if (SendMessageTimeout(hwnd, WM_COPYDATA, 0, (nint)(&cd), SMTO_ABORTIFHUNG | SMTO_BLOCK, 500, out nint r) == 0) return null;
+        var pages = Sahar.Core.Settings.SettingsBridge.Pages;
+        return r >= 1 && r <= pages.Count ? pages[(int)r - 1] : null;
+    }
+
     /// <summary>A top-level window of class <paramref name="cls"/> (and title, if given) whose process runs
     /// <paramref name="exe"/> — her own settings/surface host, never a look-alike of another program.</summary>
     public static nint FindOwned(string cls, string? title, string exe)

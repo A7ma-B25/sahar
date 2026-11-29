@@ -29,13 +29,13 @@ const text = (e) => [...walk(e)].map((x) => x.textContent ?? x.text ?? '').join(
 const tx = (k, vars) => { let s = strings.ar[k] ?? k; for (const [a, b] of Object.entries(vars || {})) s = s.replace(`{${a}}`, b); return s; };
 const CONFIG = '{\n  "mcpServers": {\n    "sahar": {\n      "command": "C:\\\\Users\\\\سامر\\\\Sahar\\\\Sahar.Link.exe"\n    }\n  }\n}';
 
-async function draw(value, status) {
+async function draw(value, status, applied = true) {
   const asks = [];
   const S = { value: { ...value } };
   const ask = async (type, body) => {
     asks.push([type, body]);
     if (type === 'link-status') return { ok: true, engine: true, ...status };
-    if (type === 'link-level') return { ok: true, value: { ...S.value, linkLevel: body.level[0].toUpperCase() + body.level.slice(1) } };
+    if (type === 'link-level') return { ok: true, applied, value: { ...S.value, linkLevel: body.level[0].toUpperCase() + body.level.slice(1) } };
     return { ok: true };
   };
   const roots = await page.render({ S, tx, ask });
@@ -69,7 +69,7 @@ test('link page: connected, the countdown, the never list and the setup block', 
   const { roots } = await draw({ linkLevel: 'Try', linkTryUntil: until }, { connected: true, config: CONFIG });
   assert.match(text(byId(roots, 'lk-live')), new RegExp(tx('lkConnected')));
   assert.match(text(byId(roots, 'lk-left')), /\u2066١:٤٥\u2069/);
-  assert.equal(byId(roots, 'lk-never').children.length, 7);
+  assert.equal(byId(roots, 'lk-never').children.length, 8);
   assert.equal(text(byId(roots, 'lk-json')), CONFIG);
   assert.ok(byId(roots, 'lk-copy'));
 });
@@ -86,4 +86,30 @@ test('link page: countdown words', () => {
   assert.equal(page.left('2026-11-29T10:12:00Z', now), '١٢ دقيقة');
   assert.equal(page.left('2026-11-29T09:00:00Z', now), null);
   assert.equal(page.left(null, now), null);
+});
+
+test('link page: the never list names the private pages; pictures follow «اسمح بتصويرها» (0.21 review I6, M5)', async () => {
+  const { roots } = await draw({ linkLevel: 'See' }, { connected: false, config: CONFIG });
+  const never = text(byId(roots, 'lk-never'));
+  for (const k of ['pageSahar', 'pageTools', 'pagePrayer', 'pageYou', 'pageToday']) assert.match(never, new RegExp(`«${tx(k)}»`), k);
+  const cap = byId(roots, 'lk-capture');
+  assert.ok(cap);
+  assert.match(text(cap), new RegExp(`«${tx('swCapture')}»`));
+  assert.match(text(cap), new RegExp(`«${tx('pagePrivacy')}»`));
+});
+
+test('link page: a level she did not take now is told, never shown as done (0.21 review I8)', async () => {
+  const { roots } = await draw({ linkLevel: 'See' }, { connected: false, config: CONFIG }, false);
+  byId(roots, 'lk-level-off').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.match(text(byId(roots, 'lk-applied')), new RegExp(tx('lkNotApplied').slice(0, 10)));
+  const ok = await draw({ linkLevel: 'See' }, { connected: false, config: CONFIG }, true);
+  byId(ok.roots, 'lk-level-off').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(text(byId(ok.roots, 'lk-applied')), '');
+});
+
+test('link page: en mirrors every new word', () => {
+  for (const k of ['lkNotApplied', 'lkCapture', 'lkNeverList']) assert.ok(strings.en[k], k);
+  assert.equal(strings.en.lkNeverList.split('|').length, strings.ar.lkNeverList.split('|').length);
 });
