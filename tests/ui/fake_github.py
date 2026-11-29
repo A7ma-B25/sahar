@@ -5,6 +5,9 @@
                                                           release assets to its asset host
   GET /assets/<name>                                      serves <root>/<name>
 
+A setup with a "<name>.cut-once" file beside it is cut after half its bytes once (the marker is then removed), and a
+"Range: bytes=N-" request gets 206 with the rest (0.19.1: the update continues instead of starting over).
+
 Every request is logged as "<path> -> <code> UA=<User-Agent>" (the stage checks she sends only "Sahar/<version>").
 Run:  python -I tests/ui/fake_github.py --port 43210 --root DIR --log FILE
 """
@@ -46,12 +49,33 @@ def handler(root, log):
                 return
             with open(file, "rb") as f:
                 body = f.read()
-            self.note(200)
-            self.send_response(200)
+            start = 0
+            rng = self.headers.get("Range", "")
+            if rng.startswith("bytes=") and rng.endswith("-") and rng[6:-1].isdigit():
+                start = int(rng[6:-1])
+                if start >= len(body):
+                    self.note(416)
+                    self.send_response(416)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+            cut = os.path.isfile(file + ".cut-once")
+            code = 206 if start else 200
+            self.note(f"{code} range={start}" if start else code)
+            self.send_response(code)
             self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Length", str(len(body) - start))
+            if start:
+                self.send_header("Content-Range", f"bytes {start}-{len(body) - 1}/{len(body)}")
             self.end_headers()
-            self.wfile.write(body)
+            if cut:
+                os.remove(file + ".cut-once")
+                self.wfile.write(body[start:start + (len(body) - start) // 2])
+                self.wfile.flush()
+                self.close_connection = True
+                self.connection.shutdown(2)
+                return
+            self.wfile.write(body[start:])
 
         def log_message(self, *args):
             pass

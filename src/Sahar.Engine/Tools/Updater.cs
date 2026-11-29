@@ -28,9 +28,10 @@ internal sealed class Updater : IDisposable
     private const int MaxManifestBytes = 4096, MaxSignatureBytes = 1024;
     private const long MaxSetupBytes = 200L << 20;
     private static readonly TimeSpan SmallTimeout = TimeSpan.FromSeconds(20);
-    private static readonly TimeSpan SetupTimeout = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan SetupTimeout = TimeSpan.FromMinutes(60);   // 0.19.1: stalls are SetupFetch's job; this is only a last net
 
     private readonly HttpClient _http;
+    private readonly SocketsHttpHandler _handler;
     private readonly string? _host;
     private readonly string _key;
     private readonly bool _loopback;
@@ -40,7 +41,8 @@ internal sealed class Updater : IDisposable
     public Updater(string? host, string publicKey)
     {
         (_host, _key, _loopback) = (host, publicKey, host is not null);
-        _http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, AutomaticDecompression = DecompressionMethods.None })
+        _handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, AutomaticDecompression = DecompressionMethods.None };
+        _http = new HttpClient(_handler, disposeHandler: false)
         {
             Timeout = Timeout.InfiniteTimeSpan,   // each call has its own deadline
         };
@@ -76,43 +78,31 @@ internal sealed class Updater : IDisposable
         }
     }
 
-    /// <summary>Downloads the setup into a new random folder, hashing as it comes; then re-reads it under a no-write
-    /// lock and checks the signed SHA-256 again. The held, verified setup, or the failure's kind (nothing partial is
-    /// left). <paramref name="progress"/> (0.15.0 T6): bytes so far and the length the server gave, from a pool thread.</summary>
+    /// <summary>0.19.1: downloads the setup into this version's own folder, continuing a part an earlier try left
+    /// (<see cref="SetupFetch"/>: a weak connection no longer starts it from zero); then re-reads it under a no-write
+    /// lock and checks the signed SHA-256. The held, verified setup, or the failure's kind. A refused or mismatched
+    /// file is deleted; a network failure keeps the part for the next try. <paramref name="progress"/>: bytes so far
+    /// and the whole length, from a pool thread.</summary>
     public async Task<(PreparedSetup? Setup, UpdateFailure? Failure)> DownloadAsync(UpdateOffer offer, Action<long, long?>? progress = null)
     {
-        ClearOld();
-        string dir = Path.Combine(Folder, Path.GetRandomFileName());
+        string dir = Path.Combine(Folder, VersionFolder(offer));
+        ClearOld(keep: dir);
         string path = Path.Combine(dir, offer.SetupName);
+        string part = path + ".part";
         FileStream? held = null;
         try
         {
             Directory.CreateDirectory(dir);
-            byte[] streamed;
-            using (var cts = new CancellationTokenSource(SetupTimeout))
-            using (var response = await Get(offer.SetupUrl, cts.Token))
-            await using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            await using (var body = await response.Content.ReadAsStreamAsync(cts.Token))
-            using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+            var fetch = new SetupFetch(_handler, (url, hop) => hop == 0 ? UpdateRules.AllowedFirstHop(url, _loopback) : UpdateRules.AllowedUrl(url, _loopback))
             {
-                long? length = response.Content.Headers.ContentLength;
-                if (length > MaxSetupBytes) throw new UpdateRefusedException("setup too big");
-                progress?.Invoke(0, length);
-                var buffer = new byte[81920];
-                long total = 0;
-                int n;
-                while ((n = await body.ReadAsync(buffer, cts.Token)) > 0)
-                {
-                    total += n;
-                    if (total > MaxSetupBytes) throw new UpdateRefusedException("setup too big");
-                    hash.AppendData(buffer, 0, n);
-                    await file.WriteAsync(buffer.AsMemory(0, n), cts.Token);
-                    progress?.Invoke(total, length);
-                }
-                streamed = hash.GetHashAndReset();
-            }
-            if (!UpdateRules.Matches(streamed, offer.Sha256)) throw new UpdateRefusedException("checksum mismatch");
-            // What runs is what is checked: read it again under a lock that lets nobody write until it has started.
+                MaxBytes = MaxSetupBytes,
+            };
+            long had = File.Exists(part) ? new FileInfo(part).Length : 0;
+            if (had > 0) Log.Write("update: continuing an earlier download");
+            using (var cts = new CancellationTokenSource(SetupTimeout))
+                await fetch.RunAsync(offer.SetupUrl, part, progress, cts.Token);
+            File.Move(part, path, overwrite: true);
+            // What runs is what is checked: read it under a lock that lets nobody write until it has started.
             held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (!UpdateRules.Matches(held, offer.Sha256)) throw new UpdateRefusedException("checksum mismatch");
             Log.Write($"update: {offer.Version} downloaded and verified");
@@ -122,11 +112,16 @@ internal sealed class Updater : IDisposable
         {
             held?.Dispose();
             var f = Failure(e);
-            Log.Write($"update: download failed ({Kind(e)}; nothing kept; {f})");
-            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+            bool keep = e is IOException or HttpRequestException or OperationCanceledException && File.Exists(part);
+            Log.Write($"update: download failed ({Kind(e)}; {(keep ? "the part is kept" : "nothing kept")}; {f})");
+            if (!keep) try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
             return (null, f);
         }
     }
+
+    /// <summary>One folder per offered setup (its version and hash), so a newer offer never continues an older part.</summary>
+    private static string VersionFolder(UpdateOffer offer) =>
+        offer.Version + "-" + offer.Sha256[..Math.Min(12, offer.Sha256.Length)].ToLowerInvariant();
 
     /// <summary>Starts the held setup (silent for an installed Sahar, the wizard for a portable one); the lock goes
     /// once the process exists. The setup asks Sahar to quit by itself when it is ready to install.</summary>
@@ -150,12 +145,14 @@ internal sealed class Updater : IDisposable
     }
 
     /// <summary>Earlier downloads (their setups have run or failed): best effort.</summary>
-    private static void ClearOld()
+    private static void ClearOld(string keep)
     {
         try
         {
             if (!Directory.Exists(Folder)) return;
-            foreach (var d in Directory.EnumerateDirectories(Folder)) try { Directory.Delete(d, recursive: true); } catch (Exception) { }
+            foreach (var d in Directory.EnumerateDirectories(Folder))
+                if (!string.Equals(Path.GetFullPath(d), Path.GetFullPath(keep), StringComparison.OrdinalIgnoreCase))
+                    try { Directory.Delete(d, recursive: true); } catch (Exception) { }
             foreach (var f in Directory.EnumerateFiles(Folder)) try { File.Delete(f); } catch (Exception) { }
         }
         catch (Exception) { }
@@ -205,6 +202,8 @@ internal sealed class Updater : IDisposable
     private static string Kind(Exception e) => e switch
     {
         UpdateRefusedException r => r.Message,
+        SetupFetchRefused r => r.Message,
+        SetupFetchGaveUp => "SocketException",   // 0.19.1: a network failure she tries again (the part is kept)
         OperationCanceledException => "timeout",
         // A dropped connection mid-body is an IOException around the socket's error: a network failure, not a disk one.
         IOException { InnerException: System.Net.Sockets.SocketException } => "SocketException",
@@ -214,7 +213,11 @@ internal sealed class Updater : IDisposable
     /// <summary>0.15.0 T6: the kind she tells you about (and whether she tries again).</summary>
     private static UpdateFailure Failure(Exception e) => UpdateFailures.Classify(Kind(e), e is IOException ? e.HResult : 0);
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        _http.Dispose();
+        _handler.Dispose();
+    }
 }
 
 internal sealed class UpdateRefusedException(string reason) : Exception(reason);

@@ -5388,6 +5388,9 @@ function Stage-Install {
 
     Step 'a setup that fails while she is here: she says so and stays' {
         Serve-Setup "$env:SystemRoot\System32\where.exe"   # signed, verified, and exits 2 on the setup's flags
+        # 0.19.1: the connection drops half way once; she continues with a Range instead of starting over.
+        New-Item (Join-Path $fake "$newName.cut-once") -ItemType File -Force | Out-Null
+        $fakeBefore = @(Get-Content $fakeLog -ErrorAction SilentlyContinue).Count
         Ask-Again
         $before = Log-Lines
         Send '{"type":"cmd","name":"update-answer","args":{"answer":"yes"}}' | Out-Null
@@ -5395,6 +5398,9 @@ function Stage-Install {
         if ($u.setupExit -eq '0') { throw 'setup exit 0' }
         if ($u.percent -ne '100') { throw "the download said $($u.percent)%, not 100" }
         if ((Log-Since $before) -notmatch 'update: download 100%') { throw 'no "update: download 100%" in the log' }
+        $ranged = @(Get-Content $fakeLog | Select-Object -Skip $fakeBefore | Where-Object { $_ -match '-> 206 range=[1-9]' })
+        if (-not $ranged.Count) { throw "after the drop she did not continue with a Range: $((Get-Content $fakeLog | Select-Object -Skip $fakeBefore) -join ' | ')" }
+        Write-Host "    continued after the drop: $($ranged[0])"
         if ($script:engine.HasExited) { throw 'she vanished with a failed setup' }
         $said = Text64 (Kv 'debug-comment').text64
         Write-Host "    she said: $said"
