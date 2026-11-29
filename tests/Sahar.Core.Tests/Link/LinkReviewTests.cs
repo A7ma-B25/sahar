@@ -256,11 +256,11 @@ public sealed class LinkReviewTests
     public void Link_TrustsOnlyTheEngineBesideIt()
     {
         var dir = Path.Combine(Path.GetTempPath(), "SaharApp");
-        Assert.True(LinkTrust.Server(Path.Combine(dir, "Sahar.Engine.exe"), dir));
-        Assert.True(LinkTrust.Server(Path.Combine(dir, "sahar.engine.EXE"), dir + Path.DirectorySeparatorChar));
-        Assert.False(LinkTrust.Server(Path.Combine(dir, "Other.exe"), dir));
-        Assert.False(LinkTrust.Server(Path.Combine(Path.GetTempPath(), "Elsewhere", "Sahar.Engine.exe"), dir));
-        Assert.False(LinkTrust.Server(null, dir));
+        Assert.True(LinkTrust.Server(Path.Combine(dir, "Sahar.Engine.exe"), dir, null));
+        Assert.True(LinkTrust.Server(Path.Combine(dir, "sahar.engine.EXE"), dir + Path.DirectorySeparatorChar, null));
+        Assert.False(LinkTrust.Server(Path.Combine(dir, "Other.exe"), dir, null));
+        Assert.False(LinkTrust.Server(Path.Combine(Path.GetTempPath(), "Elsewhere", "Sahar.Engine.exe"), dir, null));
+        Assert.False(LinkTrust.Server(null, dir, null));
     }
 
     private sealed class AddressPrompts : IPromptParts

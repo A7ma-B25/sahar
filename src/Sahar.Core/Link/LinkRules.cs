@@ -20,6 +20,27 @@ public static class LinkMenu
     ];
 
     public static bool IsAllowed(string? id) => id is not null && Allowed.Contains(id, StringComparer.Ordinal);
+
+    /// <summary>0.21.1: the items that open a list on the card (pressing one does nothing by itself).</summary>
+    public static IReadOnlyList<string>? Options(string head, Menu.MenuState s) =>
+        Menu.MenuCatalog.Drill(head, s) is { } d ? d.Options.Select(o => o.Id).Where(IsAllowed).ToList() : null;
+
+    /// <summary>0.21.1: the commands that work now — the leaves of the shown items (a drill's options, the hushed tile,
+    /// «بغفى شوي», settings when it can open), only from <see cref="Allowed"/>. Pressed straight through the menu's command
+    /// path, never by clicking a card that Claude's window in front would close.</summary>
+    public static IReadOnlyList<string> Working(Menu.MenuState s, IReadOnlySet<string> visible, bool settingsAvailable)
+    {
+        var ids = new List<string>();
+        void Leaves(string id)
+        {
+            if (Menu.MenuCatalog.Drill(id, s) is not { } d) { ids.Add(id); return; }
+            foreach (var o in d.Options) Leaves(o.Id);
+        }
+        foreach (var id in new[] { "play", "dnd", "hide", "timer", "listen" })
+            if (visible.Contains(id)) Leaves(id);
+        if (settingsAvailable) ids.Add("settings");
+        return ids.Where(IsAllowed).Distinct().ToList();
+    }
 }
 
 /// <summary>0.21 review M6: only the «فرجيني حركاتك» names — her play moves and her expressions (never an internal kind
@@ -106,18 +127,30 @@ public static class LinkScreens
     }
 }
 
-/// <summary>0.21 review M1: Sahar.Link talks only to her own engine — the pipe's server process must run Sahar.Engine.exe
-/// from Sahar.Link's own folder (never a pipe another program made first).</summary>
+/// <summary>0.21 review M1, 0.21.1: Sahar.Link talks only to her own engine — the pipe's server process must run
+/// Sahar.Engine.exe from her install location (the MCPB extension runs Sahar.Link from Claude's own extensions folder)
+/// or from Sahar.Link's own folder (the portable zip, a hand-made setup). Never a pipe another program made first.</summary>
 public static class LinkTrust
 {
     public const string EngineExe = "Sahar.Engine.exe";
 
-    public static bool Server(string? serverExe, string linkFolder)
+    /// <summary>HKCU: Inno Setup's uninstall key for her AppId; its <c>InstallLocation</c> is her folder.</summary>
+    public static string UninstallKey => @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Update.UpdateRules.InstallerAppId + "_is1";
+
+    /// <summary>Her install folder: the uninstall key's InstallLocation, else the setup's default
+    /// <c>%LOCALAPPDATA%\Programs\Sahar</c>.</summary>
+    public static string InstallFolder(string? installLocation, string localAppData) =>
+        !string.IsNullOrWhiteSpace(installLocation) ? installLocation.Trim() : System.IO.Path.Combine(localAppData, "Programs", "Sahar");
+
+    public static bool Server(string? serverExe, string linkFolder, string? installFolder) =>
+        Is(serverExe, linkFolder) || Is(serverExe, installFolder);
+
+    private static bool Is(string? serverExe, string? folder)
     {
-        if (string.IsNullOrEmpty(serverExe) || string.IsNullOrEmpty(linkFolder)) return false;
+        if (string.IsNullOrEmpty(serverExe) || string.IsNullOrWhiteSpace(folder)) return false;
         try
         {
-            var want = System.IO.Path.GetFullPath(System.IO.Path.Combine(linkFolder, EngineExe));
+            var want = System.IO.Path.GetFullPath(System.IO.Path.Combine(folder, EngineExe));
             return string.Equals(System.IO.Path.GetFullPath(serverExe), want, StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or System.IO.PathTooLongException) { return false; }

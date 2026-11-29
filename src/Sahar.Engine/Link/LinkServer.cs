@@ -13,7 +13,8 @@ namespace Sahar.Engine.Link;
 /// <summary>
 /// 0.21 «باب Claude» (spec §2): her second pipe, <c>\\.\pipe\sahar-link-&lt;SID&gt;</c>, apart from the settings pipe and
 /// never reaching its command table. It exists only while the door is open; its ACL is this Windows user alone (the
-/// network denied); one client at a time; closing the door drops the client at once. Every request passes Core's
+/// network denied); one client served at a time — 0.21.1: the newest connection wins (the old one is dropped), so a
+/// Claude that started Sahar.Link again is never locked out by its own older copy; closing the door drops the client at once. Every request passes Core's
 /// <see cref="LinkGate"/> (the closed list, the level) and <see cref="LinkArgs"/> before a handler, and only the
 /// handlers registered here for <see cref="LinkCatalog"/> names exist. Logs <see cref="LinkLog"/> lines only.
 /// </summary>
@@ -28,19 +29,31 @@ internal sealed class LinkServer : IDisposable
     private sealed class Opening
     {
         public readonly CancellationTokenSource Stop = new();
-        public NamedPipeServerStream? Client;
+        /// <summary>0.21.1: the served client; a newer one replaces it (newest wins).</summary>
+        public readonly LinkClients<NamedPipeServerStream> Clients = new();
     }
 
+    /// <summary>The served client and one waiting instance (for the next client, who takes over).</summary>
+    private const int Instances = 2;
     private Opening? _open;
     private bool _connected;
     private bool _toldNoPipe;
+    private readonly DispatcherQueueTimer _leave;
 
     /// <summary>A client connected (true) or left (false); raised on the UI thread.</summary>
     public event Action<bool>? ConnectedChanged;
     public bool Connected => _connected;
     public bool IsOpen => _open is not null;
 
-    public LinkServer(DispatcherQueue ui, Func<LinkLevel> level) => (_ui, _level) = (ui, level);
+    public LinkServer(DispatcherQueue ui, Func<LinkLevel> level)
+    {
+        (_ui, _level) = (ui, level);
+        // 0.21.1: a leave turns the sign off only when no new client came within the debounce (a takeover never flickers).
+        _leave = ui.CreateTimer();
+        _leave.IsRepeating = false;
+        _leave.Interval = LinkClients<NamedPipeServerStream>.LeaveDebounce;
+        _leave.Tick += (_, _) => { if (_open is { } o && o.Clients.Served is null) Changed(false); };
+    }
 
     /// <summary>A handler for one catalog name (anything else is refused before it could be registered).</summary>
     public void Handle(string tool, Func<JsonElement, CancellationToken, Task<LinkReply>> handler)
@@ -73,8 +86,8 @@ internal sealed class LinkServer : IDisposable
         if (_open is not { } opening) return;
         _open = null;
         opening.Stop.Cancel();
-        try { opening.Client?.Dispose(); } catch (IOException) { }   // the client goes at once
-        opening.Client = null;
+        try { opening.Clients.Clear()?.Dispose(); } catch (IOException) { }   // the client goes at once
+        _leave.Stop();
         Changed(false);   // review M7: closed is disconnected now, not when the old loop gets round to it
         Log.Write("link: door closed");
     }
@@ -99,44 +112,61 @@ internal sealed class LinkServer : IDisposable
         string name;
         try { name = LinkPipe.Name(WindowsIdentity.GetCurrent().User!.Value); }
         catch (Exception e) { Log.Write($"link: no pipe ({e.GetType().Name})"); return; }
+        // Review M1: the opening's first instance must be the first of that name (a pipe another program made first is
+        // never joined). 0.21.1: from then on one of ours always exists — the next waiting instance is made while the
+        // connected one is still held — so a later instance is never someone else's.
+        bool first = true;
         while (!stop.IsCancellationRequested)
         {
             NamedPipeServerStream pipe;
             try
             {
-                // One instance only: while Claude is connected nobody else can open a second one. Review M1: and the first
-                // instance of that name — a pipe another program made first is never joined.
-                pipe = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 0, 0, Security());
+                pipe = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, Instances, PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous | (first ? PipeOptions.FirstPipeInstance : 0), 0, 0, Security());
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 if (!_toldNoPipe) { _toldNoPipe = true; Log.Write($"link: pipe not made ({e.GetType().Name})"); }   // once, not every second
+                first = opening.Clients.Served is null;   // nothing of ours holds the name: the next must be the first again
                 try { await Task.Delay(1000, stop); } catch (OperationCanceledException) { return; }
                 continue;
             }
+            first = false;
             try { await pipe.WaitForConnectionAsync(stop); }
             catch (Exception)
             {
                 await pipe.DisposeAsync();
                 if (stop.IsCancellationRequested) return;
+                first = opening.Clients.Served is null;
                 continue;
             }
             _toldNoPipe = false;
-            opening.Client = pipe;
-            SetConnected(opening, true);
-            try { await Serve(pipe, stop); }
-            finally
+            if (opening.Clients.Arrived(pipe) is { } old)
             {
-                try { await pipe.DisposeAsync(); } catch (IOException) { }
-                if (opening.Client == pipe) opening.Client = null;
-                SetConnected(opening, false);
+                Log.Write("link: client replaced");   // the newest wins: the older one is dropped (never two served)
+                try { old.Dispose(); } catch (IOException) { }
             }
+            SetConnected(opening, true);
+            _ = ServeClient(opening, pipe, stop);
+        }
+    }
+
+    private async Task ServeClient(Opening opening, NamedPipeServerStream pipe, CancellationToken stop)
+    {
+        try { await Serve(opening, pipe, stop); }
+        finally
+        {
+            try { await pipe.DisposeAsync(); } catch (IOException) { }
+            if (opening.Clients.Left(pipe)) Left(opening);   // a replaced client's end is not a leave
         }
     }
 
     private void SetConnected(Opening opening, bool on) =>
-        _ui.TryEnqueue(() => { if (opening == _open) Changed(on); });   // an opening that was closed says nothing more
+        _ui.TryEnqueue(() => { if (opening == _open) { _leave.Stop(); Changed(on); } });   // an opening that was closed says nothing more
+
+    /// <summary>0.21.1: the served client left: the sign goes off after the debounce unless a new one came.</summary>
+    private void Left(Opening opening) =>
+        _ui.TryEnqueue(() => { if (opening == _open && opening.Clients.Served is null) { _leave.Stop(); _leave.Start(); } });
 
     private void Changed(bool on)
     {
@@ -146,7 +176,7 @@ internal sealed class LinkServer : IDisposable
         try { ConnectedChanged?.Invoke(on); } catch (Exception e) { Log.Write($"link: sign failed ({e.GetType().Name})"); }
     }
 
-    private async Task Serve(NamedPipeServerStream pipe, CancellationToken stop)
+    private async Task Serve(Opening opening, NamedPipeServerStream pipe, CancellationToken stop)
     {
         try
         {
@@ -156,6 +186,7 @@ internal sealed class LinkServer : IDisposable
             {
                 var line = await ReadLine(reader, stop);
                 if (line is null) return;
+                if (!ReferenceEquals(opening.Clients.Served, pipe)) return;   // 0.21.1: replaced — only the newest is served
                 var reply = await Dispatch(line, stop);
                 await writer.WriteLineAsync(LinkWire.Encode(reply).AsMemory(), stop);
             }

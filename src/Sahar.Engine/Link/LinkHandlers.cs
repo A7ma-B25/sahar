@@ -60,6 +60,7 @@ internal sealed class LinkHandlers
         door.Handle("sahar_perf", Perf);
         door.Handle("sahar_logs", (a, _) => Task.FromResult(Logs(a)));
         door.Handle("sahar_screenshot", Screenshot);
+        door.Handle("sahar_windows", (_, _) => door.OnUi(() => Said(LinkWindows.Text(LinkWindowList.Read(SettingsLauncher.ExePath)))));
         door.Handle("sahar_chat", Chat);
         door.Handle("sahar_chat_wait", (a, ct) => _chatTurn is null && !_chatAsked ? Task.FromResult(Said(LinkWords.NoChat))
             : WaitChat(Math.Clamp(Num(a, "seconds") ?? ChatWait, 1, ChatWait), ct));
@@ -109,10 +110,12 @@ internal sealed class LinkHandlers
         if (level == LinkLevel.Try && s.LinkTryUntil is { } until) b.Append(CultureInfo.InvariantCulture, $" (until {until.ToLocalTime():HH:mm})");
         b.Append('\n');
         b.Append($"shown: {(_d.Hidden() ? "hidden" : "yes")} expression={_d.Expression()} menu={(_d.Menu.IsOpen ? "open" : "closed")} chat={(chat.IsOpen ? (chat.InLink ? "link" : "other") : "closed")}\n");
+        var ms = _d.Menu.State();
+        b.Append($"timer={(ms.TimerRunning ? "running" : "off")} hush={(ms.HushOn ? "on" : "off")} quran={(ms.QuranPlaying ? "playing" : "off")}\n");
         b.Append(_d.Mind()?.LinkStatus() ?? "brain: none");
         b.Append("\nmotions: " + string.Join(",", LinkNames.Motions));
         b.Append("\nexpressions: " + string.Join(",", LinkNames.Expressions));
-        b.Append("\nmenu: " + string.Join(",", LinkMenu.Allowed));
+        b.Append("\nmenu: " + string.Join(",", LinkMenu.Working(ms, _d.Menu.Visible, _d.Menu.SettingsAvailable())));
         b.Append("\npages: " + string.Join(",", LinkPages.Allowed));
         return Said(b.ToString());
     }
@@ -231,7 +234,8 @@ internal sealed class LinkHandlers
         }
     }
 
-    /// <summary>One of the menu's current working items (its open card's buttons).</summary>
+    /// <summary>0.21.1: one of the menu's working commands, pressed through its command path (never by clicking a card
+    /// that closes as soon as Claude's window is in front). A list item (timer, play…) answers its options.</summary>
     private LinkReply Menu(string item)
     {
         // Review C1: never while she waits for his yes/no (on the card, in the chat, or her brain's ask), and only her own
@@ -239,12 +243,16 @@ internal sealed class LinkHandlers
         if (_d.Menu.Asking || _d.Chat.AskPending || _d.Mind()?.Asking == true) return Said(LinkWords.Asking, ok: false, code: "refused");
         if (!LinkMenu.IsAllowed(item)) return Said(LinkWords.Unknown, ok: false, code: "bad-args");
         if (_d.Hidden()) return Said(LinkWords.NotOpen, ok: false, code: "refused");
-        if (!_d.Menu.IsOpen) _d.Menu.Open("link");
-        var d = _d.Menu.Describe();
-        int at = d.IndexOf("buttons=", StringComparison.Ordinal);
-        var ids = at < 0 ? [] : d[(at + 8)..].Split(';', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':')[0]).ToList();
-        if (!ids.Contains(item)) return Said("items: " + string.Join(",", ids.Where(LinkMenu.IsAllowed)), ok: false, code: "bad-args");
-        _d.Menu.Press(item);
+        var state = _d.Menu.State();
+        var working = LinkMenu.Working(state, _d.Menu.Visible, _d.Menu.SettingsAvailable());
+        if (!working.Contains(item))
+        {
+            var options = LinkMenu.Options(item, state);
+            return options is { Count: > 0 }
+                ? Said($"{item} opens a list: press one of {string.Join(",", options.Where(working.Contains))}", ok: false, code: "bad-args")
+                : Said("items: " + string.Join(",", working), ok: false, code: "bad-args");
+        }
+        _d.Menu.Command(item);
         return Said(LinkWords.Done);
     }
 

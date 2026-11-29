@@ -36,6 +36,9 @@ public static class LinkCatalog
         new("sahar_screenshot", LinkKind.Read,
             "A PNG of one of her own windows only (body, menu, chat, settings) — never the desktop or other apps. Her private settings pages are never captured; chat only while the «تجربة Claude 🔗» conversation is open.",
             """{"type":"object","properties":{"surface":{"type":"string","enum":["body","menu","chat","settings"]}},"required":["surface"],"additionalProperties":false}"""),
+        new("sahar_windows", LinkKind.Read,
+            "Her own top-level windows only (overlay, input windows, menu, chat field, surfaces, settings, and their WebView2 host): role, screen rect, visible, layered alpha, the TRANSPARENT/LAYERED/TOPMOST/NOACTIVATE flags, and whether each takes the mouse now. Never another app's windows. For finding which of hers blocks clicks on other apps.",
+            NoArgs),
         new("sahar_chat", LinkKind.Try,
             "Say something to her in the «تجربة Claude 🔗» conversation (he sees it). Returns her reply, its route (local/online/tool) and timing. A tool ask is answered by him on screen: then use sahar_chat_wait.",
             """{"type":"object","properties":{"text":{"type":"string","minLength":1,"maxLength":500}},"required":["text"],"additionalProperties":false}"""),
@@ -204,4 +207,11 @@ public static class LinkWords
     public const string Disconnected = "Claude طلع.";
     public const string TryEnded = "خلصت الساعتين: Claude صار بس يشوف.";
     public const string ConversationTitle = "تجربة Claude 🔗";
+    /// <summary>0.21.1: another connection holds the pipe (the engine gives it to the newest one: the next call gets it).</summary>
+    public const string DoorBusy = "في اتصال تاني ماسك الباب، عم جرّب…";
+    public const string Untrusted = "اللي فاتح الباب مو سحر: البرنامج ورا الباب مو Sahar.Engine.exe من مجلّد تثبيتها، فما حكيت معو.";
+
+    /// <summary>0.21.1: truthful words for a pipe that did not answer: «مسكّر» only when there is no pipe.</summary>
+    public static string For(LinkDial d) => d switch { LinkDial.Busy => DoorBusy, LinkDial.Untrusted => Untrusted, _ => Closed };
+    public static string Code(LinkDial d) => d switch { LinkDial.Busy => "busy", LinkDial.Untrusted => "untrusted", LinkDial.Ok => "ok", _ => "closed" };
 }

@@ -62,7 +62,7 @@ internal sealed class ActivityHub : IDisposable
         _sahar = sahar;
         _body = body;
         _tag = new TagVisual(host);
-        _input = new InputWindow(capturable, new RectI(0, 0, 1, 1)) { Handler = OnTagMessage };
+        _input = new InputWindow(capturable, new RectI(0, 0, 1, 1), "Sahar input tag") { Handler = OnTagMessage };
         _input.SetVisible(false);
         _card = new ActivityCard(host, capturable);
         _card.Need = (who, area, then) => NeedArea(who, area, then);

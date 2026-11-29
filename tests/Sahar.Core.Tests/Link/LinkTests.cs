@@ -16,7 +16,7 @@ public sealed class LinkTests
     [Fact]
     public void Catalog_IsExactlyTheSpecList()
     {
-        Assert.Equal(["sahar_status", "sahar_perf", "sahar_logs", "sahar_screenshot"],
+        Assert.Equal(["sahar_status", "sahar_perf", "sahar_logs", "sahar_screenshot", "sahar_windows"],
             LinkCatalog.Tools.Where(t => t.Kind == LinkKind.Read).Select(t => t.Name));
         Assert.Equal(["sahar_chat", "sahar_chat_wait", "sahar_open", "sahar_menu", "sahar_motion", "sahar_expression", "sahar_tool_check", "sahar_show", "sahar_hide"],
             LinkCatalog.Tools.Where(t => t.Kind == LinkKind.Try).Select(t => t.Name));

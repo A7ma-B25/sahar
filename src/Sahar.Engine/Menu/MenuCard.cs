@@ -215,6 +215,17 @@ internal sealed partial class MenuCard : IDisposable
         Pressed?.Invoke(id);
     }
 
+    /// <summary>0.21.1 «باب Claude» sahar_menu: one leaf command pressed straight through the menu's command path — the
+    /// card is not opened (Claude's window in front would close it at once, and nothing was pressed). An open card is
+    /// closed as a press would, then refreshed for its next opening. The caller has checked the item is working now.</summary>
+    public void Command(string id)
+    {
+        if (id == "dnd" && State().HushOn) id = "dnd-off";
+        Log.Write($"menu: {id} (link)");
+        if (IsOpen) Close(restoreFocus: false);
+        Pressed?.Invoke(id);
+    }
+
     /// <summary>Sends a chat line as Enter would (the pipe's menu-chat in test mode).</summary>
     public void Send(string text)
     {

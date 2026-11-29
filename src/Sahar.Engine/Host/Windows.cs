@@ -269,14 +269,15 @@ internal sealed class InputWindow : IWindowHandler
     public RectI Rect { get; private set; }
     public Func<nint, uint, nuint, nint, nint?>? Handler { get; set; }
 
-    public InputWindow(bool capturable, RectI initial)
+    /// <param name="title">0.21.1: her own fixed words per role (sahar_windows tells them apart): «Sahar input» is the body.</param>
+    public InputWindow(bool capturable, RectI initial, string title = "Sahar input")
     {
         Rect = initial;
         Hwnd = Win.Create(this,
             Native.WS_EX_LAYERED | Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE,
             Native.WS_POPUP | Native.WS_VISIBLE,
             new RECT { Left = initial.Left, Top = initial.Top, Right = initial.Right, Bottom = initial.Bottom },
-            "Sahar input");
+            title);
         Native.SetLayeredWindowAttributes(Hwnd, 0, 1, Native.LWA_ALPHA);
         Win.SetCaptureExcluded(Hwnd, !capturable);
     }

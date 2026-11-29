@@ -70,7 +70,7 @@ internal sealed class SpeechBubble : IDisposable
         _hide = ui.CreateTimer();
         _hide.IsRepeating = false;
         _hide.Tick += (_, _) => Safe(() => End(timedOut: true));
-        _input = new InputWindow(capturable, new RectI(0, 0, 1, 1)) { Handler = OnInput };
+        _input = new InputWindow(capturable, new RectI(0, 0, 1, 1), "Sahar input bubble") { Handler = OnInput };
         _input.SetVisible(false);
     }
 
