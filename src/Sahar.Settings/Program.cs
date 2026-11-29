@@ -21,7 +21,6 @@ internal static class Program
         catch (Exception) { return false; }
     }
 
-    [STAThread]
     /// <summary>0.21: the open window goes to <paramref name="page"/> (WM_COPYDATA, the id only).</summary>
     private static unsafe void AskPage(nint window, string page)
     {
@@ -32,6 +31,7 @@ internal static class Program
         }
     }
 
+    [STAThread]   // WebView2's COM needs it on Main (CI 46245295175: moved off it, every WebView2 start failed)
     private static int Main(string[] args)
     {
         var options = Options.Parse(args);
