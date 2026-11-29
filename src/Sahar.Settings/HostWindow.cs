@@ -23,6 +23,8 @@ internal sealed unsafe class HostWindow
     public event Action<bool>? Activated;
     public event Func<Task>? CloseRequested;
     public event Action? SettingChanged;
+    /// <summary>0.21: a second start asked for a page (its id; checked against the shown pages by the caller).</summary>
+    public event Action<string>? PageAsked;
 
     public HostWindow(UiSyncContext ui)
     {
@@ -150,6 +152,13 @@ internal sealed unsafe class HostWindow
                     var r = (Native.RECT*)lParam;
                     Native.SetWindowPos(hwnd, 0, r->Left, r->Top, r->Right - r->Left, r->Bottom - r->Top, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
                     return 0;
+                }
+                case Native.WM_COPYDATA:
+                {
+                    var cd = (Native.COPYDATASTRUCT*)lParam;
+                    if (cd->DwData == Native.PageMarker && cd->CbData is > 0 and <= 64 && cd->CbData % 2 == 0 && cd->LpData != 0)
+                        self?.PageAsked?.Invoke(new string((char*)cd->LpData, 0, (int)cd->CbData / 2));
+                    return 1;
                 }
                 case Native.WM_CLOSE:
                     if (self?.CloseRequested is { } close) { _ = close(); return 0; }

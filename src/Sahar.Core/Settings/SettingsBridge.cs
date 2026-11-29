@@ -99,6 +99,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
                 "persona-restore" => Persona(id, "persona-restore", p => p.Restore()),
                 "link-level" => await LinkLevel(id, req),
                 "link-status" => await LinkStatus(id),
+                "page-shown" => await PageShown(id, req),
                 _ when type.StartsWith("mind-", StringComparison.Ordinal) => await Mind(id, type, req),
                 _ => Reply(id, "error", w => Fail(w, "bad-type")),
             };
@@ -227,6 +228,16 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
             return Reply(id, "link-level", w => Fail(w, Unreadable));
         await engine.ReloadAsync();
         return Reply(id, "link-level", w => Value(w, saved!), true);
+    }
+
+    /// <summary>0.21: the page on screen, for the engine (her link photographs the settings window only on pages that are
+    /// not personal). An id from the list only.</summary>
+    private async Task<string> PageShown(long? id, JsonElement req)
+    {
+        var page = req.TryGetProperty("page", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+        if (page is null || !Pages.Contains(page)) return Reply(id, "page-shown", w => Fail(w, SettingsPatch.BadValue));
+        await engine.CommandAsync("settings-page", new() { ["page"] = page });
+        return Reply(id, "page-shown", _ => { }, true);
     }
 
     /// <summary>{connected, config (the JSON for Claude's settings with his real path, or absent when Sahar.Link.exe is not

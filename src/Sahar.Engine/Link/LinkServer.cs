@@ -1,0 +1,196 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
+using Sahar.Core.Link;
+using Sahar.Engine.Diagnostics;
+using Windows.System;
+
+namespace Sahar.Engine.Link;
+
+/// <summary>
+/// 0.21 «باب Claude» (spec §2): her second pipe, <c>\\.\pipe\sahar-link-&lt;SID&gt;</c>, apart from the settings pipe and
+/// never reaching its command table. It exists only while the door is open; its ACL is this Windows user alone (the
+/// network denied); one client at a time; closing the door drops the client at once. Every request passes Core's
+/// <see cref="LinkGate"/> (the closed list, the level) and <see cref="LinkArgs"/> before a handler, and only the
+/// handlers registered here for <see cref="LinkCatalog"/> names exist. Logs <see cref="LinkLog"/> lines only.
+/// </summary>
+internal sealed class LinkServer : IDisposable
+{
+    private static readonly UTF8Encoding Utf8 = new(false);
+    private readonly DispatcherQueue _ui;
+    private readonly Func<LinkLevel> _level;
+    private readonly Dictionary<string, Func<JsonElement, CancellationToken, Task<LinkReply>>> _handlers = new(StringComparer.Ordinal);
+    private CancellationTokenSource? _open;
+    private NamedPipeServerStream? _client;
+    private bool _connected;
+
+    /// <summary>A client connected (true) or left (false); raised on the UI thread.</summary>
+    public event Action<bool>? ConnectedChanged;
+    public bool Connected => _connected;
+    public bool IsOpen => _open is not null;
+
+    public LinkServer(DispatcherQueue ui, Func<LinkLevel> level) => (_ui, _level) = (ui, level);
+
+    /// <summary>A handler for one catalog name (anything else is refused before it could be registered).</summary>
+    public void Handle(string tool, Func<JsonElement, CancellationToken, Task<LinkReply>> handler)
+    {
+        if (LinkCatalog.Find(tool) is null) throw new ArgumentException("not a link tool", nameof(tool));
+        _handlers[tool] = handler;
+    }
+
+    /// <summary>Runs <paramref name="f"/> on her UI thread (every engine touch from a handler goes through here).</summary>
+    public Task<T> OnUi<T>(Func<T> f)
+    {
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_ui.TryEnqueue(() => { try { done.SetResult(f()); } catch (Exception e) { done.SetException(e); } }))
+            done.SetException(new OperationCanceledException());
+        return done.Task;
+    }
+
+    /// <summary>The door's level changed (or she started): the pipe exists exactly while it is not off.</summary>
+    public void Apply(LinkLevel level)
+    {
+        if (level == LinkLevel.Off) { Close(); return; }
+        if (_open is not null) return;
+        _open = new CancellationTokenSource();
+        var token = _open.Token;
+        _ = Task.Run(() => AcceptLoop(token));
+        Log.Write("link: door open");
+    }
+
+    private void Close()
+    {
+        if (_open is null) return;
+        _open.Cancel();
+        _open.Dispose();
+        _open = null;
+        try { _client?.Dispose(); } catch (IOException) { }   // the client goes at once
+        _client = null;
+        Log.Write("link: door closed");
+    }
+
+    private static PipeSecurity Security()
+    {
+        var me = WindowsIdentity.GetCurrent().User ?? throw new InvalidOperationException("no user");
+        var s = new PipeSecurity();
+        s.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        s.SetOwner(me);
+        s.AddAccessRule(new PipeAccessRule(me, PipeAccessRights.ReadWrite | PipeAccessRights.CreateNewInstance, AccessControlType.Allow));
+        s.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
+        return s;
+    }
+
+    private async Task AcceptLoop(CancellationToken stop)
+    {
+        string name;
+        try { name = LinkPipe.Name(WindowsIdentity.GetCurrent().User!.Value); }
+        catch (Exception e) { Log.Write($"link: no pipe ({e.GetType().Name})"); return; }
+        while (!stop.IsCancellationRequested)
+        {
+            NamedPipeServerStream pipe;
+            try
+            {
+                // One instance only: while Claude is connected nobody else can open a second one.
+                pipe = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, Security());
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.Write($"link: pipe not made ({e.GetType().Name})");
+                try { await Task.Delay(1000, stop); } catch (OperationCanceledException) { return; }
+                continue;
+            }
+            try { await pipe.WaitForConnectionAsync(stop); }
+            catch (Exception)
+            {
+                await pipe.DisposeAsync();
+                if (stop.IsCancellationRequested) return;
+                continue;
+            }
+            _client = pipe;
+            SetConnected(true);
+            try { await Serve(pipe, stop); }
+            finally
+            {
+                try { await pipe.DisposeAsync(); } catch (IOException) { }
+                _client = null;
+                SetConnected(false);
+            }
+        }
+    }
+
+    private void SetConnected(bool on)
+    {
+        _ui.TryEnqueue(() =>
+        {
+            if (_connected == on) return;
+            _connected = on;
+            Log.Write(on ? "link: client connected" : "link: client left");
+            try { ConnectedChanged?.Invoke(on); } catch (Exception e) { Log.Write($"link: sign failed ({e.GetType().Name})"); }
+        });
+    }
+
+    private async Task Serve(NamedPipeServerStream pipe, CancellationToken stop)
+    {
+        try
+        {
+            using var reader = new StreamReader(pipe, Utf8, false, 1 << 14);
+            await using var writer = new StreamWriter(pipe, Utf8, 1 << 16) { NewLine = "\n", AutoFlush = true };
+            while (!stop.IsCancellationRequested)
+            {
+                var line = await ReadLine(reader, stop);
+                if (line is null) return;
+                var reply = await Dispatch(line, stop);
+                await writer.WriteLineAsync(LinkWire.Encode(reply).AsMemory(), stop);
+            }
+        }
+        catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException) { }
+    }
+
+    /// <summary>A line of at most <see cref="LinkPipe.RequestMax"/> characters; a longer one ends the connection.</summary>
+    private static async Task<string?> ReadLine(StreamReader reader, CancellationToken stop)
+    {
+        var b = new StringBuilder();
+        var one = new char[1];
+        while (true)
+        {
+            int n = await reader.ReadAsync(one.AsMemory(), stop);
+            if (n == 0) return null;
+            if (one[0] == '\n') return b.ToString().TrimEnd('\r');
+            if (b.Length >= LinkPipe.RequestMax) return null;
+            b.Append(one[0]);
+        }
+    }
+
+    private async Task<LinkReply> Dispatch(string line, CancellationToken stop)
+    {
+        var sw = Stopwatch.StartNew();
+        var request = LinkWire.DecodeRequest(line);
+        if (request is null) { Log.Write(LinkLog.Line(null, "refused", sw.ElapsedMilliseconds)); return new LinkReply(0, false, LinkWords.Unknown, Code: "unknown"); }
+        var level = await OnUi(_level);
+        var verdict = LinkGate.Check(request.Tool, level);
+        LinkReply reply;
+        if (verdict != LinkVerdict.Ok)
+            reply = new LinkReply(request.Id, false, verdict switch { LinkVerdict.Closed => LinkWords.Closed, LinkVerdict.NeedsTry => LinkWords.NeedsTry, _ => LinkWords.Unknown },
+                Code: verdict switch { LinkVerdict.Closed => "closed", LinkVerdict.NeedsTry => "refused", _ => "unknown" });
+        else if (LinkArgs.Check(request.Tool, request.Args ?? default) is { } bad)
+            reply = new LinkReply(request.Id, false, bad, Code: "bad-args");
+        else if (!_handlers.TryGetValue(request.Tool, out var handler))
+            reply = new LinkReply(request.Id, false, LinkWords.Unknown, Code: "unknown");
+        else
+        {
+            try { reply = (await handler(request.Args ?? default, stop)) with { Id = request.Id }; }
+            catch (Exception e) when (e is not OperationCanceledException || !stop.IsCancellationRequested)
+            {
+                Log.Write($"link: handler failed ({e.GetType().Name})");
+                reply = new LinkReply(request.Id, false, "ما زبطت هلق.", Code: "error");
+            }
+        }
+        Log.Write(LinkLog.Line(request.Tool, reply.Ok ? "ok" : reply.Code is "refused" or "closed" or "unknown" or "bad-args" ? "refused" : "error", sw.ElapsedMilliseconds));
+        return reply;
+    }
+
+    public void Dispose() => Close();
+}

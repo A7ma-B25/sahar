@@ -21,6 +21,9 @@ internal sealed class Extras : IDisposable
 
     public Extras(SaharVisual v) => _v = v;
 
+    /// <summary>0.21 «باب Claude»: a small drawn link sign beside her while Claude is connected (her palette, no emoji).</summary>
+    public bool Linked { get; set; }
+
     public void Set(ExtrasFlags flags)
     {
         _flags = flags;
@@ -65,6 +68,8 @@ internal sealed class Extras : IDisposable
         if (f.HasFlag(ExtrasFlags.Sweat))
             Group(24, (dc, s) => Fill(dc, s, "M0 -7 q-6 10 0 14 q6 -4 0 -14", "#8CC8F2", 24),
                 new Particle(new(200, 103), Vector2.Zero, new(0, 14), 1.4, 0, [1, 0]));
+        if (Linked)
+            Group(30, (dc, s) => LinkSign(dc, s), new Particle(new(270, 40), Vector2.Zero, Vector2.Zero, 1, 0, null));
         if (f.HasFlag(ExtrasFlags.Stars))
             foreach (var (x, y, k, secs) in new[] { (40f, 40f, 0.9f, 2.0), (260f, 30f, 0.7f, 2.6), (270f, 200f, 0.6f, 3.0), (30f, 190f, 0.7f, 2.4) })
             {
@@ -136,6 +141,19 @@ internal sealed class Extras : IDisposable
     {
         Centre(dc, s, units);
         dc.DrawGeometry(dc.Path(PathData.Parse(d)), dc.SolidBrush(new D2DColor(Rgba.Parse(color))), width, dc.StrokeStyle("round"));
+    }
+
+    /// <summary>A soft lavender disc with two linked rings in her ink: the door is open and Claude is in.</summary>
+    private static void LinkSign(D2DContext dc, float s)
+    {
+        Centre(dc, s, 30);
+        dc.FillEllipse(Vector2.Zero, new Vector2(13), dc.SolidBrush(new D2DColor(Rgba.Parse("#F4F1FF"))));
+        dc.DrawEllipse(Vector2.Zero, new Vector2(13), dc.SolidBrush(new D2DColor(Rgba.Parse("#B9B0FF"))), 1.6f, dc.StrokeStyle("butt"));
+        var ink = dc.SolidBrush(new D2DColor(Rgba.Parse("#6B5FD3")));
+        var round = dc.StrokeStyle("round");
+        dc.DrawGeometry(dc.Path(PathData.Parse("M-1.5 4.5 l-2.5 2.5 a3.2 3.2 0 0 1 -4.5 -4.5 l3.5 -3.5 a3.2 3.2 0 0 1 4.5 0")), ink, 2.2f, round);
+        dc.DrawGeometry(dc.Path(PathData.Parse("M1.5 -4.5 l2.5 -2.5 a3.2 3.2 0 0 1 4.5 4.5 l-3.5 3.5 a3.2 3.2 0 0 1 -4.5 0")), ink, 2.2f, round);
+        dc.DrawGeometry(dc.Path(PathData.Parse("M-2.5 2.5 l5 -5")), ink, 2.2f, round);
     }
 
     private static void Snowflake(D2DContext dc, float s)

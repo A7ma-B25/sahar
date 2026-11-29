@@ -251,7 +251,7 @@ internal sealed partial class MindEngine
         if (_chatTurn is { } running) { SendMind(new MindMsg { T = "cancel", Id = running }); _turns.Remove(running); Forget(running); EndWindowTurn(running); }
         var source = draft ? "draft" : "chat";
         var turnMsg = new MindMsg { T = "turn", Id = id, Source = source, Text = text, Situation = Moment() };
-        if (_fromWindowNext) turnMsg = turnMsg with { Window = true, Brain = _brainOnce ?? s0.MindChatBrain };
+        if (_fromWindowNext) turnMsg = turnMsg with { Window = true, Brain = _brainOnce ?? s0.MindChatBrain, Link = Chat?.InLink == true ? true : null };   // 0.21: «تجربة Claude 🔗» is never learned from
         if (!SendMind(turnMsg)) return false;
         ThinkingFace(true);   // 0.17 spec §8: her body answers before any word
         _turns[id] = (ActSource.User, Clip(text, 60), source);

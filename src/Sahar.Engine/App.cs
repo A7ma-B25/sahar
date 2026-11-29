@@ -835,6 +835,7 @@ internal sealed unsafe class App
             if (SettingsAppPolicy.CheerFor(director.Adhan, _state.Expression) == Cheer.HopOrFace && !soul.Hop(1f)) soul.HappyFace();
             return (changed, hk);
         }
+        Sahar.Engine.Link.LinkServer? linkDoor = null;   // 0.21 «باب Claude» (made below, once everything it reaches exists)
         // What differs between two settings, applied to her: size, activity, address, menu, stars, prayer, weather, shortcut.
         (IReadOnlyList<string> Applied, string Hotkey) ApplyChanges(SaharSettings old, SaharSettings next)
         {
@@ -864,6 +865,7 @@ internal sealed unsafe class App
                     case "activities": acts.SettingsChanged(); Expressions(); ApplySensors(); break;
                     case "mind": mind?.RaiseSettings(next); break;
                     case "capture": Win.AllowCapture(next.AllowCapture); tray.AllowCapture = next.AllowCapture; surfaces.Capture(); break;
+                    case "link": linkDoor?.Apply(Sahar.Core.Link.LinkLevels.Effective(next, DateTimeOffset.Now)); break;
                 }
             }
             return (changed, hk);
@@ -998,6 +1000,36 @@ internal sealed unsafe class App
             MoveToChat = text => ui.TryEnqueue(() => Safe(() => { menu.Close(); chat.Open(); chat.Mine(text); ChatLine(text, window: true); })),
         };
         mind.Attach();
+        // ---- 0.21 «باب Claude»: her link pipe (only while the door is open; its own table; Core's gate first) ----
+        linkDoor = new Sahar.Engine.Link.LinkServer(ui, () => Sahar.Core.Link.LinkLevels.Effective(settings, DateTimeOffset.Now));
+        var door = linkDoor;
+        var linkParts = new Sahar.Engine.Link.LinkHandlers(door, new Sahar.Engine.Link.LinkDeps(
+            () => settings, () => _state.Hidden, () => _state.Expression, menu, chat, () => mind, () => stage.Hwnd,
+            kind => motion.Play(kind), key => Express(key, true), span => director.HideFor(span), text => ChatLine(text, window: true), _options.TestMode));
+        door.ConnectedChanged += on => Safe(() =>
+        {
+            player.SetLinked(on);   // the drawn sign beside her
+            tray.Status(on ? Sahar.Core.Link.LinkWords.Tooltip : null);
+            speech.Say(Address.ToYou(on ? Sahar.Core.Link.LinkWords.Connected : Sahar.Core.Link.LinkWords.Disconnected));
+        });
+        door.Apply(Sahar.Core.Link.LinkLevels.Effective(settings, DateTimeOffset.Now));
+        // «يشوف ويجرّب» lasts two hours: then «بس يشوف» by itself, and she says so once.
+        var linkTimer = ui.CreateTimer();
+        linkTimer.Interval = TimeSpan.FromSeconds(30);
+        linkTimer.Tick += (_, _) => Safe(() =>
+        {
+            if (Sahar.Core.Link.LinkLevels.FallBack(settings, DateTimeOffset.Now) is null) return;
+            Save(s => Sahar.Core.Link.LinkLevels.FallBack(s, DateTimeOffset.Now) ?? s);
+            Log.Write("link: try ended (see)");
+            speech.Say(Sahar.Core.Link.LinkWords.TryEnded);
+        });
+        linkTimer.Start();
+        // The settings app's side (production): whether Claude is connected (its page), and the page on screen.
+        pipe.Register("link-status", _ => new PipeReply(true, $"connected={(door.Connected ? "true" : "false")} open={(door.IsOpen ? "true" : "false")}"));
+        pipe.Register("settings-page", r => { linkParts.SettingsPage = r.Args?.GetValueOrDefault("page"); return new PipeReply(true); });
+        if (_options.TestMode)
+            pipe.Register("debug-link", _ => new PipeReply(true,
+                $"open={(door.IsOpen ? "true" : "false")} connected={(door.Connected ? "true" : "false")} sign={(player.Linked ? "true" : "false")} level={Sahar.Core.Link.LinkLevels.Effective(settings, DateTimeOffset.Now).ToString().ToLowerInvariant()} page={linkParts.SettingsPage ?? "-"} inLink={(chat.InLink ? "true" : "false")}"));
         pipe.Register("state", _ => new PipeReply(true, State: _state.Snapshot()));
         pipe.Register("quit", _ => new PipeReply(true), afterReply: () => Native.PostQuitMessage(0));
         pipe.Register("pose", r =>

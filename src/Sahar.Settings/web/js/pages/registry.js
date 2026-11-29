@@ -16,7 +16,7 @@ export const pages = [
   { id: 'activities', group: 3, icon: 'pulse', available: true, title: 'pageActivities' },
   { id: 'general', group: 4, icon: 'sliders-horizontal', available: true, title: 'pageGeneral' },
   { id: 'privacy', group: 4, icon: 'shield-check', available: true, title: 'pagePrivacy' },
-  { id: 'claude', group: 4, icon: 'terminal-window', available: false, title: 'pageClaude' },
+  { id: 'claude', group: 4, icon: 'terminal-window', available: true, title: 'pageClaude' },   // 0.21 «باب Claude»
   { id: 'about', group: 5, icon: 'info', available: true, title: 'aboutTitle' },
 ];
 

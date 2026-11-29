@@ -22,6 +22,16 @@ internal static class Program
     }
 
     [STAThread]
+    /// <summary>0.21: the open window goes to <paramref name="page"/> (WM_COPYDATA, the id only).</summary>
+    private static unsafe void AskPage(nint window, string page)
+    {
+        fixed (char* p = page)
+        {
+            var cd = new Native.COPYDATASTRUCT { DwData = Native.PageMarker, CbData = (uint)(page.Length * 2), LpData = (nint)p };
+            Native.SendMessage(window, Native.WM_COPYDATA, 0, (nint)(&cd));
+        }
+    }
+
     private static int Main(string[] args)
     {
         var options = Options.Parse(args);
@@ -35,6 +45,7 @@ internal static class Program
             {
                 if (Native.IsIconic(other)) Native.ShowWindow(other, Native.SW_RESTORE);
                 Native.SetForegroundWindow(other);
+                if (options.Page is { } page) AskPage(other, page);
             }
             SettingsLog.Write("second start: the open window comes to the front");
             return 0;
@@ -78,6 +89,15 @@ internal static class Program
                 window.Close();
             };
             if (options.TestMode) new TestPipe(ui, window, web, options).Start();
+            // 0.21: a page asked for (her link's sahar_open): at start once the page is ready, or from a second start.
+            void Navigate(string page)
+            {
+                if (!SettingsBridge.Pages.Contains(page)) return;
+                web.Push("{\"type\":\"navigate\",\"page\":\"" + page + "\"}");
+                SettingsLog.Write("page: asked to open a page");
+            }
+            if (options.Page is { } asked) { bool once = false; web.PageReady += () => { if (!once) { once = true; Navigate(asked); } }; }
+            window.PageAsked += page => ui.Post(_ => Navigate(page), null);
             ui.Post(async _ =>
             {
                 try

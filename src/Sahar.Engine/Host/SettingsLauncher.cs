@@ -33,7 +33,7 @@ internal static class SettingsLauncher
     /// <summary>The settings app could not start WebView2 (it exited 2); raised on a worker thread.</summary>
     public static Action? StartFailed { get; set; }
 
-    public static bool Open(bool testMode)
+    public static bool Open(bool testMode, string? page = null)
     {
         if (!Available) return false;
         try
@@ -41,7 +41,10 @@ internal static class SettingsLauncher
             // A second start only brings the open window to the front (the app's own single-instance rule); she may let
             // it take the foreground, as the click was hers.
             Native.AllowSetForegroundWindow(0xFFFFFFFF /* ASFW_ANY */);
-            var p = Process.Start(new ProcessStartInfo(ExePath) { UseShellExecute = false, Arguments = testMode ? "--test-mode" : "" });
+            var psi = new ProcessStartInfo(ExePath) { UseShellExecute = false };
+            if (testMode) psi.ArgumentList.Add("--test-mode");
+            if (page is not null && Sahar.Core.Link.LinkPages.IsAllowed(page)) { psi.ArgumentList.Add("--page"); psi.ArgumentList.Add(page); }   // 0.21: her link's sahar_open
+            var p = Process.Start(psi);
             Log.Write("settings: opened");
             // 0.16: no Windows message box from the settings app any more — it exits 2 and she says why, in her voice.
             if (p is not null && StartFailed is { } failed)

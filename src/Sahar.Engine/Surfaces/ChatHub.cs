@@ -154,6 +154,36 @@ internal sealed class ChatHub
         catch (Exception x) { Log.Write($"chat: error {x.GetType().Name}"); }
     }
 
+    // ---- 0.21 «باب Claude»: the link conversation ----
+
+    /// <summary>The open conversation is «تجربة Claude 🔗» (its turns are never learned from).</summary>
+    public bool InLink => _conv == ChatStore.LinkId;
+
+    /// <summary>Opens the window on the link conversation (he watches what Claude says).</summary>
+    public void OpenLink()
+    {
+        _conv = ChatStore.LinkId;
+        _view = "thread";
+        Open();
+        if (_open) Push();
+    }
+
+    /// <summary>Lines in the link conversation so far (the mark a link chat waits from).</summary>
+    public int LinkCount => _store.Load(ChatStore.LinkId).Count;
+
+    /// <summary>What came after <paramref name="since"/> in the link conversation: her final line (text and route:
+    /// tool | online | local), or an ask still waiting for him, or nothing yet.</summary>
+    public (bool Done, bool Asking, string? Text, string Route) LinkSince(int since)
+    {
+        var lines = _store.Load(ChatStore.LinkId);
+        var after = lines.Skip(Math.Max(0, since)).ToList();
+        bool tool = after.Any(m => m.Kind is ChatLine.Tool or ChatLine.Image or ChatLine.Voice);
+        if (_ask is { } a && a.Conv == ChatStore.LinkId) return (false, true, null, "tool");
+        var last = after.LastOrDefault(m => m.Who == ChatWho.Her);
+        if (last is null || _typing || last.Kind is not (ChatLine.Text or ChatLine.Receipt)) return (false, false, null, "local");
+        return (true, false, last.Text, tool ? "tool" : last.Brain ?? "local");
+    }
+
     // ---- what goes in ----
 
     public void Mine(string text) => _conv = _store.Append(_conv, new ChatEntry(_now(), ChatWho.Me, ChatLine.Text, text));

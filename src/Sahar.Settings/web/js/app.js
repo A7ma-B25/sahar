@@ -113,6 +113,7 @@ async function pageModule(id) {
 }
 
 let renderSeq = 0;
+let shownPage = null;
 /** Draws the sidebar and the page. Keeps the focused control (by id) and the scroll; fades a new page in. */
 export async function render(keepFocus = true, entering = false) {
   const seq = ++renderSeq;
@@ -131,6 +132,7 @@ export async function render(keepFocus = true, entering = false) {
   document.body.replaceChildren(h('div', { class: 'app' }, nav(), main));
   main.scrollTop = scroll;
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+  if (shownPage !== S.page) { shownPage = S.page; request('page-shown', { page: S.page }).catch(() => {}); }   // 0.21: her link never photographs «عنك» / «شو عملت اليوم»
 }
 
 export function go(id) {
@@ -172,6 +174,7 @@ onPush(async (msg) => {
     try { await window.sahar.flush(); } finally { tell('flushed'); }
     return;
   }
+  if (msg?.type === 'navigate') { if (typeof msg.page === 'string') go(msg.page); return; }   // 0.21: her link's sahar_open
   if (msg?.type !== 'focus') return;
   // The window came to the front: the engine may have saved meanwhile (two writers).
   if (document.activeElement?.tagName === 'INPUT') { await load(); applyLook(); return; }   // never under your typing

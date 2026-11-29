@@ -54,6 +54,16 @@ internal sealed class ExpressionPlayer
         ApplyMotion();
     }
 
+    /// <summary>0.21: the link sign beside her on or off (Claude connected through «باب Claude»).</summary>
+    public void SetLinked(bool on)
+    {
+        if (_extras.Linked == on) return;
+        _extras.Linked = on;
+        _extras.Rebuild();
+    }
+
+    public bool Linked => _extras.Linked;
+
     /// <summary>Re-applies the current expression after a size, DPI or device change (pixel values changed).</summary>
     public void Reapply()
     {

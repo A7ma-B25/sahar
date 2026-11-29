@@ -1,0 +1,89 @@
+// 0.21 «باب Claude»: three levels with a sentence each (its own message, never a settings key), the countdown,
+// «متصل هلق», the never list, and the setup block from the host (his real path) — on a tiny DOM.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+class El {
+  constructor(tag) { this.tagName = tag.toUpperCase(); this.attrs = {}; this.children = []; this.listeners = {}; this.hidden = false; this.className = ''; this.textContent = ''; this.value = ''; this.dataset = {}; }
+  setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); if (k.startsWith('data-')) this.dataset[k.slice(5)] = String(v); }
+  getAttribute(k) { return k === 'id' ? this.id ?? null : this.attrs[k] ?? null; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  append(...c) { this.children.push(...c); }
+  replaceChildren(...c) { this.children = [...c]; }
+  addEventListener(t, f) { (this.listeners[t] ||= []).push(f); }
+  click() { for (const f of this.listeners.click || []) f(); }
+  remove() {}
+  select() {}
+  get classList() { return { add: (c) => { this.className += ' ' + c; }, contains: (c) => this.className.split(' ').includes(c), toggle() {} }; }
+}
+globalThis.document = { createElement: (t) => new El(t), createTextNode: (t) => ({ text: t }), visibilityState: 'hidden', documentElement: { dataset: {} }, body: new El('body'), execCommand: () => false };
+globalThis.window ??= { matchMedia: () => ({ matches: false, addEventListener() {} }), sahar: {} };
+
+const { strings } = await import('../../src/Sahar.Settings/web/js/i18n.js');
+const page = await import('../../src/Sahar.Settings/web/js/pages/claude.js');
+
+const walk = function* (n) { if (!n || typeof n !== 'object' || !('children' in n)) return; yield n; for (const c of n.children) yield* walk(c); };
+const all = (roots) => roots.flatMap((r) => [...walk(r)]);
+const byId = (roots, id) => all(roots).find((e) => e.id === id);
+const text = (e) => [...walk(e)].map((x) => x.textContent ?? x.text ?? '').join('');
+const tx = (k, vars) => { let s = strings.ar[k] ?? k; for (const [a, b] of Object.entries(vars || {})) s = s.replace(`{${a}}`, b); return s; };
+const CONFIG = '{\n  "mcpServers": {\n    "sahar": {\n      "command": "C:\\\\Users\\\\سامر\\\\Sahar\\\\Sahar.Link.exe"\n    }\n  }\n}';
+
+async function draw(value, status) {
+  const asks = [];
+  const S = { value: { ...value } };
+  const ask = async (type, body) => {
+    asks.push([type, body]);
+    if (type === 'link-status') return { ok: true, engine: true, ...status };
+    if (type === 'link-level') return { ok: true, value: { ...S.value, linkLevel: body.level[0].toUpperCase() + body.level.slice(1) } };
+    return { ok: true };
+  };
+  const roots = await page.render({ S, tx, ask });
+  page.leave();
+  return { roots, asks, S };
+}
+
+test('link page: three levels, each with its sentence; the chosen one is checked', async () => {
+  const { roots } = await draw({ linkLevel: 'See' }, { connected: false, config: CONFIG });
+  for (const [id, label, hint] of [['off', 'lkOff', 'lkOffHint'], ['see', 'lkSee', 'lkSeeHint'], ['try', 'lkTry', 'lkTryHint']]) {
+    const row = byId(roots, `lk-level-${id}`);
+    assert.ok(row, id);
+    assert.match(text(row), new RegExp(tx(label)));
+    assert.match(text(row), new RegExp(tx(hint).slice(0, 12)));
+  }
+  assert.equal(byId(roots, 'lk-level-see').getAttribute('aria-checked'), 'true');
+  assert.equal(byId(roots, 'lk-level-off').getAttribute('aria-checked'), 'false');
+});
+
+test('link page: choosing a level is its own message (never «set»)', async () => {
+  const { roots, asks, S } = await draw({ linkLevel: 'Off' }, { connected: false, config: CONFIG });
+  byId(roots, 'lk-level-try').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(asks.find((a) => a[0] === 'link-level'), ['link-level', { level: 'try' }]);
+  assert.ok(!asks.some((a) => a[0] === 'set'));
+  assert.equal(S.value.linkLevel, 'Try');
+});
+
+test('link page: connected, the countdown, the never list and the setup block', async () => {
+  const until = new Date(Date.now() + 105 * 60000).toISOString();
+  const { roots } = await draw({ linkLevel: 'Try', linkTryUntil: until }, { connected: true, config: CONFIG });
+  assert.match(text(byId(roots, 'lk-live')), new RegExp(tx('lkConnected')));
+  assert.match(text(byId(roots, 'lk-left')), /١:٤٥/);
+  assert.equal(byId(roots, 'lk-never').children.length, 7);
+  assert.equal(text(byId(roots, 'lk-json')), CONFIG);
+  assert.ok(byId(roots, 'lk-copy'));
+});
+
+test('link page: off shows no state; without Sahar.Link.exe there is no copy button (hidden, not greyed)', async () => {
+  const { roots } = await draw({ linkLevel: 'Off' }, { connected: false });
+  assert.equal(byId(roots, 'lk-live').hidden, true);
+  assert.ok(!byId(roots, 'lk-copy'));
+  assert.ok(all(roots).some((e) => e.textContent === tx('lkNoExe')));
+});
+
+test('link page: countdown words', () => {
+  const now = Date.parse('2026-11-29T10:00:00Z');
+  assert.equal(page.left('2026-11-29T10:12:00Z', now), '١٢ دقيقة');
+  assert.equal(page.left('2026-11-29T09:00:00Z', now), null);
+  assert.equal(page.left(null, now), null);
+});

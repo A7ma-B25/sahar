@@ -334,6 +334,33 @@ internal sealed partial class MindEngine
         return sb.ToString();
     }
 
+    /// <summary>0.21 «باب Claude»: her brain for sahar_status — never a key, a server name or address he typed, nor a
+    /// file name of his own model (only the catalog's ids).</summary>
+    public string LinkStatus()
+    {
+        var s = Settings();
+        var active = ActiveModel();
+        var sb = new StringBuilder();
+        sb.Append($"brain: enabled={(s.MindEnabled ? "true" : "false")} running={(_outbox is not null ? "true" : "false")} phase={_phase}");
+        sb.Append($" model={(active is null ? "-" : Sahar.Core.Mind.Models.ModelCatalog.Find(active.Id) is not null ? active.Id : "his-own")}");
+        sb.Append($" chat={s.MindChatBrain} local-only={(s.MindLocalOnly ? "true" : "false")}\n");
+        sb.Append("online:");
+        foreach (var pr in _online?.Providers ?? [])
+            sb.Append(System.FormattableString.Invariant($" {pr.Id}(key={(pr.Key ? "yes" : "no")} used={pr.Used}{(pr.Limit is { } l ? "/" + l : "")}{(pr.Exhausted ? " out" : "")})"));
+        if (_online is null) sb.Append(" -");
+        sb.Append('\n');
+        var m = _toolbox?.Media;
+        sb.Append($"tools: image={m?.ImageTest ?? "-"} voice={m?.VoiceTest ?? "-"} announced={_toolbox?.Announced.Count ?? 0} servers=");
+        sb.Append(_toolbox is { } tb && tb.Servers.Count > 0 ? string.Join(",", tb.Servers.Select((x, i) => $"{i}:{x.State}")) : "-");
+        return sb.ToString();
+    }
+
+    /// <summary>0.21: the page's «جرّب» for the picture or the voice (the link's sahar_tool_check); its code arrives with
+    /// the next tools-status (<see cref="ToolTest"/>).</summary>
+    public bool ToolCheck(string kind) => kind is "image" or "voice" && EnsureAndSend(new MindMsg { T = "tools", Op = kind == "image" ? "check-image" : "check-voice" });
+
+    public (int Seq, string? Code) ToolTest(string kind) => (_toolsSeq, kind == "image" ? _toolbox?.Media.ImageTest : _toolbox?.Media.VoiceTest);
+
     private string Describe()
     {
         int server = 0;
