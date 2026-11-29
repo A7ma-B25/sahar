@@ -12,12 +12,13 @@ function Lk-PipeThere { Test-Path ("\\.\pipe\sahar-link-" + (Lk-Sid)) }
 function Lk-Calls([object[]]$calls, [int]$hold = 0, [switch]$Background, [string]$LinkExe = '', [string]$OutFile = '') {
     $file = Join-Path $script:lkHome ("calls-" + [guid]::NewGuid().ToString('N') + ".json")
     ConvertTo-Json -InputObject @($calls) -Depth 6 -Compress | Set-Content -Path $file -Encoding UTF8
-    $exe = if ($LinkExe) { $LinkExe } else { Join-Path (Split-Path $Exe) 'Sahar.Link.exe' }
+    # (PowerShell names are case-blind: never a local $exe here, it would hide the engine's $Exe.)
     $probe = Join-Path (Split-Path $Exe) 'ci-fakes\LinkProbe.exe'
-    $argList = @("`"$exe`"", "`"$file`"", '--hold', $hold, '--png-dir', "`"$($script:lkHome)`"")
+    $linkPath = if ($LinkExe) { $LinkExe } else { Join-Path (Split-Path $Exe) 'Sahar.Link.exe' }
+    $argList = @("`"$linkPath`"", "`"$file`"", '--hold', $hold, '--png-dir', "`"$($script:lkHome)`"")
     if ($OutFile) { $argList += @('--out', "`"$OutFile`"") }
     if ($Background) { return Start-Process -FilePath $probe -ArgumentList $argList -PassThru -WindowStyle Hidden }
-    $out = & $probe $exe $file --hold $hold --png-dir $script:lkHome
+    $out = & $probe $linkPath $file --hold $hold --png-dir $script:lkHome
     if ($LASTEXITCODE -ne 0) { throw "LinkProbe exited $LASTEXITCODE (Sahar.Link must never die of pipe trouble)" }
     @($out | Where-Object { $_ -match '^\{' } | ForEach-Object { $_ | ConvertFrom-Json })
 }
