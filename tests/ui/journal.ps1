@@ -8,6 +8,14 @@
 function Jr-Fake([string]$path, [string]$method = 'GET') {
     Invoke-RestMethod -Method $method -Uri "http://127.0.0.1:$($script:jrPort)$path" -NoProxy -TimeoutSec 5
 }
+# The fake counts a marker only when a request body held it; ask for the markers by name, as the other stages do
+# (an empty JSON object's property collection is not a reliable count in PowerShell).
+function Jr-Leaked {
+    $h = (Jr-Fake '/_stats').hits
+    if (-not $h) { return $null }
+    $names = @('السنجابالدفتري', 'فكرةالسنجاب') | Where-Object { $h.PSObject.Properties[$_] }
+    if ($names) { return ($names -join ',') } else { return $null }
+}
 function Jr-StartFake { Start-Process -FilePath python -ArgumentList '-I', "`"$PSScriptRoot\fake_llm.py`"", '--port', $script:jrPort -PassThru -WindowStyle Hidden }
 function Jr-MindLog { $p = Join-Path $script:jrHome 'mind.log'; if (Test-Path $p) { Get-Content $p -Raw -Encoding utf8 } else { '' } }
 function Jr-Log { Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Raw -Encoding utf8 }
@@ -51,7 +59,7 @@ function Stage-Journal {
                 $text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($f.FullName))
                 if ($f.Name -ne 'script.txt' -and $text -match 'السنجابالدفتري|فكرةالسنجاب') { throw "her words are readable in $($f.Name)" }
             }
-            if ((Jr-Fake '/_stats').hits.PSObject.Properties.Count -ne 0) { throw 'her page or her idea went to the online provider' }
+            if (Jr-Leaked) { throw "her page or her idea went to the online provider: $(Jr-Leaked)" }
             $r = (Send '{"type":"cmd","name":"life-now"}').error   # the same day again: nothing new is written over it
             Wait-Until { (Kv 'debug-diary').running -eq 'false' } 30000 'the second job did not end'
             if ((Jr-MindLog) -notmatch 'life: journal already written') { throw "a written day was asked again: $r" }
@@ -88,6 +96,7 @@ function Stage-Journal {
             Stop-SettingsApp
         }
         Step 'journal: the net drops — she says so plainly and answers from her own brain; a probe brings it back by itself' {
+            if (Jr-Leaked) { throw "her page or her idea went online with his chat: $(Jr-Leaked)" }   # after the online chat, before this fake goes
             $script:jrFake.Kill(); $script:jrFake.WaitForExit(5000) | Out-Null
             Send '{"type":"cmd","name":"chat-open","args":{"fresh":"true"}}' | Out-Null
             Wait-Surface 'chat' | Out-Null
