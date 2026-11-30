@@ -10,6 +10,7 @@ Routes:
   POST /groq/audio/speech         a 1 s WAV for the good key ("good-groq"), or 429 (/_mode?p=voice&mode=429), or 400
                                   "model_terms_required" (/_mode?p=voice&mode=terms: the voice model's terms not accepted)
   GET  /groq/models               200 for the good key (the 0.17 key test), else 401
+  POST /groq/audio/transcriptions 0.23: the scene's words for the good key, 401 otherwise, 503 in "down" (/_mode?p=stt&mode=down)
   POST /_mode?p=<p>&mode=<m>      what <p> does next (sticky)
   GET  /_stats                    JSON: requests per route, and whether any body or URL held a marker (/_marker?w=...)
 Bodies are never written to disk; only counts and the marker check leave this process.
@@ -28,6 +29,9 @@ MODE = {}
 COUNTS = {}
 MARKERS = []
 HITS = {}
+
+# 0.23: what Groq's Whisper "heard" after «سحر» (the scene of the Mark I spec §1).
+STT_TEXT = "افتحي كروم وابحثي عن أسعار اللابتوبات"
 
 TOOLS = [
     {"name": "lookup", "description": "Looks a word up and says what it found.",
@@ -178,6 +182,17 @@ class H(BaseHTTPRequestHandler):
                 return self._json(400, {"error": {"message": "The model `canopylabs/orpheus-arabic-saudi` requires terms acceptance. Please have the org admin accept the terms at https://console.groq.com/playground?model=canopylabs/orpheus-arabic-saudi",
                                                   "type": "invalid_request_error", "code": "model_terms_required"}})
             return self._send(200, WAV, "audio/wav")
+        if u.path == "/groq/audio/transcriptions":
+            # 0.23 her ear after «سحر»: Groq's Whisper stand-in (multipart audio in, the request's text out); "down" = 503.
+            if self.headers.get("Authorization", "") != "Bearer good-groq":
+                return self._json(401, {"error": {"message": "bad key"}})
+            with LOCK:
+                mode = MODE.get("stt", "ok")
+            if mode == "down":
+                return self._json(503, {"error": {"message": "down"}})
+            if "whisper-large-v3-turbo" not in body or "RIFF" not in body:
+                return self._json(400, {"error": {"message": "not a transcription request"}})
+            return self._json(200, {"text": STT_TEXT})
         if u.path == "/mcp":
             return self._mcp(body)
         self._json(404, {})

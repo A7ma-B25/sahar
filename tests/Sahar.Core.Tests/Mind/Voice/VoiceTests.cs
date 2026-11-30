@@ -326,3 +326,30 @@ public sealed class VoiceStoreTests : IDisposable
         Assert.Contains("كروم", store.Lexicon().Prompt());   // the learning stays
     }
 }
+
+/// <summary>0.23: the UI stage's speech files (espeak-ng Arabic, 16 kHz) cut as a live microphone would be: «سحر», a pause,
+/// then his request — two pieces; a request alone — one.</summary>
+public sealed class VoiceFixtureTests
+{
+    private static short[] Load(string name) =>
+        Wav.Mono16k(File.ReadAllBytes(Path.Combine(Sahar.Core.Tests.Mind.Hands.HandsTests.Repo(), "tests", "ui", "fixtures", name)))!;
+
+    [Fact]
+    public void TheWakeFile_IsTwoPieces_HerNameThenTheRequest()
+    {
+        var vad = new EnergyVad();
+        var segs = vad.Feed(Load("voice-wake.wav")).Concat(vad.Feed(new short[EnergyVad.Rate * 2])).ToList();
+        Assert.Equal(2, segs.Count);
+        Assert.True(segs[0].Length < segs[1].Length, $"{segs[0].Length} / {segs[1].Length}");
+        Assert.True(segs[0].Length < EarWindow);
+    }
+
+    [Fact]
+    public void TheNamelessFile_IsOnePiece()
+    {
+        var vad = new EnergyVad();
+        Assert.Single(vad.Feed(Load("voice-noname.wav")).Concat(vad.Feed(new short[EnergyVad.Rate * 2])));
+    }
+
+    private static readonly TimeSpan EarWindow = TimeSpan.FromSeconds(2.5);
+}

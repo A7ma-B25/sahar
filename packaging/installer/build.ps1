@@ -41,7 +41,7 @@ $runtimeDir = (Resolve-Path $(if ($Runtime) { $Runtime } else { Join-Path $engin
 foreach ($part in 'Sahar.Engine.exe', 'Sahar.Mind.exe', 'Sahar.Link.exe', 'Sahar.mcpb', 'Sahar.Settings\Sahar.Settings.exe', 'Sahar.Settings\web\index.html') {
     if (-not (Test-Path (Join-Path $engineDir $part))) { throw "no $part in $engineDir" }
 }
-foreach ($part in 'vulkan\llama-server.exe', 'cpu\llama-server.exe') {
+foreach ($part in 'vulkan\llama-server.exe', 'cpu\llama-server.exe', 'whisper\whisper-server.exe') {
     if (-not (Test-Path (Join-Path $runtimeDir $part))) { throw "no $part in $runtimeDir" }
 }
 $models = @(Get-ChildItem $engineDir, $runtimeDir -Recurse -Filter *.gguf -ErrorAction SilentlyContinue)

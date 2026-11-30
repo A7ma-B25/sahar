@@ -57,9 +57,10 @@ class UiStagesTests(unittest.TestCase):
     def test_every_stage_function_is_a_stage_the_groups_run(self):
         names = {s for s, _, _ in REGIONS}
         self.assertTrue(names <= set(ALL), names - set(ALL))
-        # Stage-Look and Stage-MindEval live in their own files; look.ps1 has its own rule.
+        # Stage-Look, Stage-Voice (0.23) and Stage-MindEval live in their own files with their own rules.
         self.assertIn("function Stage-Look", read("tests", "ui", "look.ps1"))
-        self.assertEqual(set(ALL) - {"look"}, names)
+        self.assertIn("function Stage-Voice", read("tests", "ui", "voice.ps1"))
+        self.assertEqual(set(ALL) - {"look", "voice"}, names)
 
     def test_order_is_the_groups_order_and_smoke_first(self):
         stages = select({"tests/ui/look.ps1": None, "packaging/installer/build.ps1": None, "tools/mind/pins.json": None})

@@ -161,9 +161,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           Copy-Item artifacts/mind-exe/Sahar.Mind.exe artifacts/engine/
-          ./tools/mind/fetch.ps1 -Runtime vulkan,cpu -Out artifacts/mind
+          ./tools/mind/fetch.ps1 -Runtime vulkan,cpu -Whisper -Out artifacts/mind
           New-Item -ItemType Directory -Force -Path artifacts/engine/runtime | Out-Null
           Copy-Item artifacts/mind/runtime/cpu artifacts/engine/runtime/cpu -Recurse
+          Copy-Item artifacts/mind/runtime/whisper artifacts/engine/runtime/whisper -Recurse   # 0.23: her ear (whisper.cpp v1.9.2)
           Copy-Item artifacts/mind/runtime/vulkan artifacts/engine/runtime/vulkan -Recurse
       - name: The WebView2 runtime is installed (the settings app needs it)
         shell: pwsh
@@ -175,6 +176,9 @@ jobs:
       - name: The mind stage's tiny model (pinned)
         shell: pwsh
         run: ./tools/mind/fetch.ps1 -Model -Out artifacts/mind
+      - name: The voice stage's ear files (pinned)
+        shell: pwsh
+        run: ./tools/mind/fetch.ps1 -WhisperModels -Out artifacts/mind
       - name: Version
         shell: pwsh
         run: |
@@ -198,7 +202,7 @@ jobs:
       - name: UI tests (all stages)
         if: steps.prior.outputs.run == ''
         shell: pwsh
-        run: ./tests/ui/run.ps1 -Stage smoke,idle,gallery,motion,events,perf,life,menu,senses,prayer,games,shell,face,settings,persona,activities,quranbar,mind,install,look,diag,bubble
+        run: ./tests/ui/run.ps1 -Stage smoke,idle,gallery,motion,events,perf,life,menu,senses,prayer,games,shell,face,settings,persona,activities,quranbar,mind,install,look,diag,bubble,voice
       - name: UI tests (smoke, gallery; ui-test run ${{ steps.prior.outputs.run }} passed every stage on this commit)
         if: steps.prior.outputs.run != ''
         shell: pwsh
@@ -216,6 +220,7 @@ jobs:
           # 0.14: llama-server ships for Vulkan only (its CPU backends run when there is no GPU); CUDA is downloaded on his yes.
           New-Item -ItemType Directory -Force -Path "$dir/runtime" | Out-Null
           Copy-Item artifacts/engine/runtime/vulkan "$dir/runtime/vulkan" -Recurse
+          Copy-Item artifacts/engine/runtime/whisper "$dir/runtime/whisper" -Recurse   # 0.23: her ear
           Copy-Item packaging/THIRD-PARTY.txt $dir
           Get-ChildItem "$dir/Sahar.Settings" -Filter *.pdb -Recurse | Remove-Item
           Copy-Item packaging/README-test-build.txt $dir
@@ -223,7 +228,7 @@ jobs:
           $names = (Get-ChildItem $dir).Name | Sort-Object
           Write-Host "zip contains: $($names -join ', ')"
           if (($names -join ',') -ne 'README-test-build.txt,runtime,Sahar.Engine.exe,Sahar.Link.exe,Sahar.mcpb,Sahar.Mind.exe,Sahar.Settings,THIRD-PARTY.txt') { throw "unexpected zip contents: $names" }
-          if (-not (Test-Path "$dir/runtime/vulkan/llama-server.exe")) { throw 'the runtime is incomplete' }
+          if (-not (Test-Path "$dir/runtime/vulkan/llama-server.exe") -or -not (Test-Path "$dir/runtime/whisper/whisper-server.exe")) { throw 'the runtime is incomplete' }
           if (-not (Test-Path "$dir/Sahar.Settings/Sahar.Settings.exe") -or -not (Test-Path "$dir/Sahar.Settings/web/index.html")) { throw 'the settings app is incomplete' }
           Write-Host ("zip size: {0:0.0} MB" -f ((Get-Item "$dir.zip").Length / 1MB))
       - uses: actions/upload-artifact@v4

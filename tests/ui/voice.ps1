@@ -1,0 +1,171 @@
+# 0.23 stage 'voice' (Mark I-a; dot-sourced by run.ps1 after mind-tools.ps1 and look.ps1, uses their helpers). Her ear and
+# her hands on a real Windows desktop, with no microphone and no real API: a WAV file through the test pipe stands in for
+# the mic (tests/ui/fixtures, espeak-ng Arabic), tests/ui/fake_tools.py on 127.0.0.1 stands in for Groq's Whisper and
+# Orpheus, the scripted fake brain decides, and test mode records every launch instead of doing it. Proves: the bundled
+# whisper.cpp server runs the pinned model on this machine; nothing goes to Groq before «سحر»; the spec's scene («سحر …
+# افتحي كروم وابحثي عن أسعار اللابتوبات» → her search opens → her reply spoken); the hotkey (a real key press) opens her ear
+# with the «عم اسمع» face and ring, and a second press closes it; file.find → file.open of a found file, never an .exe;
+# «صوتي وسمعي» in light and dark; logs without his words, file names or the key.
+
+function Vo-Fake([string]$path, [string]$method = 'GET') {
+    Invoke-RestMethod -Method $method -Uri "http://127.0.0.1:$($script:voPort)$path" -NoProxy -TimeoutSec 5
+}
+function Vo-Count([string]$route) { $c = (Vo-Fake '/_stats').counts; if ($c.PSObject.Properties[$route]) { [int]$c.$route } else { 0 } }
+function Vo-Voice {
+    $k = Kv 'debug-voice'
+    $j = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($k.json64))
+    @{ ear = $k.ear; speaking = $k.speaking; sentences = [int]$k.sentences; status = $(if ($j -and $j -ne 'null') { $j | ConvertFrom-Json } else { $null }) }
+}
+function Vo-Hands { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((Kv 'debug-hands').record64)) -split "`n" | Where-Object { $_ } }
+function Vo-Feed([string]$file, [string]$kind) {
+    $path = (Resolve-Path (Join-Path $PSScriptRoot "fixtures\$file")).Path
+    Send ('{"type":"cmd","name":"voice-feed","args":{"path":' + ($path | ConvertTo-Json) + ',"kind":"' + $kind + '"}}') | Out-Null
+}
+function Vo-Key {
+    # A real Ctrl+Space through Windows' input (RegisterHotKey sees it whatever window is in front).
+    Add-Type -TypeDefinition 'public static class VoKeys { [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, System.UIntPtr extra); }' -ErrorAction SilentlyContinue
+    [VoKeys]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero); [VoKeys]::keybd_event(0x20, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 60
+    [VoKeys]::keybd_event(0x20, 0, 2, [UIntPtr]::Zero); [VoKeys]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+}
+function Vo-Her([string]$name) {
+    $st = State
+    $full = Screenshot "$name-screen.png"
+    Crop $full ([int]($st.x + $st.width / 2)) ([int]($st.y + $st.height / 2)) ([int]([Math]::Max($st.width, $st.height) * 2.2)) (Join-Path $Out "$name.png")
+    Remove-Item $full -ErrorAction SilentlyContinue
+}
+
+function Stage-Voice {
+    Stop-Engine
+    $kept = Settings-Json
+    $script:voHome = Join-Path $env:TEMP ("sahar-voice-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path (Join-Path $voHome 'models'), (Join-Path $voHome 'ear') | Out-Null
+    $ear = Join-Path $PSScriptRoot '..\..\artifacts\mind\ear'
+    if (Test-Path $ear) { Copy-Item (Join-Path $ear '*') (Join-Path $voHome 'ear') }
+    $script:voPort = Get-Random -Minimum 20000 -Maximum 40000
+    $fake = Start-Process -FilePath python -ArgumentList '-I', "`"$PSScriptRoot\fake_tools.py`"", '--port', $voPort -PassThru -WindowStyle Hidden
+    $act = { param($tool, $a, $next = 'done', $say = '') '{"actions":[{"tool":"' + $tool + '","args":' + $a + ',"why":"طلب"}],"next":"' + $next + '","say":"' + $say + '","mood":null,"remember":[]}' }
+    $lines = @(
+        (& $act 'web.search' '{"query":"أسعار اللابتوبات"}' 'done' 'فتحتلك البحث 🔎. شو كمان بدك؟'),
+        (& $act 'file.find' '{"name":"sahar-ci-find"}' 'need-results'),
+        (& $act 'file.open' '{"id":"f1"}'),
+        (& $act 'file.find' '{"name":"sahar-ci-find"}' 'need-results'),
+        (& $act 'file.open' '{"id":"f2"}')
+    ) + (1..20 | ForEach-Object { '{"actions":[],"next":"done","say":"تمام","mood":null,"remember":[]}' })
+    $script_ = Join-Path $voHome 'script.txt'
+    $lines | Set-Content -Path $script_ -Encoding UTF8
+    $docs = [Environment]::GetFolderPath('MyDocuments')
+    $exe = Join-Path $docs 'sahar-ci-find.exe'
+    $txt = Join-Path $docs 'sahar-ci-find.txt'
+    Set-Content -Path $exe -Value 'not a program' -Encoding UTF8
+    Start-Sleep -Milliseconds 1100
+    Set-Content -Path $txt -Value 'a found file' -Encoding UTF8   # the newer one: f1
+    $env:SAHAR_MIND_HOME = $voHome
+    $env:SAHAR_MIND_SCRIPT = $script_
+    $env:SAHAR_MIND_ONLINE_BASE = "http://127.0.0.1:$voPort"
+    try {
+        Step 'voice: the fakes are up (127.0.0.1 only), her ear files are pinned and in place' {
+            Wait-Until { try { Vo-Fake '/_stats' | Out-Null; $true } catch { $false } } 10000 'fake_tools.py did not start'
+            if (-not (Test-Path (Join-Path (Split-Path $Exe) 'runtime\whisper\whisper-server.exe'))) { throw 'no runtime\whisper\whisper-server.exe beside the engine' }
+            foreach ($f in 'ggml-small-q5_1.bin', 'ggml-silero-v6.2.0.bin') { if (-not (Test-Path (Join-Path $voHome "ear\$f"))) { throw "no ear\$f" } }
+        }
+        Step 'voice: the wake word on, her ear waits for «سحر»; the Groq key goes in her box' {
+            Write-Settings '{ "helloDone": true, "mindEnabled": true, "mindOnlineConsent": true, "mindChatBrain": "local", "mindInitiative": "Off", "voiceWake": true, "voiceHotkey": "Ctrl+Space" }'
+            Start-Engine
+            Send '{"type":"cmd","name":"mind-test-fake","args":{"on":"false","askSeconds":"20"}}' | Out-Null
+            Send ('{"type":"cmd","name":"mind-online","args":{"op":"key","provider":"groq","key64":"' + (T64 'good-groq') + '"}}') | Out-Null
+            Wait-Until { (Vo-Voice).ear -eq 'waiting' } 30000 'her ear is not waiting for «سحر»'
+        }
+        Step 'voice: nothing leaves the PC before «سحر» (his words without her name stay here)' {
+            $before = Vo-Count '/groq/audio/transcriptions'
+            Vo-Feed 'voice-noname.wav' 'none'
+            Wait-Until { $s = (Vo-Voice).status; $s -and $s.test.checks -ge 1 } 90000 'the local wake check did not run'
+            Start-Sleep -Seconds 3
+            if ((Vo-Count '/groq/audio/transcriptions') -ne $before) { throw 'his words went to Groq before «سحر»' }
+            if ((Vo-Voice).ear -ne 'waiting') { throw "her ear woke without her name: $((Vo-Voice).ear)" }
+        }
+        Step 'voice: the bundled whisper.cpp runs the pinned model on this PC (local text came back)' {
+            Vo-Feed 'voice-noname.wav' 'wake+local'
+            Wait-Until { $s = (Vo-Voice).status; $s -and $s.test.local -ge 0 } 90000 'local whisper gave no text'
+            Wait-Until { (Vo-Voice).ear -eq 'waiting' } 60000 'her ear did not go back to waiting'
+        }
+        Step 'voice: the scene — «سحر» … «افتحي كروم وابحثي عن أسعار اللابتوبات» → her search opens, her reply is spoken' {
+            $sttBefore = Vo-Count '/groq/audio/transcriptions'
+            $speechBefore = Vo-Count '/groq/audio/speech'
+            Vo-Feed 'voice-wake.wav' 'wake'
+            Wait-Until { (Vo-Voice).ear -in 'listening', 'understanding' } 30000 'her ear did not open after «سحر»'
+            Wait-Until { (Vo-Count '/groq/audio/transcriptions') -gt $sttBefore } 60000 'his words did not go to Groq after «سحر»'
+            Wait-Until { @(Vo-Hands | Where-Object { $_ -like 'search:https://www.google.com/search?q=*' }).Count -ge 1 } 60000 'her search did not open'
+            Wait-Until { (Vo-Count '/groq/audio/speech') -gt $speechBefore } 60000 'her reply was not spoken'
+            $v = Vo-Voice
+            if ($v.sentences -lt 1) { throw "no sentence went to her voice: $($v.sentences)" }
+            if ((Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Raw) -notmatch 'mind: ran web\.search ok') { throw 'web.search did not run' }
+        }
+        Step 'voice: the hotkey (a real Ctrl+Space) opens her ear — «عم اسمع» face and ring — and a second press closes it' {
+            Wait-Until { (Vo-Voice).ear -eq 'waiting' } 60000 'her ear did not go back to waiting'
+            Vo-Key
+            Wait-Until { (Vo-Voice).ear -eq 'listening' } 10000 'the hotkey did not open her ear'
+            Wait-Until { (State).expression -eq 'notification' } 5000 "no listening face: $((State).expression)"
+            Start-Sleep -Milliseconds 900
+            Vo-Her 'voice-listening'
+            Vo-Key
+            Wait-Until { (Vo-Voice).ear -eq 'waiting' } 10000 'the second press did not close her ear'
+            Wait-Until { (State).expression -ne 'notification' } 5000 'the listening face stayed'
+            Vo-Her 'voice-waiting'
+        }
+        Step 'voice: file.find → file.open opens the found file; an .exe she found is never opened' {
+            Send '{"type":"cmd","name":"menu-open"}' | Out-Null
+            Send ('{"type":"cmd","name":"menu-chat","args":{"text64":"' + (T64 'دوّري على ملف sahar-ci-find وافتحيه') + '"}}') | Out-Null
+            Wait-Until { @(Vo-Hands | Where-Object { $_ -like 'file:*sahar-ci-find.txt' }).Count -ge 1 } 60000 'the found file did not open'
+            Wait-Until { (Kv 'debug-autonomy').chatTurn -eq '-' } 30000 'the turn did not end'
+            Send '{"type":"cmd","name":"menu-open"}' | Out-Null
+            Send ('{"type":"cmd","name":"menu-chat","args":{"text64":"' + (T64 'افتحيلي sahar-ci-find.exe') + '"}}') | Out-Null
+            Wait-Until { (Kv 'debug-autonomy').chatTurn -eq '-' } 60000 'the turn did not end'
+            if (@(Vo-Hands | Where-Object { $_ -like '*.exe*' }).Count) { throw 'an .exe was opened' }
+            Send '{"type":"cmd","name":"menu-close"}' | Out-Null
+        }
+        Step 'voice: «صوتي وسمعي» on «الاستماع» (light, dark)' {
+            Start-SettingsApp | Out-Null
+            SNav 'listen'
+            Wait-Until { (Js "!!document.getElementById('voice-wake')") -eq $true } 15000 'no «صوتي وسمعي» section'
+            if ((Js "document.getElementById('voice-wake').getAttribute('aria-checked')") -ne 'true') { throw 'the wake switch is not on' }
+            Wait-Until { (SText '#voice-kept-size') -match '[0-9٠-٩]' } 20000 'the recordings and their size are not shown'
+            foreach ($theme in 'light', 'dark') {
+                SOk 'emulate' ('{"theme":"' + $theme + '"}')
+                Start-Sleep -Milliseconds 600
+                Capture "app-listen-voice-$theme"
+            }
+            SOk 'emulate' '{"theme":""}'
+            SClick '#voice-clear'
+            Start-Sleep -Milliseconds 300
+            SClick '#voice-clear-yes'
+            Wait-Until { (SText '#voice-status') -ne '' } 10000 'no answer to «امسح التسجيلات»'
+            Wait-Until { -not @(Get-ChildItem (Join-Path $voHome 'voice') -Filter 'rec-*' -ErrorAction SilentlyContinue).Count } 10000 'the recordings were not deleted'
+            if (-not (Test-Path (Join-Path $voHome 'voice\voice-lexicon.enc'))) { throw 'the learning went with the recordings' }
+        }
+        Step 'voice: recordings are kept encrypted; no log holds his words, a file name, the key or audio' {
+            foreach ($f in Get-ChildItem (Join-Path $voHome 'voice') -File -ErrorAction SilentlyContinue) {
+                $bytes = [IO.File]::ReadAllBytes($f.FullName)
+                if ([Text.Encoding]::ASCII.GetString($bytes) -match 'RIFF|WAVE') { throw "$($f.Name) is not encrypted" }
+            }
+            $files = (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\settings.log'), (Join-Path $voHome 'mind.log')
+            foreach ($f in $files) {
+                if (-not (Test-Path $f)) { continue }
+                $bad = @(Get-Content $f -Encoding utf8 | Where-Object { $_ -match 'كروم|اللابتوبات|أسعار|sahar-ci-find|good-groq|RIFF|google\.com|Documents' })
+                if ($bad.Count) { throw "$(Split-Path $f -Leaf) holds what it must not:`n      $($bad -join "`n      ")" }
+            }
+            if ((Get-Content (Join-Path $voHome 'mind.log') -Raw) -notmatch 'ear: understood \(groq') { throw 'her ear did not log the kind of what it understood' }
+        }
+    }
+    finally {
+        Stop-SettingsApp
+        Stop-Engine
+        Get-Process -Name 'Sahar.Mind', 'whisper-server' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        if ($fake -and -not $fake.HasExited) { $fake.Kill() }
+        Copy-Item (Join-Path $voHome 'mind.log') (Join-Path $Out 'mind-voice.log') -ErrorAction SilentlyContinue
+        Remove-Item Env:SAHAR_MIND_HOME, Env:SAHAR_MIND_SCRIPT, Env:SAHAR_MIND_ONLINE_BASE -ErrorAction SilentlyContinue
+        if ($kept) { Set-Content -Path $script:SettingsFile -Value $kept -Encoding UTF8 } else { Remove-Item $script:SettingsFile -ErrorAction SilentlyContinue }
+        Remove-Item $exe, $txt -ErrorAction SilentlyContinue
+        Remove-Item -Recurse -Force $voHome -ErrorAction SilentlyContinue
+    }
+}

@@ -98,6 +98,8 @@ Source: "{#EngineDir}\Sahar.mcpb"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#EngineDir}\Sahar.Settings\*"; DestDir: "{app}\Sahar.Settings"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RuntimeDir}\vulkan\*"; DestDir: "{app}\runtime\vulkan"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RuntimeDir}\cpu\*"; DestDir: "{app}\runtime\cpu"; Flags: ignoreversion recursesubdirs createallsubdirs
+; 0.23: her ear — the official whisper.cpp v1.9.2 server and its DLLs (the model is downloaded in the app on first use)
+Source: "{#RuntimeDir}\whisper\*"; DestDir: "{app}\runtime\whisper"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#ThirdPartyFile}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ReadmeFile}"; DestDir: "{app}"; Flags: ignoreversion
 

@@ -100,9 +100,9 @@ public static class HandsCatalog
 
     public static bool IsHand(string tool) => Names.Contains(tool);
 
-    /// <summary>The hands that read his files or what he copied: their result is his data, untrusted for what follows
-    /// (a later call in the same turn asks).</summary>
-    public static bool ReadsUntrusted(string tool) => tool is "clipboard.read" or "file.find";
+    /// <summary>The hand that reads text someone else may have written (his clipboard): untrusted for what follows (a
+    /// later call in the same turn asks). File names from file.find are shown, not obeyed, and only open through their ids.</summary>
+    public static bool ReadsUntrusted(string tool) => tool is "clipboard.read";
 
     /// <summary>The work face a hand shows while it runs (spec §7): searching for the web, reading for his files.</summary>
     public static Sahar.Core.Expressions.WorkState Face(string tool) => tool switch

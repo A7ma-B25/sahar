@@ -1,5 +1,28 @@
-سَحَر · Sahar — نسخة تجريبية 0.22.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.23.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.23.0 — سحر صار إلها إيدين وأدنين 🖐️👂
+-------------------------------------------------
+- قلّها «سحر» وهي بتسمعك، بلا ما تكبس شي. اسمها بيتسمع هون عجهازك بس، وقبل ما تقول «سحر» ولا كلمة بتطلع من جهازك.
+  بعدها حكيك بيروح لـ Groq ليفهمو منيح (بمفتاحك)، وإذا النت مقطوع بتفهم عالجهاز (أبطأ شوي).
+  بتشغّلها من «إعداداتي» ← «الاستماع» ← «صوتي وسمعي». أول مرة بتنزّل ملف السمع (١٩٠ ميغا).
+- في كمان اختصار للسمع (افتراضياً Ctrl+Space، وبتغيّرو): كبسة بتسمعك، كبسة تانية خلصت، وإذا عم تحكي بتسكت.
+- وهي عم تسمعك بيبيّن على وجهها إنها منتبهة، وبتطلع حلقة خضرا حواليها.
+- الحكي بيلحق الحكي: إذا حكيتها بصوتك بترد بصوتها وبالكتابة، وإذا كتبتلها بترد كتابة بس. بتحكي جملة جملة أول ما تجهز،
+  ولحد ٣٠٠ حرف، والباقي مكتوب. «سحر» أو الاختصار بيسكّتوها. بلا نت بترد كتابة بس، وما بتعلّق.
+- تسجيلاتك بعد «سحر» بتنحفظ مشفّرة عجهازك بس، وما بتطلع أونلاين أبداً. منها بتتعلّم كلماتك ولهجتك وتصحيحاتك.
+  «امسح التسجيلات» بيمسح الصوت بس، ويلي تعلّمتو بيضل. وبتشوف قديش آخدين مساحة.
+- صار إلها إيدين على اللابتوب:
+  • لحالها وبتخبّرك: تفتح برنامج من قائمة ابدأ، تبحث بالمتصفح، تفتح رابط https، تلاقي ملف (سطح المكتب والمستندات والتنزيلات
+    والصور) وتفتحه، الصوت والسطوع، تجيب شباك لقدّام أو تصغّره أو تكبّره، تنسخلك شي، تكتبلك ملف بمجلدها (المستندات\Sahar).
+  • بتقرا: شو البرامج المفتوحة (أسماء بس)، الحافظة، البطارية والنت.
+  • بإذنك بكل مرة: تسكّر برنامج، تكتب نص ببرنامج تاني، ترتّب التنزيلات بمجلدات حسب النوع (نقل بس)، تقفل الجهاز أو تنيّمه.
+  • الحذف ممنوع عليها أبداً: إذا طلبت، بتقلّك وين الشي وإنت بتحذفه بإيدك. وما بتفتح برامج تنفيذية أو سكربتات أبداً.
+- عقلها بيبيّن: وجه «عم فكّر»، «عم تبحث»، «فتحت ملف»، «عم تشغّل أداة»، «عندها سؤال»، وبالآخر «خلّصت» أو «وقفت بالنص».
+  ولما بتنجح بتفتخر، ولما ما بتزبط بتخيب شوي.
+- تصليحات: سؤالها من محادثة «تجربة Claude 🔗» بيطلع بنفس المحادثة؛ إذا قلت «لا» أو ما رديت بتقول «ما وافقت، تمام» (مش «ما زبط»)؛
+  ما بتقول «تكرم، رح…» قبل ما توافق؛ «وقّف المؤقت» بيشتغل من باب Claude.
+- «sahar_windows» بباب Claude صار يعطي معلومات أكتر (وين الماوس، شباك مين تحتو) لنلاقي سوا شو عم يسكّر الكبسات.
 
 شو الجديد بـ 0.22.0 — سحر صار إلها قلب ❤️
 -------------------------------------------------
@@ -147,7 +170,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.22.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.23.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -181,7 +204,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  ١. ثبّتها من Sahar-Setup-0.22.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  ١. ثبّتها من Sahar-Setup-0.23.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   ٢. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   ٣. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   ٤. افتح «النماذج» وكبّس «نزّليه» (≈ ٥ غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -337,12 +360,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.22.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.23.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.22.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.23.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -397,8 +420,34 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.22.0 (Windows)
+Sahar — test build 0.23.0 (Windows)
 ==================================
+
+What's new in 0.23.0 — Sahar has hands and ears 🖐️👂
+-------------------------------------------------
+- Say "Sahar" and she listens, no button needed. Her name is heard here on your PC only: not a word leaves your PC before you
+  say "Sahar". Then your words go to Groq to be understood well (your key); offline she understands on your PC (a bit slower).
+  Turn it on in «إعداداتي» → «الاستماع» → «صوتي وسمعي». The first time she downloads her hearing file (190 MB).
+- A listening shortcut too (Ctrl+Space by default, changeable): press to talk, press again when done, press while she talks to stop her.
+- While she listens her face shows it and a green ring breathes around her.
+- Voice follows voice: speak to her and she answers aloud and in writing; type and she writes only. She speaks sentence by sentence
+  as soon as each is ready, up to 300 characters, then "the rest is written". "Sahar" or the shortcut silences her. Offline she
+  writes only, and never hangs.
+- What you say after "Sahar" is kept encrypted on your PC only and never goes online; she learns your words, dialect and
+  corrections from it. «امسح التسجيلات» deletes the audio only; what she learned stays. The page shows how much space they take.
+- Her hands on your laptop:
+  • Does it and tells you: open an app from the Start menu, search in your browser, open an https link, find a file (Desktop,
+    Documents, Downloads, Pictures) and open it, volume and brightness, bring a window to the front / minimize / maximize, copy
+    something for you, write a file in her own folder (Documents\Sahar).
+  • Reads: which apps are open (names only), the clipboard, battery and network.
+  • Asks you every time: close an app, type text into another app, tidy Downloads into folders by type (move only), lock or sleep.
+  • Deleting is forbidden forever: if you ask, she tells you where it is and you delete it yourself. She never opens programs
+    or scripts.
+- Her visible mind: thinking, searching, reading a file, running a tool, a question for you, then done or stopped midway.
+  Success makes her proud; a failure disappoints her a little.
+- Fixes: a question from «تجربة Claude 🔗» shows in that conversation; a "no" or no answer says "you didn't agree, fine" (not "it
+  didn't work"); no "sure, I'll…" before your yes; "stop the timer" works from the Claude door.
+- «sahar_windows» on the Claude door gives more (where the pointer is, whose window is under it) so we can find what blocks clicks.
 
 What's new in 0.22.0 — Sahar has a heart ❤️
 -------------------------------------------------
@@ -530,7 +579,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.22.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.23.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -690,11 +739,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.22.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.23.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.22.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.23.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".

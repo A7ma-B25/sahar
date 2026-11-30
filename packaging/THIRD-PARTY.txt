@@ -16,6 +16,16 @@ Sahar ships, unchanged, the llama.cpp server for running her brain on your PC:
   COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
   OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+0.23: Sahar also ships, unchanged, the whisper.cpp server for hearing her name on your PC:
+
+  whisper.cpp (ggml-org/whisper.cpp), release v1.9.2, Windows CPU build — in runtime\whisper (whisper-server.exe, its DLLs)
+  MIT License, Copyright (c) 2023-2026 The ggml authors (the same terms as above)
+  https://github.com/ggml-org/whisper.cpp (see LICENSE there)
+  Downloaded from the official release and checked: SHA-256 49dcc16de826f20bd53d44f947a1ae49dfa81f86cad67a64d80820cb192d674a.
+  Its files are downloaded inside Sahar the first time you turn on «سحر», each checked by its SHA-256: the Whisper small
+  multilingual model ggml-small-q5_1.bin (OpenAI Whisper, MIT; ggml by ggerganov/whisper.cpp) and the Silero VAD
+  ggml-silero-v6.2.0.bin (MIT; ggml by ggml-org/whisper-vad).
+
 The models are not in this zip: you download the one you choose from Hugging Face inside Sahar, each checked by its
 SHA-256. The recommended ones are Apache-2.0: Gemma 4 E4B / E2B (Google; GGUF by unsloth) and Jais 3 (Inception/MBZUAI;
 GGUF by IFM). The optional CUDA pack (llama.cpp b12207 CUDA 12.4 build + NVIDIA's cudart DLLs, from the same

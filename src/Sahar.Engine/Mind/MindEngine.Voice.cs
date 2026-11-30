@@ -61,6 +61,8 @@ internal sealed partial class MindEngine
             });
             Pipe.Register("voice-hotkey", _ => { HotkeyPressed(); return new PipeReply(true, VoiceDescribe()); });
             Pipe.Register("debug-voice", _ => { SendIfRunning(new MindMsg { T = "ear", Op = "status" }); return new PipeReply(true, VoiceDescribe()); });
+            // What her hands would have done (test mode records instead of acting): kind:target lines, for the stage only.
+            Pipe.Register("debug-hands", _ => new PipeReply(true, "record64=" + Convert.ToBase64String(Encoding.UTF8.GetBytes(string.Join('\n', Hands?.Record ?? [])))));
         }
     }
 

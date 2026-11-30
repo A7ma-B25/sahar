@@ -11,10 +11,17 @@
 #   -EvalModel <id>       0.14.1, mind-eval.yml only: one of pins.json's evalModels (the catalog's own pins: the real
 #                         default or the challenger, ~5 GB) at its pinned commit, checked against its SHA-256, to
 #                         <Out>/eval-model/<file>.
+#   -Whisper              0.23: her ear — the official ggml-org/whisper.cpp release zip (pins.json whisperCpp), checked
+#                         against the pinned size and SHA-256 and GitHub's published digest, unzipped to
+#                         <Out>/runtime/whisper/ keeping only whisper-server.exe and its DLLs (pins.json "keep").
+#   -WhisperModels        0.23, the voice stage only: the small model and the VAD (pins.json whisperModels) at their pinned
+#                         Hugging Face commits, checked against their SHA-256, to <Out>/ear/<file>.
 param(
     [string[]]$Runtime = @(),
     [switch]$Model,
     [string]$EvalModel = '',
+    [switch]$Whisper,
+    [switch]$WhisperModels,
     [string]$Out = 'artifacts/mind'
 )
 $ErrorActionPreference = 'Stop'
@@ -27,7 +34,7 @@ New-Item -ItemType Directory -Force -Path $cache | Out-Null
 function Sha256([string]$path) { (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant() }
 
 function Fetch([string]$url, [string]$file, [long]$bytes, [string]$sha) {
-    if (-not $url.StartsWith('https://github.com/ggml-org/llama.cpp/releases/download/') -and -not $url.StartsWith('https://huggingface.co/')) {
+    if (-not $url.StartsWith('https://github.com/ggml-org/llama.cpp/releases/download/') -and -not $url.StartsWith('https://github.com/ggml-org/whisper.cpp/releases/download/') -and -not $url.StartsWith('https://huggingface.co/')) {
         throw "not an allowed source: $url"
     }
     $path = Join-Path $cache $file
@@ -110,6 +117,47 @@ if ($EvalModel) {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
         Move-Item $path $final -Force   # 5 GB: moved, not copied (the workflow caches eval-model/)
         Write-Host "  eval-model/$($m.file) verified"
+    }
+}
+
+if ($Whisper) {
+    $w = $pins.whisperCpp
+    $a = $w.asset
+    $path = Fetch ($w.base + $a.name) ("whisper-" + $w.version + "-" + $a.name) $a.bytes $a.sha256
+    $sha = Sha256 $path
+    $digest = $null
+    $json = gh release view $w.version -R ggml-org/whisper.cpp --json assets 2>$null
+    if ($LASTEXITCODE -eq 0 -and $json) {
+        foreach ($x in (($json | ConvertFrom-Json).assets)) { if ($x.name -eq $a.name -and $x.digest) { $digest = ($x.digest -replace '^sha256:', '').ToLowerInvariant() } }
+    } else { Write-Host '::warning::could not read the whisper.cpp release digests with gh' }
+    Write-Host "PIN whisper $($a.name) sha256=$sha github-digest=$(if ($digest) { $digest } else { 'none' }) bytes=$((Get-Item $path).Length)"
+    if ($digest -and $digest -ne $sha) { throw "$($a.name): SHA-256 $sha differs from GitHub's digest $digest" }
+    if ($sha -ne $a.sha256) { throw "$($a.name): SHA-256 $sha differs from the pin $($a.sha256)" }
+    $dir = Join-Path $Out 'runtime/whisper'
+    if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+    $tmp = Join-Path $Out 'unzip-whisper'
+    if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+    Expand-Archive -LiteralPath $path -DestinationPath $tmp
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    foreach ($f in (Get-ChildItem $tmp -Recurse -File)) {
+        foreach ($k in @($w.keep)) { if ($f.Name -like $k) { Copy-Item $f.FullName $dir; break } }
+    }
+    Remove-Item -Recurse -Force $tmp
+    Write-Host "  runtime/whisper keeps: $(((Get-ChildItem $dir).Name | Sort-Object) -join ', ')"
+    if (-not (Test-Path (Join-Path $dir 'whisper-server.exe'))) { throw "$($a.name) has no whisper-server.exe" }
+}
+
+if ($WhisperModels) {
+    $dir = Join-Path $Out 'ear'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    foreach ($m in @($pins.whisperModels)) {
+        $final = Join-Path $dir $m.file
+        if ((Test-Path $final) -and (Sha256 $final) -eq $m.sha256) { Write-Host "  ear/$($m.file) (cached, verified)"; continue }
+        $path = Fetch "https://huggingface.co/$($m.repo)/resolve/$($m.commit)/$($m.file)" $m.file $m.bytes $m.sha256
+        $sha = Sha256 $path
+        if ($sha -ne $m.sha256) { Remove-Item $path; throw "$($m.file): SHA-256 $sha differs from the pin $($m.sha256)" }
+        Copy-Item $path $final -Force
+        Write-Host "  ear/$($m.file) verified"
     }
 }
 

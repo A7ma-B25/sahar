@@ -6,7 +6,8 @@ Groups are balanced from the stage times of run 42868496323 (seconds): motion 28
 | activities (0.13, new: every tag and card in light and dark, the knock, Claude Code's hooks; its own job)
 | mind (0.14, new: her brain with a tiny pinned model; its own job)
 | look (0.16, new: every new surface in light and dark, with screenshots; its own job)
-| bubble (0.16, new: her speech bubble in light and dark, ~60 s; its own job).
+| bubble (0.16, new: her speech bubble in light and dark, ~60 s; its own job)
+| voice (0.23, new: the wake word, voice turns and her hands, with a WAV for the mic and fake Groq; its own job).
 0.16: persona («شخصية سحر» page) joins settings; quranbar (the native Quran bar, light and dark) joins activities.
 """
 import json
@@ -22,6 +23,7 @@ GROUPS = [
     ("mind", ["mind"]),
     ("look", ["look"]),
     ("bubble", ["bubble"]),
+    ("voice", ["voice"]),   # 0.23 Mark I-a: her ear, her voice and her hands (its own job: whisper on the CPU)
 ]
 ALL = [s for _, stages in GROUPS for s in stages]
 # 0.14.1: stages run.ps1 knows but "ui-test all" never runs (mind-eval.yml runs the real 5 GB model by hand).

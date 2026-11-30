@@ -59,6 +59,14 @@ RULES = [
     ("tests/mind/", []),
     ("tests/ui/mind-eval.ps1", []),
     (".github/workflows/mind-eval.yml", []),
+    # 0.23 Mark I-a: her ear, her voice and her hands (before the brain's wider prefixes: the first match decides).
+    ("tests/ui/voice.ps1", ["voice"]),
+    ("tests/ui/fixtures/", ["voice"]),
+    ("src/Sahar.Mind/Voice/", ["voice"]),
+    ("src/Sahar.Core/Mind/Voice/", ["mind", "voice"]),
+    ("src/Sahar.Core/Mind/Hands/", ["mind", "voice"]),
+    ("src/Sahar.Engine/Hands/", ["voice"]),
+    ("src/Sahar.Engine/Mind/MindEngine.Voice.cs", ["voice"]),
     # Her brain.
     ("src/Sahar.Mind/", ["mind"]),
     ("src/Sahar.Core/Mind/", ["mind"]),
@@ -66,7 +74,7 @@ RULES = [
     ("src/Sahar.Core/assets/mind/", ["mind"]),
     ("tools/mind/", ["mind"]),
     ("tests/ui/mind-", ["mind"]),       # mind-runtime/-memory/-autonomy/-online/-tools.ps1
-    ("tests/ui/fake_tools.py", ["mind"]),   # 0.19: the fake MCP server and media services
+    ("tests/ui/fake_tools.py", ["mind", "voice"]),   # 0.19: the fake MCP server and media services (0.23: Groq's Whisper too)
     ("tests/fakes/", ["mind"]),         # 0.19: the stdio MCP test program
     # Parts with one owner.
     ("src/Sahar.Core/Games/", ["games", "face"]),   # face starts a game in its burst
