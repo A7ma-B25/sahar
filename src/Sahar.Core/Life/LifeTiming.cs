@@ -9,6 +9,8 @@ public enum LifeAction
     Flight, PlayWithMoon, Curious, Dance, Breathe, OrbitCursor, Moment, FollowCursor, HideBehindWindow, HopIcons,
     // 0.8: living moves (ground and play), together at least as likely as flying.
     WalkTaskbar, Stretch, Yawn, ScratchHead, WatchYou, HopWindows, MoonToss, ChaseButterfly,
+    // 0.22: her heart's moves (only when her heart is shown, and only while a feeling is strong: HeartMoves.Pick).
+    Wiggle, Laugh, Sink, Huff, Shy, Twirl, Shiver, Hearts, Sigh,
 }
 
 /// <summary>How long until her next own action, by activity level (spec §6).</summary>

@@ -8,7 +8,11 @@ namespace Sahar.Core.Life;
 /// <param name="CursorResting">The mouse has rested near her for a couple of seconds.</param>
 /// <param name="PlaysAlone">She may play by herself (settings «العب لحالي»): off, never the four play moves.</param>
 public sealed record LifeContext(bool Typing, bool VideoPlaying, bool MusicPlaying, bool UserAway, bool Hidden, bool Busy,
-    int Hour, bool HasPerchableWindow, bool CursorResting = false, bool PlaysAlone = true);
+    int Hour, bool HasPerchableWindow, bool CursorResting = false, bool PlaysAlone = true)
+{
+    /// <summary>0.22: her heart is shown: its moves may be chosen (their weight is then the heart's, HeartMoves.Pick).</summary>
+    public bool Heart { get; init; }
+}
 
 /// <summary>Picks her next own action: weighted by the moment and by what you have shown you like.</summary>
 public static class LifeChooser
@@ -54,6 +58,7 @@ public static class LifeChooser
                 LifeAction.HopWindows => c.HasPerchableWindow ? 1 : 0,
                 LifeAction.MoonToss => 1.5f,
                 LifeAction.ChaseButterfly => 1.5f,
+                _ when Sahar.Core.Motion.HeartMoves.IsHeart(a) => c.Heart ? 1 : 0,   // 0.22: × the heart's weight (0 unless she feels it)
                 _ => 0,
             };
             w[i] = b * MathF.Max(0, learnedWeight(Candidates[i]));

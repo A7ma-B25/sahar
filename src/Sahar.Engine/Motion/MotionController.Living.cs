@@ -29,7 +29,7 @@ internal sealed partial class MotionController
             case MotionKind.HopWindows: Reset(k); StartHopWindows(); break;
             case MotionKind.MoonToss: Reset(k); StartMoonToss(); break;
             case MotionKind.ChaseButterfly: Reset(k); StartChaseButterfly(); break;
-            default: return false;
+            default: return PlayHeart(k);   // 0.22 her heart's moves (38–47)
         }
         return true;
     }
@@ -318,6 +318,7 @@ internal sealed partial class MotionController
     private void ResetLiving()
     {
         RemoveButterfly();
+        ResetHeart();
         _v.Character.CenterPoint = new Vector3(150 * _v.Scale, (SaharVisual.BodyUnits.Y + SaharVisual.BodyUnits.Height) * _v.Scale, 0);
         if (_moonTossed) { _moonTossed = false; _v.MoonProps.InsertScalar("moon", 1f); }
     }

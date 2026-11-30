@@ -87,8 +87,10 @@ public sealed class HeartView
     /// bored = the butterfly and the moon).</summary>
     public float Bias(LifeAction a)
     {
+        if (Sahar.Core.Motion.HeartMoves.IsHeart(a)) return Sahar.Core.Motion.HeartMoves.Pick(a, _s);   // 0.22: her heart's own moves
         float e = _s.Energy, bored = _s[Feeling.Boredom], curious = _s[Feeling.Curiosity];
         float k = 1f;
+        if (a == LifeAction.Yawn && _s[Feeling.Sleepy] >= FaceAt) k *= 1 + 2 * _s[Feeling.Sleepy];   // sleepy → #75 (her Yawn)
         bool lively = a is LifeAction.Dance or LifeAction.HopIcons or LifeAction.HopWindows or LifeAction.CelebrateLoop or LifeAction.Flight;
         bool rest = a is LifeAction.Stretch or LifeAction.Yawn or LifeAction.Breathe or LifeAction.SleepInCorner;
         if (e > 0.3f && lively) k *= 1 + e;

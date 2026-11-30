@@ -1,6 +1,6 @@
 namespace Sahar.Core.Motion;
 
-/// <summary>The 25 v1 motions. 13–25 are implemented in Plan 2.</summary>
+/// <summary>The 25 v1 motions (13–25 in Plan 2), 26–37 since 0.8, and 38–47 her heart's moves (0.22).</summary>
 public enum MotionKind
 {
     Wander = 1, Hover = 2, PeekTaskbar = 3, EyesFollow = 4, Drag = 5, Throw = 6, LandAndSit = 7,
@@ -13,6 +13,8 @@ public enum MotionKind
     HopWindows = 34, MoonToss = 35, ChaseButterfly = 36,
     // 0.9: a game moves her (not a move of her own; not in the show).
     Game = 37,
+    // 0.22 heart: the owner's sheets M3 #70–74 and M4 #76–81 (M3 #73 is Shy 17 and #75 is Yawn 30, already built).
+    Wiggle = 38, Sink = 39, Huff = 40, Twirl = 41, Shiver = 42, Hearts = 43, Laugh = 44, NodYes = 45, NodNo = 46, Sigh = 47,
 }
 
 public enum Edge { Bottom, Top, Left, Right }

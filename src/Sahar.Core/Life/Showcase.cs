@@ -22,6 +22,9 @@ public static class Showcase
         // 0.8
         "بتدوخ (هزّيتها)", "بتعصّب (هزّيتها مرة تانية)", "بتمشي على التاسك بار", "بتتمطّى", "بتتثاوب", "بتحك راسها بورقتها",
         "بتتفرّج عليك", "بتكتب معك", "بتنط بين الشبابيك", "بترمي قمرها وبتلقطه", "بتلحق فراشة",
+        "لعبة",   // 37 Game (never a show step)
+        // 0.22 her heart's moves: the sheets' own names (M3 #70–74, M4 #76–81).
+        "فرحة صغيرة", "زعل", "عصبية خفيفة", "حماس", "رجفة برد", "قلوب", "ضحكة كبيرة", "بتهز راسها: إي", "بتهز راسها: لأ", "تنهيدة",
     ];
 
     // Spec §5, expressions 1–25.
@@ -56,6 +59,9 @@ public static class Showcase
         MotionKind.Dizzy => 3.8f, MotionKind.Angry => 3.4f, MotionKind.WalkTaskbar => 10f, MotionKind.Stretch => 2.8f,
         MotionKind.Yawn or MotionKind.ScratchHead => 2.5f, MotionKind.WatchYou => 8f, MotionKind.HopWindows => 5f,
         MotionKind.MoonToss => 2.8f, MotionKind.ChaseButterfly => 6.8f,
+        // 0.22: each heart move's own length, a breath for her settle.
+        MotionKind.Wiggle or MotionKind.Sink or MotionKind.Huff or MotionKind.Twirl or MotionKind.Shiver or MotionKind.Hearts or MotionKind.Laugh
+            or MotionKind.NodYes or MotionKind.NodNo or MotionKind.Sigh => HeartMoves.Of(k)!.Seconds + (k == MotionKind.Sink ? 2.5f : 0.6f),
         _ => 4f,
     };
 

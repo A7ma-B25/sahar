@@ -582,6 +582,62 @@ function Stage-Motion {
             finally { if ($w) { $w.Kill() } }
         }
     }
+    # ---- 0.22 her heart's moves (38–47; the owner's sheets M3 #70–74, M4 #76–81): each played, a frame strip each, one sheet ----
+    $heartMoves = [ordered]@{ Wiggle = 2.4; Sink = 5.0; Huff = 3.2; Twirl = 3.6; Shiver = 2.5; Hearts = 4.0; Laugh = 2.8; NodYes = 3.2; NodNo = 3.2; Sigh = 4.0 }
+    $script:heartStrips = @()
+    foreach ($kind in $heartMoves.Keys) {
+        Step "heart move $kind (strip)" {
+            Send '{"type":"cmd","name":"motion","args":{"kind":"Hover"}}' | Out-Null
+            Send '{"type":"cmd","name":"pose","args":{"x":"700","y":"300"}}' | Out-Null
+            [Mouse]::Move(5, 5)
+            Start-Sleep -Milliseconds 500
+            $st0 = State
+            $r = Send ('{"type":"cmd","name":"motion","args":{"kind":"' + $kind + '"}}')
+            if (-not $r.ok) { throw "motion $kind not ok: $($r.error)" }
+            if ($r.state.motion -ne $kind) { throw "state.motion is '$($r.state.motion)', expected '$kind'" }
+            $secs = $heartMoves[$kind]
+            $size = [int]($st0.width * 3.4)
+            $dir = Join-Path $Out "heart-move-$kind"; New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $t0 = Get-Date; $tiles = @(); $labels = @()
+            for ($i = 0; $i -lt 8; $i++) {
+                $at = $secs * $i / 7
+                while (((Get-Date) - $t0).TotalSeconds -lt $at) { Start-Sleep -Milliseconds 20 }
+                $st = State
+                Assert-BodyInWork $st "$kind frame $i"
+                $shot = Screenshot 'heart-move-full.png'
+                $tile = Join-Path $dir ('{0}.png' -f $i)
+                $cy = [int]($st.y + $st.height / 2 + $(if ($kind -eq 'Sink') { $st.height * 0.6 } else { 0 }))
+                Crop $shot ([int]($st.x + $st.width / 2)) $cy $size $tile
+                $tiles += $tile; $labels += ('+{0:0.0} s' -f ((Get-Date) - $t0).TotalSeconds)
+            }
+            $strip = [System.Drawing.Bitmap]::new($size * $tiles.Count, $size + 18)
+            $g = [System.Drawing.Graphics]::FromImage($strip)
+            $g.Clear([System.Drawing.Color]::White)
+            $font = [System.Drawing.Font]::new('Segoe UI', 9)
+            for ($i = 0; $i -lt $tiles.Count; $i++) {
+                $img = [System.Drawing.Image]::FromFile($tiles[$i]); $g.DrawImage($img, $i * $size, 18, $size, $size); $img.Dispose()
+                $g.DrawString("$kind $($labels[$i])", $font, [System.Drawing.Brushes]::Gray, $i * $size + 4, 2)
+            }
+            $g.Dispose()
+            $path = Join-Path $Out "heart-move-$kind.png"
+            $strip.Save($path, [System.Drawing.Imaging.ImageFormat]::Png); $strip.Dispose()
+            $script:heartStrips += $path
+            Wait-State { param($s) $s.motion -eq 'Hover' } 6000 "$kind back to hovering" | Out-Null
+        }
+    }
+    Step 'heart moves: one sheet of every strip' {
+        if ($script:heartStrips.Count -ne 10) { throw "strips: $($script:heartStrips.Count)" }
+        $imgs = @($script:heartStrips | ForEach-Object { [System.Drawing.Image]::FromFile($_) })
+        try {
+            $w = ($imgs | Measure-Object -Property Width -Maximum).Maximum; $h = ($imgs | Measure-Object -Property Height -Sum).Sum
+            $sheet = [System.Drawing.Bitmap]::new([int]$w, [int]$h)
+            $g = [System.Drawing.Graphics]::FromImage($sheet); $g.Clear([System.Drawing.Color]::White)
+            $y = 0
+            foreach ($img in $imgs) { $g.DrawImage($img, 0, $y, $img.Width, $img.Height); $y += $img.Height }
+            $g.Dispose(); $sheet.Save((Join-Path $Out 'heart-moves.png'), [System.Drawing.Imaging.ImageFormat]::Png); $sheet.Dispose()
+        }
+        finally { $imgs | ForEach-Object { $_.Dispose() } }
+    }
     Step 'no hello in test mode unless asked' {
         Stop-Engine
         Start-Engine

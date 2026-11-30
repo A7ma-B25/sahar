@@ -254,10 +254,11 @@ internal sealed unsafe class LifeDirector : IDisposable
         var forced = _forceNext;
         _forceNext = null;
         var context = new LifeContext(Typing, _media.VideoPlaying || DndOn() || CameraMicOn() || AdhanOn() || QuranOn(), _media.MusicPlaying, away, _director.Hidden, !Resting,
-            now.Hour, ForegroundInfo.IsPerchable(Native.GetForegroundWindow()), _cursorResting) { PlaysAlone = PlaysAlone() };
+            now.Hour, ForegroundInfo.IsPerchable(Native.GetForegroundWindow()), _cursorResting) { PlaysAlone = PlaysAlone(), Heart = HeartShown };
+        var heartView = _heart.View();   // one view for this choice (the heart's weight on each action)
         var action = forced is { } f && f != LifeAction.None && !_director.Hidden
             ? f
-            : LifeChooser.Choose(context, HeartShown ? (a => _prefs.Weight(a) * _heart.View().Bias(a)) : _prefs.Weight, _rng);
+            : LifeChooser.Choose(context, HeartShown ? (a => _prefs.Weight(a) * heartView.Bias(a)) : _prefs.Weight, _rng);
         if (action == LifeAction.None)   // not now: try again next second, same gap
         {
             Waiting(_director.Hidden ? "hidden" : !Resting ? $"busy ({_motion.Current})" : "nothing fits now");
@@ -310,6 +311,7 @@ internal sealed unsafe class LifeDirector : IDisposable
                     LifeAction.HopWindows => MotionKind.HopWindows,
                     LifeAction.MoonToss => MotionKind.MoonToss,
                     LifeAction.ChaseButterfly => MotionKind.ChaseButterfly,
+                    _ when Sahar.Core.Motion.HeartMoves.IsHeart(action) => Sahar.Core.Motion.HeartMoves.MotionFor(action),   // 0.22 her heart's moves
                     _ => MotionKind.SleepInCorner,
                 });
                 break;
