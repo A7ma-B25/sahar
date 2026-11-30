@@ -1,0 +1,63 @@
+using System.Text.Json;
+using Sahar.Core.Mind.Life;
+
+namespace Sahar.Core.Tests.Mind.Life;
+
+/// <summary>0.26 (Review Focus 2): bad model output is refused whole — nothing half-kept.</summary>
+public class LifeParseTests
+{
+    private static string Words(int n, string word) => string.Join(' ', Enumerable.Repeat(word, n));
+    private static string J(object o) => JsonSerializer.Serialize(o);
+
+    [Fact]
+    public void Parse_AcceptsGood()
+    {
+        var entry = Words(200, "اليوم");
+        var o = LifeParse.Journal(J(new { entry }), english: false);
+        Assert.NotNull(o);
+        Assert.Equal(entry, o!.Entry);
+        var r = LifeParse.Review(J(new { summary = "نهار هادي. حكينا شوي.", ideas = new[] { "اسألو عن الامتحان", "غنية جديدة" } }), english: false);
+        Assert.NotNull(r);
+        Assert.Equal("نهار هادي. حكينا شوي.", r!.Summary);
+        Assert.Equal(2, r.Ideas.Count);
+        var en = LifeParse.Journal(J(new { entry = Words(150, "today") }), english: true);
+        Assert.NotNull(en);
+    }
+
+    [Fact]
+    public void Parse_RejectsBrokenOrOversized()
+    {
+        Assert.Null(LifeParse.Journal("not json at all", false));
+        Assert.Null(LifeParse.Journal("{\"entry\":", false));
+        Assert.Null(LifeParse.Journal(J(new { entry = Words(79, "اليوم") }), false));
+        Assert.Null(LifeParse.Journal(J(new { entry = Words(601, "اليوم") }), false));
+        Assert.Null(LifeParse.Journal(J(new { entry = Words(200, "today") }), english: false));
+        Assert.Null(LifeParse.Journal(J(new { entry = Words(200, "اليوم") }), english: true));
+        Assert.Null(LifeParse.Journal(J(new { other = Words(200, "اليوم") }), false));
+        Assert.Null(LifeParse.Review("[]", false));
+        Assert.Null(LifeParse.Review(J(new { summary = "", ideas = Array.Empty<string>() }), false));
+        Assert.Null(LifeParse.Review(J(new { summary = "a quiet day today", ideas = Array.Empty<string>() }), english: false));
+    }
+
+    [Fact]
+    public void Parse_TrimsIdeas()
+    {
+        var longIdea = Words(40, "فكرة");   // 199 chars
+        var r = LifeParse.Review(J(new { summary = "نهار هادي", ideas = new[] { "واحد", "تنين", longIdea, "أربعة", "خمسة" } }), false);
+        Assert.NotNull(r);
+        Assert.Equal(3, r!.Ideas.Count);
+        Assert.All(r.Ideas, i => Assert.True(i.Length <= LifeParse.IdeaMax));
+        Assert.EndsWith("فكرة", r.Ideas[2]);   // cut at a word boundary, never mid-word
+        Assert.Empty(LifeParse.Review(J(new { summary = "نهار هادي" }), false)!.Ideas);
+    }
+
+    [Fact]
+    public void Parse_Note()
+    {
+        Assert.Equal("فرحت كتير لما خلص الشغل.", LifeParse.Note("  \"فرحت كتير لما خلص الشغل.\"  ", false));
+        Assert.Null(LifeParse.Note("", false));
+        Assert.Null(LifeParse.Note("I was so happy today.", false));
+        Assert.Null(LifeParse.Note(Words(120, "فرحت"), false));
+        Assert.NotNull(LifeParse.Note("I was so happy today.", true));
+    }
+}
