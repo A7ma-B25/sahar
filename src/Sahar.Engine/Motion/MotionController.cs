@@ -160,6 +160,7 @@ internal sealed partial class MotionController
         _v.FaceGroup.Offset = Vector3.Zero;
         RemoveRings();
         ResetLiving();
+        _flightScaled = false;
         if (BodyScaleBusy)
         {
             // An interrupted breath or shy shrink: stop it, and give the expression back its own body animations.
@@ -660,6 +661,21 @@ internal sealed partial class MotionController
     /// on screen and she doesn't end under the pointer or where you type. False if it doesn't fit (unless forced:
     /// then the board's shape toward the side with more room, clamped).
     /// </summary>
+    private bool _flightScaled;
+
+    /// <summary>0.25: after a scaled flight (#28) she springs back to her size (her squish), and no move keeps the scale.</summary>
+    private void EndFlightScale()
+    {
+        if (!_flightScaled) return;
+        _flightScaled = false;
+        var c = _v.Root.Compositor;
+        var back = c.CreateVector3KeyFrameAnimation();
+        back.InsertKeyFrame(1f, Vector3.One, c.CreateCubicBezierEasingFunction(new Vector2(0.34f, 1.56f), new Vector2(0.64f, 1f)));
+        back.Duration = TimeSpan.FromSeconds(0.45);
+        _v.Character.StartAnimation("Scale", back);
+        BodyScaleBusy = false;
+    }
+
     public bool PlayFlight(FlightPattern pattern, bool force = false)
     {
         var work = Monitor.WorkF;
@@ -670,21 +686,36 @@ internal sealed partial class MotionController
         var dir = plan ?? new Vector2(Centre.X > work.X + work.Width / 2 ? -1 : 1, 1);
         Reset(MotionKind.Wander);
         var start = TopLeft;
-        float dip = Monitor.DpiScale, secs = FlightPath.Seconds(pattern), t = 0, tilt = 0;
+        float dip = Monitor.DpiScale, secs = FlightPath.Seconds(pattern), t = 0, tilt = 0, elapsed = 0;
         var last = start;
+        var sheet = FlightPath.Of(pattern);
+        // 0.25: the sheet's face for the flight (M2), and its scale (#28 shrinks to 0.6 as she climbs) from her middle.
+        if (sheet is { Eyes: { } eyes, Mouth: { } mouth }) _face(eyes, mouth, secs);
+        bool scales = sheet?.Scale is not null;
+        if (scales)
+        {
+            _v.Character.CenterPoint = new Vector3(BodyOffset + BodySize / 2, 0);
+            BodyScaleBusy = true;
+            _flightScaled = true;
+        }
         _v.Root.CenterPoint = PivotBodyCentre;
         _step = dt =>
         {
+            elapsed += dt;
             t = MathF.Min(1, t + dt / secs);
             var o = FlightPath.Offset(pattern, t, BodySize.X / dip) * dip;
             var next = Clamp(start + o * dir);
             float vx = (next.X - last.X) / MathF.Max(dt, 1e-3f);
             last = next;
             TopLeft = next;
-            tilt += (Math.Clamp(vx / (300 * dip), -1, 1) * TiltDegrees - tilt) * MathF.Min(1, dt * 6);
+            // The sheet's own sway (#30, #36), mirrored with the path; else she leans into her speed.
+            if (FlightPath.Turn(pattern, elapsed) is { } turn) tilt = turn * dir.X;
+            else tilt += (Math.Clamp(vx / (300 * dip), -1, 1) * TiltDegrees - tilt) * MathF.Min(1, dt * 6);
             _v.Root.RotationAngleInDegrees = tilt;
+            if (scales) { float k = FlightPath.Scale(pattern, t); _v.Character.Scale = new Vector3(k, k, 1); }
             if (t < 1) return true;
             _step = null;
+            EndFlightScale();
             Play(MotionKind.Hover);
             return _step != null;
         };

@@ -276,7 +276,7 @@ internal sealed unsafe class LifeDirector : IDisposable
             case LifeAction.Flight:
                 // A pattern that fits where she is (and doesn't end under the pointer); none fits: a wander.
                 FlightPattern? flown = null;
-                foreach (var p in Enum.GetValues<FlightPattern>().OrderBy(_ => _rng.Next()))
+                foreach (var p in FlightPath.Pool(_level).OrderBy(_ => _rng.Next()))   // 0.25: her pool by activity level
                     if (_motion.PlayFlight(p)) { flown = p; break; }
                 if (flown is { } fp) Log.Write($"life: Flight {fp}{Why(context)}");
                 else

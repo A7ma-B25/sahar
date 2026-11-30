@@ -47,13 +47,8 @@ public static class Showcase
         "عيد ميلادك", "رمضان كريم", "وقت الإفطار", "السحور", "عيد مبارك", "راس السنة", "يوم مهم بالرزنامة", "سنة مع بعض", "أول تعارف",
     ];
 
-    private static readonly Dictionary<FlightPattern, string> FlightNames = new()
-    {
-        [FlightPattern.Zigzag] = "زيك زاك", [FlightPattern.FigureEight] = "رقم 8", [FlightPattern.SpiralUp] = "لولب لفوق",
-        [FlightPattern.Dive] = "غطسة", [FlightPattern.Wave] = "موجة", [FlightPattern.GlideHigh] = "تزحلق لفوق",
-        [FlightPattern.BigCircle] = "دايرة كبيرة", [FlightPattern.DashAndStop] = "ركضة ووقفة",
-        [FlightPattern.FallingLeaf] = "ورقة عم توقع", [FlightPattern.TaskbarPatrol] = "دورية فوق التاسك بار",
-    };
+    // 0.25: the sheet M2's own names (#37 keeps its 0.8 name).
+    private static string FlightName(FlightPattern f) => FlightPath.Of(f)?.Name ?? "دورية فوق التاسك بار";
 
     private static float MotionSeconds(MotionKind k) => k switch
     {
@@ -94,7 +89,7 @@ public static class Showcase
             steps.Add(new(ShowcaseKind.Motion, k.ToString(), $"{n} · {MotionNames[n - 1]}", MotionSeconds(k)));
             if (k == MotionKind.Wander)
                 foreach (var f in Enum.GetValues<FlightPattern>())
-                    steps.Add(new(ShowcaseKind.Flight, f.ToString(), $"1 · طيرة: {FlightNames[f]}", FlightPath.Seconds(f) + 1));
+                    steps.Add(new(ShowcaseKind.Flight, f.ToString(), $"1 · طيرة: {FlightName(f)}", FlightPath.Seconds(f) + 1));
         }
         foreach (var e in ExpressionCatalog.All)
         {

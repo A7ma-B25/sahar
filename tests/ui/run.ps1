@@ -693,7 +693,7 @@ function Stage-Motion {
             Send ('{"type":"cmd","name":"pose","args":{"x":"' + [int]($c[0] - $dx) + '","y":"' + [int]($c[1] - $dy) + '"}}') | Out-Null
             $r = Send ('{"type":"cmd","name":"motion","args":{"kind":"Wander","flight":"' + $p + '"}}')
             if (-not $r.ok) { throw "flight $p not ok: $($r.error)" }
-            $end = (Get-Date).AddSeconds(8)
+            $end = (Get-Date).AddSeconds(11)   # 0.25: the sheet's glide (#30) takes 9 s
             do {
                 Start-Sleep -Milliseconds 300
                 $st = State

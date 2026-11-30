@@ -1,12 +1,14 @@
 using System.Numerics;
 using Sahar.Core.Expressions;
 using Sahar.Core.Life;
+using Sahar.Core.Motion;
 
 namespace Sahar.Core.Tests.Life;
 
 public class VarietyTests
 {
-    private static readonly FlightPattern[] Loops = [FlightPattern.FigureEight, FlightPattern.BigCircle, FlightPattern.Wave, FlightPattern.TaskbarPatrol];
+    // 0.25: the sheet's loops (#26 returns along its last segment, #34 runs back, #27 and #33 close; #37 the 0.8 patrol).
+    private static readonly FlightPattern[] Loops = [FlightPattern.Zigzag, FlightPattern.FigureEight, FlightPattern.BigCircle, FlightPattern.DashAndStop, FlightPattern.TaskbarPatrol];
 
     private static LifeContext Ctx(bool video = false, bool music = false, bool resting = false, int hour = 14) =>
         new(false, video, music, false, false, false, hour, true, resting);
@@ -27,11 +29,11 @@ public class VarietyTests
     }
 
     [Fact]
-    public void Flight_StaysWithinBound()
+    public void Flight_StaysWithinBound()   // 0.25: in body widths — the longest (#30, 440 sheet units) is under 16
     {
         foreach (var p in Enum.GetValues<FlightPattern>())
             for (float t = 0; t <= 1.0001f; t += 0.01f)
-                Assert.True(FlightPath.Offset(p, t, 80).Length() <= 260.01f, $"{p} at {t}: {FlightPath.Offset(p, t, 80)}");
+                Assert.True(FlightPath.Offset(p, t, 80).Length() <= 16 * 80f, $"{p} at {t}: {FlightPath.Offset(p, t, 80)}");
     }
 
     [Fact]
@@ -45,7 +47,7 @@ public class VarietyTests
     [Fact]
     public void Flight_Seconds_InRange()
     {
-        foreach (var p in Enum.GetValues<FlightPattern>()) Assert.InRange(FlightPath.Seconds(p), 3.5f, 7f);
+        foreach (var p in Enum.GetValues<FlightPattern>()) Assert.InRange(FlightPath.Seconds(p), 3.5f, 9f);
     }
 
     [Fact]
@@ -151,14 +153,17 @@ public class FlightPlanTests
         Assert.Equal(-1, FlightPath.Plan(p, Body(1500, 900), Work, 1f, [])!.Value.Y);
 
     [Fact]
-    public void Plan_AtTheTop_TheCircleIsMirroredDownward() =>
-        Assert.Equal(-1, FlightPath.Plan(FlightPattern.BigCircle, Body(900, 20), Work, 1f, [])!.Value.Y);
+    public void Plan_AtTheTop_TheCircleGoesDownward()   // 0.25: the sheet's circle starts at its top
+    {
+        var dir = FlightPath.Plan(FlightPattern.BigCircle, Body(900, 20), Work, 1f, [])!.Value;
+        for (float t = 0; t <= 1; t += 0.05f) Assert.True((FlightPath.Offset(FlightPattern.BigCircle, t, 100) * dir).Y >= -0.5f);
+    }
 
     [Fact]
     public void Plan_NeverEndsUnderThePointer()
     {
-        // A dash to the right would end at x 850..950: the pointer is there.
-        var plan = FlightPath.Plan(FlightPattern.DashAndStop, Body(600, 300), Work, 1f, [new(860, 320, 60, 60)]);
+        // A dive to the right ends 875 px to the right (x 1775..1875): the pointer is there.
+        var plan = FlightPath.Plan(FlightPattern.Dive, Body(900, 300), Work, 1f, [new(1790, 320, 60, 60)]);
         Assert.Equal(-1, plan!.Value.X);
     }
 
@@ -175,11 +180,12 @@ public class FlightPlanTests
         Assert.NotNull(FlightPath.Plan(FlightPattern.FigureEight, Body(900, 400), Work, 1f, [new(920, 420, 40, 40)]));
 
     [Fact]
-    public void Plan_NoRoom_IsNull_ScaledByDpi()
+    public void Plan_NoRoom_IsNull_InHerOwnBodyWidths()   // 0.25: the sheet's path scales with her size, not the DPI
     {
         Assert.Null(FlightPath.Plan(FlightPattern.BigCircle, Body(100, 100), new(0, 0, 300, 300), 1f, []));
-        Assert.NotNull(FlightPath.Plan(FlightPattern.GlideHigh, Body(0, 200), new(0, 0, 400, 300), 1f, []));
-        Assert.Null(FlightPath.Plan(FlightPattern.GlideHigh, Body(0, 200), new(0, 0, 400, 300), 1.5f, []));
+        Assert.NotNull(FlightPath.Plan(FlightPattern.GlideHigh, new(0, 200, 20, 20), new(0, 0, 400, 300), 1f, []));
+        Assert.NotNull(FlightPath.Plan(FlightPattern.GlideHigh, new(0, 200, 20, 20), new(0, 0, 400, 300), 1.5f, []));
+        Assert.Null(FlightPath.Plan(FlightPattern.GlideHigh, new(0, 200, 30, 30), new(0, 0, 400, 300), 1f, []));
     }
 }
 
@@ -202,3 +208,91 @@ public class BrowserProcessTests
     [InlineData("")]
     public void ElectronApps_AreNotBrowsers(string path) => Assert.False(MediaEdges.IsBrowserProcess(path));
 }
+
+/// <summary>0.25: the flights are the owner's sheet M2 (#26–31, 33, 34, 36), value for value, and her idle pool by level.</summary>
+public class FlightSheetTests
+{
+    [Fact]
+    public void Sheets_AreM2_WithTheirDurationsAndMiniSizes()
+    {
+        Assert.Equal([26, 27, 28, 29, 31, 30, 33, 34, 36], FlightPath.Sheets.Select(s => s.Sheet));
+        Assert.Equal([6f, 6f, 4f, 3.5f, 6f, 9f, 7f, 4f, 5f], FlightPath.Sheets.Select(s => s.Seconds));
+        Assert.Equal([56f, 56f, 70f, 60f, 56f, 56f, 54f, 68f, 58f], FlightPath.Sheets.Select(s => s.Mini));
+        Assert.Equal("M40 120 L90 60 L140 120 L190 60 L240 120 L290 60 L320 100 L40 120", FlightPath.Of(FlightPattern.Zigzag)!.Path);
+        Assert.Equal("M180 30 a80 70 0 1 1 -0.1 0", FlightPath.Of(FlightPattern.BigCircle)!.Path);
+        Assert.Equal(160f / 300f * 56, FlightPath.Of(FlightPattern.Wave)!.Body, 3);
+    }
+
+    [Fact]
+    public void Offsets_AreTheSheetPath_InHerBodyWidths()
+    {
+        float body = 56 * 160f / 300f;
+        // #26 zigzag: by length, its first corner (50, −60 from the start) comes after 78.1 of ~749 units.
+        var zig = new SheetPath(FlightPath.Of(FlightPattern.Zigzag)!.Path!);
+        Assert.Equal(new Vector2(50, -60), zig.Offset(MathF.Sqrt(50 * 50 + 60 * 60) / zig.Length), new V2(0.05f));
+        Assert.Equal(new Vector2(50, -60) / body * 100, FlightPath.Offset(FlightPattern.Zigzag, MathF.Sqrt(50 * 50 + 60 * 60) / zig.Length, 100), new V2(0.1f));
+        // #29 dive: Q 180 230 — at half way it is 95 units down (the curve's lowest), and it ends 280 units on.
+        var dive = FlightPath.Offset(FlightPattern.Dive, 1, 100);
+        Assert.Equal(280f / (60 * 160f / 300f) * 100, dive.X, 1);
+        Assert.Equal(0, dive.Y, 1);
+        Assert.InRange(Enumerable.Range(0, 101).Max(i => FlightPath.Offset(FlightPattern.Dive, i / 100f, 100).Y), 95f / 32f * 100 - 2, 95f / 32f * 100 + 0.5f);
+        // #33 the big circle: 160 × 140 units, from its top, back home.
+        var ys = Enumerable.Range(0, 201).Select(i => FlightPath.Offset(FlightPattern.BigCircle, i / 200f, 100)).ToList();
+        Assert.Equal(140f / (54 * 160f / 300f) * 100, ys.Max(v => v.Y), 1.5);
+        Assert.Equal(160f / (54 * 160f / 300f) * 100, ys.Max(v => v.X) - ys.Min(v => v.X), 1.5);
+        // #30 glides 440 units straight; #34 runs 260 units in its first fifth, waits, runs back in the last fifth.
+        Assert.Equal(new Vector2(440f / body * 100, 0), FlightPath.Offset(FlightPattern.GlideHigh, 1, 100), new V2(0.01f));
+        var dash = 260f / (68 * 160f / 300f) * 100;
+        Assert.Equal(dash, FlightPath.Offset(FlightPattern.DashAndStop, 0.2f, 100).X, 2);
+        Assert.Equal(dash, FlightPath.Offset(FlightPattern.DashAndStop, 0.8f, 100).X, 2);
+        Assert.Equal(dash / 2, FlightPath.Offset(FlightPattern.DashAndStop, 0.1f, 100).X, 2);
+        // #36 the leaf falls 150 units; #28 the spiral climbs 130.
+        Assert.Equal(150f / (58 * 160f / 300f) * 100, FlightPath.Offset(FlightPattern.FallingLeaf, 1, 100).Y, 1);
+        Assert.Equal(-130f / (70 * 160f / 300f) * 100, FlightPath.Offset(FlightPattern.SpiralUp, 1, 100).Y, 1);
+    }
+
+    [Fact]
+    public void TurnsAndScale_AreTheSheets()
+    {
+        Assert.Equal(-6f, FlightPath.Turn(FlightPattern.GlideHigh, 0)!.Value, 3);
+        Assert.Equal(6f, FlightPath.Turn(FlightPattern.GlideHigh, 1.5f)!.Value, 3);
+        Assert.Equal(-20f, FlightPath.Turn(FlightPattern.FallingLeaf, 2.5f)!.Value, 3);
+        Assert.Equal(20f, FlightPath.Turn(FlightPattern.FallingLeaf, 1.25f)!.Value, 3);
+        Assert.Null(FlightPath.Turn(FlightPattern.Dive, 1));
+        Assert.Equal(1f, FlightPath.Scale(FlightPattern.SpiralUp, 0));
+        Assert.Equal(0.6f, FlightPath.Scale(FlightPattern.SpiralUp, 1), 4);
+        Assert.Equal(1f, FlightPath.Scale(FlightPattern.Zigzag, 0.5f));
+        Assert.Equal((Eyes.Look, Mouth.O), (FlightPath.Of(FlightPattern.DashAndStop)!.Eyes, FlightPath.Of(FlightPattern.DashAndStop)!.Mouth));
+    }
+
+    [Fact]
+    public void Pool_ByActivityLevel()
+    {
+        var calm = FlightPath.Pool(Sahar.Core.Settings.ActivityLevel.Calm);
+        var medium = FlightPath.Pool(Sahar.Core.Settings.ActivityLevel.Medium);
+        var lively = FlightPath.Pool(Sahar.Core.Settings.ActivityLevel.Lively);
+        Assert.DoesNotContain(FlightPattern.Zigzag, calm);
+        Assert.DoesNotContain(FlightPattern.DashAndStop, calm);
+        Assert.DoesNotContain(FlightPattern.Dive, calm);
+        Assert.Contains(FlightPattern.FallingLeaf, calm);
+        Assert.True(calm.All(medium.Contains));
+        Assert.Contains(FlightPattern.Zigzag, medium);
+        Assert.DoesNotContain(FlightPattern.DashAndStop, medium);
+        Assert.Equal(Enum.GetValues<FlightPattern>().Length, lively.Count);
+    }
+
+    [Fact]
+    public void SheetPath_Arc_IsTheSvgEllipse()
+    {
+        var p = new SheetPath("M0 0 a50 50 0 0 1 100 0");   // a half circle over the top? sweep 1 from (0,0) to (100,0): through (50,−50)
+        Assert.Equal(new Vector2(50, -50), p.At(0.5f), new V2(0.5f));
+        Assert.Equal(MathF.PI * 50, p.Length, 0.5);
+    }
+
+    private sealed class V2(float eps) : IEqualityComparer<Vector2>
+    {
+        public bool Equals(Vector2 a, Vector2 b) => Vector2.Distance(a, b) <= eps;
+        public int GetHashCode(Vector2 v) => 0;
+    }
+}
+
