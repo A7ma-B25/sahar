@@ -282,7 +282,8 @@ internal sealed class EarHost : IAsyncDisposable
                 // the wake check runs between pieces, as with a live microphone (its 2.5 s are long past by then)
                 for (int i = 0; i < 400 && _checking; i++) await Task.Delay(25);
             }
-            OnAudio(new short[EnergyVad.Rate * 2]);   // silence after the file: the last words end
+            // silence after the file: the last words end, and an ear still listening gives up as with a live mic
+            OnAudio(new short[(int)((ListenFor.TotalSeconds + 1) * EnergyVad.Rate)]);
         });
     }
 
