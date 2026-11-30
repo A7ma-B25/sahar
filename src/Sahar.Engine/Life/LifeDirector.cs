@@ -213,6 +213,7 @@ internal sealed unsafe class LifeDirector : IDisposable
         Housekeeping(now);
         // Something needs you (Claude asks, the timer is done, a reminder): she draws your eye, paced.
         if (!_director.Hidden && !Paused && _motion.Current is not (MotionKind.Drag or MotionKind.Throw or MotionKind.Goodbye or MotionKind.Game)
+            && !SheetMoves.Is(_motion.Current)   // 0.25: the bell (#86) or a knock (#57) is already drawing his eye
             && _attention.ShouldPlay(_director.CurrentKey, now, DndOn() || AdhanOn() || QuranOn()))
         {
             Log.Write($"life: Attention for '{_director.CurrentKey}'");
@@ -439,6 +440,9 @@ internal sealed unsafe class LifeDirector : IDisposable
     private void WatchWindow(DateTimeOffset now)
     {
         var (fg, rect, zoomed) = ForegroundInfo.Watchable();
+        // Only real windows (at least 320 × 240 DIP): a closing dialog or popup is not worth a flight.
+        float dpi = _motion.DpiScale;
+        if (fg != 0 && (rect.Right - rect.Left < 320 * dpi || rect.Bottom - rect.Top < 240 * dpi)) (fg, rect, zoomed) = (0, default, false);
         nint watched = _windows.Watched;
         bool exists = watched == 0 || Native.IsWindow(watched) != 0;
         bool iconic = watched != 0 && exists && Native.IsIconic(watched) != 0;
