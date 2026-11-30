@@ -44,6 +44,7 @@ public sealed class HeartEngine
     private readonly int[] _sensitivity = [1, 1, 1, 1, 1, 1];
     private DateTimeOffset _last, _lastEvent;
     private DateTimeOffset? _awaySince;
+    private readonly HeartDay _day = new();
 
     public HeartState State { get; } = new();
     internal HeartRules Rules { get; } = new();
@@ -51,12 +52,23 @@ public sealed class HeartEngine
     public bool Away => _awaySince is not null;
     public DateTimeOffset LastTick => _last;
 
+    /// <summary>0.26 «دفتري»: today's marks (≤ 40, reset at local midnight; event ids only).</summary>
+    public IReadOnlyList<HeartMark> Day => _day.Marks;
+
+    /// <summary>0.26: a feeling first reached 0.7 since it was last below 0.5 (her short diary notes start here).</summary>
+    public event Action<Feeling, float>? Notable;
+
+    internal HeartDay DayBook => _day;
+
     public HeartEngine(Appraisal appraisal, DateTimeOffset now)
     {
         _appraisal = appraisal;
         _last = _lastEvent = now;
         State[Feeling.Calm] = 0.5f;
+        _day.Sync(State, now);
     }
+
+    internal bool KnowsEvent(string ev) => _appraisal.Knows(ev);
 
     /// <summary>0 (feels nothing of this family), 1 (default), 2 (twice as much); the §7 rules stay above it.</summary>
     public int Sensitivity(FeelingFamily f) => _sensitivity[(int)f];
@@ -66,6 +78,12 @@ public sealed class HeartEngine
     /// <summary>An event by its wire name (the Brain's 23, and the heart's own: poked, talked, task.done…). Unknown
     /// names are ignored and leave no reason.</summary>
     public void Post(string ev, DateTimeOffset now)
+    {
+        PostCore(ev, now);
+        if (_appraisal.Knows(ev)) _day.Observe(State, now, ev, Notable);
+    }
+
+    private void PostCore(string ev, DateTimeOffset now)
     {
         Tick(now);
         if (!_appraisal.Knows(ev)) return;
@@ -139,6 +157,7 @@ public sealed class HeartEngine
         finally { _off = false; }
         _last = _lastEvent = now;
         Rules.Cap(State);
+        _day.Sync(State, now);   // the time she was off marks nothing
     }
 
     public void Tick(DateTimeOffset now)
@@ -181,6 +200,7 @@ public sealed class HeartEngine
         }
         Mood(dt, now.Hour);
         Rules.Cap(s);
+        if (!_off) _day.Observe(s, now, HeartDay.TimeEvent, Notable);
     }
 
     /// <summary>The night makes her sleepy (and a little after lunch).</summary>
@@ -224,6 +244,7 @@ public sealed class HeartEngine
         _lastEvent = now;
         _reasons.Add(new HeartReason(now, "calm"));
         if (_reasons.Count > ReasonsKept) _reasons.RemoveRange(0, _reasons.Count - ReasonsKept);
+        _day.Observe(State, now, HeartDay.CalmEvent, Notable);
     }
 
     /// <summary>What she shows now (see <see cref="HeartView"/>).</summary>

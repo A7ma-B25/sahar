@@ -60,8 +60,26 @@ public static class HeartStore
                         && DateTimeOffset.TryParse(a.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var w) ? w : saved))
                 .Where(x => x.Ev is { Length: > 0 and <= 40 })
                 .Select(x => new HeartReason(x.At, x.Ev!)));
+        // 0.26: today's marks (event ids the table knows only; a mark from another day is dropped).
+        if (r.TryGetProperty("day", out var day) && day.ValueKind == JsonValueKind.Object
+            && day.TryGetProperty("date", out var dd) && dd.ValueKind == JsonValueKind.String
+            && DateOnly.TryParseExact(dd.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            && day.TryGetProperty("marks", out var ms) && ms.ValueKind == JsonValueKind.Array)
+            h.DayBook.Restore(date, ms.EnumerateArray().Select(m => Mark(h, m)).OfType<HeartMark>(), now);
         // The time she was off: the short feelings fade by it (one step, from the saved moment).
         h.Resume(saved, now);
+    }
+
+    private static HeartMark? Mark(HeartEngine h, JsonElement m)
+    {
+        if (m.ValueKind != JsonValueKind.Object) return null;
+        string? S(string k) => m.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        if (!TimeOnly.TryParseExact(S("at"), "HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)) return null;
+        if (Feelings.Parse(S("f")) is not { } f) return null;
+        if (S("ev") is not { Length: > 0 and <= 40 } ev || !(h.KnowsEvent(ev) || ev is HeartDay.TimeEvent or HeartDay.CalmEvent)) return null;
+        float value = m.TryGetProperty("v", out var vv) && vv.ValueKind == JsonValueKind.Number && vv.TryGetDouble(out var d) && double.IsFinite(d)
+            ? Math.Clamp((float)d, 0f, 1f) : 0f;
+        return new HeartMark(at, f, value, ev);
     }
 
     public static bool Save(string path, HeartEngine h, DateTimeOffset now)
@@ -111,6 +129,23 @@ public static class HeartStore
                 w.WriteEndObject();
             }
             w.WriteEndArray();
+            if (h.DayBook.Date is { } date)
+            {
+                w.WriteStartObject("day");
+                w.WriteString("date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                w.WriteStartArray("marks");
+                foreach (var m in h.Day)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("at", m.At.ToString("HH:mm:ss", CultureInfo.InvariantCulture));
+                    w.WriteString("f", Feelings.Of(m.Feeling).Wire);
+                    w.WriteNumber("v", Math.Round(m.Value, 4));
+                    w.WriteString("ev", m.Event);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(ms.ToArray());
