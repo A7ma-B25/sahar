@@ -88,7 +88,10 @@ internal sealed partial class MindEngine
         AttachChat();
         AttachVoice();   // 0.23
         AttachEyes();    // 0.24
+        AttachLife();    // 0.26 «دفتري»
     }
+
+    partial void AttachLife();
 
     partial void AttachVoice();
     partial void AttachEyes();

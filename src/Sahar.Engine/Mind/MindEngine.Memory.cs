@@ -66,6 +66,7 @@ internal sealed partial class MindEngine
         {
             Log.Write("mind: forgot everything");
             NewMemory();   // her own store saw the old key: a fresh one starts from nothing
+            LifeForgot();  // 0.26: the diary began a new first page today
             Chat?.Forget();   // the chat window empties at once
             DrawerForget?.Invoke();   // «الدرج» forgets what happened too
             if (Settings().MindOnlineKeys.Count > 0) Save(x => x with { MindOnlineKeys = [] });   // 0.17: the sealed keys went with the box
