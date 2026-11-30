@@ -1,5 +1,24 @@
-سَحَر · Sahar — نسخة تجريبية 0.25.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.26.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.26.0 «دفتري» — سحر صار عندها دفتر مذكرات 📓🌙
+-------------------------------------------------
+- سحر صارت تكتب دفترها كل ليلة بعد الساعة ٩: صفحة عن يومها، بصوتها وبالشامي، لحالها وإلها هي. بتكتب عن قلبها خلال النهار
+  وليش، وشو أنواع الشغلات يلي عملتها (بلا عناوين)، وشو زبط وشو ما زبط. وإذا حكيتوا سوا وكنت مشغّل التعلّم من «حكينا» بـ «عقلي»، بتذكر
+  شوي من حكيكن. وإذا كان الجهاز مطفي بالليل، بتكتب صفحة امبارح تاني يوم الصبح (امبارح بس، مش كل الأيام).
+- وعلى اللحظات القوية بتكتب ملاحظة صغيرة، أكتر شي ٣ باليوم.
+- كلو بعقلها المحلي، ولا كلمة بتطلع عالنت. الدفتر مقفول بصندوق إلو مفتاحو لحالو عجهازك.
+- صفحة جديدة بالإعدادات «دفتري»: بتقرأ يوم بيوم، مع قائمة بالأيام يلي كتبت فيها. بتقدر تقرأ بس: ما في تعديل ولا حذف،
+  لأنو الدفتر إلها. وما حدا بيشوفها غيرك، ولا Claude.
+- «وقت تفكيري باليوم»: قديش بتستعمل عقلها لدفترها وأفكارها (من ٠ لـ ٦٠ دقيقة، أساساً ٢٠؛ صفر يعني مطفي). بتفكّر بس على
+  الشاحن أو البطارية فوق النص، ومش وإنت بفيديو أو شاشة كاملة أو مكالمة. وبتشوف «فكّرت اليوم كذا دقيقة من كذا» بـ «دفتري»
+  و«شو عملت اليوم».
+- «انسي كل شي» صار يمسح دفترها كمان (بتشوف هالشي مكتوب قبل ما توافق)، وبعدها بتبلّش دفتر جديد بأول صفحة: «بلّشت دفتر جديد
+  اليوم.» وأي شي تعلّمتو هي لحالها ما بينمسح.
+- الغلط ١٦ انحل: ما عادت تحكي كل ساعة بلا سبب. بتحكي لحالها بس إذا في شي بقلبها، أو فكرة طلعت من دفترها، أو شافت إنك
+  علقان بشي.
+- إذا انقطع النت بتقلّك مرة وحدة: «النت مقطوع، عم اشتغل من راسي، رح كون أبطأ شوي 🌙» وبتكمّل بعقلها المحلي. ولما يرجع النت
+  بتعرف لحالها وبتقلّك «رجع النت ✨».
 
 شو الجديد بـ 0.25.0 «حياتها» — سحر صار عندها حياة 🌅🌧️🎂
 -------------------------------------------------
@@ -207,7 +226,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.25.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.26.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -241,7 +260,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  ١. ثبّتها من Sahar-Setup-0.25.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  ١. ثبّتها من Sahar-Setup-0.26.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   ٢. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   ٣. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   ٤. افتح «النماذج» وكبّس «نزّليه» (≈ ٥ غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -397,12 +416,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.25.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.26.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.25.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.26.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -457,8 +476,28 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.25.0 (Windows)
+Sahar — test build 0.26.0 (Windows)
 ==================================
+
+What's new in 0.26.0 "my diary" — Sahar keeps a diary 📓🌙
+-------------------------------------------------
+- Every night after 9 pm Sahar writes a page about her day, in her own voice, for herself: how her heart moved and why, the
+  kinds of things she did (never titles), what worked and what didn't. If you turned on learning from «Our chats» on «عقلي», a little of
+  what you talked about too. If the laptop was off at night, she writes yesterday's page the next morning (yesterday only,
+  never a backlog).
+- On a strong moment she writes a short note, at most 3 a day.
+- All of it on her local brain; not a word goes online. The diary sits in its own locked box with its own key on your laptop.
+- A new settings page «دفتري» (My diary): read it day by day, with a list of the days she wrote. Read only: no edit and no
+  delete, because the diary is hers. Only you see it — not Claude either.
+- «My thinking time a day»: how long she may use her brain for her diary and thoughts (0–60 minutes, 20 by default; 0 is
+  off). She thinks only on the charger or above half battery, never during a video, fullscreen or a call. «I thought X of Y
+  minutes today» shows on «دفتري» and «شو عملت اليوم».
+- «Forget everything» now erases her diary too (the dialog says so before you agree), and she starts a new diary whose first
+  page says "I started a new diary today." What she learned by herself is never erased.
+- Bug 16 fixed: she no longer talks every hour for no reason. She speaks on her own only when something is in her heart, an
+  idea came from her diary, or she sees you're stuck.
+- When the internet drops she tells you once — «النت مقطوع، عم اشتغل من راسي، رح كون أبطأ شوي 🌙» — and keeps going on her
+  local brain; when it's back she notices by herself and says «رجع النت ✨».
 
 What's new in 0.25.0 "her life" — Sahar has a life 🌅🌧️🎂
 -------------------------------------------------
@@ -659,7 +698,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.25.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.26.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -819,11 +858,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.25.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.26.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.25.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.26.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".

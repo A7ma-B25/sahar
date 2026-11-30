@@ -61,7 +61,8 @@ class UiStagesTests(unittest.TestCase):
         self.assertIn("function Stage-Look", read("tests", "ui", "look.ps1"))
         self.assertIn("function Stage-Voice", read("tests", "ui", "voice.ps1"))
         self.assertIn("function Stage-Eyes", read("tests", "ui", "eyes.ps1"))   # 0.24
-        self.assertEqual(set(ALL) - {"look", "voice", "eyes"}, names)
+        self.assertIn("function Stage-Journal", read("tests", "ui", "journal.ps1"))   # 0.26
+        self.assertEqual(set(ALL) - {"look", "voice", "eyes", "journal"}, names)
 
     def test_order_is_the_groups_order_and_smoke_first(self):
         stages = select({"tests/ui/look.ps1": None, "packaging/installer/build.ps1": None, "tools/mind/pins.json": None})

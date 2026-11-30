@@ -66,6 +66,10 @@ RULES = [
     ("src/Sahar.Core/Mind/Eyes/", ["mind", "eyes"]),
     ("src/Sahar.Engine/Glances/", ["eyes"]),
     ("src/Sahar.Engine/Mind/MindEngine.Eyes.cs", ["eyes"]),
+    # 0.26 «دفتري»: her diary (Mark IV part 1).
+    ("tests/ui/journal.ps1", ["journal"]),
+    ("src/Sahar.Core/Mind/Life/", ["mind", "journal"]),
+    ("src/Sahar.Engine/Mind/MindEngine.Life.cs", ["journal"]),
     ("tests/ui/voice.ps1", ["voice"]),
     ("tests/ui/fixtures/", ["voice"]),
     ("src/Sahar.Mind/Voice/", ["voice"]),
