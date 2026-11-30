@@ -28,5 +28,6 @@ Sahar ships, unchanged, the llama.cpp server for running her brain on your PC:
 
 The models are not in this zip: you download the one you choose from Hugging Face inside Sahar, each checked by its
 SHA-256. The recommended ones are Apache-2.0: Gemma 4 E4B / E2B (Google; GGUF by unsloth) and Jais 3 (Inception/MBZUAI;
-GGUF by IFM). The optional CUDA pack (llama.cpp b12207 CUDA 12.4 build + NVIDIA's cudart DLLs, from the same
+GGUF by IFM). 0.24 «عيوني»: Gemma 4 E4B's vision projector mmproj-F16.gguf (Apache-2.0; Google, GGUF by unsloth, the
+same pinned commit as the model) is downloaded only when you turn «عيوني» on. The optional CUDA pack (llama.cpp b12207 CUDA 12.4 build + NVIDIA's cudart DLLs, from the same
 official release) is downloaded only when you choose it.

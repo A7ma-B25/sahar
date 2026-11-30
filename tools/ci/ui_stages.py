@@ -60,6 +60,12 @@ RULES = [
     ("tests/ui/mind-eval.ps1", []),
     (".github/workflows/mind-eval.yml", []),
     # 0.23 Mark I-a: her ear, her voice and her hands (before the brain's wider prefixes: the first match decides).
+    # 0.24 Mark I-b: her eyes.
+    ("tests/ui/eyes.ps1", ["eyes"]),
+    ("src/Sahar.Mind/Eyes/", ["eyes"]),
+    ("src/Sahar.Core/Mind/Eyes/", ["mind", "eyes"]),
+    ("src/Sahar.Engine/Glances/", ["eyes"]),
+    ("src/Sahar.Engine/Mind/MindEngine.Eyes.cs", ["eyes"]),
     ("tests/ui/voice.ps1", ["voice"]),
     ("tests/ui/fixtures/", ["voice"]),
     ("src/Sahar.Mind/Voice/", ["voice"]),

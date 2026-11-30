@@ -1,5 +1,24 @@
-سَحَر · Sahar — نسخة تجريبية 0.23.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.24.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.24.0 — سحر صار إلها عيون 👀
+-------------------------------------------------
+- متل شخص قاعد جنبك قدام اللابتوب: كل دقيقة أو دقيقتين، ولما تنقل لبرنامج تاني، بتطلّع نظرة عالشباك يلي قدّامك بس (مش كل
+  الشاشة)، بعقلها المحلي (Gemma 4 E4B مع ملف الرؤية الرسمي)، وبتفهم شو عم تعمل: عم تبرمج، عم تكتب، عم تدرس، عم تحضر…
+- الصور ما بتنحفظ أبداً، وما بتطلع من جهازك. بالسجل بينكتب نوع الشغل والأرقام بس، لا صور ولا كلام من الشاشة ولا عناوين.
+- في شغلات ما بتطلّع عليها أبداً: البنوك وصفحات الدفع، مدير كلمات السر، أي شباك فيه حقل كلمة سر، التصفّح الخاص، صفحات تسجيل
+  الدخول، شاشة القفل، والبرامج يلي بتحطّها بالممنوعين. وإذا شكّت، ما بتطلّع.
+- قلّها «شو عالشاشة؟» (كتابة أو بصوتك) وبتطلّع أعمق وبتقلّك شو شايفة، عجهازك. إذا قلت «شو عالشاشة؟ أونلاين» وكنت حاطط موديل
+  رؤية ومفتاح OpenRouter، بتبعت صورة الشباك أونلاين، وأول مرة كل يوم بتسألك قبل («إي، اليوم كله» بيغطّي باقي اليوم).
+  ومن باب Claude ما بتطلّع أبداً.
+- يلي بتشوفه بيوصل لقلبها: شي جديد بيحمّسها، وإذا صرلك ساعتين عم تشتغل بلا وقفة بتقلق عليك وبتقترح استراحة، وإذا شكلو في شي
+  معلّق بتعرض تساعدك. وبتحكي عنه كم مرة باليوم بس، بالفقاعة أو بصوتها (إذا «سحر» شغّالة)، ولما بتكون ساكتة أو بشاشة كاملة أو
+  في فيديو ما بتحكي.
+- إعدادات «عيوني» بصفحة «عقلي»: تشغيل وإطفاء (مطفية من الأساس)، كل دقيقة أو دقيقتين، «وقّفي عيونك» ساعة أو لبكرا، البرامج
+  الممنوعة، وموديل الرؤية الأونلاين. أول ما تشغّلها بتنزّل ملف الرؤية (٩٩٠ ميغا) مرة وحدة.
+- خفيفة: ما بتطلّع وإنت غايب أو الجهاز مقفول أو على توفير البطارية، وعلى البطارية بتطلّع أقل، والصورة نفسها ما بتنعاد.
+  إذا كرت الشاشة أقل من ٨ غيغا، ملف الرؤية بيشتغل عالمعالج مشان عقلها يضل كله عالكرت.
+- «شو بقدر هلق» صار يذكر عيونها.
 
 شو الجديد بـ 0.23.0 — سحر صار إلها إيدين وأدنين 🖐️👂
 -------------------------------------------------
@@ -170,7 +189,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.23.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.24.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -204,7 +223,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  ١. ثبّتها من Sahar-Setup-0.23.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  ١. ثبّتها من Sahar-Setup-0.24.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   ٢. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   ٣. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   ٤. افتح «النماذج» وكبّس «نزّليه» (≈ ٥ غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -360,12 +379,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.23.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.24.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.23.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.24.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -420,8 +439,29 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.23.0 (Windows)
+Sahar — test build 0.24.0 (Windows)
 ==================================
+
+What's new in 0.24.0 — Sahar has eyes 👀
+-------------------------------------------------
+- Like someone sitting next to you at the laptop: every minute or two, and when you switch apps, she glances at the window in
+  front of you only (never the whole screen) with her local brain (Gemma 4 E4B with its official vision file) and understands
+  what you're doing: coding, writing, studying, watching…
+- Pictures are never saved and never leave your PC. The log keeps only the kind of work and numbers: no pictures, no screen
+  text, no titles.
+- What she never looks at: banks and payment pages, password managers, any window with a password field, private browsing,
+  sign-in pages, the lock screen, and the programs you block. When in doubt, she doesn't look.
+- Say "What's on my screen?" (typed or aloud) for a closer look, on your PC. Say "What's on my screen online" with a vision
+  model and an OpenRouter key set and she sends the window's picture online; the first time each day she asks first ("yes, all
+  day" covers the rest of the day). Never from the Claude door.
+- What she sees reaches her heart: something new makes her curious; two hours of work without a break makes her worry and
+  suggest a break; something stuck makes her offer help. She mentions it only a few times a day, in her bubble or aloud (with
+  "Sahar" on), and never while hushed, in full screen or with a video.
+- «عيوني» settings on «عقلي»: on/off (off by default), every 1 or 2 minutes, pause for an hour or until tomorrow, blocked
+  programs, and the online vision model. Turning it on downloads the vision file (990 MB) once.
+- Light: no glances while you're away, the PC is locked or on battery saver; fewer on battery; the same picture is never asked
+  twice. Below 8 GB of video memory the vision file runs on the CPU so her brain keeps the whole card.
+- «what I can do now» mentions her eyes.
 
 What's new in 0.23.0 — Sahar has hands and ears 🖐️👂
 -------------------------------------------------
@@ -579,7 +619,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.23.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.24.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -739,11 +779,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.23.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.24.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.23.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.24.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".

@@ -138,7 +138,7 @@ internal sealed partial class MindEngine
         bool saver = BatterySaver(out bool battery);
         var moment = new EyeMoment(now)
         {
-            On = true, Ready = _eyesReady, PausedUntil = s.EyesPausedUntil, EveryMinutes = s.EyesEveryMinutes, BatterySaver = saver, OnBattery = battery,
+            On = true, Ready = _eyesReady && MindReady(), PausedUntil = s.EyesPausedUntil, EveryMinutes = s.EyesEveryMinutes, BatterySaver = saver, OnBattery = battery,
             Fullscreen = Director.Where != Sahar.Core.Brain.FullscreenWhere.None, Video = VideoPlaying(), Away = Idle.Away, Locked = SessionLocked(),
             Busy = _chatTurn is not null || _ask.Where is not null || _deepId is not null || _glanceId is not null || _checking,
             FrontApp = front ? _front.App : null, FrontSince = _front.Since,
@@ -250,7 +250,8 @@ internal sealed partial class MindEngine
         foreach (var ev in new[] { Sight.StuckEvent, Sight.LongWork, Sight.New }.Where(events.Contains))
         {
             if (SightLines.For(ev, kind, _sight.Working(now), her) is not { } line) continue;
-            if (!_sight.MayTalk(now) || Settings().MindInitiative == InitiativeLevel.Off || VideoPlaying()) return;
+            var held = !_sight.MayTalk(now) ? "few" : Settings().MindInitiative == InitiativeLevel.Off ? "initiative-off" : VideoPlaying() ? "video" : null;
+            if (held is not null) { Log.Write($"eyes: line held ({held})"); return; }
             var gate = _gate.Check(GateInputs());
             if (!gate.Open) { Log.Write($"eyes: line held ({gate.ClosedBy ?? "closed"})"); return; }
             _sight.Talked(now);
