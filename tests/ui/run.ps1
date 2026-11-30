@@ -93,6 +93,11 @@ $ExpressionKeys = @('music', 'claude-working', 'claude-permission', 'claude-done
 $WorkStates = @('thinking', 'wrote', 'reading', 'searching', 'running', 'long', 'asking', 'done', 'stopped', 'new')
 $HeartFaceKeys = @('loves-you', 'sad', 'bored', 'surprised', 'scared', 'proud', 'shy', 'laughing', 'wink', 'thinking', 'singing',
     'missed-you', 'worried')
+# 0.25 «حياتها»: the 33 life faces (ids 53–85; the owner's sheets E3 #51–59, 61–75 and E4 #91–99), in catalog order.
+$LifeFaceKeys = @('morning', 'noon', 'asr', 'maghrib', 'midnight', 'week-start', 'friday', 'weekend', 'work-hour',
+    'sunny', 'cloudy', 'snow', 'windy', 'storm', 'heat', 'freezing', 'rainbow',
+    'watching', 'gaming', 'podcast', 'sad-song', 'upbeat-song', 'song-ended', 'reading',
+    'birthday', 'ramadan', 'iftar', 'suhoor', 'eid', 'new-year', 'big-day', 'one-year', 'first-hello')
 
 function Crop([string]$path, [int]$cx, [int]$cy, [int]$size, [string]$to) {
     $src = [System.Drawing.Bitmap]::new($path)
@@ -490,6 +495,31 @@ function Stage-Gallery {
         if ($script:workTiles.Count -ne 10) { throw "work tiles: $($script:workTiles.Count)" }
         Contact-Sheet $script:workTiles 5 260 (Join-Path $Out 'gallery-work.png')
     }
+    # 0.25 «حياتها»: the 33 life faces on her (through life-face, the door her life uses), one contact sheet (gallery-life.png).
+    $lifeDir = Join-Path $Out 'gallery-life'
+    New-Item -ItemType Directory -Force -Path $lifeDir | Out-Null
+    $script:lifeTiles = @()
+    for ($i = 0; $i -lt $LifeFaceKeys.Count; $i++) {
+        $key = $LifeFaceKeys[$i]
+        $n = '{0:D2}-{1}' -f ($i + 53), $key
+        Step "life face $n" {
+            $r = Send ('{"type":"cmd","name":"life-face","args":{"key":"' + $key + '","seconds":"20"}}')
+            if (-not $r.ok) { throw "life-face $key not ok: $($r.error)" }
+            Start-Sleep -Milliseconds 1100   # the face's blink swap, the moon's glyph, the first particles
+            $st = (Send '{"type":"cmd","name":"state"}').state
+            if ($st.expression -ne $key) { throw "state.expression is '$($st.expression)', expected '$key'" }
+            $shot = Screenshot "gallery-full.png"
+            $tile = Join-Path $lifeDir "$n.png"
+            Crop $shot ([int]($st.x + $st.width / 2)) ([int]($st.y + $st.height / 2 - 20)) 260 $tile
+            $script:lifeTiles += $tile
+        }
+    }
+    Step 'life faces: an unknown one is refused; the contact sheet' {
+        $r = Send '{"type":"cmd","name":"life-face","args":{"key":"rain"}}'
+        if ($r.ok -or $r.error -ne 'unknown life face') { throw "unknown life face answered: ok=$($r.ok) $($r.error)" }
+        if ($script:lifeTiles.Count -ne 33) { throw "life tiles: $($script:lifeTiles.Count)" }
+        Contact-Sheet $script:lifeTiles 6 260 (Join-Path $Out 'gallery-life.png')
+    }
     Stop-Engine
 }
 
@@ -666,6 +696,87 @@ function Stage-Motion {
             $g.Dispose(); $sheet.Save((Join-Path $Out 'heart-moves.png'), [System.Drawing.Imaging.ImageFormat]::Png); $sheet.Dispose()
         }
         finally { $imgs | ForEach-Object { $_.Dispose() } }
+    }
+    # ---- 0.25 «حياتها»: the sheet flights (M2) and the sheet moves (M2–M4), each a frame strip, then one sheet each ----
+    function Move-Strip([string]$label, [double]$secs, [string]$cmd, [string]$prefix, [int]$x = 700, [int]$y = 330, [double]$zoom = 3.4, [bool]$inWork = $true) {
+        Send '{"type":"cmd","name":"motion","args":{"kind":"Hover"}}' | Out-Null
+        Send ('{"type":"cmd","name":"pose","args":{"x":"' + $x + '","y":"' + $y + '"}}') | Out-Null
+        [Mouse]::Move(5, 5)
+        Start-Sleep -Milliseconds 500
+        $st0 = State
+        $r = Send $cmd
+        if (-not $r.ok) { throw "$label not ok: $($r.error)" }
+        $size = [int]($st0.width * $zoom)
+        $dir = Join-Path $Out "$prefix-$label"; New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $t0 = Get-Date; $tiles = @(); $labels = @()
+        for ($i = 0; $i -lt 8; $i++) {
+            $at = $secs * $i / 7
+            while (((Get-Date) - $t0).TotalSeconds -lt $at) { Start-Sleep -Milliseconds 20 }
+            $st = State
+            if ($inWork) { Assert-BodyInWork $st "$label frame $i" }   # #63 peeks from behind the bar: below the work area on purpose
+            $shot = Screenshot "$prefix-full.png"
+            $tile = Join-Path $dir ('{0}.png' -f $i)
+            Crop $shot ([int]($st.x + $st.width / 2)) ([int]($st.y + $st.height / 2)) $size $tile | Out-Null
+            $tiles += $tile; $labels += ('+{0:0.0} s' -f ((Get-Date) - $t0).TotalSeconds)
+        }
+        $strip = [System.Drawing.Bitmap]::new($size * $tiles.Count, $size + 18)
+        $g = [System.Drawing.Graphics]::FromImage($strip)
+        $g.Clear([System.Drawing.Color]::White)
+        $font = [System.Drawing.Font]::new('Segoe UI', 9)
+        for ($i = 0; $i -lt $tiles.Count; $i++) {
+            $img = [System.Drawing.Image]::FromFile($tiles[$i]); $g.DrawImage($img, $i * $size, 18, $size, $size); $img.Dispose()
+            $g.DrawString("$label $($labels[$i])", $font, [System.Drawing.Brushes]::Gray, $i * $size + 4, 2)
+        }
+        $g.Dispose()
+        $path = Join-Path $Out "$prefix-$label.png"
+        $strip.Save($path, [System.Drawing.Imaging.ImageFormat]::Png); $strip.Dispose()
+        Wait-State { param($s) $s.motion -eq 'Hover' } 8000 "$label back to hovering" | Out-Null
+        $path
+    }
+    function Strips-Sheet([string[]]$strips, [string]$name) {
+        $imgs = @($strips | ForEach-Object { [System.Drawing.Image]::FromFile($_) })
+        try {
+            $w = ($imgs | Measure-Object -Property Width -Maximum).Maximum; $h = ($imgs | Measure-Object -Property Height -Sum).Sum
+            $sheet = [System.Drawing.Bitmap]::new([int]$w, [int]$h)
+            $g = [System.Drawing.Graphics]::FromImage($sheet); $g.Clear([System.Drawing.Color]::White)
+            $y = 0
+            foreach ($img in $imgs) { $g.DrawImage($img, 0, $y, $img.Width, $img.Height); $y += $img.Height }
+            $g.Dispose(); $sheet.Save((Join-Path $Out $name), [System.Drawing.Imaging.ImageFormat]::Png); $sheet.Dispose()
+        }
+        finally { $imgs | ForEach-Object { $_.Dispose() } }
+    }
+    # The 9 re-pinned flights: wide frames (they travel), from the middle of the screen.
+    $sheetFlights = [ordered]@{ Zigzag = 6; FigureEight = 6; SpiralUp = 4; Dive = 3.5; Wave = 6; GlideHigh = 9; BigCircle = 7; DashAndStop = 4; FallingLeaf = 5 }
+    $script:flightStrips = @()
+    foreach ($f in $sheetFlights.Keys) {
+        Step "sheet flight $f (strip)" {
+            $script:flightStrips += @(Move-Strip $f $sheetFlights[$f] ('{"type":"cmd","name":"motion","args":{"kind":"Wander","flight":"' + $f + '"}}') 'flight' 700 330 3.4)[-1]
+        }
+    }
+    Step 'sheet flights: one sheet of every strip' {
+        if ($script:flightStrips.Count -ne 9) { throw "flight strips: $($script:flightStrips.Count)" }
+        Strips-Sheet $script:flightStrips 'sheet-flights.png'
+    }
+    # The 25 sheet moves (48–72) with their seconds (an anchored one adds its 0.8 s glide). Window moves get a target.
+    $sheetMoves = [ordered]@{ HighFive = 2.4; Tickle = 2.4; LeanIn = 3; WindowPeek = 5; WindowTop = 4; WindowFollow = 4; TapWindow = 3.6;
+        SweepTaskbar = 4.8; PeekStart = 5.7; ByClock = 9.8; Fetch = 3; Pose = 2.4; Letter = 3; RingBell = 3; Umbrella = 8; Charge = 3.6;
+        BatteryOut = 6.2; Party = 4; Teleport = 4; Stardust = 4; Pulse = 4; MoonTrail = 5; Bow = 3; HeartStars = 5; Meditate = 12 }
+    $script:moveStrips = @()
+    foreach ($k in $sheetMoves.Keys) {
+        Step "sheet move $k (strip)" {
+            $margs = '{"kind":"' + $k + '"'
+            if ($k -eq 'WindowPeek') { $margs += ',"tx":"1100","ty":"420"' }
+            if ($k -in @('LeanIn', 'TapWindow', 'Tickle', 'HighFive')) { $margs += ',"side":"-1"' }
+            $margs += '}'
+            $script:moveStrips += @(Move-Strip $k $sheetMoves[$k] ('{"type":"cmd","name":"motion","args":' + $margs + '}') 'sheet-move' 700 330 3.4 ($k -ne 'PeekStart'))[-1]
+        }
+    }
+    Step 'sheet moves: one sheet of every strip; she is back, upright and opaque' {
+        if ($script:moveStrips.Count -ne 25) { throw "move strips: $($script:moveStrips.Count)" }
+        Strips-Sheet $script:moveStrips[0..12] 'sheet-moves-1.png'
+        Strips-Sheet $script:moveStrips[13..24] 'sheet-moves-2.png'
+        $soul = Kv 'debug-soul'
+        Write-Host "    soul after the moves: $($soul | ConvertTo-Json -Compress)"
     }
     Step 'no hello in test mode unless asked' {
         Stop-Engine
@@ -4416,6 +4527,49 @@ function Stage-Settings {
         SClick '#language-0'
         Wait-Settings '"language"\s*:\s*"auto"' 3000 'language back to Auto'
         Wait-Until { (SKv 'state').dir -eq 'rtl' } 2000 'the page is not right-to-left again'
+    }
+    # ---- 0.25: «عنك» his birthday; bug 23 one card width; bug 21 truthful lines ----
+    Step '0.25: «عنك» birthday (day and month), saved as MM-DD; cleared with —' {
+        SNav 'you'
+        Wait-Until { (SText '#birthday-label') -ne '' } 3000 'the birthday row'
+        SOk 'eval' ('{"code64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("(() => { const d = document.querySelector('#birthday-day'); d.value = '7'; d.dispatchEvent(new Event('change')); const m = document.querySelector('#birthday-month'); m.value = '4'; m.dispatchEvent(new Event('change')); document.querySelector('#birthday').scrollIntoView({ block: 'center' }); return true; })()")) + '"}')
+        Wait-Settings '"userBirthday"\s*:\s*"04-07"' 3000 'birthday 04-07'
+        Start-Sleep -Milliseconds 400
+        Capture 'app-you-birthday'
+        SOk 'eval' ('{"code64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("(() => { const d = document.querySelector('#birthday-day'); d.value = ''; d.dispatchEvent(new Event('change')); const m = document.querySelector('#birthday-month'); m.value = ''; m.dispatchEvent(new Event('change')); return true; })()")) + '"}')
+        Wait-Settings '"userBirthday"\s*:\s*null' 3000 'birthday cleared'
+    }
+    Step '0.25 bug 23: «عام»''s card is as wide as a scrolling page''s' {
+        SNav 'general'
+        Start-Sleep -Milliseconds 300
+        $w1 = [double](Js "document.querySelector('#page .group').getBoundingClientRect().width")
+        SNav 'privacy'
+        Start-Sleep -Milliseconds 300
+        $w2 = [double](Js "document.querySelector('#page .group').getBoundingClientRect().width")
+        $scrolls = Js "(() => { const m = document.querySelector('.main'); return m.scrollHeight > m.clientHeight; })()"
+        Write-Host "    general card $w1 px, privacy card $w2 px (privacy scrolls: $scrolls)"
+        if ([math]::Abs($w1 - $w2) -gt 1) { throw "card widths differ: $w1 vs $w2" }
+        Capture 'app-general-width'
+    }
+    Step '0.25 bug 21: «الخصوصية» says what goes online, only when it does' {
+        SNav 'privacy'
+        $local = SText '#page .sub'
+        Write-Host "    privacy line (nothing online): $local"
+        if ($local -ne 'كل شي بيضل على جهازك.') { throw "privacy line: $local" }
+        Stop-SettingsApp
+        $before = Settings-Json
+        Write-Settings '{ "helloDone": true, "mindOnlineKeys": ["groq", "openrouter"], "mindOnlineConsent": true, "eyesOnlineModel": "google/gemini-2.5-flash" }'
+        Start-SettingsApp | Out-Null
+        SNav 'privacy'
+        $net = SText '#page .sub'
+        Write-Host "    privacy line (online parts): $net"
+        foreach ($w in @('العقل أونلاين', 'الصوت والسمع من Groq', 'الرؤية أونلاين')) { if (-not $net.Contains($w)) { throw "privacy line lacks $w" } }
+        Capture 'app-privacy-online'
+        SNav 'brain'
+        Capture 'app-brain-online'
+        Stop-SettingsApp
+        if ($before) { Write-Settings $before } else { Write-Settings '{ "helloDone": true }' }
+        Start-SettingsApp | Out-Null
     }
     # ---- The full settings stage (Task 8; spec §8): the tour, keyboard, two writers, without her, the unreadable file ----
     Step 'the tour: every page, light and dark' {

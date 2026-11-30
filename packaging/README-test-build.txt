@@ -1,5 +1,23 @@
-سَحَر · Sahar — نسخة تجريبية 0.24.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.25.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.25.0 «حياتها» — سحر صار عندها حياة 🌅🌧️🎂
+-------------------------------------------------
+- ٣٣ وجه جديد من رسماتك الأصلية: صباح الخير، الضهر، العصر، المغرب، نص الليل، بداية الأسبوع، الجمعة، الويكند، وساعة شغل
+  متواصلة (فخورة فيك). الضهر والعصر والمغرب بيمشوا مع أوقات صلاتك إذا حاطط مدينة.
+- الطقس بيبيّن على وجهها (إذا الطقس شغّال): مشمس، غايم، تلج، هوا قوي، عاصفة، حر، برد، وقوس قزح بعد المطر.
+- بتعرف شو عم تعمل: فيديو، لعبة أو قراية (من عيونها إذا شغّالة)، بودكاست، ولما الأغنية بتخلص بتشيل سماعاتها.
+- أيامكن: عيد ميلادك (حطّه بـ «شو فهمت عنك»، اليوم والشهر بس وإذا بدك)، رمضان كريم، الإفطار عالمغرب، السحور قبل الفجر
+  بشي ٤٥ دقيقة، العيدين (بالتقويم أم القرى)، راس السنة، يوم مهم (تذكير إلك اليوم)، سنة مع بعض، وأول تعارف.
+  كل وحدة مرة باليوم بس، وقلبها بيفرح فيها وبتنحنيلك.
+- ٢٥ حركة جديدة: هاي فايف ودغدغة ولما تحط الماوس فوقها؛ بتطل لما تسكّر نافذة، بتقعد فوق نافذة كبّرتها، بتلحق نافذة صغّرتها،
+  وبتدق عالنافذة لما في شي بدّو ياك؛ بتكنس التاسك بار، بتطل من زر ابدأ، بتختبي جنب الساعة؛ بتجيب التنزيل، بتتصوّر،
+  بتجيب رسالة، بترن الجرس، بتطير تحت المطر، بتتشحن، بتنام لما البطارية تخلص، بتحتفل لما Claude يخلّص، بتختفي وبتطلع
+  من مكان تاني، بتتفرّط نجوم، بتكبر وبتصغر «أنا هون»، بتلحق قمرها، بترسم قلب، وبتتأمّل وقت الأذان والقرآن.
+- طيراتها صارت متل رسماتك بالزبط، وحسب «قديش نشيطة»: الهادية بتطير على مهل، والنشيطة بتعمل كل الحركات.
+- وما بتتحرّك أبداً فوق فيديو أو شاشة كاملة أو وإنت عم تكتب، وما بتاخد ولا كبسة منك.
+- إصلاحات: «عقلي» و«الخصوصية» صاروا يقولوا الصح (إذا في عقل أونلاين أو Groq أو رؤية أونلاين بيقولوا هيك)؛ بطاقة «عام»
+  صار عرضها متل الباقي؛ وإذا خدمة الرسم مشغولة بتجرّب مرة تانية وبعدين بتقلّك إنها مشغولة وجرّب بعد شوي.
 
 شو الجديد بـ 0.24.0 — سحر صار إلها عيون 👀
 -------------------------------------------------
@@ -189,7 +207,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.24.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.25.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -223,7 +241,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  ١. ثبّتها من Sahar-Setup-0.24.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  ١. ثبّتها من Sahar-Setup-0.25.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   ٢. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   ٣. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   ٤. افتح «النماذج» وكبّس «نزّليه» (≈ ٥ غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -379,12 +397,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.24.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.25.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.24.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.25.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -439,8 +457,30 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.24.0 (Windows)
+Sahar — test build 0.25.0 (Windows)
 ==================================
+
+What's new in 0.25.0 "her life" — Sahar has a life 🌅🌧️🎂
+-------------------------------------------------
+- 33 new faces from your original sheets: good morning, noon, asr, maghrib, midnight, the week's start, Friday, the weekend,
+  and an hour of work in a row (proud of you). Noon, asr and maghrib follow your prayer times when a city is set.
+- The weather shows on her face (with her weather on): sunny, cloudy, snow, strong wind, a storm, heat, cold, and a rainbow
+  after the rain.
+- She knows what you're doing: a video, a game or reading (from her eyes, when they're on), a podcast, and when a song ends she
+  takes off her headphones.
+- Your days: your birthday (set it in «شو فهمت عنك», day and month only, if you like), Ramadan, iftar at maghrib, suhoor about
+  45 minutes before fajr, both Eids (Umm al-Qura calendar), New Year, a big day (your reminder today), a year together, and the
+  first hello. Each once a day; her heart is happy and she bows to you.
+- 25 new moves: a high five, tickles, leaning in when the pointer rests on her; she peeks where a window closed, sits on a
+  window you maximized, follows one you minimized, knocks on the window when something needs you; sweeps the taskbar, peeks
+  from Start, hides by the clock; carries the download, poses for the screenshot, brings the letter, rings the bell, flies
+  in the rain, charges, sleeps when the battery runs out, celebrates when Claude is done, teleports, scatters into stars,
+  pulses "I'm here", follows her moon, draws a heart, and meditates at the adhan and the Quran.
+- Her flights now follow your sheets exactly, by activity level: calm flies gently, lively does every move.
+- She never moves over a video, a full screen or while you type, and never takes a click from you.
+- Fixes: «عقلي» and the privacy page now tell the truth (they name the online brain, Groq or online vision when they're on);
+  the «عام» card is as wide as the others; when the drawing service is busy she tries once more, then says it's busy and to
+  try later.
 
 What's new in 0.24.0 — Sahar has eyes 👀
 -------------------------------------------------
@@ -619,7 +659,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.24.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.25.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -779,11 +819,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.24.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.25.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.24.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.25.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".
