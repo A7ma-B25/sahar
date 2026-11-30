@@ -16,6 +16,31 @@ public static class DataEraser
     /// <summary>The Mind's personal folder inside her data folder (spec 0.14 §7.8).</summary>
     public const string MindFolder = "mind";
 
+    /// <summary>0.26: her inner life's folder (the diary's own box inside it, and her own things).</summary>
+    public const string LifeFolder = "life";
+
+    /// <summary>
+    /// «انسي كل شي» (spec §7.8; owner 30/11, 0.26): erases what is about him — her memory of him (the mind box) and the
+    /// diary she wrote from his days (its own box) — each key first, then its files. What she acquired herself (the life
+    /// box: «شو تغيّر فيني», and from 0.27 her skills, library and looks) is never touched. The diary then starts again
+    /// with a first page dated today holding one fixed line, written here (never by the model).
+    /// </summary>
+    public static void ForgetAll(string mindFolder, string lifeFolder, DateTimeOffset now, bool english,
+        Sahar.Core.Mind.Memory.IKeyWrap wrap, Action<string>? deleting = null)
+    {
+        Shred(new Sahar.Core.Mind.Memory.SecretBox(mindFolder, wrap), deleting);
+        var diary = Sahar.Core.Mind.Life.JournalStore.DiaryFolder(lifeFolder);
+        Shred(new Sahar.Core.Mind.Memory.SecretBox(diary, wrap), deleting);
+        Sahar.Core.Mind.Life.JournalStore.Open(lifeFolder, wrap).NewBook(DateOnly.FromDateTime(now.DateTime), now, english);
+    }
+
+    private static void Shred(Sahar.Core.Mind.Memory.SecretBox box, Action<string>? deleting)
+    {
+        if (deleting is not null) box.Deleting += deleting;
+        try { box.ForgetAll(); }
+        catch (Sahar.Core.Mind.Memory.MindStoreException) { Sahar.Core.Mind.Memory.SecretBox.Shred(box.Folder, deleting); }   // busy: shred without the lock (the Mind is stopped)
+    }
+
     public static EraseReport Erase(string folder, IEnumerable<string> keep, Action<string>? delete = null)
     {
         var kept = new HashSet<string>(keep, StringComparer.OrdinalIgnoreCase) { PendingMarker };
@@ -83,6 +108,13 @@ public static class DataEraser
         if (Directory.Exists(entry) && string.Equals(Path.GetFileName(entry), MindFolder, StringComparison.OrdinalIgnoreCase))
         {
             // The key goes first: whatever stays behind (a file in use) can never be opened again.
+            Sahar.Core.Mind.Memory.SecretBox.Shred(entry, deleting);
+            if (!Directory.Exists(entry)) return;
+        }
+        if (Directory.Exists(entry) && string.Equals(Path.GetFileName(entry), LifeFolder, StringComparison.OrdinalIgnoreCase))
+        {
+            // 0.26: the diary's key and pages first, then her own box, each key first.
+            Sahar.Core.Mind.Memory.SecretBox.Shred(Sahar.Core.Mind.Life.JournalStore.DiaryFolder(entry), deleting);
             Sahar.Core.Mind.Memory.SecretBox.Shred(entry, deleting);
             if (!Directory.Exists(entry)) return;
         }

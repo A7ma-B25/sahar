@@ -26,6 +26,13 @@ public sealed class JournalStore(ISecretBox diary, ISecretBox life)
     public const int NotesPerDay = 3;
     public const string NewBookArabic = "بلّشت دفتر جديد اليوم.", NewBookEnglish = "I started a new diary today.";
 
+    /// <summary>The diary's own box inside her life folder (<c>life\journal</c>).</summary>
+    public static string DiaryFolder(string lifeFolder) => Path.Combine(lifeFolder, "journal");
+
+    /// <summary>Her diary and her life box under <paramref name="lifeFolder"/> (%AppData%\Sahar\life in production).</summary>
+    public static JournalStore Open(string lifeFolder, IKeyWrap wrap) =>
+        new(new SecretBox(DiaryFolder(lifeFolder), wrap), new SecretBox(lifeFolder, wrap));
+
     private static string Name(DateOnly day) => DayPrefix + day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>Her page for the day, with the review's summary. False when that day already has a page (never

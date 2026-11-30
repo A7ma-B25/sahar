@@ -239,7 +239,8 @@ export async function render({ S, tx, set, ask, render: rerender }) {
       document.getElementById('forget-ask')?.focus();
     }, { id: 'forget-yes' });
     forget.replaceChildren(h('div', { class: 'row', role: 'group', 'aria-label': tx('youForget') },
-      h('span', { class: 'label-col' }, h('span', { class: 'label', text: tx('confirmTitle') }), h('span', { class: 'desc pr', text: tx('youForgetConfirm') })),
+      h('span', { class: 'label-col' }, h('span', { class: 'label', text: tx('confirmTitle') }), h('span', { class: 'desc pr', text: tx('youForgetConfirm') }),
+        h('span', { class: 'desc pr', id: 'forget-diary', text: tx('youForgetDiary') })),   // 0.26 (owner 30/11): the diary goes too
       h('span', { class: 'btn-row' }, yes, ghost(tx('no'), () => { forgetAsk(); document.getElementById('forget-ask')?.focus(); }, { id: 'forget-no' }))));
     yes.focus();
   }

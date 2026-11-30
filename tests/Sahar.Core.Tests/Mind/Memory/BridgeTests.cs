@@ -221,6 +221,36 @@ public sealed class BridgeTests : IDisposable
     }
 
     [Fact]
+    public async Task Forget_Bridge_ErasesTheDiaryToo()
+    {
+        // 0.26 (owner 30/11): «انسي كل شي» takes the diary she wrote from his days, and starts a new first page.
+        var life = Path.Combine(_dir, "life");
+        var j = new Sahar.Core.Mind.Life.JournalStore(new SecretBox(Sahar.Core.Mind.Life.JournalStore.DiaryFolder(life), KeyWrap.Default), new SecretBox(life, KeyWrap.Default));
+        Assert.True(j.Write(new DateOnly(2026, 1, 1), new Sahar.Core.Mind.Life.JournalOut("صفحة", "", []), _now, false));
+        var (ok, body) = await Ask("mind-forget");
+        Assert.True(ok);
+        Assert.True(body.GetProperty("diary").GetBoolean());
+        var after = new Sahar.Core.Mind.Life.JournalStore(new SecretBox(Sahar.Core.Mind.Life.JournalStore.DiaryFolder(life), KeyWrap.Default), new SecretBox(life, KeyWrap.Default));
+        Assert.Null(after.Day(new DateOnly(2026, 1, 1)));
+        Assert.Equal(Sahar.Core.Mind.Life.JournalStore.NewBookArabic, after.Day(DateOnly.FromDateTime(_now.DateTime))!.Opening);
+    }
+
+    [Fact]
+    public void EraseAll_ShredsTheLifeBoxesKeyFirst()
+    {
+        var roaming = Path.Combine(_dir, "roaming");
+        var life = Path.Combine(roaming, "life");
+        new SecretBox(Sahar.Core.Mind.Life.JournalStore.DiaryFolder(life), new TestKeyWrap()).Write("day-2026-01-01", Encoding.UTF8.GetBytes("x"));
+        new SecretBox(life, new TestKeyWrap()).Write("budget", Encoding.UTF8.GetBytes("x"));
+        var order = new List<string>();
+        Assert.Equal(1, DataEraser.EraseAll(roaming, order.Add));
+        Assert.Equal(SecretBox.KeyFile, order[0]);                        // the diary's key, before its pages
+        Assert.Equal("day-2026-01-01.enc", order[1]);
+        Assert.Equal(SecretBox.KeyFile, order[2]);                        // then her own box, key first
+        Assert.Empty(Directory.EnumerateFileSystemEntries(roaming));
+    }
+
+    [Fact]
     public void EraseAll_ShredsTheMindFolderKeyFirst()
     {
         var roaming = Path.Combine(_dir, "roaming");

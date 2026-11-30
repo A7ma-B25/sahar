@@ -21,6 +21,9 @@ public static partial class MindBridges
 /// </summary>
 public sealed class MemoryBridge(string personal, string models, string runtime, MindBridgeContext ctx, Func<TimeSpan, Task>? waitMindGone = null)
 {
+    /// <summary>0.26: her life folder sits beside the mind folder (%AppData%\Sahar\life).</summary>
+    private readonly string _life = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(personal))!, DataEraser.LifeFolder);
+
     public void Register(Dictionary<string, MindBridges.Handler> t)
     {
         t.Add("mind-profile", _ => Ok(Profile));
@@ -209,14 +212,16 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
     }
 
     /// <summary>«انسي كل شي» (spec §7.8): the key first, then the mind folder; settings and notes stay, and the
-    /// downloaded model too unless he asks (it holds nothing about him). She is told, so she stops the Mind and says so.</summary>
+    /// downloaded model too unless he asks (it holds nothing about him). 0.26 (owner 30/11): the diary goes too and starts
+    /// a new first page; what she acquired herself stays (<see cref="DataEraser.ForgetAll"/>). She is told, so she stops
+    /// the Mind and says so.</summary>
     private async Task<MindBridgeReply> Forget(JsonElement r)
     {
         // The Mind first (review B2): told to quit, then waited for, so no turn in flight writes after the shred (and a
         // store that saw the old key never makes a new one anyway).
         await ctx.Engine.CommandAsync("mind-stop", null);
         await (waitMindGone ?? WaitMindGone)(TimeSpan.FromSeconds(5));
-        Store().ForgetAll();
+        DataEraser.ForgetAll(personal, _life, ctx.Now(), Settings().Language == UiLanguage.English, KeyWrap.Default);
         bool model = r.ValueKind == JsonValueKind.Object && r.TryGetProperty("model", out var m) && m.ValueKind == JsonValueKind.True;
         if (model)
             foreach (var folder in new[] { models, runtime })
@@ -228,6 +233,7 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         {
             w.WriteBoolean("told", said is not null);
             w.WriteBoolean("model", model);
+            w.WriteBoolean("diary", true);
             if (!gone) w.WriteString("error", "in-use");
         });
     }

@@ -17,6 +17,10 @@ public static class MindPaths
     /// box beside her mind's (%AppData%\Sahar\voice).</summary>
     public static string Voice => Home is { } h ? Path.Combine(h, "voice")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sahar", "voice");
+    /// <summary>0.26 her inner life (personal, encrypted, never online): the diary's own box (<c>life\journal</c>) and her
+    /// own things beside it (%AppData%\Sahar\life).</summary>
+    public static string Life => Home is { } h ? Path.Combine(h, "life")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sahar", "life");
     /// <summary>0.23 her ear's model files (not personal; downloaded on first use): %LocalAppData%\Sahar\ear.</summary>
     public static string Ear => Home is { } h ? Path.Combine(h, "ear")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sahar", "ear");
