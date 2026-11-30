@@ -23,7 +23,7 @@ public sealed class SituationRulesTests
         ClaudeWorking = 1, ClaudeWaiting = 2,
         Weather = "rain-soon",
         BatteryPercent = 15, Charging = false, HasBattery = true,
-        Mood = "focus", HerLinesToday = 4,
+        Feelings = "فرح 0.6، فضول 0.4 · مزاج: مبسوطة ونشيطة · بدها: قرب منه", HerLinesToday = 4, Topic = "ask",
     };
 
     [Fact]
@@ -43,7 +43,8 @@ public sealed class SituationRulesTests
         Assert.Equal((1, 2), (s.ClaudeWorking, s.ClaudeWaiting));
         Assert.Equal("rain-soon", s.Weather);
         Assert.Equal("low", s.Battery);
-        Assert.Equal("focus", s.Mood);
+        Assert.Equal("فرح 0.6، فضول 0.4 · مزاج: مبسوطة ونشيطة · بدها: قرب منه", s.Feelings);   // 0.22: her heart, not a fixed mood
+        Assert.Equal("ask", s.Topic);
         Assert.Equal(4, s.HerLinesToday);
     }
 

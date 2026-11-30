@@ -27,7 +27,10 @@ public sealed record SituationInputs(DateTimeOffset Now)
     public int BatteryPercent { get; init; } = 100;
     public bool Charging { get; init; }
     public bool HasBattery { get; init; }
-    public string Mood { get; init; } = "calm";
+    /// <summary>0.22: <c>HeartView.Feelings</c>.</summary>
+    public string Feelings { get; init; } = "هادية";
+    /// <summary>0.22: the heart's initiative topic (initiative turns only).</summary>
+    public string? Topic { get; init; }
     public int HerLinesToday { get; init; }
 }
 
@@ -57,7 +60,7 @@ public static class SituationRules
             ClaudeWorking: i.ClaudeWorking, ClaudeWaiting: i.ClaudeWaiting,
             Weather: s.WeatherEnabled ? i.Weather : null,
             Battery: !i.HasBattery ? "ok" : i.Charging ? "charging" : i.BatteryPercent < 20 ? "low" : "ok",
-            Mood: i.Mood, HerLinesToday: i.HerLinesToday);
+            Feelings: i.Feelings, HerLinesToday: i.HerLinesToday, Topic: i.Topic);
     }
 
     private static bool Blocked(SituationInputs i, SaharSettings s)

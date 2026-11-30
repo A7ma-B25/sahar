@@ -125,7 +125,9 @@ public static class PromptBuilder
         if (personal.Length > 0) b.AppendLine(Data("شو بعرف عنه (مؤكّد)", Clip(personal, PersonalTokens * 3)));
         b.Append(source switch
         {
-            "initiative" => "[مبادرة] ما حكى شي. إذا في شي مفيد عنه هلق قوليه بجملة قصيرة، وإلا خلّي say فاضي.",
+            "initiative" => "[مبادرة] ما حكى شي. إذا في شي مفيد عنه هلق قوليه بجملة قصيرة، وإلا خلّي say فاضي."
+                // 0.22 heart §6: the heart proposes the topic (the gate already decided she may talk).
+                + (situation?.Topic is { Length: > 0 } topic ? " إذا حكيتي، قلبك بيقترح: " + Quote(topic) + "." : ""),
             "routine" => "[روتين] شي أكّده هو قبل. اعمليه إذا لسا بوقته.",
             "reflect" => "[تفكير بالليل] اقتراحات بس.",
             _ => Quote(line ?? ""),
