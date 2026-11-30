@@ -37,6 +37,9 @@ public static class Showcase
         // 0.22 H2: the heart's faces (the owner's sheets, their own names).
         "بتحبك", "زعلانة", "ضجرانة", "متفاجئة", "خايفة", "فخورة فيك", "خجلانة", "عم تضحك", "بتغمزلك", "بتفكّر", "عم تغني",
         "رجعت بعد غياب", "قلقانة عليك",
+        // 0.22 her work states (sheet E2 #26–35, as hers).
+        "بتفكّر بشغلة", "كتبت كود", "فتحت ملف", "عم تبحث بالويب", "عم تشغّل أداة", "طوّلت كتير", "عندها سؤال إلك",
+        "خلّصت مهمة كبيرة", "وقفت بنص الشغل", "شغلة جديدة",
     ];
 
     private static readonly Dictionary<FlightPattern, string> FlightNames = new()

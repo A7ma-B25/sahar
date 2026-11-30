@@ -6,16 +6,16 @@ namespace Sahar.Core.Tests.Expressions;
 public class ExpressionCatalogTests
 {
     [Fact]
-    public void Catalog_Has43_UniqueIdsAndKeys()   // 0.22 H2: the 30, then 13 heart faces
+    public void Catalog_Has53_UniqueIdsAndKeys()   // 0.22: the 30, 13 heart faces, 10 work states
     {
-        Assert.Equal(43, ExpressionCatalog.All.Count);
-        Assert.Equal(43, ExpressionCatalog.All.Select(x => x.Id).Distinct().Count());
-        Assert.Equal(43, ExpressionCatalog.All.Select(x => x.Key).Distinct().Count());
+        Assert.Equal(53, ExpressionCatalog.All.Count);
+        Assert.Equal(53, ExpressionCatalog.All.Select(x => x.Id).Distinct().Count());
+        Assert.Equal(53, ExpressionCatalog.All.Select(x => x.Key).Distinct().Count());
     }
 
     [Fact]
-    public void Catalog_Ids_Are_0_To_42() =>
-        Assert.Equal(Enumerable.Range(0, 43), ExpressionCatalog.All.Select(x => x.Id).Order());
+    public void Catalog_Ids_Are_0_To_52() =>
+        Assert.Equal(Enumerable.Range(0, 53), ExpressionCatalog.All.Select(x => x.Id).Order());
 
     /// <summary>0.22 H2: the owner's sheets E4 #77–85, 89, 90, 100 and E3 #60, part for part (tools/art/test_export_rig
     /// checks the drawing against the sheets' fragments).</summary>
@@ -38,7 +38,7 @@ public class ExpressionCatalogTests
             ("missed-you", Mood.Love, Eyes.Heart, Mouth.Grin, "🤗", Extras.Hearts),
             ("worried", Mood.Alert, Eyes.Worried, Mouth.Wobble, "🧘", Extras.Sweat),
         ];
-        Assert.Equal(want.Select(w => w.Key), ExpressionCatalog.All.Where(x => x.Id >= 30).OrderBy(x => x.Id).Select(x => x.Key));
+        Assert.Equal(want.Select(w => w.Key), ExpressionCatalog.All.Where(x => x.Id is >= 30 and < 43).OrderBy(x => x.Id).Select(x => x.Key));
         foreach (var w in want)
         {
             var p = ExpressionCatalog.Get(w.Key);
@@ -60,7 +60,8 @@ public class ExpressionCatalogTests
         new[] { "music", "claude-working", "claude-permission", "claude-done", "timer-done", "celebrate", "rain",
                 "battery-low", "charging", "download", "sleep", "back", "notification", "dnd", "offline", "online",
                 "screenshot", "copied", "reminder", "error", "hot", "poked", "dragged", "break", "late-night", "quran", "dizzy", "sick", "angry",
-                "loves-you", "sad", "bored", "surprised", "scared", "proud", "shy", "laughing", "wink", "thinking", "singing", "missed-you", "worried" },
+                "loves-you", "sad", "bored", "surprised", "scared", "proud", "shy", "laughing", "wink", "thinking", "singing", "missed-you", "worried",
+                "work-thinking", "work-wrote", "work-reading", "work-searching", "work-running", "work-long", "work-asking", "work-done", "work-stopped", "work-new" },
         ExpressionCatalog.All.Where(x => x.Id > 0).OrderBy(x => x.Id).Select(x => x.Key));
 
     [Fact]

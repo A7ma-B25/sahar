@@ -471,5 +471,115 @@
   "orbTop": "#FFE9DD",
   "orbBottom": "#E07A52",
   "extras": "Sweat"
+ },
+ {
+  "id": 43,
+  "key": "work-thinking",
+  "mood": "Focus",
+  "eyes": "Up",
+  "mouth": "Flat",
+  "orbGlyph": "💭",
+  "orbTop": "#8C92D8",
+  "orbBottom": "#232860",
+  "extras": "None"
+ },
+ {
+  "id": 44,
+  "key": "work-wrote",
+  "mood": "Focus",
+  "eyes": "Open",
+  "mouth": "Smile",
+  "orbGlyph": "💻",
+  "orbTop": "#8C92D8",
+  "orbBottom": "#232860",
+  "extras": "None"
+ },
+ {
+  "id": 45,
+  "key": "work-reading",
+  "mood": "Calm",
+  "eyes": "Look",
+  "mouth": "Smile",
+  "orbGlyph": "📄",
+  "orbTop": "#E3EEFB",
+  "orbBottom": "#3E5A86",
+  "extras": "None"
+ },
+ {
+  "id": 46,
+  "key": "work-searching",
+  "mood": "Focus",
+  "eyes": "Look",
+  "mouth": "Flat",
+  "orbGlyph": "🔎",
+  "orbTop": "#E3EEFB",
+  "orbBottom": "#3E5A86",
+  "extras": "None"
+ },
+ {
+  "id": 47,
+  "key": "work-running",
+  "mood": "Focus",
+  "eyes": "Focus",
+  "mouth": "Flat",
+  "orbGlyph": "⌨️",
+  "orbTop": "#8C92D8",
+  "orbBottom": "#232860",
+  "extras": "None"
+ },
+ {
+  "id": 48,
+  "key": "work-long",
+  "mood": "Sleepy",
+  "eyes": "Half",
+  "mouth": "Flat",
+  "orbGlyph": "⏳",
+  "orbTop": "#FFF4D2",
+  "orbBottom": "#D9A23A",
+  "extras": "None"
+ },
+ {
+  "id": 49,
+  "key": "work-asking",
+  "mood": "Alert",
+  "eyes": "Wide",
+  "mouth": "O",
+  "orbGlyph": "💬",
+  "orbTop": "#FFE9DD",
+  "orbBottom": "#E07A52",
+  "extras": "None"
+ },
+ {
+  "id": 50,
+  "key": "work-done",
+  "mood": "Excited",
+  "eyes": "Sparkle",
+  "mouth": "Grin",
+  "orbGlyph": "🏆",
+  "orbTop": "#FFF4D2",
+  "orbBottom": "#D9A23A",
+  "extras": "Confetti"
+ },
+ {
+  "id": 51,
+  "key": "work-stopped",
+  "mood": "Alert",
+  "eyes": "Worried",
+  "mouth": "Wobble",
+  "orbGlyph": "⏸️",
+  "orbTop": "#FFE9DD",
+  "orbBottom": "#E07A52",
+  "extras": "None"
+ },
+ {
+  "id": 52,
+  "key": "work-new",
+  "mood": "Happy",
+  "eyes": "Happy",
+  "mouth": "Grin",
+  "orbGlyph": "✨",
+  "orbTop": "#E6E0FF",
+  "orbBottom": "#2A1C66",
+  "extras": "None"
  }
 ]

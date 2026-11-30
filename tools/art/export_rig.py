@@ -143,6 +143,18 @@ EXPR = [
     (40, "singing", "Happy", "Closed", "Sing", "🎤", "#F2E4F7", "#5A2468", ["Notes"]),          # 90 عم تغني
     (41, "missed-you", "Love", "Heart", "Grin", "🤗", "#FFEAF0", "#D25A7A", ["Hearts"]),        # 100 رجعت بعد غياب
     (42, "worried", "Alert", "Worried", "Wobble", "🧘", "#FFE9DD", "#E07A52", ["Sweat"]),       # 60 ساعتين بلا استراحة (قلقانة عليك)
+    # 0.22 her own work states (for Mark I): the owner's sheet E2 #26–35, drawn for Claude Code, built as HER states
+    # (Core WorkState / WorkFaces). The existing Claude Code activity faces (claude-*) stay as they are.
+    (43, "work-thinking", "Focus", "Up", "Flat", "💭", "#8C92D8", "#232860", []),               # 26 بتفكّر
+    (44, "work-wrote", "Focus", "Open", "Smile", "💻", "#8C92D8", "#232860", []),               # 27 كتبت كود / ملف
+    (45, "work-reading", "Calm", "Look", "Smile", "📄", "#E3EEFB", "#3E5A86", []),              # 28 فتحت ملف
+    (46, "work-searching", "Focus", "Look", "Flat", "🔎", "#E3EEFB", "#3E5A86", []),            # 29 عم تبحث بالويب
+    (47, "work-running", "Focus", "Focus", "Flat", "⌨️", "#8C92D8", "#232860", []),             # 30 عم تشغّل أداة
+    (48, "work-long", "Sleepy", "Half", "Flat", "⏳", "#FFF4D2", "#D9A23A", []),                # 31 طوّلت كتير
+    (49, "work-asking", "Alert", "Wide", "O", "💬", "#FFE9DD", "#E07A52", []),                  # 32 عندها سؤال إلك
+    (50, "work-done", "Excited", "Sparkle", "Grin", "🏆", "#FFF4D2", "#D9A23A", ["Confetti"]),  # 33 خلّصت مهمة كبيرة
+    (51, "work-stopped", "Alert", "Worried", "Wobble", "⏸️", "#FFE9DD", "#E07A52", []),         # 34 وقفت بنص الشغل
+    (52, "work-new", "Happy", "Happy", "Grin", "✨", "#E6E0FF", "#2A1C66", []),                 # 35 شغلة جديدة
 ]
 
 def expressions():

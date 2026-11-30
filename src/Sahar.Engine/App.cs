@@ -1108,6 +1108,17 @@ internal sealed unsafe class App
                 lifeDirector.ShowHeart();
                 return new PipeReply(true, HeartTestLine(lifeDirector, sahar, _state.Expression, director));
             });
+            // 0.22: her own work states (Mark I will drive them): state=<thinking|wrote|…|new> shows its face; state=none
+            // gives her face back. Test mode only; nothing in her brain or the agent flow calls it.
+            pipe.Register("work-state", r =>
+            {
+                var wire = r.Args?.GetValueOrDefault("state");
+                if (wire == "none") { Express("", false); return new PipeReply(true, State: _state.Snapshot()); }
+                if (Sahar.Core.Expressions.WorkFaces.Parse(wire) is not { } ws) return new PipeReply(false, "unknown work state");
+                revert.Stop();
+                Show(Sahar.Core.Expressions.WorkFaces.For(ws));
+                return new PipeReply(true, State: _state.Snapshot());
+            });
             pipe.Register("heart-post", r =>
             {
                 if (r.Args?.GetValueOrDefault("name") is not { Length: > 0 and <= 40 } name || !Sahar.Core.Heart.Appraisal.Default.Knows(name))

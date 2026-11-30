@@ -264,7 +264,7 @@ public sealed class HeartTests : IDisposable
     public void View_Face_OnlyAboveThreshold_FromTheExisting30()
     {
         var keys = ExpressionCatalog.All.Select(e => e.Key).ToHashSet();
-        Assert.Equal(43, keys.Count);
+        Assert.Equal(53, keys.Count);
         foreach (var f in Enum.GetValues<Feeling>()) Assert.Contains(HeartView.FaceFor(f), keys);
         foreach (var f in Enum.GetValues<Feeling>()) Assert.False(Sahar.Core.Life.AttentionPacer.NeedsYou(HeartView.FaceFor(f)), f.ToString());
         var h = New();

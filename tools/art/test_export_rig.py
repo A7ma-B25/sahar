@@ -60,7 +60,7 @@ class ExportTests(unittest.TestCase):
         eyes = set(core_enum("src/Sahar.Core/Expressions/Expression.cs", "Eyes"))
         mouths = set(core_enum("src/Sahar.Core/Expressions/Expression.cs", "Mouth"))
         self.assertEqual(list(range(len(self.exprs))), [e["id"] for e in self.exprs])
-        self.assertEqual(43, len(self.exprs))   # 0.22 H2: 13 heart faces after the 30
+        self.assertEqual(53, len(self.exprs))   # 0.22: 13 heart faces, then 10 work states, after the 30
         self.assertEqual(len(self.exprs), len({e["key"] for e in self.exprs}))
         for e in self.exprs:
             self.assertIn(e["mood"], moods, e["key"])
@@ -138,7 +138,7 @@ class HeartFacesTests(unittest.TestCase):
     def test_each_heart_face_is_its_sheet_part_for_part(self):
         names = {v: k for k, v in E.palette_names().items()}
         by_key = {e[1]: e for e in E.EXPR}
-        self.assertEqual(list(self.SHEET), [e[1] for e in E.EXPR[30:]])
+        self.assertEqual(list(self.SHEET), [e[1] for e in E.EXPR[30:43]])
         for key, (face, body) in self.SHEET.items():
             _, _, mood, eyes, mouth, *_ = by_key[key]
             self.assertEqual(E.shapes(face), E.shapes(D.eyes(E.EYES[eyes]) + D.mouth(E.MOUTHS[mouth])), key)
@@ -148,4 +148,38 @@ class HeartFacesTests(unittest.TestCase):
     def test_the_first_30_are_unchanged(self):
         self.assertEqual(["idle", "music"], [e[1] for e in E.EXPR[:2]])
         self.assertEqual("angry", E.EXPR[29][1])
-        self.assertEqual(list(range(43)), [e[0] for e in E.EXPR])
+        self.assertEqual(list(range(53)), [e[0] for e in E.EXPR])
+
+
+class WorkFacesTests(unittest.TestCase):
+    """0.22: her own work states (Mark I) are the owner's sheet E2 #26–35, part for part: face (eyes then mouth), body
+    stops (top/mid/bottom), and the moon's glyph with its two colours — copied from the sheet."""
+    LOOK = '<ellipse cx="100" cy="124" rx="9" ry="11" fill="#2A2350"/><ellipse cx="140" cy="124" rx="9" ry="11" fill="#2A2350"/><circle cx="103" cy="119" r="3.4" fill="#FFFFFF"/><circle cx="143" cy="119" r="3.4" fill="#FFFFFF"/>'
+    SHEET = {
+        "work-thinking": ('<ellipse cx="100" cy="124" rx="9" ry="11" fill="#2A2350"/><ellipse cx="140" cy="124" rx="9" ry="11" fill="#2A2350"/><circle cx="104" cy="116" r="3.6" fill="#FFFFFF"/><circle cx="144" cy="116" r="3.6" fill="#FFFFFF"/><path d="M115 142 h10" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/>', ("#FFFFFF", "#EAF2FF", "#AFC9F2"), ("💭", "#8C92D8", "#232860")),
+        "work-wrote": (LOOK + '<circle cx="97" cy="129" r="1.6" fill="#FFFFFF" opacity="0.8"/><circle cx="137" cy="129" r="1.6" fill="#FFFFFF" opacity="0.8"/><path d="M114 141 q6 4.5 12 0" fill="none" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/>', ("#FFFFFF", "#EAF2FF", "#AFC9F2"), ("💻", "#8C92D8", "#232860")),
+        "work-reading": (LOOK + '<path d="M114 141 q6 4.5 12 0" fill="none" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/>', ("#FFFFFF", "#F1ECFF", "#CBC1F0"), ("📄", "#E3EEFB", "#3E5A86")),
+        "work-searching": (LOOK + '<path d="M115 142 h10" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/>', ("#FFFFFF", "#EAF2FF", "#AFC9F2"), ("🔎", "#E3EEFB", "#3E5A86")),
+        "work-running": ('<ellipse cx="100" cy="126" rx="8" ry="8" fill="#2A2350"/><ellipse cx="140" cy="126" rx="8" ry="8" fill="#2A2350"/><circle cx="103" cy="123" r="2.6" fill="#FFFFFF"/><circle cx="143" cy="123" r="2.6" fill="#FFFFFF"/><path d="M90 111 l17 3 M150 111 l-17 3" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/><path d="M115 142 h10" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/>', ("#FFFFFF", "#EAF2FF", "#AFC9F2"), ("⌨️", "#8C92D8", "#232860")),
+        "work-long": ('<path d="M91 122 h18 M131 122 h18" stroke="#2A2350" stroke-width="3" stroke-linecap="round"/><path d="M92 123 a8 6 0 0 0 16 0 Z M132 123 a8 6 0 0 0 16 0 Z" fill="#2A2350"/><path d="M115 142 h10" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/>', ("#E9E6F7", "#C9C3E6", "#8E88B8"), ("⏳", "#FFF4D2", "#D9A23A")),
+        "work-asking": ('<ellipse cx="100" cy="124" rx="10.5" ry="13" fill="#2A2350"/><ellipse cx="140" cy="124" rx="10.5" ry="13" fill="#2A2350"/><circle cx="104" cy="118" r="4" fill="#FFFFFF"/><circle cx="144" cy="118" r="4" fill="#FFFFFF"/><ellipse cx="120" cy="142" rx="3.5" ry="4" fill="#2A2350"/>', ("#FFFFFF", "#FFF0E6", "#FFC7A6"), ("💬", "#FFE9DD", "#E07A52")),
+        "work-done": ('<ellipse cx="100" cy="124" rx="10" ry="12" fill="#2A2350"/><ellipse cx="140" cy="124" rx="10" ry="12" fill="#2A2350"/><path d="M103 113 l1.6 4 l4 1.6 l-4 1.6 l-1.6 4 l-1.6 -4 l-4 -1.6 l4 -1.6Z M143 113 l1.6 4 l4 1.6 l-4 1.6 l-1.6 4 l-1.6 -4 l-4 -1.6 l4 -1.6Z" fill="#FFFFFF"/><path d="M111 139 q9 10 18 0 Z" fill="#2A2350"/>', ("#FFFFFF", "#FFF6DE", "#FFD889"), ("🏆", "#FFF4D2", "#D9A23A")),
+        "work-stopped": ('<ellipse cx="100" cy="126" rx="8.5" ry="10" fill="#2A2350"/><ellipse cx="140" cy="126" rx="8.5" ry="10" fill="#2A2350"/><circle cx="103" cy="122" r="3" fill="#FFFFFF"/><circle cx="143" cy="122" r="3" fill="#FFFFFF"/><path d="M90 110 l16 -5 M150 110 l-16 -5" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/><path d="M112 143 q4 -3 8 0 q4 3 8 0" fill="none" stroke="#2A2350" stroke-width="2.4" stroke-linecap="round"/>', ("#FFFFFF", "#FFF0E6", "#FFC7A6"), ("⏸️", "#FFE9DD", "#E07A52")),
+        "work-new": ('<path d="M91 127 q9 -10 18 0 M131 127 q9 -10 18 0" fill="none" stroke="#2A2350" stroke-width="4.2" stroke-linecap="round"/><path d="M111 139 q9 10 18 0 Z" fill="#2A2350"/>', ("#FFFFFF", "#FFF0EA", "#FFC9B5"), ("✨", "#E6E0FF", "#2A1C66")),
+    }
+
+    def test_each_work_face_is_its_sheet_part_for_part(self):
+        names = {v: k for k, v in E.palette_names().items()}
+        by_key = {e[1]: e for e in E.EXPR}
+        self.assertEqual(list(self.SHEET), [e[1] for e in E.EXPR[43:]])
+        for key, (face, body, orb) in self.SHEET.items():
+            _, _, mood, eyes, mouth, glyph, top, bottom, _ = by_key[key]
+            self.assertEqual(E.shapes(face), E.shapes(D.eyes(E.EYES[eyes]) + D.mouth(E.MOUTHS[mouth])), key)
+            m = D.MOODS[names[mood]]
+            self.assertEqual(body, (m["top"], m["mid"], m["bot"]), key)
+            self.assertEqual(orb, (glyph, top, bottom), key)
+
+    def test_claude_codes_own_faces_are_untouched(self):
+        by_key = {e[1]: e for e in E.EXPR}
+        self.assertEqual((2, "Focus", "Focus", "Flat", "•••"), (by_key["claude-working"][0], *by_key["claude-working"][2:6]))
+        self.assertEqual((4, "Happy", "Happy", "Grin", "✓"), (by_key["claude-done"][0], *by_key["claude-done"][2:6]))

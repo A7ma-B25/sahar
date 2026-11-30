@@ -89,6 +89,8 @@ $ExpressionKeys = @('music', 'claude-working', 'claude-permission', 'claude-done
     'battery-low', 'charging', 'download', 'sleep', 'back', 'notification', 'dnd', 'offline', 'online', 'screenshot',
     'copied', 'reminder', 'error', 'hot', 'poked', 'dragged', 'break', 'late-night', 'quran', 'dizzy', 'sick', 'angry')
 # 0.22 H2: the heart's 13 faces (ids 30–42; the owner's sheets E4 #77–85, 89, 90, 100 and E3 #60), in catalog order.
+# 0.22: her own work states (Core WorkState; sheet E2 #26–35), shown through the test pipe's work-state.
+$WorkStates = @('thinking', 'wrote', 'reading', 'searching', 'running', 'long', 'asking', 'done', 'stopped', 'new')
 $HeartFaceKeys = @('loves-you', 'sad', 'bored', 'surprised', 'scared', 'proud', 'shy', 'laughing', 'wink', 'thinking', 'singing',
     'missed-you', 'worried')
 
@@ -460,6 +462,33 @@ function Stage-Gallery {
     Step 'heart faces contact sheet' {
         if ($script:heartTiles.Count -ne 13) { throw "heart face tiles: $($script:heartTiles.Count)" }
         Contact-Sheet $script:heartTiles 5 260 (Join-Path $Out 'gallery-heart.png')
+    }
+    # 0.22: her 10 work states through the work-state door (each its sheet face, E2 #26–35), then one contact sheet.
+    $workDir = Join-Path $Out 'gallery-work'
+    New-Item -ItemType Directory -Force -Path $workDir | Out-Null
+    $script:workTiles = @()
+    for ($i = 0; $i -lt $WorkStates.Count; $i++) {
+        $ws = $WorkStates[$i]
+        $n = '{0:D2}-{1}' -f ($i + 26), $ws
+        Step "work state $n" {
+            $r = Send ('{"type":"cmd","name":"work-state","args":{"state":"' + $ws + '"}}')
+            if (-not $r.ok) { throw "work-state $ws not ok: $($r.error)" }
+            Start-Sleep -Milliseconds 900
+            $st = (Send '{"type":"cmd","name":"state"}').state
+            if ($st.expression -ne "work-$ws") { throw "state.expression is '$($st.expression)', expected 'work-$ws'" }
+            $shot = Screenshot "gallery-full.png"
+            $tile = Join-Path $workDir "$n.png"
+            Crop $shot ([int]($st.x + $st.width / 2)) ([int]($st.y + $st.height / 2 - 20)) 260 $tile
+            $script:workTiles += $tile
+        }
+    }
+    Step 'work states: an unknown one is refused; none gives her face back; the contact sheet' {
+        $r = Send '{"type":"cmd","name":"work-state","args":{"state":"sleeping"}}'
+        if ($r.ok -or $r.error -ne 'unknown work state') { throw "unknown work state answered: ok=$($r.ok) $($r.error)" }
+        $r = Send '{"type":"cmd","name":"work-state","args":{"state":"none"}}'
+        if ($r.state.expression -like 'work-*') { throw "none kept $($r.state.expression)" }
+        if ($script:workTiles.Count -ne 10) { throw "work tiles: $($script:workTiles.Count)" }
+        Contact-Sheet $script:workTiles 5 260 (Join-Path $Out 'gallery-work.png')
     }
     Stop-Engine
 }
