@@ -799,12 +799,21 @@ internal sealed partial class MindEngine
             BatteryPercent = percent, Charging = !onBattery, HasBattery = has,
             // 0.22 heart §6: her heart in one line, and (for her own line) the topic her heart proposes.
             Feelings = Heart?.View().Feelings ?? "هادية",
-            Topic = initiative && Heart?.TakeTopic() is { } topic
-                ? Sahar.Core.Heart.HeartView.TopicWords(topic, Settings().UserGender == Gender.Female) : null,
+            Topic = initiative ? InitiativeTopic() : null,
             HerLinesToday = LinesToday(),
             Seen = initiative ? SightSeen() : null,   // 0.24: what her eyes saw, for her own (local) line only
         };
         return SituationRules.From(inputs, Settings());
+    }
+
+    /// <summary>0.26 bug 16: a reason to speak — her heart's topic, an idea from her journal, or her eyes seeing him stuck.</summary>
+    private bool InitiativeReason() => Heart?.HasTopic == true || _ideas.Any(DateTimeOffset.Now) || _sight.Stuck;
+
+    /// <summary>Her own line's topic: her heart's first (spent once taken), else an idea from her journal (used once).</summary>
+    private string? InitiativeTopic()
+    {
+        if (Heart?.TakeTopic() is { } topic) return Sahar.Core.Heart.HeartView.TopicWords(topic, Settings().UserGender == Gender.Female);
+        return _ideas.Take(DateTimeOffset.Now) is { } idea ? "فكرة خطرتلك من دفترك: " + idea : null;
     }
 
     private int LinesToday()
@@ -843,7 +852,8 @@ internal sealed partial class MindEngine
     {
         if (!force && !MindReady()) return _lastGate = "no-mind";   // nothing to ask without her brain
         var level = Settings().MindInitiative;
-        if (!force && !_schedule.MayCheck(DateTimeOffset.Now, level)) return _lastGate = "schedule";   // 0.15.0: not every minute
+        // 0.26 bug 16: she asks her brain only with a reason (her heart's topic, an idea from her journal, him stuck).
+        if (!force && !_schedule.MayCheck(DateTimeOffset.Now, level, InitiativeReason())) return _lastGate = "schedule";   // 0.15.0: not every minute
         var v = _gate.Check(GateInputs());
         _lastGate = v.Open ? "open" : v.ClosedBy ?? "closed";
         if (!v.Open && !force) return _lastGate;

@@ -40,9 +40,11 @@ public sealed class InitiativeSchedule(DateTimeOffset started)
 
     public int LinesInLastHour(DateTimeOffset now) => _lines.Count(l => now - l < TimeSpan.FromHours(1) && l <= now);
 
-    /// <summary>May she ask her brain now? (Not before the next check, never past the hour's cap, never when Off.)</summary>
-    public bool MayCheck(DateTimeOffset now, InitiativeLevel level) =>
-        level != InitiativeLevel.Off && now >= _nextCheck && LinesInLastHour(now) < HourCap(level);
+    /// <summary>May she ask her brain now? (Not before the next check, never past the hour's cap, never when Off.)
+    /// 0.26 bug 16 («كل ساعة بتحكي»): and only with a reason — a topic in her heart, an idea from her journal, or her
+    /// eyes seeing him stuck. Without one she does not ask at all, and her checks do not back off meanwhile.</summary>
+    public bool MayCheck(DateTimeOffset now, InitiativeLevel level, bool hasReason) =>
+        hasReason && level != InitiativeLevel.Off && now >= _nextCheck && LinesInLastHour(now) < HourCap(level);
 
     /// <summary>She asked: until a line comes back, it counts as "nothing to say" (an error too), and the next check backs off.</summary>
     public void Asked(DateTimeOffset now, InitiativeLevel level)
