@@ -22,4 +22,13 @@ internal static class Assets
             ?? throw new InvalidOperationException($"missing embedded asset '{name}'");
         return JsonSerializer.Deserialize(s, type) ?? throw new InvalidOperationException($"empty asset '{name}'");
     }
+
+    /// <summary>An embedded asset's text (UTF-8).</summary>
+    public static string Text(string name)
+    {
+        using var s = typeof(Assets).Assembly.GetManifestResourceStream("Sahar." + name)
+            ?? throw new InvalidOperationException($"missing embedded asset '{name}'");
+        using var r = new StreamReader(s, System.Text.Encoding.UTF8);
+        return r.ReadToEnd();
+    }
 }
