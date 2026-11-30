@@ -167,12 +167,15 @@ function Stage-Eyes {
             Wait-Until { $p = Kv 'debug-panel'; $p.open -eq 'true' -and $p.kind -eq 'eyes-online' } 15000 'she did not ask before going online'
             Start-Sleep -Milliseconds 500
             Ey-Her 'eyes-online-ask'
+            # CI 46430663143: a quiet ask ignores a click in its first 800 ms on screen (the panel's guard): wait it out.
+            Start-Sleep -Milliseconds 1500
             Send '{"type":"cmd","name":"panel-click","args":{"id":"no"}}' | Out-Null
             Wait-Until { (Ey-Log) -match 'eyes: online no' } 10000 'her «لا» was not taken'
             Start-Sleep -Seconds 2
             if ((Ey-Pictures-Online) -ne 0) { throw 'a picture went online after «لا»' }
             Ey-Chat 'شو عالشاشة؟ أونلاين'
             Wait-Until { $p = Kv 'debug-panel'; $p.open -eq 'true' -and $p.kind -eq 'eyes-online' } 15000 'she did not ask again (no yes yet today)'
+            Start-Sleep -Milliseconds 2000
             Send '{"type":"cmd","name":"panel-click","args":{"id":"yes"}}' | Out-Null
             Wait-Until { (Ey-Log) -match 'eyes: deep look answered \(online\)' } 60000 'the online look did not answer'
             if ((Ey-Pictures-Online) -ne 1) { throw "pictures online: $(Ey-Pictures-Online) (want 1)" }
@@ -181,7 +184,7 @@ function Stage-Eyes {
             if ((Kv 'debug-panel').kind -eq 'eyes-online') { throw 'she asked again the same day' }
             Send '{"type":"cmd","name":"menu-close"}' | Out-Null
         }
-        Step 'eyes: «وقّفي عيونك» — paused she does not look; back, she does' {
+        Step 'eyes: «وقّف عيوني» — paused she does not look; back, she does' {
             $r = Send '{"type":"cmd","name":"eyes-pause","args":{"minutes":"60"}}'
             if (-not $r.ok) { throw "pause: $($r.error)" }
             Wait-Until { (Ey).paused -eq 'true' } 10000 'not paused'
