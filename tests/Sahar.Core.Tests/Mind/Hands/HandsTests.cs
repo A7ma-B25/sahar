@@ -347,3 +347,17 @@ public sealed class HandsTests
         Assert.Equal(Sahar.Core.Expressions.WorkState.Running, HandsCatalog.Face("app.open"));
     }
 }
+
+/// <summary>0.23 spec §7: a hand that worked gives her pride; one that failed, a small disappointment (the events the
+/// engine posts for every non-read hand: task.done / task.failed).</summary>
+public sealed class HandsHeartTests
+{
+    [Fact]
+    public void Success_IsPride_Failure_IsDisappointment()
+    {
+        var a = Sahar.Core.Heart.Appraisal.Default;
+        Assert.Contains(a.For("task.done"), d => d.Feeling == Sahar.Core.Heart.Feeling.Pride && d.Value > 0);
+        Assert.Contains(a.For("task.failed"), d => d.Feeling == Sahar.Core.Heart.Feeling.Disappointment && d.Value > 0);
+        Assert.DoesNotContain(a.For("task.done"), d => d.Feeling == Sahar.Core.Heart.Feeling.Disappointment);
+    }
+}

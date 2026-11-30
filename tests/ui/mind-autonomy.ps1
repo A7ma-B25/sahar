@@ -86,7 +86,11 @@ function Stage-MindAutonomy {
         foreach ($t in 'timer.start', 'timer.cancel', 'reminder.set', 'note.save', 'hush.on', 'sleep.hide', 'game.start', 'move.play', 'prayer.next', 'music.control', 'settings.set', 'memory.remember', 'goal.add') {
             if ($tools -notcontains $t) { throw "not announced: $t ($($a.tools))" }
         }
-        if ($a.tools -match 'allow|permission|approve|deny|file|send|install') { throw "a tool that must not exist: $($a.tools)" }
+        # 0.23 Mark I-a: her hands are announced (file.find / file.open / note.file are approved); no delete tool ever.
+        foreach ($t in 'app.open', 'web.search', 'file.find', 'file.open', 'system.volume', 'app.close', 'system.lock') {
+            if ($tools -notcontains $t) { throw "hand not announced: $t ($($a.tools))" }
+        }
+        if ($a.tools -match 'allow|permission|approve|deny|send|install|delete|remove|erase|trash') { throw "a tool that must not exist: $($a.tools)" }
     }
 
     Step 'mind (autonomy): the fast path runs at once without her brain, logged with undo' {

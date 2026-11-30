@@ -41,8 +41,10 @@ internal sealed partial class MindEngine
         // The settings page's «صوتها» (production): her ear's facts, «امسح التسجيلات».
         Pipe.Register("voice-status", _ =>
         {
-            bool asked = Send(new MindMsg { T = "ear", Op = "status" });   // the page's next poll reads the fresh facts
-            return new PipeReply(true, "json64=" + Convert.ToBase64String(Encoding.UTF8.GetBytes(_voiceStatus)) + $" ear={Ear} asked={(asked ? "true" : "false")}");
+            // Opening the page never starts her brain's process: with it off, the facts the engine can see itself.
+            bool asked = SendIfRunning(new MindMsg { T = "ear", Op = "status" });   // the page's next poll reads the fresh facts
+            var json = asked && _voiceStatus != "null" ? _voiceStatus : LocalVoiceStatus();
+            return new PipeReply(true, "json64=" + Convert.ToBase64String(Encoding.UTF8.GetBytes(json)) + $" ear={Ear} asked={(asked ? "true" : "false")}");
         });
         Pipe.Register("voice-clear", _ =>
         {
@@ -64,6 +66,28 @@ internal sealed partial class MindEngine
             // What her hands would have done (test mode records instead of acting): kind:target lines, for the stage only.
             Pipe.Register("debug-hands", _ => new PipeReply(true, "record64=" + Convert.ToBase64String(Encoding.UTF8.GetBytes(string.Join('\n', Hands?.Record ?? [])))));
         }
+    }
+
+    /// <summary>Her ear's facts without her brain's process: whether the pinned files are there, and the recordings'
+    /// count and size on disk (their names only; nothing is opened). The Groq note is left to the live status.</summary>
+    private string LocalVoiceStatus()
+    {
+        try
+        {
+            var pins = WhisperPins.Load();
+            static bool Has(WhisperModelPin m)
+            {
+                var f = Path.Combine(Sahar.Core.Mind.MindPaths.Ear, m.File);
+                return File.Exists(f) && new FileInfo(f).Length == m.Bytes;
+            }
+            bool runtime = File.Exists(Path.Combine(AppContext.BaseDirectory, "runtime", "whisper", "whisper-server.exe"));
+            bool ready = runtime && Has(pins.Model) && Has(pins.Vad);
+            var recs = Directory.Exists(Sahar.Core.Mind.MindPaths.Voice) ? new DirectoryInfo(Sahar.Core.Mind.MindPaths.Voice).GetFiles(VoiceStore.Prefix + "*.enc") : [];
+            long total = pins.Model.Bytes + pins.Vad.Bytes;
+            var s = new VoiceStatus(Ear, ready, total, ready ? total : 0, ready ? "done" : null, recs.Length, recs.Sum(f => f.Length), 0, [], GroqKey: true);
+            return System.Text.Json.JsonSerializer.Serialize(s, VoiceJson.Default.VoiceStatus);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "null"; }
     }
 
     private string VoiceDescribe() =>
