@@ -57,7 +57,7 @@ p, .pr { text-wrap: pretty; }
   .nav { padding-block: 16px; }
   .brand { padding-block-end: 12px; }
   .nav-group { margin-block-end: 8px; }
-  .nav-item { block-size: 32px; }   /* 0.19: «الأدوات» made it 2 px too tall at 680; 0.21: «باب Claude» 15 px */
+  .nav-item { block-size: 30px; }   /* 0.19: «الأدوات» made it 2 px too tall at 680; 0.21: «باب Claude» 15 px; 0.22: «قلبي» 26 px at 32 */
 }
 .page.enter { animation: page-in .14s ease; }
 @keyframes page-in { from { opacity: 0; } to { opacity: 1; } }

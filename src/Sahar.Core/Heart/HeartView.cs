@@ -21,10 +21,20 @@ public sealed class HeartView
 
     internal HeartView(HeartState s, HeartRules rules) { _s = s; _rules = rules; }
 
-    /// <summary>The feelings by strength (love counted at half: it is always there with the bond).</summary>
-    public IReadOnlyList<(Feeling Feeling, float Value)> Ranked =>
-        Sahar.Core.Heart.Feelings.All.Select(i => (i.Feeling, Value: _s[i.Feeling]))
-            .OrderByDescending(x => x.Feeling == Feeling.Love ? x.Value * 0.5f : x.Value).ThenBy(x => (int)x.Feeling).ToList();
+    private (Feeling Feeling, float Value)[]? _ranked;
+
+    /// <summary>The feelings by strength (love counted at half: it is always there with the bond). Made once per view
+    /// (the engine asks every second: no list per property read).</summary>
+    public IReadOnlyList<(Feeling Feeling, float Value)> Ranked => _ranked ??= Rank();
+
+    private (Feeling Feeling, float Value)[] Rank()
+    {
+        var r = new (Feeling Feeling, float Value)[Sahar.Core.Heart.Feelings.Count];
+        for (int i = 0; i < r.Length; i++) r[i] = ((Feeling)i, _s.Feel[i]);
+        static float Lead((Feeling Feeling, float Value) x) => x.Feeling == Feeling.Love ? x.Value * 0.5f : x.Value;
+        Array.Sort(r, (a, b) => Lead(b).CompareTo(Lead(a)) is var c && c != 0 ? c : ((int)a.Feeling).CompareTo((int)b.Feeling));
+        return r;
+    }
 
     public (Feeling Feeling, float Value) Dominant => Ranked[0];
 
@@ -53,7 +63,8 @@ public sealed class HeartView
         get
         {
             // Calm is her base state (her own idle face): the strongest other feeling decides.
-            var (f, v) = Ranked.First(x => x.Feeling != Feeling.Calm);
+            var ranked = Ranked;
+            var (f, v) = ranked[0].Feeling != Feeling.Calm ? ranked[0] : ranked[1];
             float lead = f == Feeling.Love ? v * 0.5f : v;
             return lead < FaceAt ? null : FaceFor(f);
         }

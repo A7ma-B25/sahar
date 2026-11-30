@@ -359,7 +359,9 @@ function Stage-MindLink {
             Wait-Until { $k = Kv 'heart'; $k.dominant -eq 'joy' -and $k.expression -eq 'break' -and $k.brain -eq 'idle' } 12000 'the joy face did not rest on her'
             $k = Kv 'heart'
             Write-Host "    heart: $(($k.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ' ')"
-            if ($k.tint -notmatch '^(happy|excited):0\.\d\d$') { throw "no mood tint: $($k.tint)" }
+            # Her mood gathers over an hour: set it (test pipe) to see its colour mixed into her faces.
+            $k = Kva 'heart-mood' '{"valence":"0.7","energy":"0.6"}'
+            if ($k.tint -notmatch '^excited:0\.\d\d$') { throw "no mood tint: $($k.tint)" }
             $shot = Lk-Calls @(@{ tool = 'sahar_heart'; args = @{} }, @{ tool = 'sahar_screenshot'; args = @{ surface = 'body' } })
             if ($shot[0].text -notmatch 'face=break') { throw "sahar_heart does not show the face: $($shot[0].text)" }
             if (-not $shot[1].png) { throw "no body PNG: $($shot[1].text)" }

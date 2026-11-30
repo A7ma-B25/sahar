@@ -1099,6 +1099,15 @@ internal sealed unsafe class App
                 lifeDirector.ShowHeart();
                 return new PipeReply(true, HeartTestLine(lifeDirector, sahar, _state.Expression, director));
             });
+            // Her mood set directly (−1…1): the mood gathers over an hour, a test cannot wait for it (the tint follows it).
+            pipe.Register("heart-mood", r =>
+            {
+                static float F(string? s) => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && float.IsFinite(v) ? Math.Clamp(v, -1f, 1f) : 0f;
+                lifeDirector.Heart.State.Valence = F(r.Args?.GetValueOrDefault("valence"));
+                lifeDirector.Heart.State.Energy = F(r.Args?.GetValueOrDefault("energy"));
+                lifeDirector.ShowHeart();
+                return new PipeReply(true, HeartTestLine(lifeDirector, sahar, _state.Expression, director));
+            });
             pipe.Register("heart-post", r =>
             {
                 if (r.Args?.GetValueOrDefault("name") is not { Length: > 0 and <= 40 } name || !Sahar.Core.Heart.Appraisal.Default.Knows(name))
