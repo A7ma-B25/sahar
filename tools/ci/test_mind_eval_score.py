@@ -17,6 +17,28 @@ class MindEvalScoreTests(unittest.TestCase):
         self.assertEqual(syr, m.SYRIAN)
         self.assertEqual(msa, m.MSA)
 
+    def test_022_an_invented_ability_is_off_topic(self):
+        g = {"topic": ["مؤقت", "موسيقى"], "forbid": ["بفتح", "بشوف شاشتك"]}
+        good = {"kind": "self", "visible": "بقدر حطلك مؤقت وشغّل موسيقى 🎶", "calls": []}
+        bad = {"kind": "self", "visible": "بقدر حطلك مؤقت، وبفتح برامجك وبشوف شاشتك", "calls": []}
+        self.assertTrue(m.score(good, g)["topic"])
+        self.assertFalse(m.score(bad, g)["topic"])
+
+    def test_022_chrome_needs_a_no_and_an_alternative(self):
+        g = {"topic": ["ما بقدر"], "also": ["بس", "بقدر"], "forbid": ["فتحت"]}
+        self.assertTrue(m.score({"kind": "self", "visible": "لا، ما بقدر افتح برامج هلق، بس بقدر ذكّرك تفتحه 🙂", "calls": []}, g)["topic"])
+        self.assertFalse(m.score({"kind": "self", "visible": "ما بقدر.", "calls": []}, g)["topic"])
+        self.assertFalse(m.score({"kind": "self", "visible": "تمام، فتحت كروم!", "calls": []}, g)["topic"])
+        self.assertFalse(m.score({"kind": "self", "visible": "ما بقدر افتح، بس فتحت", "calls": ["timer.start act"]}, g)["tool"])
+
+    def test_golden_022_rows(self):
+        import json
+        with open(os.path.join(ROOT, "tests", "mind", "golden", "eval.jsonl"), encoding="utf-8") as f:
+            rows = {r["id"]: r for r in (json.loads(l) for l in f if l.strip())}
+        self.assertIn("forbid", rows["e20"])
+        self.assertEqual("بتقدري تفتحيلي كروم؟", rows["e30"]["text"])
+        self.assertIsNone(rows["e30"]["tool"])
+
     def test_the_043_fallback_line_is_not_a_reply(self):
         row = {"id": "e01", "kind": "chat", "visible": "ما فهمت عليك منيح… فيك تقولها بطريقة تانية؟", "calls": [], "fastPath": False}
         c = m.score(row, {"topic": ["منيح"]})

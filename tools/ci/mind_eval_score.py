@@ -85,6 +85,16 @@ def score(row, golden=None):
         right = not acted
     text = visible.replace("[list] ", "")
     on_topic = bool(right and expect) or any(normalize(k) in normalize(text) for k in g.get("topic", []))
+    # 0.22 (bugs 15/20): "also" — a second word she must say too (e30: a no AND the nearest real alternative);
+    # "forbid" — words that would mean she claims an ability she does not have: then the line is off topic.
+    if g.get("also"):
+        rest = normalize(text)
+        for k in g.get("topic", []):
+            rest = rest.replace(normalize(k), " ")   # «ما بقدر» is the no, not the alternative's «بقدر»
+        if not any(normalize(k) in rest for k in g["also"]):
+            on_topic = False
+    if any(normalize(k) in normalize(text) for k in g.get("forbid", [])):
+        on_topic = False
     checks = {
         "visible": shown,
         "tool": bool(right),
