@@ -6,6 +6,7 @@ import { chip, chips, item, meta, hand, HAND } from '../mind-ui.js';
 import { toArabicIndic } from '../digits.js';
 import { getLang } from '../i18n.js';
 import '../strings/mind-autonomy.js';
+import { minutesLine } from './journal.js';   // 0.26: «فكّرت اليوم X دقيقة من Y»
 
 const DAYS = ['today', 'yesterday', 'all'];
 let day = 0;   // the chosen tab survives a re-render (the page is drawn again after a save)
@@ -49,6 +50,7 @@ export function iconFor(e) {
 
 export async function render({ tx, ask, render: rerender }) {
   const r = await ask('mind-log', { day: DAYS[day] });
+  const life = await ask('mind-life');   // 0.26: her thinking minutes today (her diary's budget)
   const log = (r.ok && r.log) || { entries: [], counts: { all: 0, asked: 0, refused: 0 } };
   const engine = !!r.engine;
   const labelId = newId('days');
@@ -105,8 +107,9 @@ export async function render({ tx, ask, render: rerender }) {
     title(tx('pageToday')),
     sub(tx('todaySub')),
     h('div', { class: 't-bar' }, counts, days),
+    life && life.ok ? h('p', { class: 'desc t-life', id: 'today-life', text: minutesLine(tx, life.usedSeconds, life.limitMinutes) }) : null,
     list,
     status,
     h('p', { class: 'note pr t-note', text: tx('todayNote') }),
-  ];
+  ].filter(Boolean);   // 0.26: the minutes line is there only when her box answered
 }

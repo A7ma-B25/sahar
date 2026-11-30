@@ -13,7 +13,7 @@ public class IdeaQueueTests
         var q = new IdeaQueue();
         q.Add(T, ["a", "b"]);
         q.Add(T.AddHours(1), ["c", "d", "e"]);
-        Assert.Equal(["a", "b", "c"], new[] { q.Take(T.AddHours(2)), q.Take(T.AddHours(2)), q.Take(T.AddHours(2)) });
+        Assert.Equal(["a", "b", "c"], new[] { q.Take(T.AddHours(2))!, q.Take(T.AddHours(2))!, q.Take(T.AddHours(2))! });
         Assert.Null(q.Take(T.AddHours(2)));
         q.Add(T.AddHours(3), ["next day"]);   // 00:30, a new local day
         Assert.Equal("next day", q.Take(T.AddHours(3)));

@@ -130,7 +130,7 @@ public sealed class LinkReviewTests
     // ---- I5, I6, M5: what may be photographed ----
 
     [Theory]
-    [InlineData("tools")] [InlineData("sahar")] [InlineData("prayer")] [InlineData("you")] [InlineData("today")]
+    [InlineData("tools")] [InlineData("sahar")] [InlineData("prayer")] [InlineData("you")] [InlineData("today")] [InlineData("journal")]   // 0.26: her diary is hers
     public void PrivatePages_NeitherOpenedNorPhotographed(string page)
     {
         Assert.False(LinkPages.IsAllowed(page));
