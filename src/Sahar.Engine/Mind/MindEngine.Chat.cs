@@ -234,7 +234,7 @@ internal sealed partial class MindEngine
     private void ThinkingFace(bool on)
     {
         if (on == _thinkingFace) return;
-        if (on && Director.CurrentKey is not ("idle" or "music")) return;
+        if (on && !Director.OwnFace) return;   // 0.22: her heart's face is her own face too
         _thinkingFace = on;
         // Review: «off» goes back to the director's own face — a real Claude Code face that came meanwhile stays.
         if (!on && Director.CurrentKey == "claude-working") return;
@@ -269,6 +269,10 @@ internal sealed partial class MindEngine
     private bool OnChat(ChatCommand c, string text)
     {
         bool link = _linkNext || (_fromWindowNext && Chat?.InLink == true);
+        // 0.22 heart: he talked to her (or Claude did, in «تجربة Claude 🔗»); another assistant's name is playful jealousy.
+        // The line itself never reaches her heart or the log: only these event names.
+        if (link) Feel("link.chat");
+        else { Feel("talked"); if (Sahar.Core.Heart.HeartWords.OtherAssistant(text)) Feel("other.assistant"); }
         if (_awaitingAnswerSince is not null && !_linkNext) { _awaitingAnswerSince = null; _dismissed = 0; }   // he answered her
         bool draft = LinkTurns.MayDraft(link, MindReady() && IsDraftAsk?.Invoke(text) == true);   // 0.21 review I2
         bool free = draft || c.Kind is ChatKind.Unknown or ChatKind.Greeting || (c.Kind == ChatKind.Timer && c.OutOfRange);
@@ -493,6 +497,7 @@ internal sealed partial class MindEngine
         _turns.TryGetValue(id, out var turn);
         var text = Words(m.Text ?? "");
         if (m.Mood == "distress") { _pausedUntil = DateTimeOffset.Now.AddHours(24); SavePause(); }   // spec §7.4: no initiative for a day, across restarts
+        if (m.Mood == "distress" && !_linkTurns.Contains(id)) Feel("his.distress");   // 0.22 heart §7.5: her negatives drop, tenderness rises
         if (turn.Kind == "initiative")
         {
             _turns.Remove(id);
@@ -651,6 +656,7 @@ internal sealed partial class MindEngine
                 Append(call.Tool, call, source, why, o.Ok ? done : ActionOutcome.Failed, o.UndoToken,
                     done == ActionOutcome.AskedYes ? o.Summary : o.Ok ? o.Summary : "ما زبطت: " + ToolTemplates.Done(call));
             if (o.Ok && !tool.Spec.ReadOnly && id == _chatTurn) _ran[id] = o.Summary;   // her short line if the card closes
+            if (!tool.Spec.ReadOnly) Feel(o.Ok ? "task.done" : "task.failed");   // 0.22 heart: a task of hers worked or not
             Reply(id, n, o.Ok, o.Error, o.Summary, o.Data);
         })), TaskScheduler.Default);
     }
@@ -663,6 +669,7 @@ internal sealed partial class MindEngine
         var kind = m.Kind ?? "none";
         if (kind == "text" && m.Text is { Length: > 0 }) _tainted.Add(id);
         Log.Write($"mind: tool-out {LogName(tool)} {kind} {(m.Ok == true ? "ok" : m.Error ?? "failed")}");
+        Feel(m.Ok == true ? "task.done" : "task.failed");   // 0.22 heart
         if (Chat is not { } chat) return;
         if (kind == "text" && m.Text is { Length: > 0 } text) chat.Card(Sahar.Core.Chat.ChatLine.Tool, tool, text);
         else if (m.Ok == true && m.Data is { } file && MediaTools.IsMediaFile(file))
@@ -717,7 +724,7 @@ internal sealed partial class MindEngine
 
     // ---- the moment (spec §3.9) and initiative (§3.8) ----
 
-    private Situation Moment()
+    private Situation Moment(bool initiative = false)
     {
         var (has, onBattery, percent) = Battery();
         var claude = ActivityTools?.ClaudeStatus();
@@ -725,7 +732,11 @@ internal sealed partial class MindEngine
         {
             NextPrayer = Prayer.Next(), TimerLeft = Timer.Remaining, Hushed = Dnd.On, MusicPlaying = Media.MusicPlaying,
             ClaudeWorking = claude?.Working ?? 0, ClaudeWaiting = claude?.Waiting ?? 0, Weather = ActivityTools?.WeatherNow(),
-            BatteryPercent = percent, Charging = !onBattery, HasBattery = has, Mood = Menu.Mood().ToString().ToLowerInvariant(),
+            BatteryPercent = percent, Charging = !onBattery, HasBattery = has,
+            // 0.22 heart §6: her heart in one line, and (for her own line) the topic her heart proposes.
+            Feelings = Heart?.View().Feelings ?? "هادية",
+            Topic = initiative && Heart?.TakeTopic() is { } topic
+                ? Sahar.Core.Heart.HeartView.TopicWords(topic, Settings().UserGender == Gender.Female) : null,
             HerLinesToday = LinesToday(),
         };
         return SituationRules.From(inputs, Settings());
@@ -773,7 +784,7 @@ internal sealed partial class MindEngine
         if (!v.Open && !force) return _lastGate;
         if (!MindReady()) return _lastGate = "no-mind";
         var id = "i" + (++_turnSeq).ToString(CultureInfo.InvariantCulture);
-        if (!SendMind(new MindMsg { T = "turn", Id = id, Source = "initiative", Situation = Moment() })) return _lastGate = "no-mind";
+        if (!SendMind(new MindMsg { T = "turn", Id = id, Source = "initiative", Situation = Moment(initiative: true) })) return _lastGate = "no-mind";
         _turns[id] = (ActSource.Self, null, "initiative");
         _schedule.Asked(DateTimeOffset.Now, level);
         Log.Write($"mind: turn initiative (next check {_schedule.NextCheck:HH:mm})");

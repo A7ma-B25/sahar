@@ -226,6 +226,20 @@ public sealed class LinkFixTests
         Assert.Null(LinkArgs.Check("sahar_windows", default));
     }
 
+    // ---- 0.22: sahar_heart ----
+
+    [Fact]
+    public void Heart_IsARead_Tool_AllowedAtSee_NoArgs()
+    {
+        Assert.Equal(LinkKind.Read, LinkCatalog.Find("sahar_heart")!.Kind);
+        Assert.Equal(LinkVerdict.Ok, LinkGate.Check("sahar_heart", LinkLevel.See));
+        Assert.Equal(LinkVerdict.Ok, LinkGate.Check("sahar_heart", LinkLevel.Try));
+        Assert.Equal(LinkVerdict.Closed, LinkGate.Check("sahar_heart", LinkLevel.Off));
+        Assert.Null(LinkArgs.Check("sahar_heart", default));
+        Assert.Equal(LinkVerdict.Unknown, LinkGate.Check("sahar_heart_set", LinkLevel.Try));   // reading only: nothing changes her heart through the door
+        Assert.Equal(LinkVerdict.Unknown, LinkGate.Check("Sahar_Heart", LinkLevel.See));
+    }
+
     [Theory]
     [InlineData("engine", "Sahar", "Sahar.Engine", "overlay")]
     [InlineData("engine", "Sahar input", "Sahar.Engine", "input-body")]

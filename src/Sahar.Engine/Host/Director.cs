@@ -57,8 +57,19 @@ internal sealed class Director
     /// <summary>Where the fullscreen app is, seen from her (0.13: the knock), and its monitor's handle.</summary>
     public FullscreenWhere Where => _fullscreen;
     public nint FullscreenMonitor { get; private set; }
-    /// <summary>The expression the brain wants right now (what transient expressions return to).</summary>
+    /// <summary>The expression she rests on right now (what transient expressions return to): the brain's, or — when
+    /// the brain has none — her heart's face (0.22 heart §6).</summary>
     public string CurrentKey => _lastKey;
+    /// <summary>0.22: the brain's own key (events by priority), without the heart's face.</summary>
+    public string BrainKey { get; private set; } = "idle";
+    /// <summary>0.22: no event face is showing (her own face: idle, music's headphones, or her heart's face).</summary>
+    public bool OwnFace => BrainKey is "idle" or "music";
+    /// <summary>0.22: her heart's face while no event shows (null = her idle face). Read on every tick.</summary>
+    public Func<string?> HeartFace { get; set; } = () => null;
+    /// <summary>0.22: every posted event (her heart listens).</summary>
+    public event Action<EventKind>? Posted;
+    /// <summary>0.22: the heart's face changed: show it now.</summary>
+    public void Refresh() => Tick();
 
     private static void Safe(Action a)
     {
@@ -71,6 +82,7 @@ internal sealed class Director
     public void Post(EventKind k, TimeSpan? ttl)
     {
         _brain.Post(k, DateTimeOffset.UtcNow, ttl);
+        Posted?.Invoke(k);
         Tick();
     }
 
@@ -166,7 +178,9 @@ internal sealed class Director
     {
         var now = DateTimeOffset.UtcNow;
         var output = _brain.Tick(now);
+        BrainKey = output.ExpressionKey;
         var key = QuranFace.Over(output.ExpressionKey, _quran);
+        if (key == "idle" && HeartFace() is { Length: > 0 } heart) key = heart;   // 0.22: events still win by priority
         if (key != _lastKey)
         {
             _lastKey = key;

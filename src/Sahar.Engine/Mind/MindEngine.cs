@@ -52,6 +52,10 @@ internal sealed partial class MindEngine
     public required CameraMic CameraMic { get; init; }
     public required ActivityHub Activities { get; init; }
     public required Action<string, bool> Express { get; init; }
+    /// <summary>0.22 heart: an event for her heart (talked, task.done/failed, his.distress…; fixed names only).</summary>
+    public Action<string> Feel { get; set; } = _ => { };
+    /// <summary>0.22 heart: her heart now (the moment's Feelings line; the initiative topic, spent once taken).</summary>
+    public Sahar.Core.Heart.HeartEngine? Heart { get; set; }
     /// <summary>Time since his last key (typing hard closes the initiative gate).</summary>
     public Func<TimeSpan> SinceKeyboard { get; init; } = () => TimeSpan.MaxValue;
 

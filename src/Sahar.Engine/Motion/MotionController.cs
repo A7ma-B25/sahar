@@ -54,6 +54,8 @@ internal sealed partial class MotionController
     public event Action? HiddenAway;
     /// <summary>The user grabbed her (mouse or pipe).</summary>
     public event Action? DragStarted;
+    /// <summary>0.22: she was thrown (a drag let go fast); her heart feels it.</summary>
+    public event Action? Thrown;
     /// <summary>Her goodbye (motion 19) has finished: she is gone.</summary>
     public event Action? GoodbyeDone;
     /// <summary>While she rests and the pointer moves: its distance to her body, in DIPs (for "shy", motion 17).</summary>
@@ -435,7 +437,7 @@ internal sealed partial class MotionController
         root.RotationAngleInDegrees = 0;
         TopLeft = Clamp(TopLeft);
         if (ReactToShake()) return;   // shaken: dizzy, sick or angry instead of a throw
-        if (v.Length() > ThrowSpeed) Play(MotionKind.Throw, v);
+        if (v.Length() > ThrowSpeed) { Play(MotionKind.Throw, v); Thrown?.Invoke(); }
         else if (Monitor.Work.Bottom - (TopLeft.Y + BodySize.Y) < 120 * Monitor.DpiScale) Play(MotionKind.LandAndSit);
         else Play(MotionKind.Hover);
     }

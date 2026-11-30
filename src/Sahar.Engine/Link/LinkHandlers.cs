@@ -18,7 +18,7 @@ namespace Sahar.Engine.Link;
 internal sealed record LinkDeps(
     Func<SaharSettings> Settings, Func<bool> Hidden, Func<string> Expression, MenuCard Menu, ChatHub Chat,
     Func<Mind.MindEngine?> Mind, Func<nint> StageHwnd, Func<MotionKind, bool> PlayMotion, Action<string> Express,
-    Action<TimeSpan> HideFor, Action<string> ChatLine, bool TestMode, Func<bool> Capturable);
+    Action<TimeSpan> HideFor, Action<string> ChatLine, bool TestMode, Func<bool> Capturable, Func<string>? Heart = null);
 
 /// <summary>
 /// 0.21 «باب Claude» spec §4: one handler per catalog tool, registered on <see cref="LinkServer"/> (which has already
@@ -61,6 +61,8 @@ internal sealed class LinkHandlers
         door.Handle("sahar_logs", (a, _) => Task.FromResult(Logs(a)));
         door.Handle("sahar_screenshot", Screenshot);
         door.Handle("sahar_windows", (_, _) => door.OnUi(() => Said(LinkWindows.Text(LinkWindowList.Read(SettingsLauncher.ExePath)))));
+        // 0.22 heart §9: her heart's state and «ليش؟» (numbers and event names only), to check and tune it.
+        door.Handle("sahar_heart", (_, _) => door.OnUi(() => d.Heart is { } heart ? Said(heart()) : Said(LinkWords.NotOpen, ok: false, code: "error")));
         door.Handle("sahar_chat", Chat);
         door.Handle("sahar_chat_wait", (a, ct) => _chatTurn is null && !_chatAsked ? Task.FromResult(Said(LinkWords.NoChat))
             : WaitChat(Math.Clamp(Num(a, "seconds") ?? ChatWait, 1, ChatWait), ct));

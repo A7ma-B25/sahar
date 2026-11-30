@@ -1,4 +1,5 @@
 using Sahar.Core.Mind;
+using Sahar.Core.Heart;
 using Sahar.Core.Mind.Turn;
 
 namespace Sahar.Core.Tests.Heart;
@@ -26,4 +27,16 @@ public sealed class HeartPromptTests
         var s = new Situation("10:00", "mon", Feelings: "حزن 0.4", Topic: "x");
         Assert.Equal("الوقت 10:00، mon", Sahar.Core.Mind.Online.OnlinePolicy.Moment(s));
     }
+}
+
+public sealed class HeartWordsTests
+{
+    [Theory]
+    [InlineData("سألت ChatGPT عنها", true)]
+    [InlineData("كلود ساعدني اليوم", true)]
+    [InlineData("بدي جرب Gemini", true)]
+    [InlineData("شلونك يا سحر", false)]
+    [InlineData("claudette", false)]
+    [InlineData("", false)]
+    public void OtherAssistant_WholeWords(string line, bool expected) => Assert.Equal(expected, HeartWords.OtherAssistant(line));
 }

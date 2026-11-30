@@ -3,6 +3,7 @@ using System.Numerics;
 using Sahar.Core.Brain;
 using Sahar.Core.Expressions;
 using Sahar.Core.Geometry;
+using Sahar.Core.Heart;
 using Sahar.Core.Life;
 using Sahar.Core.Motion;
 using Sahar.Core.Settings;
@@ -18,6 +19,9 @@ namespace Sahar.Engine.Life;
 /// Her daily life. Once a second it feeds the routine, typing and media senses; every so often (by activity
 /// level, calmer in the hours you usually work) it picks something to do; it puts her to sleep while you are
 /// away, and learns from pokes (liked) and grabs (disliked). Learned state lives in life.json.
+/// 0.22 (heart H1, spec 2026-11-30 heart §5, §6, §9): she owns her heart — every Director event, her pokes, drags,
+/// throws and shakes go into it, it ticks every second and is saved to heart.json with life.json; its face rests on her
+/// when no event shows, its mood tints her colours, its energy and boredom pace and pick her own (existing) motions.
 /// </summary>
 internal sealed unsafe class LifeDirector : IDisposable
 {
@@ -50,6 +54,21 @@ internal sealed unsafe class LifeDirector : IDisposable
     private DateTimeOffset _lastSave = DateTimeOffset.Now;
     private DateOnly _lastDecay;
     private ActivityLevel _level;
+    private readonly HeartEngine _heart;
+    private readonly string _heartPath;
+    private string? _heartFace;
+    private (Sahar.Core.Art.Mood? Mood, float Amount) _tint;
+    private bool _quranWas, _adhanWas;
+
+    /// <summary>Her heart (the Link, the settings page and her brain read it; only this class changes it).</summary>
+    public HeartEngine Heart => _heart;
+    /// <summary>The heart's resting face now (null: her idle face), for the Director.</summary>
+    public string? HeartFace => _heartFace;
+    /// <summary>False in test mode until the test pipe's «heart-test on»: the heart still feels, but its face, tint and
+    /// motion pacing wait (the other stages keep their deterministic faces).</summary>
+    public bool HeartShown { get; set; } = true;
+    /// <summary>The body tint from her mood (SaharVisual.SetTint).</summary>
+    public Action<Sahar.Core.Art.Mood?, float> Tint { get; set; } = (_, _) => { };
 
     public bool Enabled { get; set; } = true;
     /// <summary>Are you away (from real input, never from her face)? While away she does nothing by herself.</summary>
@@ -82,6 +101,11 @@ internal sealed unsafe class LifeDirector : IDisposable
         _media = media;
         _level = level;
         _path = path;
+        _heartPath = HeartStore.DefaultPath;
+        _heart = HeartStore.Load(_heartPath, DateTimeOffset.Now);
+        director.Posted += k => Feel(EventNames.ToWire(k));
+        motion.Shaken += (_, _) => Feel("shaken");
+        motion.Thrown += () => Feel("thrown");
         var state = LifeStore.Load(path);
         _prefs = Preferences.FromState(state.Weights);
         _routine = Routine.FromState(state.Hours);
@@ -154,6 +178,7 @@ internal sealed unsafe class LifeDirector : IDisposable
             ? TimeSpan.FromMilliseconds(unchecked(Native.GetTickCount() - info.DwTime))
             : TimeSpan.MaxValue;
         _routine.Tick(now, sinceInput < TimeSpan.FromMinutes(1));
+        HeartTick(now);
         bool typing = _typing.Update(now, _sinceKeyboard());
         if (typing != Typing)
         {
@@ -232,7 +257,7 @@ internal sealed unsafe class LifeDirector : IDisposable
             now.Hour, ForegroundInfo.IsPerchable(Native.GetForegroundWindow()), _cursorResting) { PlaysAlone = PlaysAlone() };
         var action = forced is { } f && f != LifeAction.None && !_director.Hidden
             ? f
-            : LifeChooser.Choose(context, _prefs.Weight, _rng);
+            : LifeChooser.Choose(context, HeartShown ? (a => _prefs.Weight(a) * _heart.View().Bias(a)) : _prefs.Weight, _rng);
         if (action == LifeAction.None)   // not now: try again next second, same gap
         {
             Waiting(_director.Hidden ? "hidden" : !Resting ? $"busy ({_motion.Current})" : "nothing fits now");
@@ -361,9 +386,63 @@ internal sealed unsafe class LifeDirector : IDisposable
         if (d < NearTypingDip * _motion.DpiScale + body.Width / 2) _motion.Play(MotionKind.Wander);
     }
 
+    /// <summary>0.22: an event for her heart (a fixed name of heart.json; unknown names are ignored).</summary>
+    public void Feel(string ev)
+    {
+        _heart.Post(ev, DateTimeOffset.Now);
+        ShowHeart();
+    }
+
+    /// <summary>Each second: the heart fades and grows; the Quran and the adhan calm her as they start.</summary>
+    private void HeartTick(DateTimeOffset now)
+    {
+        _heart.Tick(now);
+        bool quran = QuranOn(), adhan = AdhanOn();
+        if (quran && !_quranWas) _heart.Post("quran", now);
+        if (adhan && !_adhanWas) _heart.Post("adhan", now);
+        (_quranWas, _adhanWas) = (quran, adhan);
+        ShowHeart();
+    }
+
+    /// <summary>The face and the tint follow the heart (only what changed is passed on).</summary>
+    public void ShowHeart()
+    {
+        var view = _heart.View();
+        var face = HeartShown ? view.Face : null;
+        if (face != _heartFace)
+        {
+            var (f, v) = view.Dominant;
+            Log.Write(string.Create(CultureInfo.InvariantCulture, $"heart: face {face ?? "idle"} ({Feelings.Of(f).Wire} {v:0.00})"));
+            _heartFace = face;
+            _director.Refresh();
+        }
+        (Sahar.Core.Art.Mood? Mood, float Amount) tint = HeartShown ? (view.Tint.Mood, view.Tint.Amount) : (null, 0f);
+        if (tint != _tint)
+        {
+            _tint = tint;
+            Tint(tint.Mood == Sahar.Core.Art.Mood.Calm ? null : tint.Mood, tint.Amount);
+        }
+    }
+
+    /// <summary>«روقي» (the settings page): back to calm now.</summary>
+    public void CalmDown()
+    {
+        _heart.Calm(DateTimeOffset.Now);
+        Log.Write("heart: calm (asked)");
+        ShowHeart();
+        SaveHeart();
+    }
+
+    public void SaveHeart()
+    {
+        if (!KeepOnExit) return;   // «امسح كل شي عني»: nothing is written back
+        if (!HeartStore.Save(_heartPath, _heart, DateTimeOffset.Now)) Log.Write("heart.json not saved");
+    }
+
     /// <summary>A poke shortly after one of her own actions: she learns you liked it.</summary>
     public void OnPoked()
     {
+        Feel("poked");
         _shy.Update(DateTimeOffset.Now, 0, clicked: true);
         if (_memory.TakeForFeedback(DateTimeOffset.Now) is { } a) _prefs.Liked(a);   // once per action
     }
@@ -371,12 +450,13 @@ internal sealed unsafe class LifeDirector : IDisposable
     private void OnDragStarted()
     {
         var now = DateTimeOffset.Now;
+        Feel("dragged");
         if (_memory.TakeForFeedback(now) is { } a) _prefs.Disliked(a);
         Schedule(now);   // being grabbed restarts the wait
     }
 
     private void Schedule(DateTimeOffset now) =>
-        _due = now + (_gapOverride ?? LifeTiming.NextGap(_level, _rng, _routine.BusyFactor(now.Hour)));
+        _due = now + (_gapOverride ?? LifeTiming.NextGap(_level, _rng, _routine.BusyFactor(now.Hour)) * (HeartShown ? _heart.View().Tempo : 1f));
 
     private void Housekeeping(DateTimeOffset now)
     {
@@ -390,6 +470,7 @@ internal sealed unsafe class LifeDirector : IDisposable
         _lastSave = DateTimeOffset.Now;
         try { LifeStore.Save(_path, new LifeState(1, _prefs.ToState(), _routine.ProfileToState(), _lastDecay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))); }
         catch (Exception e) { Log.Write($"life.json not saved: {Sahar.Core.Diagnostics.LogRules.Kind(e)}"); }
+        SaveHeart();
     }
 
     /// <summary>Test-mode diagnostics: space-separated key=value pairs.</summary>

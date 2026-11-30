@@ -312,6 +312,10 @@ internal sealed unsafe class App
             PlaysAlone = () => settings.PlaysAlone,
         };
         life = lifeDirector;
+        // 0.22 heart H1: her heart's face when no event shows, its tint on every face; in test mode only after «heart-test on».
+        lifeDirector.HeartShown = !_options.TestMode;
+        lifeDirector.Tint = (mood, amount) => sahar.SetTint(mood, amount, TimeSpan.FromMilliseconds(600));
+        director.HeartFace = () => lifeDirector.HeartFace;
         // What you copy (spec §7.2): kept by the rules, a short "copied" face at most every 30 s.
         var clipboard = new ClipboardSense(tray.Hwnd, new ClipboardHistory(ClipboardHistory.DefaultFolder));
         var clipboardTool = new ClipboardTool(panel, clipboard);
@@ -352,6 +356,7 @@ internal sealed unsafe class App
             say: line => speech.Say(Address.ToYou(line), comment: true), ownComments: !_options.TestMode);   // her words agree with you
         // Ignored or clicked away, she comments less (spec §8.2); a new day brings her back to 45 minutes.
         speech.Ended += _ => apps.Limiter.Dismissed(DateTimeOffset.Now);
+        speech.Ended += _ => Safe(() => lifeDirector.Feel("dismissed"));   // 0.22 heart: her line was ignored or clicked away
         dismissSpeech = () => { if (!speech.Showing) return false; speech.Dismiss(); return true; };
         // 0.16: no panel (ask, card, tray menu, «الدرج») ever sits under or over her speech bubble. Review I1: cleared, not
         // dismissed — it is not his click (her reply on its way, the comment limiter and the hello stay as they were).
@@ -441,6 +446,7 @@ internal sealed unsafe class App
         games.RunningChanged += on => Safe(() => input.SetVisible(!on && !_state.Hidden));   // the game gets every click
         speech.Clickable = () => !games.Running && !_state.Hidden;   // her bubble too; review I4: never a click window over a fullscreen app
         games.RunningChanged += _ => Safe(speech.InputChanged);
+        games.RunningChanged += on => Safe(() => { if (on) lifeDirector.Feel("played"); });   // 0.22 heart
         lifeDirector.RandomTypeAlong = !_options.TestMode;
         motion.Sulking = Sulking;
         bool chatHop = false;   // her answer to a chat line is a hop, with the card open (spec §5)
@@ -835,7 +841,7 @@ internal sealed unsafe class App
             Log.Write($"settings: reloaded ({string.Join(", ", changed)})");   // the groups' names only, never a value
             if (askHello && !next.HelloDone) StartHello();   // «نبلّش من جديد»: she asks your name again (owner ruling 2026-11-13)
             // Her answer: a hop with her joy face — never in the adhan's silence, never over another face (review fix m5).
-            if (SettingsAppPolicy.CheerFor(director.Adhan, _state.Expression) == Cheer.HopOrFace && !soul.Hop(1f)) soul.HappyFace();
+            if (SettingsAppPolicy.CheerFor(director.Adhan, _state.Expression == lifeDirector.HeartFace ? "idle" : _state.Expression) == Cheer.HopOrFace && !soul.Hop(1f)) soul.HappyFace();   // 0.22: her heart's face is her own
             return (changed, hk);
         }
         Sahar.Engine.Link.LinkServer? linkDoor = null;   // 0.21 «باب Claude» (made below, once everything it reaches exists)
@@ -1002,6 +1008,8 @@ internal sealed unsafe class App
             // 0.17 (ruling R2): a card line asking her to write or explain goes to the chat window, where long words live.
             MoveToChat = text => ui.TryEnqueue(() => Safe(() => { menu.Close(); chat.Open(); chat.Mine(text); ChatLine(text, window: true); })),
         };
+        mind.Feel = ev => Safe(() => lifeDirector.Feel(ev));   // 0.22 heart
+        mind.Heart = lifeDirector.Heart;
         mind.Attach();
         // ---- 0.21 «باب Claude»: her link pipe (only while the door is open; its own table; Core's gate first) ----
         // 0.21 review I8: the gate takes the stricter of the level she holds and the level on disk (a «مسكّر» he chose is
@@ -1019,7 +1027,8 @@ internal sealed unsafe class App
         var linkParts = new Sahar.Engine.Link.LinkHandlers(door, new Sahar.Engine.Link.LinkDeps(
             () => settings, () => _state.Hidden, () => _state.Expression, menu, chat, () => mind, () => stage.Hwnd,
             kind => motion.Play(kind), key => Express(key, true), span => director.HideFor(span), text => chat.ForLink(() => ChatLine(text, window: true, link: true)), _options.TestMode,
-            () => _options.Capturable || settings.AllowCapture));
+            () => _options.Capturable || settings.AllowCapture,
+            () => Sahar.Core.Heart.HeartReport.Link(lifeDirector.Heart, DateTimeOffset.Now)));   // 0.22 sahar_heart
         // Review I10: her sign and tooltip follow the pipe; her words only a real visit (no line for a reconnect within
         // 30 s, «طلع» once he has been gone 30 s).
         var presence = new Sahar.Core.Link.LinkPresence();
@@ -1066,6 +1075,38 @@ internal sealed unsafe class App
         if (_options.TestMode)
             pipe.Register("debug-link", _ => new PipeReply(true,
                 $"open={(door.IsOpen ? "true" : "false")} connected={(door.Connected ? "true" : "false")} sign={(player.Linked ? "true" : "false")} level={Sahar.Core.Link.LinkLevels.Effective(settings, DateTimeOffset.Now).ToString().ToLowerInvariant()} page={linkParts.SettingsPage ?? "-"} inLink={(chat.InLink ? "true" : "false")} asking={(menu.Asking ? "true" : "false")} chatOpen={(chat.IsOpen ? "true" : "false")}"));
+        // ---- 0.22 «قلبها»: the settings page reads her heart (numbers and event names only), «روقي», the sensitivities ----
+        pipe.Register("mind-heart", _ => new PipeReply(true, "json64=" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(
+            Sahar.Core.Heart.HeartReport.Json(lifeDirector.Heart)))));
+        pipe.Register("mind-heart-calm", _ => { lifeDirector.CalmDown(); return new PipeReply(true, "ok=true"); });
+        pipe.Register("mind-heart-sensitivity", r =>
+        {
+            if (Sahar.Core.Heart.Feelings.ParseFamily(r.Args?.GetValueOrDefault("family")) is not { } family
+                || !int.TryParse(r.Args?.GetValueOrDefault("value"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int v) || v is < 0 or > 2)
+                return new PipeReply(false, "bad family or value");
+            lifeDirector.Heart.SetSensitivity(family, v);
+            Log.Write($"heart: sensitivity {Sahar.Core.Heart.Feelings.FamilyWires[(int)family]}={v}");
+            lifeDirector.SaveHeart();
+            return new PipeReply(true, "ok=true");
+        });
+        if (_options.TestMode)
+        {
+            // Test mode: her heart's state as key=value, her face/tint on or off, and a heart-only event by name.
+            pipe.Register("heart", _ => new PipeReply(true, HeartTestLine(lifeDirector, sahar, _state.Expression, director)));
+            pipe.Register("heart-test", r =>
+            {
+                lifeDirector.HeartShown = r.Args?.GetValueOrDefault("on") != "false";
+                lifeDirector.ShowHeart();
+                return new PipeReply(true, HeartTestLine(lifeDirector, sahar, _state.Expression, director));
+            });
+            pipe.Register("heart-post", r =>
+            {
+                if (r.Args?.GetValueOrDefault("name") is not { Length: > 0 and <= 40 } name || !Sahar.Core.Heart.Appraisal.Default.Knows(name))
+                    return new PipeReply(false, "unknown heart event");
+                lifeDirector.Feel(name);
+                return new PipeReply(true, HeartTestLine(lifeDirector, sahar, _state.Expression, director));
+            });
+        }
         pipe.Register("state", _ => new PipeReply(true, State: _state.Snapshot()));
         pipe.Register("quit", _ => new PipeReply(true), afterReply: () => Native.PostQuitMessage(0));
         pipe.Register("pose", r =>
@@ -1439,5 +1480,16 @@ internal sealed unsafe class App
             !float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
             throw new FormatException($"'{r.Name}' needs a numeric '{name}' argument");
         return v;
+    }
+
+    /// <summary>0.22 test pipe: the heart's numbers, the face it suggests, the face shown and the tint (no text of his).</summary>
+    private static string HeartTestLine(Life.LifeDirector life, Render.SaharVisual sahar, string expression, Host.Director director)
+    {
+        var v = life.Heart.View();
+        var (f, value) = v.Dominant;
+        var tint = sahar.Tint;
+        return FormattableString.Invariant(
+            $"dominant={Sahar.Core.Heart.Feelings.Of(f).Wire} value={value:0.00} heartFace={v.Face ?? "-"} shown={(life.HeartShown ? "true" : "false")} expression={expression} brain={director.BrainKey} ") +
+            FormattableString.Invariant($"valence={life.Heart.State.Valence:0.00} energy={life.Heart.State.Energy:0.00} tint={(tint.Mood?.ToString().ToLowerInvariant() ?? "none")}:{tint.Amount:0.00} reasons={string.Join(',', life.Heart.Reasons.Select(r => r.Event))}");
     }
 }

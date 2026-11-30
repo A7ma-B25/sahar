@@ -207,6 +207,32 @@ internal sealed class SaharVisual
 
     public float DpiScale => _dpiScale;
 
+    /// <summary>0.22 heart §6: her mood's colour mixed into the expression's (<paramref name="amount"/> 0 = none, ≤ 0.35):
+    /// an event's face keeps its own colours, tinted by how she feels. Redraws only when it changes.</summary>
+    public void SetTint(Mood? tint, float amount, TimeSpan fade)
+    {
+        amount = Math.Clamp(amount, 0f, 0.35f);
+        if (tint is null || amount <= 0) { tint = null; amount = 0; }
+        if (tint == _tint && amount == _tintAmount) return;
+        (_tint, _tintAmount) = (tint, amount);
+        DrawMood(fade);
+    }
+
+    public (Mood? Mood, float Amount) Tint => (_tint, _tintAmount);
+    private Mood? _tint;
+    private float _tintAmount;
+
+    /// <summary>The colours drawn now: the expression's mood, with the heart's tint mixed in.</summary>
+    private MoodColors Colors()
+    {
+        var c = Palette.Get(_mood);
+        if (_tint is not { } t || t == _mood || _tintAmount <= 0) return c;
+        var o = Palette.Get(t);
+        float k = _tintAmount;
+        return new MoodColors(ColorMath.Lerp(c.Top, o.Top, k), ColorMath.Lerp(c.Mid, o.Mid, k), ColorMath.Lerp(c.Bottom, o.Bottom, k),
+            ColorMath.Lerp(c.Glow, o.Glow, k), ColorMath.Lerp(c.Bud, o.Bud, k), ColorMath.Lerp(c.Blush, o.Blush, k));
+    }
+
     public void SetMood(Mood m, TimeSpan fade)
     {
         if (m == _mood) return;
@@ -231,7 +257,7 @@ internal sealed class SaharVisual
         double now = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
         var plan = FaceSwap.Plan(now, _facePlan, reduced: fade <= TimeSpan.Zero);
         _facePlan = plan;
-        var colors = Palette.Get(_mood);
+        var colors = Colors();
         var eyes = _rig.EyesFor(e).ToArray();
         var mouth = _rig.MouthFor(m).ToArray();
         if (!plan.Retarget) _faceIndex = 1 - _faceIndex;
@@ -374,7 +400,7 @@ internal sealed class SaharVisual
     {
         if (glow == _haloTint) return;
         _haloTint = glow;
-        var colors = Palette.Get(_mood);
+        var colors = Colors();
         var g = _haloTint;
         Swap(_halo, TimeSpan.FromMilliseconds(400), dc => PartRenderer.Halo(dc, Scale, g is { } t ? colors with { Glow = t } : colors));
     }
@@ -385,7 +411,7 @@ internal sealed class SaharVisual
     private void DrawMood(TimeSpan fade)
     {
         var mood = _mood;
-        var colors = Palette.Get(mood);
+        var colors = Colors();
         var tint = _haloTint;
         Swap(_halo, fade, dc => PartRenderer.Halo(dc, Scale, tint is { } t ? colors with { Glow = t } : colors));
         Swap(_orbit, fade, dc => PartRenderer.Orbit(dc, Scale, colors));
@@ -406,7 +432,7 @@ internal sealed class SaharVisual
 
     private void DrawFace(TimeSpan fade, bool eyes = true, bool mouth = true)
     {
-        var colors = Palette.Get(_mood);
+        var colors = Colors();
         if (eyes)
         {
             var e = _rig.EyesFor(_eyes).ToArray();
