@@ -30,6 +30,7 @@ public static partial class MindBridges
         AddAutonomy(t, ctx);
         AddOnline(t, ctx);
         AddTools(t, ctx);
+        AddHeart(t, ctx);
         return t;
     }
 
@@ -38,4 +39,5 @@ public static partial class MindBridges
     static partial void AddAutonomy(Dictionary<string, Handler> t, MindBridgeContext ctx);
     static partial void AddOnline(Dictionary<string, Handler> t, MindBridgeContext ctx);
     static partial void AddTools(Dictionary<string, Handler> t, MindBridgeContext ctx);
+    static partial void AddHeart(Dictionary<string, Handler> t, MindBridgeContext ctx);
 }

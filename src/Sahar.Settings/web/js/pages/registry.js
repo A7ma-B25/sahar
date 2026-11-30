@@ -5,6 +5,7 @@ export const pages = [
   { id: 'menu', group: 1, icon: 'squares-four', available: true, title: 'pageMenu' },
   { id: 'brain', group: 2, icon: 'brain', available: true, title: 'pageBrain' },
   { id: 'persona', group: 2, icon: 'smiley', available: true, title: 'pagePersona' },
+  { id: 'heart', group: 2, icon: 'heart', available: true, title: 'pageHeart' },   // 0.22 «قلبها» (heart H1)
   { id: 'online', group: 2, icon: 'globe-simple', available: true, title: 'pageOnline' },
   { id: 'tools', group: 2, icon: 'wrench', available: true, title: 'pageTools' },
   { id: 'models', group: 2, icon: 'cpu', available: true, title: 'pageModels' },

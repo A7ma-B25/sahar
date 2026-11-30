@@ -1,0 +1,23 @@
+/* 0.22 «قلبها»: feeling bars, the two-ended mood scales, «ليش؟» rows — on the Porcelain tokens only (shared parts in mind.css). */
+.hr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.hr-list { display: flex; flex-direction: column; gap: 4px; }
+.hr-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr 3ch; align-items: center; gap: 12px; min-block-size: 36px; }
+.hr-label { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.hr-num { font-size: 13px; color: var(--text-2); text-align: end; }
+.hr-bar { inline-size: 100%; }
+.hr-scale-wrap { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; }
+.hr-end { font-size: 12px; color: var(--text-3); }
+.hr-scale { position: relative; block-size: 6px; border-radius: 999px; background: var(--sunken); overflow: hidden; }
+.hr-mid { position: absolute; inset-block: 0; inset-inline-start: 50%; inline-size: 2px; margin-inline-start: -1px; background: var(--boundary); }
+.hr-scale-fill { position: absolute; inset-block: 0; border-radius: 999px; background: var(--moon); transition: inline-size .3s cubic-bezier(.3, .7, .2, 1); }
+.hr-scale-fill.up { inset-inline-end: 50%; }
+.hr-scale-fill.down { inset-inline-start: 50%; background: var(--accent); }
+.hr-actions { display: flex; gap: 8px; }
+.hr-status { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text-2); }
+.hr-status:empty { display: none; }
+.hr-status.error { color: var(--error); }
+.hr-why { min-block-size: 44px; padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hr-why + .hr-why { border-block-start: 1px solid var(--sunken); }
+.hr-note { padding-inline: 0; }
+.hr-off { padding-inline: 0; color: var(--warn); }
+@media (prefers-reduced-motion: reduce) { .hr-scale-fill { transition: none; } }
