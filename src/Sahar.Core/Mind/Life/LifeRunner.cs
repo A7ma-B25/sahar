@@ -25,6 +25,10 @@ public sealed class LifeRunner(
 {
     public const string Budget = "budget", Busy = "busy", BadOutput = "bad-output", Model = "model", Cancelled = "cancelled";
 
+    /// <summary>Loads her local model (the Mind's warm-up), after the cheap refusals and before her clock starts: a
+    /// refused job never loads her brain, and the load is not thinking time.</summary>
+    public Func<CancellationToken, Task>? Warm { get; init; }
+
     public async Task<MindMsg> RunAsync(MindMsg req, CancellationToken ct)
     {
         var ctx = context();
@@ -43,7 +47,8 @@ public sealed class LifeRunner(
             log("life: journal already written");
             return Done(req, op, true, null, "[]", chargeDay, budget);
         }
-        var clock = started;
+        if (Warm is { } warm) await warm(ct);
+        var clock = now();
         int Charge()
         {
             var (_, seconds) = LifeBudget.Charge(clock, now() - clock);
@@ -73,6 +78,7 @@ public sealed class LifeRunner(
                     if (review is null) log("life: review bad-output");
                 }
                 catch (MindRuntimeException e) { log($"life: review {e.Code}"); }
+                catch (OperationCanceledException) { log("life: review cancelled"); }   // a chat came: her good page stays
                 finally { Charge(); }
             }
             var o = new JournalOut(page.Entry, review?.Summary ?? "", review?.Ideas ?? []);

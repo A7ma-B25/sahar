@@ -48,12 +48,18 @@ public sealed class LifeJobTests : IDisposable
 
     private JournalStore Journal() => JournalStore.Open(Path.Combine(_dir, "life"), new TestKeyWrap());
 
+    private int _warmed;
+
     private LifeRunner Runner(ILlm llm, int limit = 20, IReadOnlyList<ActionEntry>? actions = null) => new(
         llm, Journal(),
         day => actions ?? [new("1", T, "music.play", "شغّلت فيروز", ActSource.User, null, ActionOutcome.Done)],
         day => { _gistsAsked.Add(day.ToString()); return ["حكينا عن امتحان الرياضيات"]; },
         () => new LifeContext(limit, _learn, English: false, new MindAddress(Gender.Male, "Sami")),
-        () => _now, () => 1, _log.Add);
+        () => _now, () => 1, _log.Add)
+    {
+        // The model's load: 100 s on the fake clock, never charged (she was not thinking yet).
+        Warm = _ => { _warmed++; _now += TimeSpan.FromSeconds(100); return Task.CompletedTask; },
+    };
 
     private static MindMsg Req(string op = "journal", string? day = "2026-12-10", bool catchUp = false) => new()
     {
@@ -142,6 +148,36 @@ public sealed class LifeJobTests : IDisposable
         Assert.Equal(Entry, Journal().Day(Day)!.Entry);
         Assert.Null(Journal().Summary(Day));
         Assert.Equal(20, Journal().UsedOn(Day));
+    }
+
+    [Fact]
+    public async Task LifeJob_BudgetRefusesBeforeTheModelLoads()
+    {
+        Journal().AddUsed(Day, 1200);
+        await Runner(new Fake(this, TimeSpan.FromSeconds(1), JournalJson(Entry), ReviewJson)).RunAsync(Req(), CancellationToken.None);
+        Assert.Equal(0, _warmed);   // a refused job never loads her brain
+    }
+
+    [Fact]
+    public async Task LifeJob_LoadTimeIsNotCharged()
+    {
+        await Runner(new Fake(this, TimeSpan.FromSeconds(30), JournalJson(Entry), ReviewJson)).RunAsync(Req(), CancellationToken.None);
+        Assert.Equal(1, _warmed);
+        Assert.Equal(60, Journal().UsedOn(Day));
+    }
+
+    [Fact]
+    public async Task LifeJob_CancelledDuringReview_KeepsThePage()
+    {
+        var llm = new Fake(this, TimeSpan.FromSeconds(20), [JournalJson(Entry), null]);
+        using var cts = new CancellationTokenSource();
+        var run = Runner(llm).RunAsync(Req(), cts.Token);
+        cts.Cancel();
+        var r = await run;
+        Assert.True(r.Ok);              // her good page is not thrown away for a summary
+        Assert.Equal("[]", r.Text);
+        Assert.Equal(Entry, Journal().Day(Day)!.Entry);
+        Assert.Equal(40, Journal().UsedOn(Day));
     }
 
     [Fact]

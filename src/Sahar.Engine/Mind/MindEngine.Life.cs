@@ -89,6 +89,7 @@ internal sealed partial class MindEngine
         var day = LifeSchedule.DayFor(job, m.Now);
         if (!force && !_diary.MayTry(day)) return "tried";
         if (!force && !LifeSchedule.MayRun(m)) return "not-now";
+        if (!force && BudgetSpent(m.Now)) return "budget";
         // The heart's marks are today's: a catch-up page has none (the day it writes about is gone from her heart).
         var heart = job == LifeJob.CatchUp ? [] : Heart?.Day ?? [];
         var data = new StringBuilder("{\"day\":\"").Append(day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
@@ -104,6 +105,17 @@ internal sealed partial class MindEngine
         }
         data.Append("]}");
         return SendLife("journal", day, data.ToString(), null) ? (job == LifeJob.CatchUp ? "catch-up" : "journal") : "no-mind";
+    }
+
+    /// <summary>Today's budget is spent (read from her life box): no job is sent, so her brain is not even started.</summary>
+    private bool BudgetSpent(DateTimeOffset now)
+    {
+        try
+        {
+            var today = LifeSchedule.Today(now);
+            return !new LifeBudget(Settings().MindLifeMinutes).Allows(today, JournalStore.Open(MindPaths.Life, KeyWrap.Default).UsedOn(today));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { return false; }   // the Mind checks again
     }
 
     private bool SendLife(string op, DateOnly day, string data, string? family)
@@ -124,7 +136,7 @@ internal sealed partial class MindEngine
         if (Settings().MindLifeMinutes == 0 || !MindReady() || _lifeId is not null) return;
         var m = LifeNow();
         var family = Feelings.FamilyWires[(int)Feelings.Of(f).Family];
-        if (!LifeSchedule.NoteWorthy(m, family, value) || !LifeSchedule.MayRun(m)) return;
+        if (!LifeSchedule.NoteWorthy(m, family, value) || !LifeSchedule.MayRun(m) || BudgetSpent(m.Now)) return;
         var ev = Heart?.Reasons is { Count: > 0 } r ? r[^1].Event : HeartDay.TimeEvent;
         var day = LifeSchedule.Today(m.Now);
         var data = "{\"day\":\"" + day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "\",\"note\":{\"f\":\"" + Feelings.Of(f).Wire

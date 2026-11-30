@@ -304,7 +304,11 @@ internal sealed class MindHost : ITurnIO
             return new Sahar.Core.Mind.Life.LifeContext(s.MindLifeMinutes, s.MindLearnChats, _hello.Lang == "en",
                 _hello.Address ?? new MindAddress(Gender.Unknown, null));
         },
-        () => DateTimeOffset.Now, SlowToday, MindLog.Write);
+        () => DateTimeOffset.Now, SlowToday, MindLog.Write)
+    {
+        // The model's load is not her thinking time, and a refused job never loads it (the runner calls this in between).
+        Warm = async ct => { if (!_runtime.Loaded) Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(ct) }); },
+    };
 
     private void StartLife(MindMsg req)
     {
@@ -323,8 +327,6 @@ internal sealed class MindHost : ITurnIO
             var sw = Stopwatch.StartNew();
             try
             {
-                // The model's load is not her thinking time: it is warmed before the runner's clock starts.
-                if (!_runtime.Loaded) Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(cts.Token) });
                 Send(await LifeRunner().RunAsync(req with { Id = id }, cts.Token));
             }
             catch (OperationCanceledException) { Send(new MindMsg { T = "life-done", Id = id, Op = req.Op, Ok = false, Error = "cancelled" }); }
