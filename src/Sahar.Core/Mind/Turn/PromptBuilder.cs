@@ -68,6 +68,9 @@ public static class PromptBuilder
         if (tools.Any(t => t.Name == "move.play"))
             b.AppendLine("«العبي مع الفراشة» → " + Example("""[{"tool":"move.play","args":{"move":"butterfly"},"why":"فراشة"}]""", "يلا، رح الحقها 🦋", "happy"));
         b.AppendLine("«تعبان كتير اليوم» → " + Example("[]", "يا عمري… شو اللي تعبك اليوم؟ بدك تفضفض ولا نعمل شي يريّحك شوي؟", "calm"));
+        // 0.22 (bugs 15/20; mind-eval 46373685749 e30 «فتحتلك الملاحظات»): a thing she cannot do is a no and the nearest
+        // real ability — never a different tool that only sounds like it.
+        b.AppendLine("«بتقدري تفتحيلي كروم؟» → " + Example("[]", "لا، ما بقدر افتح برامج هلق 🙈 بس فيني ذكّرك تفتحه، أو ساعدك بشي تاني.", "calm"));
         return b.ToString().TrimEnd();
     }
 

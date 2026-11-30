@@ -40,3 +40,14 @@ public sealed class HeartWordsTests
     [InlineData("", false)]
     public void OtherAssistant_WholeWords(string line, bool expected) => Assert.Equal(expected, HeartWords.OtherAssistant(line));
 }
+
+public sealed class CannotExampleTests
+{
+    [Fact]
+    public void Prefix_ShowsANoWithTheNearestAbility_ForAnAppSheCannotOpen()
+    {
+        var p = PromptBuilder.Prefix("P", Sahar.Core.Mind.Tools.ToolCatalog.Core);
+        Assert.Contains("«بتقدري تفتحيلي كروم؟» → {\"actions\":[]", p);
+        Assert.Contains("ما بقدر افتح برامج هلق", p);
+    }
+}
