@@ -7,7 +7,7 @@ namespace Sahar.Engine.Render;
 
 /// <summary>
 /// The little things around her during an expression (expressions board): notes, steam, hearts, rain, snow,
-/// confetti, zzz, sweat and extra stars as looping compositor-animated sprites; headphones on her head.
+/// confetti, zzz, sweat, wind, fireworks and extra stars as looping compositor-animated sprites; headphones on her head.
 /// Positions and timings are the board's, in design units.
 /// </summary>
 internal sealed class Extras : IDisposable
@@ -68,6 +68,16 @@ internal sealed class Extras : IDisposable
         if (f.HasFlag(ExtrasFlags.Sweat))
             Group(24, (dc, s) => Fill(dc, s, "M0 -7 q-6 10 0 14 q6 -4 0 -14", "#8CC8F2", 24),
                 new Particle(new(200, 103), Vector2.Zero, new(0, 14), 1.4, 0, [1, 0]));
+        if (f.HasFlag(ExtrasFlags.Wind))
+            // 0.25 (sheet E3 #64, design.py particles('wind')): three soft lines blow across, left to right.
+            Group(160, (dc, s) => Stroke(dc, s, "M-80 0 q40 -10 80 0 t80 0", "#B9C9E6", 3, 160),
+                [.. new[] { (80f, 2.0, 0.0), (170f, 2.4, 0.8), (230f, 2.2, 0.4) }.Select(p =>
+                    new Particle(new(80, p.Item1), new(-160, 0), new(300, 0), p.Item2, p.Item3, [0.7f]))]);
+        if (f.HasFlag(ExtrasFlags.Fireworks))
+            // 0.25 (sheet E4 #96, design.py particles('fireworks')): three bursts blink around her.
+            foreach (var (x, y, color, begin) in new[] { (50f, 50f, "#FFC24A", 0.0), (250f, 40f, "#FF8FA3", 0.5), (40f, 180f, "#7FD6CF", 0.9) })
+                Group(40, (dc, s) => Stroke(dc, s, "M0 -8 v-10 M8 0 h10 M0 8 v10 M-8 0 h-10 M6 -6 l7 -7 M6 6 l7 7 M-6 6 l-7 7 M-6 -6 l-7 -7", color, 3, 40),
+                    new Particle(new(x, y), Vector2.Zero, Vector2.Zero, 1.4, begin, [0, 1, 0]));
         if (Linked)
             // At her right shoulder, on her body's edge (CI: at the canvas corner it fell off the screen when she sat in the corner).
             Group(34, (dc, s) => LinkSign(dc, s), new Particle(new(224, 104), Vector2.Zero, Vector2.Zero, 1, 0, null));

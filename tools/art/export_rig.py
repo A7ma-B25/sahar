@@ -1,4 +1,4 @@
-"""Exports Sahar's rig, palette and her 30 expressions from design.py to the Core assets.
+"""Exports Sahar's rig, palette and her expressions from design.py to the Core assets.
 
 Run from the repo root:  python3 tools/art/export_rig.py [--out DIR]   (default src/Sahar.Core/assets)
 """
@@ -155,6 +155,41 @@ EXPR = [
     (50, "work-done", "Excited", "Sparkle", "Grin", "🏆", "#FFF4D2", "#D9A23A", ["Confetti"]),  # 33 خلّصت مهمة كبيرة
     (51, "work-stopped", "Alert", "Worried", "Wobble", "⏸️", "#FFE9DD", "#E07A52", []),         # 34 وقفت بنص الشغل
     (52, "work-new", "Happy", "Happy", "Grin", "✨", "#E6E0FF", "#2A1C66", []),                 # 35 شغلة جديدة
+    # 0.25 «حياتها»: the owner's sheets E3 #51–59, 61–75 (time, weather, media) and E4 #91–99 (occasions), part for part.
+    # Every part is the rig's own; wind (#64) and fireworks (#96) are design.py's particles, new to the engine.
+    (53, "morning", "Happy", "Open", "Grin", "🌅", "#FFF4D2", "#D9A23A", []),                   # 51 صباح الخير
+    (54, "noon", "Happy", "Open", "Smile", "☀️", "#FFF4D2", "#D9A23A", []),                     # 52 الضهر
+    (55, "asr", "Calm", "Open", "Smile", "🌤️", "#FFF4D2", "#D9A23A", []),                      # 53 العصر
+    (56, "maghrib", "Night", "Open", "Smile", "🌇", "#E6E0FF", "#2A1C66", []),                  # 54 المغرب
+    (57, "midnight", "Night", "Half", "Smile", "🕛", "#E6E0FF", "#2A1C66", ["Stars"]),          # 55 صار نص الليل
+    (58, "week-start", "Focus", "Focus", "Smile", "📆", "#E3EEFB", "#3E5A86", []),              # 56 بداية الأسبوع
+    (59, "friday", "Calm", "Happy", "Smile", "🕌", "#E0F5E4", "#2F8A4C", []),                   # 57 يوم الجمعة
+    (60, "weekend", "Excited", "Happy", "Grin", "🎉", "#FFF4D2", "#D9A23A", ["Confetti"]),      # 58 الويكند
+    (61, "work-hour", "Happy", "Open", "Smile", "⏱️", "#D6F5F1", "#3E9C94", []),                # 59 ساعة شغل متواصلة
+    (62, "sunny", "Happy", "Happy", "Smile", "☀️", "#FFF4D2", "#D9A23A", []),                   # 61 مشمس
+    (63, "cloudy", "Calm", "Half", "Smile", "☁️", "#EEEFF4", "#5A5D78", []),                    # 62 غايم
+    (64, "snow", "Cold", "Sparkle", "Grin", "❄️", "#E3EEFB", "#3E5A86", ["Snow"]),              # 63 عم تتلج
+    (65, "windy", "Cold", "Wide", "BigO", "🌬️", "#E3EEFB", "#3E5A86", ["Wind"]),                # 64 في هوا قوي
+    (66, "storm", "Dim", "Worried", "Wobble", "⛈️", "#8C92D8", "#232860", ["Rain"]),            # 65 عاصفة رعدية
+    (67, "heat", "Hot", "Half", "Tongue", "🌡️", "#FFE9DD", "#E07A52", ["Sweat"]),              # 66 حر كتير
+    (68, "freezing", "Cold", "Closed", "Wobble", "🥶", "#E3EEFB", "#3E5A86", ["Shiver"]),       # 67 برد كتير
+    (69, "rainbow", "Happy", "Sparkle", "Grin", "🌈", "#E6E0FF", "#2A1C66", []),                # 68 قوس قزح
+    (70, "watching", "Calm", "Open", "Smile", "🎬", "#8C92D8", "#232860", []),                  # 69 عم تحضر فيديو
+    (71, "gaming", "Excited", "Focus", "Grin", "🎮", "#F2E4F7", "#5A2468", []),                 # 70 عم تلعب
+    (72, "podcast", "Focus", "Open", "Smile", "🎙️", "#F2E4F7", "#5A2468", ["Headphones"]),     # 71 عم تسمع بودكاست
+    (73, "sad-song", "Sleepy", "Sad", "Frown", "🎻", "#E3EEFB", "#3E5A86", ["Headphones"]),     # 72 أغنية حزينة
+    (74, "upbeat-song", "Excited", "Happy", "Grin", "🎸", "#F2E4F7", "#5A2468", ["Headphones", "Notes"]),  # 73 أغنية حماسية
+    (75, "song-ended", "Calm", "Open", "Smile", "⏹️", "#EEEFF4", "#5A5D78", []),                # 74 الأغنية خلصت
+    (76, "reading", "Focus", "Open", "Flat", "📖", "#F6E8DA", "#7A4E2E", []),                   # 75 عم تقرا
+    (77, "birthday", "Excited", "Sparkle", "Grin", "🎂", "#FFEAF0", "#D25A7A", ["Confetti"]),   # 91 عيد ميلادك
+    (78, "ramadan", "Night", "Happy", "Smile", "🏮", "#FFF4D2", "#D9A23A", ["Stars"]),          # 92 رمضان كريم
+    (79, "iftar", "Happy", "Happy", "Grin", "🌙", "#FFF4D2", "#D9A23A", []),                    # 93 وقت الإفطار
+    (80, "suhoor", "Night", "Half", "Smile", "🌟", "#E6E0FF", "#2A1C66", []),                   # 94 السحور
+    (81, "eid", "Excited", "Happy", "Grin", "🎁", "#E0F5E4", "#2F8A4C", ["Confetti"]),         # 95 عيد مبارك
+    (82, "new-year", "Excited", "Sparkle", "Grin", "🎆", "#E6E0FF", "#2A1C66", ["Fireworks"]),  # 96 راس السنة
+    (83, "big-day", "Alert", "Open", "O", "⭐", "#FFF4D2", "#D9A23A", []),                      # 97 يوم مهم بالرزنامة
+    (84, "one-year", "Love", "Sparkle", "Grin", "🥇", "#FFF4D2", "#D9A23A", ["Confetti"]),     # 98 سنة مع بعض
+    (85, "first-hello", "Happy", "Wide", "Grin", "👋", "#FFE9DD", "#E07A52", []),               # 99 أول تعارف
 ]
 
 def expressions():
