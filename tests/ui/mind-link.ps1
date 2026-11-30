@@ -356,14 +356,14 @@ function Stage-MindLink {
             # A feeling strong enough for her face (the door posts no raw event): heart-post, then the face rests on her.
             Kva 'heart-test' '{"on":"true"}' | Out-Null
             foreach ($n in 1..3) { Kva 'heart-post' '{"name":"played"}' | Out-Null }
-            Wait-Until { $k = Kv 'heart'; $k.dominant -eq 'joy' -and $k.expression -eq 'break' -and $k.brain -eq 'idle' } 12000 'the joy face did not rest on her'
+            Wait-Until { $k = Kv 'heart'; $k.dominant -eq 'joy' -and $k.expression -in @('laughing','singing') -and $k.brain -eq 'idle' } 12000 'the joy face did not rest on her'
             $k = Kv 'heart'
             Write-Host "    heart: $(($k.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ' ')"
             # Her mood gathers over an hour: set it (test pipe) to see its colour mixed into her faces.
             $k = Kva 'heart-mood' '{"valence":"0.7","energy":"0.6"}'
             if ($k.tint -notmatch '^excited:0\.\d\d$') { throw "no mood tint: $($k.tint)" }
             $shot = Lk-Calls @(@{ tool = 'sahar_heart'; args = @{} }, @{ tool = 'sahar_screenshot'; args = @{ surface = 'body' } })
-            if ($shot[0].text -notmatch 'face=break') { throw "sahar_heart does not show the face: $($shot[0].text)" }
+            if ($shot[0].text -notmatch 'face=(laughing|singing)') { throw "sahar_heart does not show the face: $($shot[0].text)" }
             if (-not $shot[1].png) { throw "no body PNG: $($shot[1].text)" }
             Copy-Item $shot[1].png (Join-Path $Out 'link-shot-heart-joy.png')
             Lk-SignShot 'heart-face-joy'

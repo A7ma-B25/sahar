@@ -5971,7 +5971,7 @@ function Stage-Persona {
             if ((Js "document.querySelector('#page').textContent.includes('null')")) { throw 'the page shows «null»' }
             SOk 'emulate' '{"theme":""}'
             # Her face while the page shows her joy: the heart's face rests on her once the event's face is gone.
-            Wait-Until { (Kv 'heart').expression -eq 'break' } 12000 'the joy face did not rest on her'
+            Wait-Until { (Kv 'heart').expression -in @('laughing','singing') } 12000 'the joy face did not rest on her'
             $st = State
             $full = Screenshot 'heart-face-screen.png'
             Crop-Rect $full ([int]$st.x - 70) ([int]$st.y - 70) ([int]$st.width + 140) ([int]$st.height + 140) (Join-Path $Out 'app-heart-face-joy.png')
