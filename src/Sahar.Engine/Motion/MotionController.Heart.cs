@@ -167,7 +167,8 @@ internal sealed partial class MotionController
         else
         {
             var path = m.Path is { } d ? new SheetPath(d) : null;
-            Func<float, Vector2> sheet = path is not null ? u => path.Offset(u) / m.PathUnits * bw : u => SheetKeys.At(m.Travel!, u) * bw;
+            // A path (paced, as the sheet) starts and stops from rest like a flight; keyed travel keeps the sheet's keyTimes.
+            Func<float, Vector2> sheet = path is not null ? u => path.Offset(Sahar.Core.Life.FlightPath.Ease(u)) / m.PathUnits * bw : u => SheetKeys.At(m.Travel!, u) * bw;
             var cursor = Native.CursorPos();
             RectF[] avoid = [new RectF(cursor.X - 80, cursor.Y - 80, 160, 160), .. ExtraAvoid?.Invoke() ?? []];
             var work = Monitor.WorkF;

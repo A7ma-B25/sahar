@@ -133,6 +133,19 @@ public sealed class SheetMovesTests
         Assert.True(g.May(MotionKind.Tickle, t.AddMinutes(1), true));
     }
 
+    /// <summary>CI 46451730794 (menu): a LeanIn played while «لا تزعجني» was on. Quiet — do-not-disturb, the camera or the
+    /// mic in use, the adhan or the Quran — holds every sheet move, as her old moves are held; only #99's calm plays at
+    /// the adhan and the Quran.</summary>
+    [Theory]
+    [InlineData(true, false, false, MotionKind.LeanIn, true)]
+    [InlineData(true, false, false, MotionKind.Meditate, true)]
+    [InlineData(false, true, false, MotionKind.Letter, true)]
+    [InlineData(false, false, true, MotionKind.Party, true)]
+    [InlineData(false, false, true, MotionKind.Meditate, false)]
+    [InlineData(false, false, false, MotionKind.LeanIn, false)]
+    public void Quiet_HoldsThem_ButTheCalmOfPrayer(bool dnd, bool cameraMic, bool prayerOrQuran, MotionKind k, bool held) =>
+        Assert.Equal(held, MoveGate.Quiet(k, dnd, cameraMic, prayerOrQuran));
+
     [Fact]
     public void Idle_TheyJoinHerChoice_NeverOverAVideo_AndTheMoonLikesEvenings()
     {

@@ -296,3 +296,23 @@ public class FlightSheetTests
     }
 }
 
+/// <summary>CI 46451730794 (life): a sheet flight starts from rest — her speed ramps up over its first tenth and down
+/// over its last (the sheet loops forever, so it never starts; she flies it once), the path itself unchanged.</summary>
+public class FlightEaseTests
+{
+    [Fact]
+    public void Ease_StartsAndEndsAtRest_SameWayInBetween()
+    {
+        Assert.Equal(0f, FlightPath.Ease(0f));
+        Assert.Equal(1f, FlightPath.Ease(1f), 5);
+        Assert.Equal(0.5f, FlightPath.Ease(0.5f), 5);
+        float prev = 0;
+        for (int i = 1; i <= 1000; i++) { float e = FlightPath.Ease(i / 1000f); Assert.True(e >= prev - 1e-6f); prev = e; }
+        // From rest: the first step is far smaller than a constant speed's; in the middle the speed is constant.
+        Assert.True(FlightPath.Ease(0.01f) < 0.01f * 0.2f);
+        float mid1 = FlightPath.Ease(0.40f) - FlightPath.Ease(0.39f), mid2 = FlightPath.Ease(0.61f) - FlightPath.Ease(0.60f);
+        Assert.Equal(mid1, mid2, 5);
+        Assert.Equal(1f - FlightPath.Ease(0.97f), FlightPath.Ease(0.03f), 5);
+    }
+}
+

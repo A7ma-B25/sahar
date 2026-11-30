@@ -119,6 +119,23 @@ public static class FlightPath
         return true;
     }
 
+    /// <summary>The ramp: a tenth of the flight to reach speed, a tenth to stop.</summary>
+    public const float Ramp = 0.1f;
+
+    /// <summary>
+    /// CI 46451730794: the sheet's paced motion never starts (it loops forever); she flies it once, from rest, so her
+    /// speed ramps up over the first <see cref="Ramp"/> of the time and down over the last (a trapezoid), the same speed
+    /// in between. Time (0–1) in, the fraction of the way out; the path is the sheet's.
+    /// </summary>
+    public static float Ease(float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        float v = 1f / (1f - Ramp);   // the top speed, so the whole way is 1
+        if (t < Ramp) return v * t * t / (2 * Ramp);
+        if (t > 1 - Ramp) { float u = 1 - t; return 1 - v * u * u / (2 * Ramp); }
+        return v * (t - Ramp / 2);
+    }
+
     /// <summary>How long a pattern takes (the sheet's <c>dur</c>).</summary>
     public static float Seconds(FlightPattern p) => Of(p)?.Seconds ?? 6f;
 }
