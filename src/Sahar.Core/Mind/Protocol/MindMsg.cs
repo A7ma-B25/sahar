@@ -73,6 +73,12 @@ public sealed record MindMsg
     /// <summary>online-status: the providers, keys present, today's quota, the last key test and bench.</summary>
     public OnlineInfo? Online { get; init; }
 
+    // ---- 0.24: her eyes ----
+    /// <summary>eyes look: the front window to capture (a window handle; the engine checked the rules for it).</summary>
+    public long? Hwnd { get; init; }
+    /// <summary>seen: the glance saw an error or a failing build.</summary>
+    public bool? Stuck { get; init; }
+
     // ---- 0.19: tools and MCP ----
     /// <summary>tools-status: her servers, their tools (full descriptions, states) and what is announced. Never a secret.</summary>
     public ToolsInfo? Toolbox { get; init; }
@@ -117,12 +123,16 @@ public static class MindTypes
         "hello", "turn", "tool-result", "answer", "cancel", "warm", "unload", "quit", "store-changed", "download", "bench", "model", "online", "tools",
         // 0.23 voice: the ear (on/off/wake/stop/clear/status/feed in test mode), a sentence to say, stop talking.
         "ear", "speak", "speak-stop",
+        // 0.24 eyes: on/off/status/look (a window handle; the picture is taken and kept in the Mind, never on this pipe).
+        "eyes",
     };
     public static readonly IReadOnlySet<string> ToEngine = new HashSet<string>
     {
         "ready", "state", "partial", "call", "say", "propose", "progress", "bench-result", "error", "models", "draft", "online-status", "tools-status", "tool-out",
         // 0.23 voice: where her ear is (phase), what he said after «سحر» (text only, never audio), her talking (phase), the page's facts.
         "ear-state", "heard", "speaking", "voice-status",
+        // 0.24 eyes: what a look understood (kind, stuck, the private note or the deep words), and the page's facts.
+        "seen", "eyes-status",
     };
 }
 

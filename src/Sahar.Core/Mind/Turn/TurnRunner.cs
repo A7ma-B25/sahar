@@ -36,6 +36,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     public TurnHistory? History { get; init; }
     /// <summary>0.19: the MCP and media tools the Mind runs itself (announced for his chat/voice turns only).</summary>
     public IMindTools? MindTools { get; init; }
+    /// <summary>0.24: her eyes now (the projector is here and fits; «عيوني» is on), for «شو بقدر هلق».</summary>
+    public Func<(bool Ready, bool On)>? Eyes { get; init; }
     /// <summary>0.20: what her tools did in this conversation (template lines), shared with the online brain.</summary>
     public ToolEvents? ToolEvents { get; init; }
     /// <summary>0.19 spec §7: at most this many Mind-side runs per turn.</summary>
@@ -66,7 +68,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
 
     private string Prefix(MindMsg hello, string source, IReadOnlyList<ToolSpec> tools, bool link = false) =>
         PromptBuilder.Prefix(prompts.Persona(source == "draft" ? MindVoice.Self : hello.Caps?.Voice ?? MindVoice.Complementary,
-            Sahar.Core.Link.LinkTurns.Address(hello.Address, link), new Persona.Abilities(tools, null)), tools);   // 0.22: «شو بقدر هلق»   // 0.21 review M2: in the link she talks to Claude
+            Sahar.Core.Link.LinkTurns.Address(hello.Address, link), new Persona.Abilities(tools, null) { EyesReady = Eyes?.Invoke().Ready ?? false, EyesOn = Eyes?.Invoke().On ?? false }), tools);   // 0.22: «شو بقدر هلق»   // 0.21 review M2: in the link she talks to Claude
 
     /// <summary>The engine's tools, plus (his own chat/voice lines only) the Mind's MCP and media tools.</summary>
     private IReadOnlyList<ToolSpec> Tools(MindMsg hello, string source, bool link = false)

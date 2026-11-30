@@ -39,6 +39,8 @@ internal sealed class OnlineHost(Func<SaharSettings> settings, Action<MindMsg> s
     private OnlineKeys Keys => new(Box);
     /// <summary>0.19: voice.make uses his Groq key (none, or «محلي فقط» → not announced).</summary>
     public string? GroqKey => settings().MindLocalOnly ? null : Keys.Get(ProviderProfiles.GroqId);
+    /// <summary>0.24: «شو عالشاشة؟ أونلاين» uses his OpenRouter key (none, or «محلي فقط» → never online).</summary>
+    public string? OpenRouterKey => settings().MindLocalOnly ? null : Keys.Get(ProviderProfiles.OpenRouterId);
 
     /// <summary>«انسي كل شي» or a store change: everything is read again from the (maybe new) box.</summary>
     public void Reset() { _box = null; _state = null; _history = null; }
@@ -66,8 +68,10 @@ internal sealed class OnlineHost(Func<SaharSettings> settings, Action<MindMsg> s
         }
     }
 
-    public OnlineTurn Turn(IPromptParts prompts, IMindStore store, Sahar.Core.Mind.Tools.ToolEvents? events = null, IMindTools? tools = null) => new(Client, prompts, store, State, History)
+    public OnlineTurn Turn(IPromptParts prompts, IMindStore store, Sahar.Core.Mind.Tools.ToolEvents? events = null, IMindTools? tools = null,
+        Func<(bool Ready, bool On)>? eyes = null) => new(Client, prompts, store, State, History)
     {
+        Eyes = eyes,
         ToolEvents = events,
         MindTools = tools,   // 0.22: «شو بقدر هلق» lists his MCP servers and the media tools too   // 0.20: what her tools did in this conversation (template lines)
         Log = kind => MindLog.Write($"online: {kind}"),

@@ -38,6 +38,8 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
     /// <summary>0.22: the Mind's MCP and media tools, for «شو بقدر هلق» (online replies never run them: the router sends
     /// a line naming one to the local brain).</summary>
     public IMindTools? MindTools { get; init; }
+    /// <summary>0.24: her eyes now, for «شو بقدر هلق».</summary>
+    public Func<(bool Ready, bool On)>? Eyes { get; init; }
     /// <summary>Partials at most this often (a 1500-token answer is not 1500 pipe lines); the last words always go in the say.</summary>
     public TimeSpan PartialEvery { get; init; } = TimeSpan.Zero;
     /// <summary>No first word from any provider within this: the online try ends and her local brain answers.</summary>
@@ -65,7 +67,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         IReadOnlyList<Tools.ToolSpec> mine = MindTools?.Announced.Where(t => t.MindSide && engineTools.All(x => x.Name != t.Name)).ToList() ?? [];
         var can = Sahar.Core.Link.LinkTurns.Tools([.. engineTools, .. mine], link);
         string PersonaFor(ProviderProfile p) => prompts.Persona(hello.Caps?.Voice ?? MindVoice.Complementary, Sahar.Core.Link.LinkTurns.Address(hello.Address, link),
-            new Persona.Abilities(can, p.Name));
+            new Persona.Abilities(can, p.Name) { EyesReady = Eyes?.Invoke().Ready ?? false, EyesOn = Eyes?.Invoke().On ?? false });
         var personal = link ? "" : OnlinePolicy.Personal(store, line, PromptBuilder.PersonalTokens);
         var onlinePairs = link ? [] : history.Recent().Where(t => t.Brain == "online").ToList();
         using var cap = CancellationTokenSource.CreateLinkedTokenSource(ct);

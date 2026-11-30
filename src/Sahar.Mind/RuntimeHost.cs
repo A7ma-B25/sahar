@@ -34,6 +34,11 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
     public int ServerPid => _server is { HasExited: false } s ? s.Id : 0;
     /// <summary>0.19 review: the big brain fell back to the small one (her runner is made again: the small budget).</summary>
     public Action? FellBack { get; set; }
+    /// <summary>0.24 her eyes: the projector to start with (its path while her eyes want it and it fits the active
+    /// model), else null.</summary>
+    public Func<ModelEntry, string?> Projector { get; set; } = _ => null;
+    /// <summary>0.24: the running server was started with the projector (it can see pictures).</summary>
+    public bool Vision { get; private set; }
 
     [GeneratedRegex(@"(Vulkan\d+|CUDA\d+)[^=\n]*buffer size\s*=\s*([\d.]+)\s*MiB")]
     private static partial Regex GpuBuffer();
@@ -115,7 +120,8 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = dir,
             RedirectStandardError = true, RedirectStandardOutput = true,
         };
-        var args = ServerArgs.For(plan, path, port, key, ServerArgs.Threads(Environment.ProcessorCount, 0), device?.Id);
+        var projector = Projector(model);
+        var args = ServerArgs.For(plan, path, port, key, ServerArgs.Threads(Environment.ProcessorCount, 0), device?.Id, projector);
         foreach (var a in args) psi.ArgumentList.Add(a);
         // 0.17.2: the CPU side as launched (numbers only), for «ابعت سجلّي».
         string Flag(string f) => args.ToList().IndexOf(f) is var i && i >= 0 && i + 1 < args.Count ? args[i + 1] : "-";
@@ -147,6 +153,7 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
             await Task.Delay(250, ct);
         }
         _client = client;
+        Vision = projector is not null;
         int ram = 0;
         try { p.Refresh(); ram = (int)(p.WorkingSet64 / (1024 * 1024)); } catch (Exception) { }
         long loadMs = sw.ElapsedMilliseconds;
@@ -160,7 +167,7 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
         var (vram, source) = GpuMemory.Best(pdh, buffers, delta);
         _vramMB = vram;
         _ready = new RuntimeReady(model.Name, model.Quant, plan.Tier, plan.Backend, (int)loadMs, _vramMB, ram);
-        MindLog.Write(FormattableString.Invariant($"runtime: ready model={model.Name} {model.Quant} offload={plan.Offload} backend={plan.Backend} device={device?.Name ?? (plan.Backend == Backend.Cpu ? "cpu" : "default")} tier={plan.Tier} load={loadMs}ms vram={_vramMB}MB ({source}) ram={ram}MB"));
+        MindLog.Write(FormattableString.Invariant($"runtime: ready model={model.Name} {model.Quant} offload={plan.Offload} backend={plan.Backend} device={device?.Name ?? (plan.Backend == Backend.Cpu ? "cpu" : "default")} tier={plan.Tier} load={loadMs}ms vram={_vramMB}MB ({source}) ram={ram}MB{(Vision ? " eyes" : "")}"));
         return _ready;
     }
 
@@ -232,6 +239,7 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
         _server = null;
         _client = null;
         _ready = null;
+        Vision = false;
         if (p is null) return;
         try
         {
@@ -285,9 +293,26 @@ internal sealed class ScriptRuntime(string file) : IMindRuntime, ILlm
 
     public Task UnloadAsync() { _loaded = false; MindLog.Write("runtime: unloaded (script)"); return Task.CompletedTask; }
 
+    /// <summary>0.24 CI: pictures her eyes sent (count, the last one's PNG size in pixels and bytes) and the glance's
+    /// scripted answer (the test pipe may set it); pictures never take a line of the chat script.</summary>
+    public int Pictures, PictureWidth, PictureHeight, PictureBytes;
+    public string Glance { get; set; } = "{\"kind\":\"code\",\"stuck\":false,\"note\":\"ci glance\"}";
+    public const string Deep = "شايفة شباك فيه كتابة 👀 (جواب CI)";
+
     public async Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
     {
         if (!_loaded) await WarmAsync(ct);
+        if (request.Messages.LastOrDefault(m => m.Png is { Length: > 24 }) is { Png: { } png })
+        {
+            Interlocked.Increment(ref Pictures);
+            PictureBytes = png.Length;
+            PictureWidth = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16));   // the PNG's IHDR
+            PictureHeight = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20));
+            await Task.Delay(150, ct);
+            var seen = request.JsonSchema is null ? Deep : Glance;
+            partial?.Invoke(seen);
+            return new LlmReply(seen, 300, 20, TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(150));
+        }
         var text = _lines.Length == 0 ? "{\"say\":\"\"}" : _lines[Math.Min(_next++, _lines.Length - 1)];
         if (text.StartsWith("#sleep ", StringComparison.Ordinal))
         {

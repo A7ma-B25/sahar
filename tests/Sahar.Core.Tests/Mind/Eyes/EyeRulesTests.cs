@@ -139,3 +139,31 @@ public sealed class EyeRulesTests
         Assert.True(EyeRules.Reasons.Contains(v.Reason));
     }
 }
+
+/// <summary>0.24: her words around «شو عالشاشة؟» say why she does not look, never what is there.</summary>
+public sealed class EyesWordsTests
+{
+    [Fact]
+    public void EveryRefusal_HasKindWords_AndNoneNamesTheWindow()
+    {
+        foreach (var r in EyeRules.Reasons.Where(r => r != EyeRules.Ok))
+        {
+            var line = EyesWords.Refused(r);
+            Assert.False(string.IsNullOrWhiteSpace(line), r);
+            Assert.DoesNotContain(r, line);
+        }
+        Assert.Contains("بنك", EyesWords.Refused("bank"));
+        Assert.Contains("خاص", EyesWords.Refused("private"));
+    }
+
+    [Fact]
+    public void OnlineAsk_NamesWhereItGoes_AndAgreesWithHim()
+    {
+        Assert.Contains("OpenRouter", EyesWords.AskOnline(false));
+        Assert.EndsWith("موافق؟", EyesWords.AskOnline(false));
+        Assert.EndsWith("موافقة؟", EyesWords.AskOnline(true));
+        Assert.Equal("ما وافقت، تمام. ما بعتت شي.", EyesWords.Declined);   // bug 18's words
+        Assert.Equal(EyesWords.NoEyes, EyesWords.Failed("no-eyes"));
+        Assert.Equal(EyesWords.NoWindow, EyesWords.Failed("moved"));
+    }
+}

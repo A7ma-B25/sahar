@@ -87,9 +87,11 @@ internal sealed partial class MindEngine
         AttachMemory();
         AttachChat();
         AttachVoice();   // 0.23
+        AttachEyes();    // 0.24
     }
 
     partial void AttachVoice();
+    partial void AttachEyes();
     partial void AttachRuntime();
     partial void AttachMemory();
     partial void AttachChat();

@@ -43,6 +43,7 @@ internal sealed class MindHost : ITurnIO
     private BigWatch? _big;
     private readonly Voice.VoiceHost _voice;   // 0.23: her voice out (Groq Orpheus, sentence by sentence)
     private readonly Voice.EarHost _ear;       // 0.23: her ear («سحر» locally, his words to Groq)
+    private readonly Eyes.EyesHost _eyes;      // 0.24: her eyes (a window the engine checked, seen by her local brain)
 
     public MindHost(NamedPipeClientStream pipe, string? script, bool testMode = false)
     {
@@ -53,7 +54,11 @@ internal sealed class MindHost : ITurnIO
         _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey);
         _voice = new Voice.VoiceHost(() => _online.GroqKey, Send, testMode);
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
+        _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => _turn is not null, () => _hello, testMode);
+        if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
     }
+
+    private (bool Ready, bool On) EyesNow() => (_eyes.ProjectorReady && _eyes.Fits, _eyes.On);
 
     private static SaharSettings Settings()
     {
@@ -116,6 +121,7 @@ internal sealed class MindHost : ITurnIO
         await _tools.DisposeAsync();   // 0.19: every MCP server stops with her brain (their jobs die anyway)
         _voice.Stop();
         await _ear.DisposeAsync();      // 0.23: the mic closes, local whisper stops
+        _eyes.Dispose();
         MindLog.Write("mind: exit");
         return 0;
     }
@@ -153,6 +159,8 @@ internal sealed class MindHost : ITurnIO
             case "ear": _lastUse = DateTimeOffset.UtcNow; _ear.Handle(m); break;
             case "speak": _voice.Say(m.Id ?? "", m.Text ?? ""); break;
             case "speak-stop": _voice.Stop(); break;
+            // 0.24 eyes: on/off/status/look (a window handle; the picture stays in this process)
+            case "eyes": if (m.Op is "look" or "on") _lastUse = DateTimeOffset.UtcNow; _eyes.Handle(m); break;
             case "bench": _ = Bench(m.Model == "quick"); break;
             case "model": Model(m); break;
         }
@@ -201,7 +209,7 @@ internal sealed class MindHost : ITurnIO
                     MindLog.Write($"turn: route {(brain == BrainChoice.Online ? "online" : "local")} ({reason})");
                     if (brain == BrainChoice.Online)
                     {
-                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools).RunAsync(turn with { Id = id }, _hello, chain, this, cts.Token);
+                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow).RunAsync(turn with { Id = id }, _hello, chain, this, cts.Token);
                         MindLog.Write(o.Answered
                             ? FormattableString.Invariant($"turn: online {o.Provider ?? "fixed"} first={o.FirstMs}ms total={o.TotalMs}ms out={o.OutTokens}")
                             : $"turn: online fell through ({o.LastError ?? "none"}){(o.Note == OnlineTurn.ToldLine ? ", told" : o.Note is not null ? ", offline told" : "")}");
@@ -245,6 +253,7 @@ internal sealed class MindHost : ITurnIO
                         Timed = t => _timing = t,   // 0.15.0: where the time went, on the turn's own line
                         MindTools = _tools,         // 0.19: MCP servers he added, image.make, voice.make
                         ToolEvents = _events,       // 0.20: shared with the online brain
+                        Eyes = EyesNow,             // 0.24: «شو بقدر هلق» says her eyes
                     };
                     await _runner.RunAsync(turn with { Id = id }, _hello, this, cts.Token);
                 }
@@ -488,8 +497,9 @@ internal sealed class MindHost : ITurnIO
             var s = Settings();
             bool battery = Native.OnBattery();
             var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, battery, s.MindUnloadMinutes);
+            if (step == IdleStep.Unload && _eyes.KeepsLoaded(DateTimeOffset.UtcNow)) continue;   // 0.24: glances keep her brain up (a reload each costs more)
             if (step == IdleStep.Unload) { await Unload(); _lastUse = DateTimeOffset.UtcNow; }
-            else if (step == IdleStep.Exit && !_ear.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); }   // 0.23: her ear keeps her up
+            else if (step == IdleStep.Exit && !_ear.On && !_eyes.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); }   // 0.23: her ear keeps her up; 0.24: her eyes too
         }
     }
 

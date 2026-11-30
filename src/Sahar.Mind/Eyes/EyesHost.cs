@@ -1,0 +1,234 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Sahar.Core.Imaging;
+using Sahar.Core.Mind;
+using Sahar.Core.Mind.Download;
+using Sahar.Core.Mind.Eyes;
+using Sahar.Core.Mind.Models;
+using Sahar.Core.Mind.Online;
+using Sahar.Core.Mind.Protocol;
+using Sahar.Core.Mind.Runtime;
+using Sahar.Core.Settings;
+
+namespace Sahar.Mind.Eyes;
+
+/// <summary>
+/// 0.24 Mark I-b «عيوني» (spec §10.3): the engine names a window it checked (the rules: never banks, passwords, private
+/// windows, the lock screen, his blocklist); this host takes its picture (<see cref="WindowShot"/>: that window only, made
+/// small in memory) and asks her local brain — llama-server with Gemma 4 E4B's pinned projector — for a glance (kind,
+/// stuck, a private note) or, on his request, a deeper look in a few words. Online only for a deep look he asked for in
+/// that turn (the engine asked his once-a-day yes), with the OpenRouter vision model he set. The same picture is never
+/// asked about twice in a row. Pictures are never written to disk, never logged, and cleared after use; the log holds
+/// kinds, sizes and ms. The projector downloads on first use (his «عيوني» on is his yes), checked against its SHA-256.
+/// </summary>
+internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> send, IMindRuntime runtime, ModelRegistry registry,
+    OnlineHost online, Func<bool> busy, Func<MindMsg> hello, bool testMode)
+{
+    public static readonly TimeSpan KeepLoaded = TimeSpan.FromMinutes(5);
+
+    private readonly SemaphoreSlim _one = new(1, 1);
+    private readonly CancellationTokenSource _quit = new();
+    private CancellationTokenSource? _download;
+    private volatile bool _wantDeep;
+    private ulong _lastHash;
+    private long _lastHwnd;
+    private Glance? _last;
+    private int _glances, _same, _deep, _online, _lastMs;
+    private string? _state;
+    private long _done;
+
+    public bool On { get; private set; }
+    public DateTimeOffset LastGlance { get; private set; } = DateTimeOffset.MinValue;
+
+    private static ProjectorPin Pin => ModelCatalog.Projector;
+    public static string ProjectorPath => Path.Combine(MindPaths.Models, "eyes", Pin.File);
+
+    /// <summary>The projector is here in full (test mode: the fake brain needs none).</summary>
+    public bool ProjectorReady => testMode || Ready(ProjectorPath, Pin.Bytes);
+    /// <summary>Her active brain has eyes (Gemma 4 E4B; the fake brain in test mode).</summary>
+    public bool Fits => runtime is ScriptRuntime || ModelCatalog.ProjectorFits(registry.Active?.Id);
+
+    private static bool Ready(string path, long bytes)
+    {
+        try { return File.Exists(path) && new FileInfo(path).Length == bytes; } catch (IOException) { return false; }
+    }
+
+    /// <summary>For <see cref="RuntimeHost.Projector"/>: the projector while her eyes (or a deep look) want it.</summary>
+    public string? ProjectorFor(ModelEntry model) =>
+        (On || _wantDeep) && !testMode && Ready(ProjectorPath, Pin.Bytes) && ModelCatalog.ProjectorFits(model.Id) ? ProjectorPath : null;
+
+    /// <summary>With her eyes on and a glance within 5 minutes, her brain stays loaded (a reload per glance costs more).</summary>
+    public bool KeepsLoaded(DateTimeOffset now) => On && now - LastGlance < KeepLoaded;
+
+    public void Handle(MindMsg m)
+    {
+        switch (m.Op)
+        {
+            case "on":
+                On = true;
+                MindLog.Write("eyes: on");
+                if (!ProjectorReady) _ = Task.Run(DownloadAsync);
+                SendStatus();
+                break;
+            case "off":
+                On = false;
+                MindLog.Write("eyes: off");
+                SendStatus();
+                break;
+            case "status": SendStatus(); break;
+            case "look": _ = Task.Run(() => LookAsync(m)); break;
+            case "script" when testMode && runtime is ScriptRuntime fake && m.Data is { Length: > 0 and < 512 } glance: fake.Glance = glance; break;
+        }
+    }
+
+    private async Task DownloadAsync()
+    {
+        if (_download is not null || ProjectorReady) return;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_quit.Token);
+        _download = cts;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ProjectorPath)!);
+            var dl = new Downloader(new SocketsHttpHandler { AllowAutoRedirect = false }, () => DateTimeOffset.Now, FreeBytes);
+            _state = "downloading";
+            SendStatus();
+            long last = 0;
+            var plan = new DownloadPlan(Pin.Id, ModelCatalog.ProjectorUrl(), ProjectorPath, Pin.Bytes, Pin.Sha256, DateTimeOffset.Now);
+            var r = await dl.RunResumingAsync(plan, new Progress(p =>
+            {
+                _done = p.Done;
+                if (p.Done - last >= 20_000_000) { last = p.Done; SendStatus(); }   // the page follows it, not every packet
+            }), cts.Token);
+            MindLog.Write($"eyes: projector download {r.State}");
+            _state = r.State;
+        }
+        catch (OperationCanceledException) { _state = "paused"; }
+        catch (Exception e) when (e is IOException or HttpRequestException or UnauthorizedAccessException)
+        {
+            MindLog.Write($"eyes: projector download failed ({e.GetType().Name})");
+            _state = "failed";
+        }
+        finally { _download = null; SendStatus(); }
+    }
+
+    private sealed class Progress(Action<DownloadProgress> on) : IProgress<DownloadProgress>
+    {
+        public void Report(DownloadProgress value) => on(value);
+    }
+
+    private static long FreeBytes(string dir)
+    {
+        try { return new DriveInfo(Path.GetPathRoot(dir)!).AvailableFreeSpace; } catch (Exception) { return long.MaxValue; }
+    }
+
+    private void Seen(string? id, bool deep, string brain, string? error, Glance? g = null, string? words = null) =>
+        send(new MindMsg
+        {
+            T = "seen", Id = id, Ok = error is null, Error = error, Kind = deep ? "deep" : g?.Kind, Stuck = g?.Stuck,
+            Text = deep ? words : g?.Note, Brain = brain,
+        });
+
+    private async Task LookAsync(MindMsg m)
+    {
+        bool deep = m.Kind == "deep", wantOnline = deep && m.Brain == "online";
+        string brain = wantOnline ? "online" : "local", what = deep ? "deep" : "glance";
+        if (!deep && busy()) { Seen(m.Id, deep, brain, "busy"); return; }
+        if (!await _one.WaitAsync(deep ? TimeSpan.FromSeconds(30) : TimeSpan.Zero)) { Seen(m.Id, deep, brain, "busy"); return; }
+        var sw = Stopwatch.StartNew();
+        byte[]? png = null;
+        ThumbImage? shot = null;
+        try
+        {
+            if (!wantOnline && !Fits) { MindLog.Write($"eyes: {what} skipped (model)"); Seen(m.Id, deep, brain, "model"); return; }
+            if (!wantOnline && !ProjectorReady) { MindLog.Write($"eyes: {what} skipped (no-eyes)"); Seen(m.Id, deep, brain, "no-eyes"); return; }
+            shot = WindowShot.Take((nint)(m.Hwnd ?? 0), deep ? Thumb.DeepSide : Thumb.GlanceSide, front: !deep, out var miss);
+            if (shot is not { } pic) { MindLog.Write($"eyes: {what} skipped ({miss.ToString().ToLowerInvariant()})"); Seen(m.Id, deep, brain, miss.ToString().ToLowerInvariant()); return; }
+            if (!deep)
+            {
+                var hash = Thumb.Hash(pic.Bgra, pic.Width, pic.Height);
+                if (hash == _lastHash && m.Hwnd == _lastHwnd && _last is { } before)
+                {
+                    _same++;
+                    LastGlance = DateTimeOffset.UtcNow;
+                    MindLog.Write("eyes: glance same picture (no model)");
+                    Seen(m.Id, false, "local", null, before);
+                    return;
+                }
+                (_lastHash, _lastHwnd) = (hash, m.Hwnd ?? 0);
+            }
+            png = Png.FromBgra(pic.Width, pic.Height, pic.Bgra, premultiplied: false);
+            var h = hello();
+            bool english = h.Lang == "en", her = h.Address?.Gender == Gender.Female;
+            var request = deep ? EyePrompt.Deep(png, english, her) : EyePrompt.Glance(png);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(_quit.Token);
+            LlmReply reply;
+            if (wantOnline)
+            {
+                var s = settings();
+                if (s.MindLocalOnly || online.OpenRouterKey is not { } key || s.EyesOnlineModel is not { Length: > 0 } model)
+                { MindLog.Write("eyes: deep online skipped (not set)"); Seen(m.Id, true, brain, "online-missing"); return; }
+                cts.CancelAfter(TimeSpan.FromSeconds(60));
+                using var client = new OpenAiClient(new SocketsHttpHandler { UseProxy = ProviderProfiles.TestBase is null, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) },
+                    ProviderProfiles.OpenRouter(model), key);
+                reply = await client.CompleteAsync(request, null, cts.Token);
+            }
+            else
+            {
+                _wantDeep = deep;
+                if (runtime is RuntimeHost rh && rh.Loaded && !rh.Vision)
+                {
+                    if (busy()) { Seen(m.Id, deep, brain, "busy"); return; }
+                    MindLog.Write("eyes: her brain restarts with her eyes");
+                    await rh.UnloadAsync();
+                }
+                cts.CancelAfter(ServerArgs.LoadDeadline(registry.Active?.Bytes ?? 0) + TimeSpan.FromSeconds(deep ? 120 : 90));
+                if (!runtime.Loaded) send(new MindMsg { T = "ready", Ready = await runtime.WarmAsync(cts.Token) });
+                reply = await runtime.Llm.CompleteAsync(request, null, cts.Token);
+            }
+            _lastMs = (int)sw.ElapsedMilliseconds;
+            if (deep)
+            {
+                var words = EyePrompt.CleanDeep(reply.Text);
+                if (words.Length == 0) { MindLog.Write($"eyes: deep {brain} empty"); Seen(m.Id, true, brain, "bad-output"); return; }
+                _deep++;
+                if (wantOnline) _online++;
+                MindLog.Write(FormattableString.Invariant($"eyes: deep {brain} ok {_lastMs}ms {pic.Width}x{pic.Height} {words.Length} chars"));
+                Seen(m.Id, true, brain, null, words: words);
+                return;
+            }
+            if (EyePrompt.ParseGlance(reply.Text) is not { } g) { MindLog.Write("eyes: glance bad-output"); Seen(m.Id, false, brain, "bad-output"); return; }
+            _glances++;
+            _last = g;
+            LastGlance = DateTimeOffset.UtcNow;
+            MindLog.Write(FormattableString.Invariant($"eyes: glance ok kind={g.Kind}{(g.Stuck ? " stuck" : "")} {_lastMs}ms {pic.Width}x{pic.Height}"));
+            Seen(m.Id, false, brain, null, g);
+        }
+        catch (MindRuntimeException e) { MindLog.Write($"eyes: {what} {brain} failed ({e.Code})"); Seen(m.Id, deep, brain, e.Code); }
+        catch (OperationCanceledException) { MindLog.Write($"eyes: {what} {brain} timeout"); Seen(m.Id, deep, brain, "timeout"); }
+        catch (Exception e) when (e is IOException or HttpRequestException or InvalidOperationException or ArgumentException)
+        { MindLog.Write($"eyes: {what} {brain} failed ({e.GetType().Name})"); Seen(m.Id, deep, brain, "failed"); }
+        finally
+        {
+            _wantDeep = false;
+            if (png is not null) Array.Clear(png);   // the picture goes with the look
+            if (shot is { } s0) Array.Clear(s0.Bgra);
+            _one.Release();
+            SendStatus();
+        }
+    }
+
+    public void SendStatus()
+    {
+        var s = settings();
+        var st = new EyesStatus(On, ProjectorReady && Fits, Fits, Pin.Bytes, ProjectorReady ? Pin.Bytes : _done, ProjectorReady ? "done" : _state,
+            _glances, _same, _deep, _online, _lastMs, _last?.Kind, !s.MindLocalOnly && online.OpenRouterKey is not null && s.EyesOnlineModel is { Length: > 0 });
+        if (testMode && runtime is ScriptRuntime f) st = st with { Test = new EyesTest(f.Pictures, f.PictureWidth, f.PictureHeight, f.PictureBytes) };
+        send(new MindMsg { T = "eyes-status", Data = JsonSerializer.Serialize(st, EyesJson.Default.EyesStatus) });
+    }
+
+    public void Dispose()
+    {
+        _quit.Cancel();
+        _download?.Cancel();
+    }
+}

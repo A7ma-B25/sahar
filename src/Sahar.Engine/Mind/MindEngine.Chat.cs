@@ -787,6 +787,7 @@ internal sealed partial class MindEngine
             Topic = initiative && Heart?.TakeTopic() is { } topic
                 ? Sahar.Core.Heart.HeartView.TopicWords(topic, Settings().UserGender == Gender.Female) : null,
             HerLinesToday = LinesToday(),
+            Seen = initiative ? SightSeen() : null,   // 0.24: what her eyes saw, for her own (local) line only
         };
         return SituationRules.From(inputs, Settings());
     }

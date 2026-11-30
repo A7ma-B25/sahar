@@ -166,6 +166,7 @@ internal sealed partial class MindEngine
         // The first line on the connection, before anything queued: the tools this engine has (stream C's registry),
         // none for a model the bench marked chat-only (its commands stay with the parser).
         outbox.Writer.TryWrite(MindWire.Encode(Hello(toolCalls: Script is not null || ActiveModel()?.Ability != ModelAbility.ChatOnly)));
+        if (Settings().EyesOn) outbox.Writer.TryWrite(MindWire.Encode(new MindMsg { T = "eyes", Op = "on" }));   // 0.24: a new Mind knows her eyes are on
         _ = Task.Run(async () =>
         {
             try

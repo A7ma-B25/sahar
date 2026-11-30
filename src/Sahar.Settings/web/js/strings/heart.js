@@ -109,6 +109,9 @@ addStrings({
     "heartE_task_failed": "ما زبطت شغلة",
     "heartE_his_distress": "كنت متضايق",
     "heartE_other_assistant": "جبت سيرة مساعد تاني",
+    "heartE_saw_new": "شافت شي جديد عالشاشة",
+    "heartE_saw_longwork": "صرلك كتير عم تشتغل بلا وقفة",
+    "heartE_saw_stuck": "شكلو في شي معلّق عالشاشة",
     "heartE_quran": "القرآن",
     "heartE_adhan": "الأذان",
     "heartE_calm": "روّقت"
@@ -220,6 +223,9 @@ addStrings({
     "heartE_task_failed": "A task did not work",
     "heartE_his_distress": "You were down",
     "heartE_other_assistant": "You mentioned another assistant",
+    "heartE_saw_new": "She saw something new on the screen",
+    "heartE_saw_longwork": "You've worked a long time without a break",
+    "heartE_saw_stuck": "Something looked stuck on the screen",
     "heartE_quran": "The Quran",
     "heartE_adhan": "The adhan",
     "heartE_calm": "I calmed down"

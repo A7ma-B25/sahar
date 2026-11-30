@@ -1,11 +1,13 @@
 // «عقلي» (0.14 stream A; mockup PSettingsBrain): her status, what she does by herself, what she learns from (each
 // opt-in), her voice, and the PC (unload, GPU, backend + the optional CUDA pack). Every change saves at once.
-import { h, title, sub, section, group, switchRow, row, segmented, note, ghost, newId } from '../controls.js';
+import { h, title, sub, section, group, switchRow, row, segmented, note, ghost, input, newId } from '../controls.js';
 import { mount } from '../sahar-preview.js';
 import { getLang } from '../i18n.js';
 import { toArabicIndic } from '../digits.js';
 import { hand, HAND, chip, chips, card, meta, item } from '../mind-ui.js';
+import { startPoll, stopPoll } from '../poll.js';
 import '../strings/mind-runtime.js';
+import '../strings/eyes.js';
 
 const lower = (v) => String(v ?? '').toLowerCase();
 const LEVELS = ['often', 'normal', 'rare', 'off'];
@@ -16,12 +18,101 @@ let preview = null;
 export function leave() {
   if (preview) preview.destroy();
   preview = null;
+  stopPoll('eyes');
 }
 
 const num = (n) => (getLang() === 'ar' ? toArabicIndic(String(n)).replace('.', '٫') : String(n));
 const gb = (bytes) => num(Math.round(bytes / 1e7) / 100);
+const mb = (bytes) => (getLang() === 'ar' ? `${num(Math.round(bytes / 1e6))} ميغا` : `${Math.round(bytes / 1e6)} MB`);
+const EYES_PROJECTOR = 990372672;
+const EVERY = [1, 2];
+const eyesNote = { text: '' };
 
-export async function render({ S, tx, set, ask, reduced, render: rerender }) {
+/** A program name for «ما تطلّعي عليهن»: trimmed, lower case, no ".exe"; null for a path or nothing. */
+export function appName(text) {
+  const t = String(text ?? '').trim();
+  if (!t || t.length > 64 || /[\\/:]/.test(t) || /[\u0000-\u001f]/.test(t)) return null;
+  return t.toLowerCase().replace(/\.exe$/, '');
+}
+
+/** 0.24 «عيوني»: on/off, how often, the vision file, pause, his blocklist, the online model, what never leaves. */
+async function eyesSection({ S, tx, set, ask, render: rerender }) {
+  const v = S.value;
+  const r = await ask('mind-eyes');
+  const e = (r.ok && r.eyes) || null;
+  const redraw = () => rerender(true);
+  if (e && e.state === 'downloading') startPoll('eyes', redraw, 2000); else stopPoll('eyes');
+
+  const on = switchRow(tx('eyesOn'), tx('eyesOnHint', { size: mb(EYES_PROJECTOR) }), !!v.eyesOn, async (next) => {
+    const res = await set('eyesOn', next);
+    if (!res.ok) on.set(!next);
+    setTimeout(redraw, 600);
+  }, 'eyesOn');
+  on.id = 'eyes-on';
+
+  const file = !e ? tx('eyesFileMissing')
+    : e.state === 'done' || e.ready ? tx('eyesFileReady')
+      : e.state === 'downloading' ? tx('eyesFileGetting', { done: mb(e.done), total: mb(e.bytes) })
+        : e.state === 'failed' || e.state === 'mismatch' ? tx('eyesFileFailed') : tx('eyesFileMissing');
+  const fileRow = h('div', { class: 'row', id: 'eyes-file' },
+    h('span', { class: 'label', text: tx('eyesFile') }), h('span', { class: 'desc', id: 'eyes-file-state', text: file }));
+
+  const everyId = newId('ev');
+  const every = row(tx('eyesEvery'), segmented(everyId, tx('eyesEveryChoices'), Math.max(0, EVERY.indexOf(v.eyesEveryMinutes ?? 2)),
+    (i) => set('eyesEveryMinutes', EVERY[i]), 'eyes-every'), { desc: tx('eyesEveryHint'), labelId: everyId });
+
+  // Pause: an hour, until tomorrow, or back now (the engine keeps the time; the page shows it).
+  const until = r.ok && r.paused && r.pausedUntil ? new Date(r.pausedUntil) : null;
+  const time = until ? until.toLocaleTimeString(getLang() === 'ar' ? 'ar-SY' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+  const pause = async (minutes) => { await ask('mind-eyes-pause', { minutes }); redraw(); };
+  const pauseRow = h('div', { class: 'row', id: 'eyes-pause' },
+    h('span', { class: 'label-col' }, h('span', { class: 'label', text: tx('eyesPause') }),
+      until ? h('span', { class: 'desc', id: 'eyes-paused', text: tx('eyesPausedTill', { time }) }) : null),
+    until
+      ? h('span', { class: 'btn-row' }, ghost(tx('eyesResume'), () => pause(0), { id: 'eyes-resume' }))
+      : h('span', { class: 'btn-row' }, ghost(tx('eyesPauseHour'), () => pause(60), { id: 'eyes-pause-hour' }),
+        ghost(tx('eyesPauseDay'), () => pause(1440), { id: 'eyes-pause-day' })));
+
+  // His blocklist: names only (a path is refused here and by her settings).
+  const apps = Array.isArray(v.eyesBlockedApps) ? v.eyesBlockedApps : [];
+  const field = input({ id: 'eyes-block-input', placeholder: 'whatsapp', label: tx('eyesBlocked') });
+  const message = h('span', { class: 'desc', id: 'eyes-block-message', 'aria-live': 'polite', text: eyesNote.text });
+  const add = async () => {
+    const name = appName(field.value);
+    if (!name) { eyesNote.text = tx('eyesBlockedBad'); message.textContent = eyesNote.text; return; }
+    eyesNote.text = '';
+    const res = await set('eyesBlockedApps', [...apps.filter((a) => a !== name), name]);
+    if (res.ok) redraw();
+  };
+  field.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); add(); } });
+  const list = apps.length
+    ? h('span', { class: 'm-chips', id: 'eyes-block-list' }, ...apps.map((a) => h('button', {
+      class: 'm-chip hv', type: 'button', dir: 'ltr', 'aria-label': tx('eyesBlockedRemove', { name: a }), text: `${a} ✕`,
+      onclick: async () => { const res = await set('eyesBlockedApps', apps.filter((x) => x !== a)); if (res.ok) redraw(); },
+    })))
+    : h('span', { class: 'desc', id: 'eyes-block-list', text: tx('eyesBlockedNone') });
+  const blockRow = h('div', { class: 'row', id: 'eyes-block' },
+    h('span', { class: 'label-col' }, h('span', { class: 'label', text: tx('eyesBlocked') }), h('span', { class: 'desc', text: tx('eyesBlockedHint') }), list, message),
+    h('span', { class: 'btn-row' }, field, ghost(tx('eyesBlockedAdd'), add, { id: 'eyes-block-add' })));
+
+  // «شو عالشاشة؟ أونلاين»: the OpenRouter vision model (any id; empty = none).
+  const model = input({ id: 'eyes-online-model', placeholder: 'google/gemma-3-27b-it:free', value: v.eyesOnlineModel ?? '', label: tx('eyesOnline') });
+  model.setAttribute('dir', 'ltr');
+  model.addEventListener('change', async () => { await set('eyesOnlineModel', model.value.trim()); });
+  const onlineRow = h('div', { class: 'row', id: 'eyes-online' },
+    h('span', { class: 'label-col' }, h('span', { class: 'label', text: tx('eyesOnline') }), h('span', { class: 'desc', text: tx('eyesOnlineHint') })),
+    e && e.onlineReady ? h('span', { class: 'm-chip accent', text: tx('eyesOnlineReady') }) : null, model);
+
+  return [
+    section(tx('eyesGroup'), 'eyes-title'),
+    h('p', { class: 'note', id: 'eyes-sub', text: tx('eyesSub') }),
+    group(...[on, fileRow, e && !e.fits ? note(tx('eyesNoFit')) : null, every, pauseRow].filter(Boolean)),
+    group(blockRow, onlineRow, h('p', { class: 'note', id: 'eyes-never', text: tx('eyesNever') })),
+  ];
+}
+
+export async function render(ctx) {
+  const { S, tx, set, ask, reduced } = ctx;
   leave();
   const v = S.value;
   const st = await ask('mind-status');
@@ -72,6 +163,7 @@ export async function render({ S, tx, set, ask, reduced, render: rerender }) {
       row(tx('initLabel'), segmented(initId, tx('initLevels'), level, (i) => set('mindInitiative', LEVELS[i]), 'initiative'), { desc: tx('initHint'), labelId: initId }),
       h('div', { class: 'm-sep' }),
       ...rules),
+    ...(await eyesSection(ctx)),   // 0.24 «عيوني»: her local brain sees
     section(tx('groupLearn')),
     group(
       sw('mindLearnChats', 'swLearnChats', 'swLearnChatsHint'),

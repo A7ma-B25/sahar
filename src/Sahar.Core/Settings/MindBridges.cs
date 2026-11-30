@@ -32,6 +32,7 @@ public static partial class MindBridges
         AddTools(t, ctx);
         AddHeart(t, ctx);
         AddVoice(t, ctx);
+        AddEyes(t, ctx);   // 0.24 «عيوني»
         return t;
     }
 
@@ -42,4 +43,5 @@ public static partial class MindBridges
     static partial void AddTools(Dictionary<string, Handler> t, MindBridgeContext ctx);
     static partial void AddHeart(Dictionary<string, Handler> t, MindBridgeContext ctx);
     static partial void AddVoice(Dictionary<string, Handler> t, MindBridgeContext ctx);
+    static partial void AddEyes(Dictionary<string, Handler> t, MindBridgeContext ctx);
 }

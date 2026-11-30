@@ -720,6 +720,19 @@ internal sealed unsafe class App
                 case Sahar.Core.Chat.ChatKind.Note: menu.Close(); notes.Open(); return;   // «ملاحظة» alone: the note card (Ruling 9)
                 case Sahar.Core.Chat.ChatKind.Hush: dndTool.TurnOn(c.HushFor); break;
                 case Sahar.Core.Chat.ChatKind.TimerStop: timerTool.Cancel(); break;   // 0.23 bug 22: works from the door too
+                case Sahar.Core.Chat.ChatKind.ScreenLook:
+                    // 0.24 «شو عالشاشة؟»: his own request only — never Claude's (a picture of his screen never goes to the link).
+                    if (link) { chat.Said(Sahar.Core.Mind.Eyes.EyesWords.FromLink); return; }
+                    void Seen(string words)
+                    {
+                        if (window) chat.Said(words);
+                        else if (menu.IsOpen) menu.SetReply(words);
+                        else speech.Say(words);
+                        if (voice) mind?.SpeakLine(words);
+                    }
+                    if (mind is null) { ui.TryEnqueue(() => Safe(() => Seen(Address.ToYou(Sahar.Core.Mind.Eyes.EyesWords.NoEyes)))); break; }
+                    mind.ScreenLook(c.Online, words => ui.TryEnqueue(() => Safe(() => Seen(words))));
+                    break;
                 case Sahar.Core.Chat.ChatKind.Sleep: Away(() => { sleepTimer.Stop(); sleepTimer.Start(); }); return;
                 case Sahar.Core.Chat.ChatKind.Play when !window: menu.Press("play"); break;
                 case Sahar.Core.Chat.ChatKind.Game when c.Game is { } game: Away(() => games.Start(game)); return;
@@ -878,6 +891,7 @@ internal sealed unsafe class App
                     case "activities": acts.SettingsChanged(); Expressions(); ApplySensors(); break;
                     case "mind": mind?.RaiseSettings(next); break;
                     case "voice": mind?.RaiseSettings(next); break;   // 0.23 «صوتها»: the wake word, the hotkey, the mic
+                    case "eyes": mind?.RaiseSettings(next); break;    // 0.24 «عيوني»: on/off, how often, the blocklist, pause, online model
                     case "capture": Win.AllowCapture(next.AllowCapture); tray.AllowCapture = next.AllowCapture; surfaces.Capture(); break;
                     case "link": linkDoor?.Apply(Sahar.Core.Link.LinkLevels.Effective(next, DateTimeOffset.Now)); break;
                 }
@@ -1019,6 +1033,7 @@ internal sealed unsafe class App
         // ---- 0.23 Mark I-a: her ear and her voice ----
         mind.VoiceLine = text => ui.TryEnqueue(() => Safe(() => ChatLine(text, window: false, voice: true)));
         mind.VideoPlaying = () => media.VideoPlaying;
+        mind.SessionLocked = () => sessionLocked;   // 0.24: her eyes never look at a locked session
         mind.QuietHours = () => settings.QuietFrom is { } qf && settings.QuietTo is { } qt
             && TimeOnly.FromDateTime(DateTime.Now) is var nowT && (qf <= qt ? nowT >= qf && nowT < qt : nowT >= qf || nowT < qt);
         var listenRing = new ListenRing(sahar, () => soul.Reduced);
