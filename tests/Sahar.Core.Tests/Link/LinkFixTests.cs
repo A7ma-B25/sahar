@@ -279,4 +279,19 @@ public sealed class LinkFixTests
         Assert.StartsWith("windows: 2 (take the mouse: 1)\n", text);
         Assert.Contains("input-body", text.Split('\n')[1]);   // the ones that take the mouse first
     }
+
+    /// <summary>0.23 bug 13 (diagnose with the owner): sahar_windows says where the pointer is, whose window is under it
+    /// and in front (hers by role, «other» for anyone else), each of her windows' z-order place and whether it is under
+    /// the pointer — so a blocked click on his laptop shows which window of hers (if any) took it.</summary>
+    [Fact]
+    public void Bug13_Windows_GiveTheDiagnosisData()
+    {
+        var input = new LinkWindow("input-body", 100, 100, 80, 80, true, 1, LinkWindows.Layered | LinkWindows.Topmost | LinkWindows.NoActivate, Z: 3, UnderCursor: true);
+        var overlay = new LinkWindow("overlay", 0, 0, 300, 300, true, 255, LinkWindows.Layered | LinkWindows.Transparent | LinkWindows.Topmost, Z: 4, UnderCursor: true);
+        var text = LinkWindows.Text([overlay, input], new LinkProbe(120, 130, "input-body", "other", 0, 57));
+        Assert.Contains("cursor=120,130 under=input-body foreground=other others-above-her=0 top-level=57", text);
+        Assert.Contains("hers-under-cursor=input-body", text);   // the transparent overlay never takes the click
+        Assert.Contains("input-body rect=100,100,80x80 visible=true alpha=1 flags=LAYERED|TOPMOST|NOACTIVATE mouse=true z=3 cursor=inside", text);
+        Assert.DoesNotContain("hers-under-cursor=overlay", text);
+    }
 }

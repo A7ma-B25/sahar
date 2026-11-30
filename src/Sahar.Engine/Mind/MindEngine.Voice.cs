@@ -1,0 +1,178 @@
+using System.Text;
+using Sahar.Core.Chat;
+using Sahar.Core.Mind.Protocol;
+using Sahar.Core.Mind.Voice;
+using Sahar.Core.Protocol;
+using Sahar.Core.Settings;
+using Sahar.Engine.Diagnostics;
+
+namespace Sahar.Engine.Mind;
+
+// 0.23 Mark I-a: her ear and her voice on the engine side — the wake word's state (the «عم اسمع» face and ring), his
+// words as a voice turn, her reply spoken sentence by sentence (voice follows voice), barge-in, her own lines aloud only
+// when nothing says quiet. Audio never comes here: only phases, his text and her sentences.
+internal sealed partial class MindEngine
+{
+    /// <summary>Where her ear is (EarPhase wire names).</summary>
+    public string Ear { get; private set; } = EarPhase.Off;
+    /// <summary>She is talking aloud now.</summary>
+    public bool Speaking { get; private set; }
+    /// <summary>Her ear changed (App shows the listening face and ring).</summary>
+    public event Action<string>? EarChanged;
+    /// <summary>His words after «سحر» (App runs them as a voice line).</summary>
+    public Action<string>? VoiceLine { get; set; }
+    /// <summary>The quiet senses her own lines aloud respect (App sets them).</summary>
+    public Func<bool> VideoPlaying { get; set; } = () => false;
+    public Func<bool> QuietHours { get; set; } = () => false;
+
+    private bool _voiceNext;
+    private string? _voiceTurn;
+    private SentenceFeed? _feed;
+    private (string Text, DateTimeOffset At)? _heard;
+    private string _voiceStatus = "null";
+    private int _sentencesSent;
+    private string? _speakId;
+
+    partial void AttachVoice()
+    {
+        Received += m => Safe(() => OnVoice(m));
+        SettingsChanged += s => Ui.TryEnqueue(() => Safe(() => ApplyVoice(s)));
+        Ui.TryEnqueue(() => Safe(() => ApplyVoice(Settings())));
+        // The settings page's «صوتها» (production): her ear's facts, «امسح التسجيلات».
+        Pipe.Register("voice-status", _ =>
+        {
+            bool asked = Send(new MindMsg { T = "ear", Op = "status" });   // the page's next poll reads the fresh facts
+            return new PipeReply(true, "json64=" + Convert.ToBase64String(Encoding.UTF8.GetBytes(_voiceStatus)) + $" ear={Ear} asked={(asked ? "true" : "false")}");
+        });
+        Pipe.Register("voice-clear", _ =>
+        {
+            Send(new MindMsg { T = "ear", Op = "clear" });
+            Log.Write("voice: recordings cleared (his choice)");
+            return new PipeReply(true, "ok=true");
+        });
+        if (TestMode)
+        {
+            // A WAV file in place of the microphone (kind: wake | wake+local | none), then her ear's state and counters.
+            Pipe.Register("voice-feed", r =>
+            {
+                var path = r.Args?.GetValueOrDefault("path");
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return new PipeReply(false, "voice-feed needs an existing path");
+                return new PipeReply(Send(new MindMsg { T = "ear", Op = "feed", Text = path, Kind = r.Args?.GetValueOrDefault("kind") }), "ok=true");
+            });
+            Pipe.Register("voice-hotkey", _ => { HotkeyPressed(); return new PipeReply(true, VoiceDescribe()); });
+            Pipe.Register("debug-voice", _ => { SendIfRunning(new MindMsg { T = "ear", Op = "status" }); return new PipeReply(true, VoiceDescribe()); });
+        }
+    }
+
+    private string VoiceDescribe() =>
+        $"ear={Ear} speaking={(Speaking ? "true" : "false")} voiceTurn={_voiceTurn ?? "-"} sentences={_sentencesSent} json64={Convert.ToBase64String(Encoding.UTF8.GetBytes(_voiceStatus))}";
+
+    /// <summary>The wake word on or off (on starts her brain's process and keeps it up; it downloads her ear first).</summary>
+    private void ApplyVoice(SaharSettings s)
+    {
+        if (s.VoiceWake) { Send(new MindMsg { T = "ear", Op = "on" }); SendIfRunning(new MindMsg { T = "ear", Op = "config" }); }
+        else SendIfRunning(new MindMsg { T = "ear", Op = "off" });
+    }
+
+    /// <summary>His listening hotkey: stop her talking, or send what she heard, or listen now.</summary>
+    public void HotkeyPressed()
+    {
+        if (Speaking) SendIfRunning(new MindMsg { T = "speak-stop" });
+        Send(new MindMsg { T = "ear", Op = "wake" });
+        Log.Write("voice: hotkey");
+    }
+
+    /// <summary>A voice line (App's chat path, after its fast path): her brain takes it as a «voice» turn.</summary>
+    public bool TakeVoice(ChatCommand c, string text)
+    {
+        _voiceNext = true;
+        try { return TakeChat(c, text); }
+        finally { _voiceNext = false; }
+    }
+
+    /// <summary>Says a whole line aloud now (a fast-path reply to his voice, her «ما قدرت افهم»).</summary>
+    public void SpeakLine(string text)
+    {
+        var id = "v" + (++_turnSeq).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var s in new SentenceFeed().Final(text)) Speak(id, s);
+    }
+
+    /// <summary>Her own line (a reminder, an initiative line) aloud — only with his voice set up and when nothing says
+    /// quiet (hushed, fullscreen, a video, a call, his quiet hours, the adhan).</summary>
+    public void SpeakOwn(string text)
+    {
+        if (!Settings().VoiceWake) return;
+        if (!VoiceRoute.OwnLineAloud(Dnd.On, Director.Where != Sahar.Core.Brain.FullscreenWhere.None, VideoPlaying(), CameraMic.InUse, QuietHours(), Director.Adhan)) return;
+        SpeakLine(text);
+    }
+
+    private void Speak(string id, string sentence)
+    {
+        if (_speakId != id && Speaking) SendIfRunning(new MindMsg { T = "speak-stop" });
+        _speakId = id;
+        if (Send(new MindMsg { T = "speak", Id = id, Text = sentence })) _sentencesSent++;
+    }
+
+    /// <summary>Called by OnChat for a voice turn: her reply to it will be spoken.</summary>
+    private void VoiceTurnStarted(string id)
+    {
+        if (Speaking) SendIfRunning(new MindMsg { T = "speak-stop" });   // his new words: her old reply stops
+        _voiceTurn = id;
+        _feed = new SentenceFeed();
+    }
+
+    /// <summary>His typed line right after a voice line that it sets right teaches her ear (the words only).</summary>
+    private void MaybeCorrection(string typed)
+    {
+        if (_heard is not { } h) return;
+        _heard = null;
+        if (Corrections.IsCorrection(h.Text, typed, DateTimeOffset.Now - h.At))
+            SendIfRunning(new MindMsg { T = "ear", Op = "correct", Text = typed, Data = h.Text });
+    }
+
+    private void OnVoice(MindMsg m)
+    {
+        switch (m.T)
+        {
+            case "ear-state" when m.Phase is { } phase:
+                Ear = phase;
+                Log.Write($"voice: ear {phase}{(m.Error is { } why ? " (" + why + ")" : "")}");
+                EarChanged?.Invoke(phase);
+                break;
+            case "speaking":
+                Speaking = m.Phase == "on";
+                break;
+            case "voice-status" when m.Data is { Length: < 8192 } json:
+                _voiceStatus = json;
+                break;
+            case "heard":
+                if (m.Ok == true && m.Text is { Length: > 0 } said)
+                {
+                    Log.Write($"voice: heard ({said.Length} chars, {m.Kind ?? "?"})");   // never the words
+                    _heard = (said, DateTimeOffset.Now);
+                    VoiceLine?.Invoke(said);
+                }
+                else
+                {
+                    Log.Write($"voice: not understood ({m.Error ?? "?"})");
+                    var line = Address.ToYou(EarPhase.CouldNot);
+                    Speech.Say(line);
+                    if (m.Error is not ("offline" or "timeout" or "no-key")) SpeakLine(line);   // offline: text only, never a hang
+                }
+                break;
+            case "partial" when m.Id is not null && m.Id == _voiceTurn && _feed is { } f && m.Text is { } partial:
+                foreach (var s in f.Partial(partial)) Speak(m.Id, s);
+                break;
+            case "say" when m.Id is not null && m.Id == _voiceTurn && m.Final != false && _feed is { } f && m.Text is { } final:
+                foreach (var s in f.Final(final)) Speak(m.Id, s);
+                _voiceTurn = null;
+                _feed = null;
+                break;
+            case "error" when m.Id is not null && m.Id == _voiceTurn && m.Error != "timeout":
+                if (ErrorLine(m.Error) is { } err) SpeakLine(Address.ToYou(err));
+                _voiceTurn = null;
+                _feed = null;
+                break;
+        }
+    }
+}

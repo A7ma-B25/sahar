@@ -45,6 +45,6 @@ internal static class Program
         // (CI never calls Pollinations or Groq; the other stages count every request their fakes get).
         Tools.McpHost.AutoChecks = !args.Contains("--test-mode")
             || (Sahar.Core.Mind.Online.ProviderProfiles.TestBase is not null && Environment.GetEnvironmentVariable("SAHAR_MIND_MEDIA_CHECKS") == "1");
-        return new MindHost(pipe, Arg("--script")).RunAsync(parent).GetAwaiter().GetResult();
+        return new MindHost(pipe, Arg("--script"), args.Contains("--test-mode")).RunAsync(parent).GetAwaiter().GetResult();
     }
 }

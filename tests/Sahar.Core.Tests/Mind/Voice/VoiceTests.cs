@@ -294,3 +294,35 @@ public sealed class VoiceTests
         Assert.Equal(WorkState.Stopped, w.End(cancelled: true));
     }
 }
+
+/// <summary>0.23 the kept recordings (encrypted, no expiry) and «امسح التسجيلات» (audio only; the learning stays).</summary>
+public sealed class VoiceStoreTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "sahar-voice-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    [Fact]
+    public void Recordings_AreEncrypted_Counted_AndClearedWithoutTheLearning()
+    {
+        var box = new Sahar.Core.Mind.Memory.SecretBox(_dir, new Sahar.Core.Mind.Memory.TestKeyWrap());
+        var store = new VoiceStore(box);
+        var wav = Wav.Write(new short[16000]);
+        var at = DateTimeOffset.Parse("2026-11-30T10:00:00Z");
+        store.Save(wav, at);
+        store.Save(wav, at.AddSeconds(1));
+        var lex = new VoiceLexicon();
+        lex.LearnTranscript("افتحي كروم");
+        store.SaveLexicon(lex);
+
+        Assert.Equal(2, store.Recordings().Count);
+        Assert.True(store.Bytes() >= 2 * wav.Length);
+        foreach (var f in Directory.EnumerateFiles(_dir, "rec-*"))
+            Assert.False(File.ReadAllBytes(f).AsSpan().IndexOf("RIFF"u8) >= 0, "a recording is on disk in the clear");
+
+        Assert.Equal(2, store.ClearRecordings());
+        Assert.Empty(store.Recordings());
+        Assert.Equal(0, store.Bytes());
+        Assert.Contains("كروم", store.Lexicon().Prompt());   // the learning stays
+    }
+}

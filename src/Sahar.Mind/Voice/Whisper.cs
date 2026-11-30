@@ -1,0 +1,248 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Text.Json;
+using Sahar.Core.Mind;
+using Sahar.Core.Mind.Download;
+using Sahar.Core.Mind.Online;
+using Sahar.Core.Mind.Runtime;
+using Sahar.Core.Mind.Voice;
+
+namespace Sahar.Mind.Voice;
+
+/// <summary>
+/// 0.23 her local ear: the official whisper.cpp server (v1.9.2, bundled under <c>runtime\whisper</c>) as a child on
+/// 127.0.0.1 with a random port, inside her kill-on-close job, below-normal priority; the pinned small multilingual model
+/// and silero VAD under <c>%LocalAppData%\Sahar\ear</c>, downloaded on first use and checked against their SHA-256. It
+/// hears «سحر» before anything may leave the PC, and is her fallback understanding offline. Its output is never read or
+/// logged; transcripts never reach the log.
+/// </summary>
+internal sealed class WhisperHost : IAsyncDisposable
+{
+    private readonly WhisperPins _pins = WhisperPins.Load();
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly HttpClient _http = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
+    private Process? _server;
+    private int _port;
+    private CancellationTokenSource? _download;
+
+    public string ModelPath => Path.Combine(MindPaths.Ear, _pins.Model.File);
+    public string VadPath => Path.Combine(MindPaths.Ear, _pins.Vad.File);
+    public static string Exe => Path.Combine(AppContext.BaseDirectory, "runtime", "whisper", "whisper-server.exe");
+
+    /// <summary>The model and the VAD are both there in full (their checked sizes).</summary>
+    public bool ModelReady => Ready(ModelPath, _pins.Model.Bytes) && Ready(VadPath, _pins.Vad.Bytes);
+    public bool RuntimeReady => File.Exists(Exe);
+    public long ModelBytes => _pins.Model.Bytes + _pins.Vad.Bytes;
+    public long ModelDone { get; private set; }
+    public string? DownloadState { get; private set; }
+
+    private static bool Ready(string path, long bytes)
+    {
+        try { return File.Exists(path) && new FileInfo(path).Length == bytes; } catch (IOException) { return false; }
+    }
+
+    /// <summary>Downloads both files (his wake word turned on is his yes); progress through <paramref name="changed"/>.</summary>
+    public async Task<bool> DownloadAsync(Action changed, CancellationToken ct)
+    {
+        if (ModelReady) return true;
+        if (_download is not null) return false;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _download = cts;
+        try
+        {
+            Directory.CreateDirectory(MindPaths.Ear);
+            var dl = new Downloader(new SocketsHttpHandler { AllowAutoRedirect = false }, () => DateTimeOffset.Now, FreeBytes);
+            long before = 0;
+            foreach (var m in new[] { _pins.Vad, _pins.Model })
+            {
+                var file = Path.Combine(MindPaths.Ear, m.File);
+                if (Ready(file, m.Bytes)) { before += m.Bytes; continue; }
+                DownloadState = "downloading";
+                changed();
+                var plan = new DownloadPlan("ear-" + m.Id, WhisperPins.Url(m), file, m.Bytes, m.Sha256, DateTimeOffset.Now);
+                long done0 = before;
+                var r = await dl.RunResumingAsync(plan, new Progress(p => { ModelDone = done0 + p.Done; changed(); }), cts.Token);
+                MindLog.Write($"ear: download {m.Id} {r.State}");
+                if (r.State != "done") { DownloadState = r.State; changed(); return false; }
+                before += m.Bytes;
+            }
+            ModelDone = ModelBytes;
+            DownloadState = "done";
+            changed();
+            return true;
+        }
+        catch (OperationCanceledException) { DownloadState = "paused"; changed(); return false; }
+        catch (Exception e) when (e is IOException or HttpRequestException or UnauthorizedAccessException)
+        {
+            MindLog.Write($"ear: download failed ({e.GetType().Name})");
+            DownloadState = "failed";
+            changed();
+            return false;
+        }
+        finally { _download = null; }
+    }
+
+    private sealed class Progress(Action<DownloadProgress> on) : IProgress<DownloadProgress>
+    {
+        public void Report(DownloadProgress value) => on(value);
+    }
+
+    private static long FreeBytes(string dir)
+    {
+        try { return new DriveInfo(Path.GetPathRoot(dir)!).AvailableFreeSpace; } catch (Exception) { return long.MaxValue; }
+    }
+
+    private async Task<bool> EnsureAsync(CancellationToken ct)
+    {
+        if (_server is { HasExited: false }) return true;
+        if (!RuntimeReady || !ModelReady) return false;
+        await _gate.WaitAsync(ct);
+        try
+        {
+            if (_server is { HasExited: false }) return true;
+            _port = FreePort();
+            var psi = new ProcessStartInfo(Exe)
+            {
+                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Exe)!,
+                RedirectStandardError = true, RedirectStandardOutput = true,
+            };
+            int threads = Math.Clamp(Environment.ProcessorCount / 2, 2, 6);
+            foreach (var a in new[] { "-m", ModelPath, "--host", "127.0.0.1", "--port", _port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                         "-t", threads.ToString(System.Globalization.CultureInfo.InvariantCulture), "-l", "ar", "-nt", "--vad", "--vad-model", VadPath })
+                psi.ArgumentList.Add(a);
+            var sw = Stopwatch.StartNew();
+            var p = Process.Start(psi);
+            if (p is null) return false;
+            Native.KillWithMe(p.Handle);
+            try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
+            p.OutputDataReceived += (_, _) => { };   // drained, never read
+            p.ErrorDataReceived += (_, _) => { };
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
+            _server = p;
+            for (int i = 0; i < 120 && !p.HasExited; i++)
+            {
+                try
+                {
+                    using var res = await _http.GetAsync($"http://127.0.0.1:{_port}/health", ct);
+                    if (res.IsSuccessStatusCode) { MindLog.Write($"ear: whisper ready {sw.ElapsedMilliseconds}ms"); return true; }
+                }
+                catch (HttpRequestException) { }
+                await Task.Delay(500, ct);
+            }
+            MindLog.Write("ear: whisper did not start");
+            try { p.Kill(); } catch (Exception) { }
+            _server = null;
+            return false;
+        }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>What local whisper hears in <paramref name="wav"/> (the first <paramref name="durationMs"/> only when
+    /// given); null when it could not run.</summary>
+    public async Task<string?> TranscribeAsync(byte[] wav, string? prompt, int? durationMs, CancellationToken ct)
+    {
+        if (!await EnsureAsync(ct)) return null;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            using var form = Form(wav, prompt, durationMs is { } d ? ("duration", d.ToString(System.Globalization.CultureInfo.InvariantCulture)) : null);
+            form.Add(new StringContent("ar"), "language");
+            using var res = await _http.PostAsync($"http://127.0.0.1:{_port}/inference", form, limit.Token);
+            if (!res.IsSuccessStatusCode) return null;
+            return Text(await res.Content.ReadAsStringAsync(limit.Token));
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException && !ct.IsCancellationRequested) { return null; }
+    }
+
+    internal static MultipartFormDataContent Form(byte[] wav, string? prompt, (string, string)? extra = null)
+    {
+        var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(wav);
+        file.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
+        form.Add(file, "file", "audio.wav");
+        form.Add(new StringContent("json"), "response_format");
+        form.Add(new StringContent("0"), "temperature");
+        if (!string.IsNullOrWhiteSpace(prompt)) form.Add(new StringContent(prompt), "prompt");
+        if (extra is { } x) form.Add(new StringContent(x.Item2), x.Item1);
+        return form;
+    }
+
+    internal static string? Text(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()!.Trim() : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private static int FreePort()
+    {
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        int port = ((IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return port;
+    }
+
+    public void Stop()
+    {
+        try { if (_server is { HasExited: false } p) p.Kill(); } catch (Exception) { }
+        _server = null;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _download?.Cancel();
+        Stop();
+        _http.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}
+
+/// <summary>
+/// 0.23 his words after «سحر»: Groq's Whisper (<c>whisper-large-v3-turbo</c>, Arabic) with his own Groq key, his learning
+/// file as the prompt. Codes: ok | no-key | key-bad | quota | offline | timeout | http-NNN. The audio and the text are never
+/// logged; CI's loopback base stands in for Groq.
+/// </summary>
+internal sealed class GroqEar
+{
+    public const string Model = "whisper-large-v3-turbo";
+    private readonly HttpClient _http = new(new SocketsHttpHandler { UseProxy = ProviderProfiles.TestBase is null, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) })
+    { Timeout = Timeout.InfiniteTimeSpan };
+
+    public static Uri Url() => new(ProviderProfiles.Groq().BaseUrl, "audio/transcriptions");
+
+    public async Task<(string? Text, string Code)> TranscribeAsync(byte[] wav, string? key, string? prompt, CancellationToken ct)
+    {
+        if (key is null) return (null, "no-key");
+        var sw = Stopwatch.StartNew();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(20));
+        try
+        {
+            using var form = WhisperHost.Form(wav, prompt);
+            form.Add(new StringContent(Model), "model");
+            form.Add(new StringContent("ar"), "language");
+            using var req = new HttpRequestMessage(HttpMethod.Post, Url()) { Content = form };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+            using var res = await _http.SendAsync(req, limit.Token);
+            var code = res.IsSuccessStatusCode ? "ok" : res.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "key-bad",
+                HttpStatusCode.TooManyRequests => "quota",
+                _ => "http-" + ((int)res.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            };
+            MindLog.Write($"ear: groq {code} {sw.ElapsedMilliseconds}ms");
+            if (code != "ok") return (null, code);
+            return (WhisperHost.Text(await res.Content.ReadAsStringAsync(limit.Token)), "ok");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { MindLog.Write("ear: groq timeout"); return (null, "timeout"); }
+        catch (HttpRequestException e) { MindLog.Write($"ear: groq offline ({e.HttpRequestError})"); return (null, "offline"); }
+    }
+}

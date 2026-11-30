@@ -71,6 +71,9 @@ public class SettingsPatchTests
         ("mindCustomUrl", "\"https://api.example.com/v1\""),
         ("mindCustomModel", "\"gpt-5-mini\""),
         ("mindChatBrain", "\"local\""),
+        ("voiceWake", "true"),                // 0.23 «صوتي وسمعي»
+        ("voiceHotkey", "\"Ctrl+Alt+V\""),
+        ("voiceMic", "\"Microphone (Realtek)\""),
     ];
 
     [Theory]
@@ -79,6 +82,10 @@ public class SettingsPatchTests
     [InlineData("mindGroqModel", "\"bad id!\"")]
     [InlineData("mindCustomUrl", "\"http://api.example.com/v1\"")]
     [InlineData("mindChatBrain", "\"cloud\"")]
+    [InlineData("voiceWake", "\"yes\"")]
+    [InlineData("voiceHotkey", "\"Space\"")]
+    [InlineData("voiceHotkey", "\"Ctrl+Alt+S\"")]   // the menu's own shortcut
+    [InlineData("voiceMic", "5")]
     [InlineData("mindOnlineKeys", "[\"groq\"]")]
     public void Online_BadValues_Refused(string key, string json)
     {

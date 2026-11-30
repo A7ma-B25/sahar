@@ -146,4 +146,11 @@ public sealed record SaharSettings
     public Sahar.Core.Link.LinkLevel LinkLevel { get; set; }
     /// <summary>0.21: when «يشوف ويجرّب» ends (2 hours after he chose it); null for off/see.</summary>
     public DateTimeOffset? LinkTryUntil { get; set; }
+    /// <summary>0.23 «صوتها»: the wake word «سحر» (the mic stays open locally; off until he turns it on: it downloads her
+    /// ear's 190 MB model first).</summary>
+    public bool VoiceWake { get; set; }
+    /// <summary>0.23: the optional listening hotkey (empty = none).</summary>
+    public string VoiceHotkey { get; set; } = "Ctrl+Space";
+    /// <summary>0.23: the microphone by its Windows name (null = Windows' default).</summary>
+    public string? VoiceMic { get; set; }
 }

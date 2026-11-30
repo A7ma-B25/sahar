@@ -80,7 +80,13 @@ public sealed class LinkClients<T> where T : class
 }
 
 /// <summary>One of her own top-level windows, as sahar_windows reports it (screen px).</summary>
-public sealed record LinkWindow(string Role, int X, int Y, int Width, int Height, bool Visible, byte Alpha, uint ExStyle);
+public sealed record LinkWindow(string Role, int X, int Y, int Width, int Height, bool Visible, byte Alpha, uint ExStyle,
+    int Z = -1, bool Disabled = false, bool UnderCursor = false);
+
+/// <summary>0.23 bug 13 (clicks blocked on other apps — diagnose with the owner, no guessed fix): where the pointer is,
+/// whose top-level window is under it and in front (hers by role, anyone else's only as «other»: nothing of it is read),
+/// and how many windows of other apps lie above her topmost one that takes the mouse.</summary>
+public sealed record LinkProbe(int CursorX, int CursorY, string Under, string Foreground, int OthersAboveHers, int TopLevelSeen);
 
 /// <summary>
 /// 0.21.1 sahar_windows (read): which of her own windows take the mouse — to find the one that blocks clicks on other apps.
@@ -128,15 +134,27 @@ public static class LinkWindows
         if ((w.ExStyle & Topmost) != 0) flags.Add("TOPMOST");
         if ((w.ExStyle & NoActivate) != 0) flags.Add("NOACTIVATE");
         string B(bool b) => b ? "true" : "false";
-        return string.Create(CultureInfo.InvariantCulture,
+        var line = string.Create(CultureInfo.InvariantCulture,
             $"{w.Role} rect={w.X},{w.Y},{w.Width}x{w.Height} visible={B(w.Visible)} alpha={w.Alpha} flags={(flags.Count > 0 ? string.Join('|', flags) : "-")} mouse={B(TakesMouse(w))}");
+        // 0.23 bug 13: its place in the z-order, whether it is disabled, whether the pointer is over it.
+        if (w.Z >= 0) line += string.Create(CultureInfo.InvariantCulture, $" z={w.Z}");
+        if (w.Disabled) line += " disabled=true";
+        if (w.UnderCursor) line += " cursor=inside";
+        return line;
     }
 
     /// <summary>A header, then the windows that take the mouse first (visible before hidden), at most <see cref="Max"/>.</summary>
-    public static string Text(IReadOnlyList<LinkWindow> windows)
+    public static string Text(IReadOnlyList<LinkWindow> windows, LinkProbe? probe = null)
     {
         var sorted = windows.OrderByDescending(TakesMouse).ThenByDescending(w => w.Visible).Take(Max).ToList();
         var b = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"windows: {windows.Count} (take the mouse: {windows.Count(TakesMouse)})"));
+        if (probe is { } p)
+        {
+            b.Append('\n').Append(string.Create(CultureInfo.InvariantCulture,
+                $"cursor={p.CursorX},{p.CursorY} under={p.Under} foreground={p.Foreground} others-above-her={p.OthersAboveHers} top-level={p.TopLevelSeen}"));
+            var covering = windows.Where(w => TakesMouse(w) && w.UnderCursor).Select(w => w.Role).ToList();
+            b.Append('\n').Append("hers-under-cursor=").Append(covering.Count > 0 ? string.Join(',', covering) : "-");
+        }
         foreach (var w in sorted) b.Append('\n').Append(Line(w));
         return b.ToString();
     }

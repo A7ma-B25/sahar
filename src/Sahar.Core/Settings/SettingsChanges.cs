@@ -38,6 +38,7 @@ public static class SettingsChanges
             || !SameItems(a.MindOnlineKeys, b.MindOnlineKeys)) list.Add("mind");
         if (a.AllowCapture != b.AllowCapture) list.Add("capture");
         if (a.LinkLevel != b.LinkLevel || a.LinkTryUntil != b.LinkTryUntil) list.Add("link");   // 0.21 «باب Claude»
+        if (a.VoiceWake != b.VoiceWake || a.VoiceHotkey != b.VoiceHotkey || a.VoiceMic != b.VoiceMic) list.Add("voice");   // 0.23 «صوتها»
         return list;
     }
 

@@ -13,4 +13,11 @@ public static class MindPaths
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sahar", "models");
     public static string Runtime => Home is { } h ? Path.Combine(h, "runtime")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sahar", "runtime");
+    /// <summary>0.23 his voice (personal, encrypted, never online): the kept recordings and the learning file, in their own
+    /// box beside her mind's (%AppData%\Sahar\voice).</summary>
+    public static string Voice => Home is { } h ? Path.Combine(h, "voice")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sahar", "voice");
+    /// <summary>0.23 her ear's model files (not personal; downloaded on first use): %LocalAppData%\Sahar\ear.</summary>
+    public static string Ear => Home is { } h ? Path.Combine(h, "ear")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sahar", "ear");
 }

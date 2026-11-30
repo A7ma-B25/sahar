@@ -71,18 +71,42 @@ internal static unsafe partial class LinkWindowList
         finally { Native.CloseHandle(h); }
     }
 
-    public static IReadOnlyList<LinkWindow> Read(string settingsExe)
+    [StructLayout(LayoutKind.Sequential)] private struct PT { public int X, Y; }
+    [LibraryImport("user32.dll")] private static partial int GetCursorPos(PT* p);
+    [LibraryImport("user32.dll")] private static partial nint WindowFromPoint(PT p);
+    [LibraryImport("user32.dll")] private static partial nint GetAncestor(nint hwnd, uint flags);
+
+    /// <summary>0.23 bug 13: her windows plus where the pointer is and whose window is under it / in front (another app's
+    /// only as «other», nothing of it read but its process id), for diagnosis on his laptop.</summary>
+    public static string Text(string settingsExe)
+    {
+        PT cursor;
+        if (GetCursorPos(&cursor) == 0) cursor = default;
+        var (list, probe) = Read(settingsExe, cursor);
+        return LinkWindows.Text(list, probe);
+    }
+
+    public static IReadOnlyList<LinkWindow> Read(string settingsExe) => Read(settingsExe, default).Windows;
+
+    private static (IReadOnlyList<LinkWindow> Windows, LinkProbe Probe) Read(string settingsExe, PT cursor)
     {
         var hers = Hers(settingsExe);
         var list = new List<LinkWindow>();
-        int guard = 0;
+        var roles = new Dictionary<nint, string>();
+        int guard = 0, z = -1, othersAbove = 0, othersSoFar = 0;
+        bool sawHerMouseWindow = false;
         char* cls = stackalloc char[64];
         char* t = stackalloc char[64];
         for (nint h = Native.GetTopWindow(0); h != 0 && guard++ < 8192; h = Native.GetWindow(h, 2 /* GW_HWNDNEXT */))
         {
+            z++;
             uint pid = 0;
             Native.GetWindowThreadProcessId(h, &pid);
-            if (!hers.TryGetValue(pid, out var kind)) continue;   // another app's window: nothing else of it is read
+            if (!hers.TryGetValue(pid, out var kind))
+            {
+                if (Native.IsWindowVisible(h) != 0) othersSoFar++;   // another app's window: only counted, nothing of it read
+                continue;
+            }
             int n = Native.GetClassName(h, cls, 64);
             string? title = null;
             if (kind == "engine")
@@ -97,9 +121,25 @@ internal static unsafe partial class LinkWindowList
             uint key, flags;
             byte a;
             if ((ex & LinkWindows.Layered) != 0 && GetLayeredWindowAttributes(h, &key, &a, &flags) != 0 && (flags & LWA_ALPHA) != 0) alpha = a;
-            list.Add(new LinkWindow(LinkWindows.Role(kind, title, n > 0 ? new string(cls, 0, n) : null),
-                r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, Native.IsWindowVisible(h) != 0, alpha, ex));
+            uint style = (uint)(long)Native.GetWindowLongPtr(h, -16 /* GWL_STYLE */);
+            bool under = cursor.X >= r.Left && cursor.X < r.Right && cursor.Y >= r.Top && cursor.Y < r.Bottom;
+            var w = new LinkWindow(LinkWindows.Role(kind, title, n > 0 ? new string(cls, 0, n) : null),
+                r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, Native.IsWindowVisible(h) != 0, alpha, ex,
+                Z: z, Disabled: (style & 0x08000000 /* WS_DISABLED */) != 0, UnderCursor: under);
+            roles[h] = w.Role;
+            if (!sawHerMouseWindow && LinkWindows.TakesMouse(w)) { sawHerMouseWindow = true; othersAbove = othersSoFar; }
+            list.Add(w);
         }
-        return list;
+        string Whose(nint hwnd)
+        {
+            if (hwnd == 0) return "none";
+            var root = GetAncestor(hwnd, 2 /* GA_ROOT */);
+            if (roles.TryGetValue(root, out var role)) return role;
+            uint pid = 0;
+            Native.GetWindowThreadProcessId(root, &pid);
+            return hers.ContainsKey(pid) ? "hers" : "other";
+        }
+        var probe = new LinkProbe(cursor.X, cursor.Y, Whose(WindowFromPoint(cursor)), Whose(Native.GetForegroundWindow()), othersAbove, z + 1);
+        return (list, probe);
     }
 }

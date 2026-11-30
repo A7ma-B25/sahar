@@ -693,19 +693,21 @@ internal sealed unsafe class App
             // Answered while the window was closed: a content-free line, never in full screen or quiet.
             AnsweredWhileClosed = () => Safe(() => { if (!director.Quiet && !_state.Hidden) speech.Say(Address.ToYou("ردّيت عليك، بالحكي")); }),
         };
-        void ChatLine(string text, bool window, bool link = false)
+        void ChatLine(string text, bool window, bool link = false, bool voice = false)
         {
             var c = Sahar.Core.Chat.ChatCommands.Parse(text);
-            Log.Write($"chat: {c.Kind}{(window ? " (window)" : "")}");
+            Log.Write($"chat: {c.Kind}{(window ? " (window)" : voice ? " (voice)" : "")}");
             if (c.Kind == Sahar.Core.Chat.ChatKind.Empty) return;
-            if (window ? mind?.TakeWindowChat(c, text, link) == true : mind?.TakeChat(c, text) == true) return;   // 0.14: the Mind took a line the fast path does not run
+            // 0.14: the Mind took a line the fast path does not run; 0.23: a voice line is a «voice» turn (her reply is spoken)
+            if (window ? mind?.TakeWindowChat(c, text, link) == true : voice ? mind?.TakeVoice(c, text) == true : mind?.TakeChat(c, text) == true) return;
             // 0.21: Claude never saves or opens his notes, nor opens a card of his (prayer) from the link.
             if (link && c.Kind is Sahar.Core.Chat.ChatKind.Note) { chat.Said(Sahar.Core.Link.LinkWords.HisOnly); return; }
             if (link && c.Kind is Sahar.Core.Chat.ChatKind.Prayer && prayer.Next() is null) { chat.Said(Sahar.Core.Link.LinkWords.HisOnly); return; }
-            var reply = Sahar.Core.Chat.ChatReply.For(c, new Sahar.Core.Chat.ChatContext(prayer.Next(), greetings), Address.You);
+            var reply = Sahar.Core.Chat.ChatReply.For(c, new Sahar.Core.Chat.ChatContext(prayer.Next(), greetings, timerTool.Running), Address.You);
             void Away(Action act)
             {
                 if (window) chat.Said(reply); else { menu.Close(); speech.Say(reply); }
+                if (voice) mind?.SpeakLine(reply);   // 0.23: voice follows voice
                 act();
             }
             switch (c.Kind)
@@ -717,6 +719,7 @@ internal sealed unsafe class App
                 case Sahar.Core.Chat.ChatKind.Note when c.Text is { } note: notes.Save(note); break;
                 case Sahar.Core.Chat.ChatKind.Note: menu.Close(); notes.Open(); return;   // «ملاحظة» alone: the note card (Ruling 9)
                 case Sahar.Core.Chat.ChatKind.Hush: dndTool.TurnOn(c.HushFor); break;
+                case Sahar.Core.Chat.ChatKind.TimerStop: timerTool.Cancel(); break;   // 0.23 bug 22: works from the door too
                 case Sahar.Core.Chat.ChatKind.Sleep: Away(() => { sleepTimer.Stop(); sleepTimer.Start(); }); return;
                 case Sahar.Core.Chat.ChatKind.Play when !window: menu.Press("play"); break;
                 case Sahar.Core.Chat.ChatKind.Game when c.Game is { } game: Away(() => games.Start(game)); return;
@@ -724,6 +727,7 @@ internal sealed unsafe class App
                 case Sahar.Core.Chat.ChatKind.Prayer when prayer.Next() is null: menu.Close(); prayer.Open(); return;
             }
             if (window) { chat.Said(reply); return; }
+            if (voice) { if (menu.IsOpen) menu.SetReply(reply); else speech.Say(reply); mind?.SpeakLine(reply); ChatHop(); return; }   // 0.23
             menu.SetReply(reply);
             ChatHop();
         }
@@ -873,6 +877,7 @@ internal sealed unsafe class App
                     case "shortcut": hk = TryShortcut(next.MenuShortcut, out _); break;
                     case "activities": acts.SettingsChanged(); Expressions(); ApplySensors(); break;
                     case "mind": mind?.RaiseSettings(next); break;
+                    case "voice": mind?.RaiseSettings(next); break;   // 0.23 «صوتها»: the wake word, the hotkey, the mic
                     case "capture": Win.AllowCapture(next.AllowCapture); tray.AllowCapture = next.AllowCapture; surfaces.Capture(); break;
                     case "link": linkDoor?.Apply(Sahar.Core.Link.LinkLevels.Effective(next, DateTimeOffset.Now)); break;
                 }
@@ -1011,6 +1016,36 @@ internal sealed unsafe class App
         };
         mind.Feel = ev => Safe(() => lifeDirector.Feel(ev));   // 0.22 heart
         mind.Heart = lifeDirector.Heart;
+        // ---- 0.23 Mark I-a: her ear and her voice ----
+        mind.VoiceLine = text => ui.TryEnqueue(() => Safe(() => ChatLine(text, window: false, voice: true)));
+        mind.VideoPlaying = () => media.VideoPlaying;
+        mind.QuietHours = () => settings.QuietFrom is { } qf && settings.QuietTo is { } qt
+            && TimeOnly.FromDateTime(DateTime.Now) is var nowT && (qf <= qt ? nowT >= qf && nowT < qt : nowT >= qf || nowT < qt);
+        var listenRing = new ListenRing(sahar, () => soul.Reduced);
+        mind.EarChanged += phase => Safe(() =>
+        {
+            // «عم اسمع»: her attentive face and a breathing ring while she listens; thinking while she understands.
+            if (phase == Sahar.Core.Mind.Voice.EarPhase.Listening) { listenRing.Show(); Express("notification", false); }
+            else if (phase == Sahar.Core.Mind.Voice.EarPhase.Understanding) { listenRing.Show(); Express("work-thinking", false); }
+            else
+            {
+                listenRing.Hide();
+                if (_state.Expression is "notification" or "work-thinking") Express("", false);
+            }
+        });
+        sahar.Rescaled += () => Safe(() => { if (listenRing.Shown) { listenRing.Hide(); listenRing.Show(); } });
+        var voiceKey = new Hotkey(tray.Hwnd, Hotkey.VoiceId);
+        void ApplyVoiceKey(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) { voiceKey.Unregister(); return; }
+            var check = Shortcuts.Check(text);
+            if (!check.Ok) { Log.Write("hotkey: voice invalid"); return; }   // never the text
+            if (voiceKey.Current == check.Value) return;
+            if (!voiceKey.TryRegister(check.Value, out _)) speech.Say(Address.ToYou("اختصار السمع ماسكه برنامج تاني، غيّره من «صوتها» بالإعدادات."));
+        }
+        ApplyVoiceKey(settings.VoiceHotkey);
+        tray.HotkeyPressed += id => Safe(() => { if (id == Hotkey.VoiceId) mind?.HotkeyPressed(); });
+        mind.SettingsChanged += next => ui.TryEnqueue(() => Safe(() => ApplyVoiceKey(next.VoiceHotkey)));
         mind.Attach();
         // ---- 0.21 «باب Claude»: her link pipe (only while the door is open; its own table; Core's gate first) ----
         // 0.21 review I8: the gate takes the stricter of the level she holds and the level on disk (a «مسكّر» he chose is
@@ -1451,6 +1486,7 @@ internal sealed unsafe class App
 
         int code = Loop(ticker);
         hotkey.Unregister();
+        voiceKey.Unregister();
         Log.Write("message loop ended");
         Foreground.Stop();
         Native.DestroyWindow(input.Hwnd);

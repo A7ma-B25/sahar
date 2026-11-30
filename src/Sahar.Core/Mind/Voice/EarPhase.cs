@@ -20,3 +20,7 @@ public static class EarPhase
 /// <summary>0.23 the settings page's facts about her ear (numbers and states only).</summary>
 public sealed record VoiceStatus(string Phase, bool ModelReady, long ModelBytes, long ModelDone, string? ModelState, int Recordings, long RecordingBytes,
     int LexiconWords, IReadOnlyList<string> Mics, bool GroqKey);
+
+[System.Text.Json.Serialization.JsonSourceGenerationOptions(PropertyNamingPolicy = System.Text.Json.Serialization.JsonKnownNamingPolicy.CamelCase)]
+[System.Text.Json.Serialization.JsonSerializable(typeof(VoiceStatus))]
+public sealed partial class VoiceJson : System.Text.Json.Serialization.JsonSerializerContext;

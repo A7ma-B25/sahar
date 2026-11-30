@@ -41,14 +41,18 @@ internal sealed class MindHost : ITurnIO
     private readonly Sahar.Core.Mind.Tools.ToolEvents _events = new();
     private readonly Tools.McpHost _tools;
     private BigWatch? _big;
+    private readonly Voice.VoiceHost _voice;   // 0.23: her voice out (Groq Orpheus, sentence by sentence)
+    private readonly Voice.EarHost _ear;       // 0.23: her ear («سحر» locally, his words to Groq)
 
-    public MindHost(NamedPipeClientStream pipe, string? script)
+    public MindHost(NamedPipeClientStream pipe, string? script, bool testMode = false)
     {
         _pipe = pipe;
         _out = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
         _runtime = script is null ? new RuntimeHost(_registry, Settings) { FellBack = () => _runner = null } : new ScriptRuntime(script);
         _online = new OnlineHost(Settings, Send);
         _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey);
+        _voice = new Voice.VoiceHost(() => _online.GroqKey, Send, testMode);
+        _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
     }
 
     private static SaharSettings Settings()
@@ -110,6 +114,8 @@ internal sealed class MindHost : ITurnIO
         catch (IOException) { }
         await _runtime.UnloadAsync();
         await _tools.DisposeAsync();   // 0.19: every MCP server stops with her brain (their jobs die anyway)
+        _voice.Stop();
+        await _ear.DisposeAsync();      // 0.23: the mic closes, local whisper stops
         MindLog.Write("mind: exit");
         return 0;
     }
@@ -143,6 +149,10 @@ internal sealed class MindHost : ITurnIO
             case "quit": _quit.Cancel(); break;
             case "store-changed": _store = null; _runner = null; _events.Clear(); _online.Reset(); _online.SendStatus(); _ = _tools.ResetAsync().ContinueWith(_ => { _tools.Recheck(); _tools.SendStatus(); }, TaskScheduler.Default); break;   // 0.17: a forget takes the keys too: the chip hides
             case "download": Download(m); break;
+            // 0.23 voice: her ear and her voice (audio never crosses this pipe; a test file's path only in test mode)
+            case "ear": _lastUse = DateTimeOffset.UtcNow; _ear.Handle(m); break;
+            case "speak": _voice.Say(m.Id ?? "", m.Text ?? ""); break;
+            case "speak-stop": _voice.Stop(); break;
             case "bench": _ = Bench(m.Model == "quick"); break;
             case "model": Model(m); break;
         }
@@ -479,7 +489,7 @@ internal sealed class MindHost : ITurnIO
             bool battery = Native.OnBattery();
             var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, battery, s.MindUnloadMinutes);
             if (step == IdleStep.Unload) { await Unload(); _lastUse = DateTimeOffset.UtcNow; }
-            else if (step == IdleStep.Exit) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); }
+            else if (step == IdleStep.Exit && !_ear.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); }   // 0.23: her ear keeps her up
         }
     }
 

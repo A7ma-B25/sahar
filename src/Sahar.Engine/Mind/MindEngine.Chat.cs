@@ -308,6 +308,7 @@ internal sealed partial class MindEngine
         // The line itself never reaches her heart or the log: only these event names.
         if (link) Feel("link.chat");
         else { Feel("talked"); if (Sahar.Core.Heart.HeartWords.OtherAssistant(text)) Feel("other.assistant"); }
+        if (!link && !_voiceNext) MaybeCorrection(text);   // 0.23: a typed line that sets her last hearing right teaches her ear
         if (_awaitingAnswerSince is not null && !_linkNext) { _awaitingAnswerSince = null; _dismissed = 0; }   // he answered her
         bool draft = LinkTurns.MayDraft(link, MindReady() && IsDraftAsk?.Invoke(text) == true);   // 0.21 review I2
         bool free = draft || c.Kind is ChatKind.Unknown or ChatKind.Greeting || (c.Kind == ChatKind.Timer && c.OutOfRange);
@@ -340,7 +341,7 @@ internal sealed partial class MindEngine
         var id = "c" + (++_turnSeq).ToString(CultureInfo.InvariantCulture);
         if (_linkNext && _chatTurn is not null) return false;   // review I4: Claude's line never replaces a turn (the door said «مشغولة»)
         if (_chatTurn is { } running) { SendMind(new MindMsg { T = "cancel", Id = running }); _turns.Remove(running); Forget(running); EndWindowTurn(running); LinkGone(running); }
-        var source = draft ? "draft" : "chat";
+        var source = draft ? "draft" : _voiceNext ? "voice" : "chat";   // 0.23: he spoke it — her reply is spoken too
         var turnMsg = new MindMsg { T = "turn", Id = id, Source = source, Text = text, Situation = Moment() };
         if (_fromWindowNext) turnMsg = turnMsg with { Window = true, Brain = _brainOnce ?? s0.MindChatBrain, Link = link ? true : null };   // 0.21: «تجربة Claude 🔗» is never learned from
         if (!SendMind(turnMsg)) return false;
@@ -348,6 +349,7 @@ internal sealed partial class MindEngine
         if (_linkNext) { LinkTurnId = id; _linkEnd = null; }
         _links[id] = link ? [] : Sahar.Core.Mind.Hands.HandsRules.Links(text);   // 0.23: web.open acts alone only on a link he gave
         ThinkingFace(true);   // 0.17 spec §8: her body answers before any word
+        if (_voiceNext) VoiceTurnStarted(id);
         _turns[id] = (ActSource.User, Clip(text, 60), source);
         _chatTurn = id;
         if (!_fromWindowNext) Menu.MindThinking(true);
@@ -547,6 +549,7 @@ internal sealed partial class MindEngine
             _linesToday++;
             Log.Write($"mind: initiative line ({text.Length} chars)");
             Speech.Say(text, comment: true);
+            SpeakOwn(text);   // 0.23 §10.2: aloud too, unless hushed, fullscreen, a video, a call, quiet hours or the adhan
             return;
         }
         _ran.Remove(id, out var ran);

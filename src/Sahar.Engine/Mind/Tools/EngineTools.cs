@@ -416,6 +416,7 @@ internal sealed class EngineTools
         Log.Write("mind: reminder due");
         _m.Director.Post(EventKind.Reminder, TimeSpan.FromSeconds(60));
         _m.Speech.Say("⏰ " + r.Text);
+        _m.SpeakOwn(r.Text);   // 0.23: her reminder aloud when nothing says quiet
     }
 
     // ---- settings.set: the settings app's own path (SettingsPatch → settings.json → settings-reload) ----

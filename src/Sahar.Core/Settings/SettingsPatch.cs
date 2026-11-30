@@ -29,6 +29,7 @@ public static class SettingsPatch
         "mindLearnChats", "mindLearnImports", "mindLearnExamples", "mindLearnMusic", "mindEpisodeDays",
         "allowCapture",
         "mindLocalOnly", "mindOnlineConsent", "mindOnlineChain", "mindGroqModel", "mindOpenRouterModel", "mindCustomUrl", "mindCustomModel", "mindChatBrain",
+        "voiceWake", "voiceHotkey", "voiceMic",
     ];
 
     /// <summary>«فرّغي عقلي بعد» choices, and how long chat episodes are kept (spec §8, §7.3).</summary>
@@ -98,6 +99,12 @@ public static class SettingsPatch
             "mindCustomUrl" => value.ValueKind == JsonValueKind.String && value.GetString()!.Trim() is var cu
                 && (cu.Length == 0 || Sahar.Core.Mind.Online.ProviderProfiles.IsAllowedUrl(cu)) ? s with { MindCustomUrl = cu.Length == 0 ? null : cu } : null,
             "mindChatBrain" => value.ValueKind == JsonValueKind.String && value.GetString() is "online" or "local" ? s with { MindChatBrain = value.GetString()! } : null,
+            // 0.23 «صوتها»: the wake word, the listening hotkey (empty = none; another program's is checked when she registers
+            // it), the microphone by its Windows name (empty = Windows' default).
+            "voiceWake" => Bool(value) is { } vw ? s with { VoiceWake = vw } : null,
+            "voiceHotkey" => value.ValueKind == JsonValueKind.String ? VoiceKey(s, value.GetString()!, out error) : null,
+            "voiceMic" => value.ValueKind == JsonValueKind.String && value.GetString()!.Trim() is var mic && mic.Length <= 64 && !mic.Any(char.IsControl)
+                ? s with { VoiceMic = mic.Length == 0 ? null : mic } : null,
             _ => Unknown(out error),
         };
         if (next is null)
@@ -119,6 +126,16 @@ public static class SettingsPatch
         // Owner ruling 4 (0.13): the prayer place is enough (the weather falls back to it).
         error = on && Sahar.Core.Activities.WeatherCity.Resolve(s) is null ? NeedsCity : null;
         return s with { WeatherEnabled = on };
+    }
+
+    private static SaharSettings VoiceKey(SaharSettings s, string text, out string? error)
+    {
+        error = null;
+        if (text.Trim().Length == 0) return s with { VoiceHotkey = "" };
+        var check = Shortcuts.Check(text);
+        if (!check.Ok) { error = check.Reason; return s; }
+        if (Shortcuts.Check(s.MenuShortcut) is { Ok: true } menu && menu.Value == check.Value) { error = Shortcuts.Taken; return s; }   // not the menu's own
+        return s with { VoiceHotkey = check.Value.ToString() };
     }
 
     private static SaharSettings Shortcut(SaharSettings s, string text, out string? error)

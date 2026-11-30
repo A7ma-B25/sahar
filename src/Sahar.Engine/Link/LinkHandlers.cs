@@ -60,7 +60,7 @@ internal sealed class LinkHandlers
         door.Handle("sahar_perf", Perf);
         door.Handle("sahar_logs", (a, _) => Task.FromResult(Logs(a)));
         door.Handle("sahar_screenshot", Screenshot);
-        door.Handle("sahar_windows", (_, _) => door.OnUi(() => Said(LinkWindows.Text(LinkWindowList.Read(SettingsLauncher.ExePath)))));
+        door.Handle("sahar_windows", (_, _) => door.OnUi(() => Said(LinkWindowList.Text(SettingsLauncher.ExePath))));   // 0.23 bug 13: + pointer, z, who is under it
         // 0.22 heart §9: her heart's state and «ليش؟» (numbers and event names only), to check and tune it.
         door.Handle("sahar_heart", (_, _) => door.OnUi(() => d.Heart is { } heart ? Said(heart()) : Said(LinkWords.NotOpen, ok: false, code: "error")));
         door.Handle("sahar_chat", Chat);
