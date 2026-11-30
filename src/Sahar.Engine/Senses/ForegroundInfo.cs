@@ -28,6 +28,19 @@ internal static unsafe class ForegroundInfo
         return new RectI(a.X, a.Y, Math.Max(b.X, a.X + 1), Math.Max(b.Y, a.Y + 1));
     }
 
+    /// <summary>0.25 (sheet M3 #51–53): the app window in front she watches — visible, not minimized, not hers, not the
+    /// shell (a maximized one counts) — with its rect; (0, default, false) otherwise.</summary>
+    public static (nint Hwnd, RectI Rect, bool Zoomed) Watchable()
+    {
+        nint fg = Native.GetForegroundWindow();
+        if (fg == 0 || fg == Native.GetShellWindow() || Win.Own.Contains(fg)) return (0, default, false);
+        if (Native.IsWindowVisible(fg) == 0 || Native.IsIconic(fg) != 0) return (0, default, false);
+        if (Native.ClassName(fg) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return (0, default, false);
+        RECT r = default;
+        Native.GetWindowRect(fg, &r);
+        return (fg, Monitors.ToRect(r), Native.IsZoomed(fg) != 0);
+    }
+
     /// <summary>A normal, visible, restored window that is not hers and not the shell.</summary>
     public static bool IsPerchable(nint fg)
     {

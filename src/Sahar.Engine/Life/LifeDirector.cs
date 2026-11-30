@@ -123,6 +123,10 @@ internal sealed unsafe class LifeDirector : IDisposable
             _motion.Play(MotionKind.Shy);
         };
         motion.ExtraAvoid = () => Typing ? TypingAvoid() : [];
+        // 0.25 (sheet M2 #40, 43, 47, 48): the pointer playing with her, sampled while it moves near her.
+        motion.PointerSampled += cursor => { try { Mouse(DateTimeOffset.Now, cursor); } catch (Exception e) { Log.Error("life", e); } };
+        // 0.25 (sheet M4): an event's move (a download, a screenshot, a letter, the bell, rain, charging, the battery, Claude done).
+        director.Posted += k => { if (SheetMoves.ForEvent(k) is { } mk) TrySheetMove(mk); };
         _timer = ui.CreateTimer();
         _timer.Interval = TimeSpan.FromSeconds(1);
         _timer.Tick += (_, _) =>
@@ -212,11 +216,20 @@ internal sealed unsafe class LifeDirector : IDisposable
             && _attention.ShouldPlay(_director.CurrentKey, now, DndOn() || AdhanOn() || QuranOn()))
         {
             Log.Write($"life: Attention for '{_director.CurrentKey}'");
-            _motion.Play(MotionKind.Attention);
+            // 0.25 (sheet M3 #57): beside a window she knocks on it instead, half the time.
+            var (fg, fgRect, _, perch) = ForegroundInfo.Current();
+            if (perch && _rng.Next(2) == 0)
+            {
+                _motion.Aim(null, fgRect.Left + (fgRect.Right - fgRect.Left) / 2f < body0().X ? -1f : 1f);
+                _motion.Play(MotionKind.TapWindow);
+            }
+            else _motion.Play(MotionKind.Attention);
         }
         if (!Enabled || Paused || Sulking()) return;
         var cursor = Native.CursorPos();
         var body = _motion.Body;
+        Mouse(now, new Vector2(cursor.X, cursor.Y));
+        WatchWindow(now);
         _cursorResting = _cursorRest.Update(now, new Vector2(cursor.X, cursor.Y),
             new Vector2(body.X + body.Width / 2, body.Y + body.Height / 2), _motion.DpiScale);
         if (_motion.Current == MotionKind.Dance && (!_media.MusicPlaying || _media.VideoPlaying || DndOn() || CameraMicOn() || AdhanOn() || QuranOn()))
@@ -318,6 +331,7 @@ internal sealed unsafe class LifeDirector : IDisposable
                     LifeAction.MoonToss => MotionKind.MoonToss,
                     LifeAction.ChaseButterfly => MotionKind.ChaseButterfly,
                     _ when Sahar.Core.Motion.HeartMoves.IsHeart(action) => Sahar.Core.Motion.HeartMoves.MotionFor(action),   // 0.22 her heart's moves
+                    _ when SheetMoves.MotionFor(action) is { } sheet => sheet,   // 0.25 the sheets' idle moves
                     _ => MotionKind.SleepInCorner,
                 });
                 break;
@@ -394,6 +408,57 @@ internal sealed unsafe class LifeDirector : IDisposable
         if (d < NearTypingDip * _motion.DpiScale + body.Width / 2) _motion.Play(MotionKind.Wander);
     }
 
+    // ---------- 0.25 the sheet moves' triggers ----------
+
+    private readonly MoveGate _moveGate = new();
+    private readonly MousePlay _mouse = new();
+    private readonly WindowWatch _windows = new();
+    private System.Numerics.Vector2 body0() => new(_motion.Body.X + _motion.Body.Width / 2, _motion.Body.Y + _motion.Body.Height / 2);
+
+    /// <summary>A sheet move, only while she is calm (never hidden, over a fullscreen app or a video, while he types, a
+    /// menu or game is open, she sulks or moves) and each kind at most once per its cooldown (Core MoveGate).</summary>
+    public bool TrySheetMove(MotionKind k, System.Numerics.Vector2? target = null, float? side = null)
+    {
+        if (!Enabled || Paused || Sulking()) return false;
+        bool calm = MoveGate.Calm(_director.Hidden, _director.Where != Sahar.Core.Brain.FullscreenWhere.None, _media.VideoPlaying, Typing, !Resting);
+        if (!_moveGate.May(k, DateTimeOffset.Now, calm)) return false;
+        _motion.Aim(target, side);
+        _motion.Play(k);
+        Log.Write($"life: {k} (sheet)");
+        return true;
+    }
+
+    private void Mouse(DateTimeOffset now, System.Numerics.Vector2 cursor)
+    {
+        if (!Enabled || Paused || _director.Hidden) return;
+        var g = _mouse.Update(now, cursor, _motion.Body, _motion.DpiScale);
+        if (MousePlay.MotionFor(g) is { } k) TrySheetMove(k, side: cursor.X < body0().X ? -1f : 1f);
+    }
+
+    /// <summary>Sheet M3 #51–53: the window in front closed, went down to the bar, or filled the screen.</summary>
+    private void WatchWindow(DateTimeOffset now)
+    {
+        var (fg, rect, zoomed) = ForegroundInfo.Watchable();
+        nint watched = _windows.Watched;
+        bool exists = watched == 0 || Native.IsWindow(watched) != 0;
+        bool iconic = watched != 0 && exists && Native.IsIconic(watched) != 0;
+        var (change, where) = _windows.Update(fg, new RectF(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top), zoomed, exists, iconic);
+        if (WindowWatch.MotionFor(change) is not { } k) return;
+        var size = new System.Numerics.Vector2(_motion.Body.Width, _motion.Body.Height);
+        var work = _motion.WorkArea;
+        System.Numerics.Vector2 target = change switch
+        {
+            // Where it was: her middle at its middle.
+            WindowChange.Closed => new(where.X + where.Width / 2 - size.X / 2, where.Y + where.Height / 2 - size.Y / 2),
+            // On its title bar (her bottom at its lower edge, about 32 DIP down).
+            WindowChange.Maximized => new(_motion.Body.X, Math.Max(work.Y, where.Y + 32 * _motion.DpiScale - size.Y)),
+            // Down to the bar under it.
+            _ => new(where.X + where.Width / 2 - size.X / 2, work.Bottom - size.Y),
+        };
+        target = new(Math.Clamp(target.X, work.X, work.Right - size.X), Math.Clamp(target.Y, work.Y, work.Bottom - size.Y));
+        TrySheetMove(k, target);
+    }
+
     /// <summary>0.22: an event for her heart (a fixed name of heart.json; unknown names are ignored).</summary>
     public void Feel(string ev)
     {
@@ -408,6 +473,8 @@ internal sealed unsafe class LifeDirector : IDisposable
         bool quran = QuranOn(), adhan = AdhanOn();
         if (quran && !_quranWas) _heart.Post("quran", now);
         if (adhan && !_adhanWas) _heart.Post("adhan", now);
+        // 0.25 (sheet M4 #99): the Quran and the adhan's calm — she meditates where she is.
+        if ((quran && !_quranWas) || (adhan && !_adhanWas)) TrySheetMove(MotionKind.Meditate);
         (_quranWas, _adhanWas) = (quran, adhan);
         ShowHeart();
     }

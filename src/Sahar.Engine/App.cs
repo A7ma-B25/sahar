@@ -1042,8 +1042,19 @@ internal sealed unsafe class App
         using var lifeFaces = new LifeFacePlayer(ui, director, Path.Combine(Path.GetDirectoryName(SettingsStore.DefaultPath)!, "faces.json"), firstDay)
         {
             Enabled = !_options.TestMode,   // a test asks for a face by name (life-face)
-            Feel = ev => Safe(() => lifeDirector.Feel(ev)),
+            // An occasion: her heart's joy and love, and a polite bow (sheet M4 #97).
+            Feel = ev => Safe(() => { lifeDirector.Feel(ev); lifeDirector.TrySheetMove(MotionKind.Bow); }),
         };
+        // 0.25 (sheet M4 #94): back after he hid her — a gentle pulse, «أنا هون».
+        director.AskedHiddenChanged += asked => Safe(() =>
+        {
+            if (asked) return;
+            var t = ui.CreateTimer();
+            t.IsRepeating = false;
+            t.Interval = TimeSpan.FromSeconds(1);
+            t.Tick += (_, _) => Safe(() => lifeDirector.TrySheetMove(MotionKind.Pulse));
+            t.Start();
+        });
         helloFace = () => Safe(lifeFaces.FirstHello);
         DateTimeOffset? rainSeenAt = null;
         weather.Forecasted += f => { if (Sahar.Core.Life.LifeFaces.Raining(f.CodeNow)) rainSeenAt = f.At; };
@@ -1256,6 +1267,9 @@ internal sealed unsafe class App
                 return new PipeReply(true, State: _state.Snapshot());
             }
             Vector2? velocity = r.Args.ContainsKey("vx") ? new Vector2(Arg(r, "vx"), Arg(r, "vy")) : null;
+            // 0.25: a sheet move's target (her top-left, tx/ty) and side (−1 left, +1 right), as a trigger would give.
+            if (r.Args.ContainsKey("tx") || r.Args.ContainsKey("side"))
+                motion.Aim(r.Args.ContainsKey("tx") ? new Vector2(Arg(r, "tx"), Arg(r, "ty")) : null, r.Args.ContainsKey("side") ? Arg(r, "side") : null);
             if (!motion.Play(kind, velocity)) return new PipeReply(false, $"motion '{kind}' is not available yet");
             return new PipeReply(true, State: _state.Snapshot());
         });

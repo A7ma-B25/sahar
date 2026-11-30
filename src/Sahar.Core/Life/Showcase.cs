@@ -25,6 +25,11 @@ public static class Showcase
         "لعبة",   // 37 Game (never a show step)
         // 0.22 her heart's moves: the sheets' own names (M3 #70–74, M4 #76–81).
         "فرحة صغيرة", "زعل", "عصبية خفيفة", "حماس", "رجفة برد", "قلوب", "ضحكة كبيرة", "بتهز راسها: إي", "بتهز راسها: لأ", "تنهيدة",
+        // 0.25 «حياتها»: the sheets' own names (M2 #40, 43, 47; M3 #51–53, 57, 61, 63, 64; M4 #82, 84–89, 91–94, 96–99).
+        "هاي فايف", "دغدغة", "الماوس فوقها", "انسكرت نافذة", "نافذة تكبّرت", "نافذة تصغّرت", "بتدق على النافذة",
+        "بتكنس التاسك بار", "بتطل من زر ابدأ", "بتختبي جنب الساعة", "بتجيب التنزيل", "بتتصوّر", "بتجيب رسالة", "بترن الجرس",
+        "بتطير تحت المظلة", "بتتشحن", "بطارية خلصانة", "Claude خلّص: احتفال", "انتقال سحري", "بتتفرّط نجوم وبترجع", "بتكبر وبتصغر",
+        "بتلحق أثر القمر", "بتنحني وبتسلّم", "بترسم قلب بالنجوم", "تأمّل",
     ];
 
     // Spec §5, expressions 1–25.
@@ -65,6 +70,8 @@ public static class Showcase
         // 0.22: each heart move's own length, a breath for her settle.
         MotionKind.Wiggle or MotionKind.Sink or MotionKind.Huff or MotionKind.Twirl or MotionKind.Shiver or MotionKind.Hearts or MotionKind.Laugh
             or MotionKind.NodYes or MotionKind.NodNo or MotionKind.Sigh => HeartMoves.Of(k)!.Seconds + (k == MotionKind.Sink ? 2.5f : 0.6f),
+        // 0.25: each sheet move's own length, her glide there (an anchor) and a breath for her settle.
+        _ when SheetMoves.Of(k) is { } m => m.Seconds + (m.Anchor != MoveAnchor.None ? 1.4f : 0.8f),
         _ => 4f,
     };
 

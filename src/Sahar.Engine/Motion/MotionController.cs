@@ -60,6 +60,10 @@ internal sealed partial class MotionController
     public event Action? GoodbyeDone;
     /// <summary>While she rests and the pointer moves: its distance to her body, in DIPs (for "shy", motion 17).</summary>
     public event Action<float>? PointerNear;
+    /// <summary>0.25: the pointer, about 30 times a second while it moves and she rests (her mouse play, sheet M2).</summary>
+    public event Action<Vector2>? PointerSampled;
+    /// <summary>0.25: the work area of the monitor she is on (px).</summary>
+    public RectF WorkArea => Monitor.WorkF;
     private bool _throwNext;
     private Vector2? _home;
     /// <summary>Sitting or sleeping: no idle bob.</summary>
@@ -372,6 +376,7 @@ internal sealed partial class MotionController
         if (_sinceCursorMoved > 0.5f || _eyeClock < 0.033f) return;
         _eyeClock = 0;
         var b = Body;
+        PointerSampled?.Invoke(cursor);
         float dx = MathF.Max(0, MathF.Max(b.X - cursor.X, cursor.X - b.Right)), dy = MathF.Max(0, MathF.Max(b.Y - cursor.Y, cursor.Y - b.Bottom));
         float distanceDip = MathF.Sqrt(dx * dx + dy * dy) / _v.DpiScale;
         PointerNear?.Invoke(distanceDip);

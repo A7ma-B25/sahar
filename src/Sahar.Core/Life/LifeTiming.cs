@@ -11,6 +11,8 @@ public enum LifeAction
     WalkTaskbar, Stretch, Yawn, ScratchHead, WatchYou, HopWindows, MoonToss, ChaseButterfly,
     // 0.22: her heart's moves (only when her heart is shown, and only while a feeling is strong: HeartMoves.Pick).
     Wiggle, Laugh, Sink, Huff, Shy, Twirl, Shiver, Hearts, Sigh,
+    // 0.25: the sheets' idle moves (M3 #61, 63, 64; M4 #92, 93, 96) and the heart's star heart (M4 #98, love).
+    SweepTaskbar, PeekStart, ByClock, Teleport, Stardust, MoonTrail, HeartStars,
 }
 
 /// <summary>How long until her next own action, by activity level (spec §6).</summary>

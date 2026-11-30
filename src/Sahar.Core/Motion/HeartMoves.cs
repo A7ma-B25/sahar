@@ -19,7 +19,41 @@ public sealed record HeartMove(MotionKind Kind, int Sheet, string Name, float Cy
     string? Expression = null, Expressions.Eyes? Eyes = null, Expressions.Mouth? Mouth = null)
 {
     public float Seconds => Cycle * Cycles;
+
+    // ---- 0.25 sheet moves (SheetMoves): what a heart move did not need ----
+    /// <summary>Her window travels these keys (body widths from where she starts), once over <see cref="Seconds"/>.</summary>
+    public Key2[]? Travel { get; init; }
+    /// <summary>Her window flies the sheet's path (paced, body widths) once over <see cref="Seconds"/>; <see cref="PathUnits"/>
+    /// is the sheet's mini body in path units.</summary>
+    public string? Path { get; init; }
+    public float PathUnits { get; init; }
+    /// <summary>0–1 of the way to a target the trigger gives (a closed window, the bar), once over <see cref="Seconds"/>.</summary>
+    public Key1[]? Toward { get; init; }
+    /// <summary>Where she goes first (a short glide), before the keys.</summary>
+    public MoveAnchor Anchor { get; init; }
+    /// <summary>The things the sheet draws with her.</summary>
+    public MoveProp[] Props { get; init; } = [];
+    /// <summary>Rotation lean follows the pointer's side (#47): the keys' sign flips when the pointer is on her right.</summary>
+    public bool LeanToPointer { get; init; }
+    /// <summary>She stays where the move ends (#52: on the maximized window's top; #64: beside the clock).</summary>
+    public bool Stays { get; init; }
 }
+
+/// <summary>0.25: where a sheet move starts (a glide there first).</summary>
+public enum MoveAnchor { None, Taskbar, StartCorner, Clock }
+
+/// <summary>0.25: what a sheet draws with her: an emoji, a flash, a breathing glow, stars that fly out and back, a few
+/// strokes (sparks, taps), a word.</summary>
+public enum PropKind { Glyph, Flash, Glow, Stars, Lines, Text }
+
+/// <summary>
+/// One thing a sheet draws with her. <see cref="At"/> and <see cref="Size"/> in her body widths from her middle (y down);
+/// <see cref="Rotate"/>/<see cref="Opacity"/>/<see cref="Grow"/>/<see cref="Move"/> keys loop every <see cref="Cycle"/> s
+/// (0 = the move's own cycle). Lines: <see cref="Path"/> in sheet units, <see cref="Size"/> being the sheet's body in those
+/// units. <see cref="Lead"/>: seconds ahead of her along her path (#96: her moon leads her).
+/// </summary>
+public sealed record MoveProp(PropKind Kind, Vector2 At, float Size, string? Glyph = null, string? Color = null, string? Path = null,
+    Key1[]? Rotate = null, Key1[]? Opacity = null, Key1[]? Grow = null, Key2[]? Move = null, float Cycle = 0, float Lead = 0, float Width = 3);
 
 /// <summary>
 /// 0.22 heart moves from the owner's sheets M3 (#70–75) and M4 (#76–81). Values are the sheet's own (its keyTimes and
@@ -72,7 +106,8 @@ public static class HeartMoves
 
     /// <summary>The life actions her heart can choose (each a move above, or Shy 17 for shyness).</summary>
     public static LifeAction[] Actions { get; } =
-        [LifeAction.Wiggle, LifeAction.Laugh, LifeAction.Sink, LifeAction.Huff, LifeAction.Shy, LifeAction.Twirl, LifeAction.Shiver, LifeAction.Hearts, LifeAction.Sigh];
+        [LifeAction.Wiggle, LifeAction.Laugh, LifeAction.Sink, LifeAction.Huff, LifeAction.Shy, LifeAction.Twirl, LifeAction.Shiver, LifeAction.Hearts, LifeAction.Sigh,
+         LifeAction.HeartStars];   // 0.25: love may draw a heart of stars (M4 #98) as well as rise in hearts
 
     public static bool IsHeart(LifeAction a) => Array.IndexOf(Actions, a) >= 0;
 
@@ -82,6 +117,7 @@ public static class HeartMoves
         LifeAction.Wiggle => MotionKind.Wiggle, LifeAction.Laugh => MotionKind.Laugh, LifeAction.Sink => MotionKind.Sink,
         LifeAction.Huff => MotionKind.Huff, LifeAction.Shy => MotionKind.Shy, LifeAction.Twirl => MotionKind.Twirl,
         LifeAction.Shiver => MotionKind.Shiver, LifeAction.Hearts => MotionKind.Hearts, LifeAction.Sigh => MotionKind.Sigh,
+        LifeAction.HeartStars => MotionKind.HeartStars,
         _ => MotionKind.Hover,
     };
 
@@ -103,7 +139,7 @@ public static class HeartMoves
             LifeAction.Shy => s[Feeling.Shyness],
             LifeAction.Twirl => s[Feeling.Excitement],
             LifeAction.Shiver => s[Feeling.Tension],
-            LifeAction.Hearts => s[Feeling.Love] * 0.5f,
+            LifeAction.Hearts or LifeAction.HeartStars => s[Feeling.Love] * 0.5f,
             LifeAction.Sigh => s[Feeling.Relief],
             _ => 0,
         };

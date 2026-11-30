@@ -70,7 +70,10 @@ public sealed class HeartMovesTests
         h.State[f] = v;
         var view = h.View();
         Assert.True(view.Bias(want) >= 2f, want.ToString());
-        foreach (var a in HeartMoves.Actions.Where(a => a != want)) Assert.Equal(0f, view.Bias(a));
+        // 0.25: love may also draw a heart of stars (M4 #98) — the same weight as rising in hearts.
+        var also = want == LifeAction.Hearts ? LifeAction.HeartStars : want;
+        foreach (var a in HeartMoves.Actions.Where(a => a != want && a != also)) Assert.Equal(0f, view.Bias(a));
+        Assert.Equal(view.Bias(want), view.Bias(also));
     }
 
     [Fact]

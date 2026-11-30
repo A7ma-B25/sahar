@@ -48,7 +48,8 @@ public static class LinkMenu
 public static class LinkNames
 {
     public static IReadOnlyList<string> Motions { get; } =
-        [.. Showcase.PlayPicks.Select(k => k.ToString()), .. HeartMoves.All.Select(m => m.Kind.ToString())];   // 0.22: her heart's moves too
+        [.. Showcase.PlayPicks.Select(k => k.ToString()), .. HeartMoves.All.Select(m => m.Kind.ToString()),   // 0.22: her heart's moves too
+         .. SheetMoves.All.Select(m => m.Kind.ToString())];   // 0.25: the sheets' moves
     public static IReadOnlyList<string> Expressions { get; } =
         Showcase.Steps.Where(s => s.Kind == ShowcaseKind.Expression).Select(s => s.Id).ToList();
 

@@ -59,6 +59,7 @@ public static class LifeChooser
                 LifeAction.MoonToss => 1.5f,
                 LifeAction.ChaseButterfly => 1.5f,
                 _ when Sahar.Core.Motion.HeartMoves.IsHeart(a) => c.Heart ? 1 : 0,   // 0.22: × the heart's weight (0 unless she feels it)
+                _ when Sahar.Core.Motion.SheetMoves.MotionFor(a) is not null => Sahar.Core.Motion.SheetMoves.Weight(a, c.Hour),   // 0.25 sheet moves
                 _ => 0,
             };
             w[i] = b * MathF.Max(0, learnedWeight(Candidates[i]));
