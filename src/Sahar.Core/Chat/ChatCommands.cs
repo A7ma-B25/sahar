@@ -8,7 +8,9 @@ using Sahar.Core.Tools;
 namespace Sahar.Core.Chat;
 
 /// <summary>What a chat line asks for (spec §5.1; owner ruling 0.9 adds games and her moves).</summary>
-public enum ChatKind { Empty, Timer, Note, Hush, Sleep, Play, Game, Move, Prayer, Greeting, Unknown }
+/// <remarks>0.23 bug 22: <see cref="TimerStop"/> — «وقّف المؤقت» stops the running timer at once (from the card, the chat and
+/// Claude's door), never a turn of her brain.</remarks>
+public enum ChatKind { Empty, Timer, Note, Hush, Sleep, Play, Game, Move, Prayer, Greeting, Unknown, TimerStop }
 
 /// <summary>
 /// One parsed chat line. Timer: <see cref="Minutes"/>, or <see cref="OutOfRange"/> when the number is not 1–600.
@@ -33,6 +35,7 @@ public static class ChatCommands
 
     private static readonly HashSet<string> Polite = ["حطيلي", "حطلي", "شغليلي", "شغلي", "اعمليلي", "اعملي", "بدي", "سجلي", "سجليلي", "اكتبيلي", "ضيفي"];
     private static readonly HashSet<string> TimerWords = ["مؤقت", "موقت", "المؤقت", "الموقت", "تايمر", "التايمر", "timer"];
+    private static readonly HashSet<string> StopWords = ["وقف", "وقفي", "الغي", "لغي", "الغ", "سكر", "سكري", "stop", "cancel", "end"];
     private static readonly HashSet<string> NoteWords = ["ملاحظة", "ملاحظه", "note"];
     private static readonly HashSet<string> HushWords = ["اسكتي", "اسكت", "hush", "quiet"];
     private static readonly HashSet<string> SleepWords = ["نامي", "نام", "sleep"];
@@ -52,6 +55,10 @@ public static class ChatCommands
             skip++;
         var first = words[skip].TrimEnd(':', '،');
         var rest = string.Join(' ', words.Skip(skip + 1));
+
+        // 0.23 bug 22: «وقّف المؤقت», «وقفي التايمر», «الغي المؤقت», «stop the timer».
+        if (StopWords.Contains(first) && words.Skip(skip + 1).Where(w => w is not ("the" or "my")).FirstOrDefault() is { } what && TimerWords.Contains(what))
+            return new(ChatKind.TimerStop);
 
         if (TimerWords.Contains(first))
         {

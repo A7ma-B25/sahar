@@ -16,10 +16,11 @@ public static class ToolTemplates
     public const string Timeout = "عم فكّر كتير… جرّب كمان مرة؟";
     public const string Thinking = "عم فكّر…";
     public const string Failed = "ما زبطت معي هلق.";
-    public const string AskedNo = "ما غيّرت شي.";
+    /// <summary>0.23 bug 18: his «لا», or no answer in time — never «ما زبط» (nothing failed: he did not agree).</summary>
+    public const string AskedNo = "ما وافقت، تمام.";
     public const string NothingDone = "ما عملت شي لسا.";
     public const string Unavailable = "هاد مو موجود عندي هلق.";
-    public const string NoAnswer = "ما جاوبتني، فما غيّرت شي.";
+    public const string NoAnswer = AskedNo;
 
     private static readonly Dictionary<string, string> Games = new(StringComparer.Ordinal)
     {
@@ -170,6 +171,31 @@ public static class ToolTemplates
             "shelf.tidy" => "رتّبت رفّي",
             "shelf.clear" => "فضّيت رفّي",
             "prayer.next" or "music.now" or "weather.now" or "claude.status" => data is null ? "شفت" : Digits.ToArabicIndic(data),
+            // 0.23 hands (the engine's own summary names what really opened; these are the fallbacks and the log's words)
+            "app.open" => $"فتحتلك {Iso(S("name") ?? "البرنامج")}",
+            "web.search" => "فتحتلك البحث 🔎",
+            "web.open" => "فتحتلك الرابط",
+            "file.open" => "فتحتلك الملف",
+            "system.volume" => S("op") switch
+            {
+                "up" => "علّيت الصوت", "down" => "وطّيت الصوت", "mute" => "كتمت الصوت", "unmute" => "رجّعت الصوت",
+                _ => $"حطّيت الصوت على {Num(I("level") ?? 0)}٪",
+            },
+            "system.brightness" => S("op") switch
+            {
+                "up" => "علّيت السطوع", "down" => "وطّيت السطوع", _ => $"حطّيت السطوع على {Num(I("level") ?? 0)}٪",
+            },
+            "window.switch" => $"جبتلك {Iso(S("app") ?? "")} لقدّام",
+            "window.minimize" => $"صغّرت {Iso(S("app") ?? "")}",
+            "window.maximize" => $"كبّرت {Iso(S("app") ?? "")}",
+            "clipboard.write" => "نسختلك ياه عالحافظة 📋",
+            "note.file" => "كتبتلك الملف بمجلدي",
+            "app.close" => $"سكّرت {Iso(S("app") ?? "")}",
+            "text.type" => $"كتبت النص بـ {Iso(S("app") ?? "")}",
+            "downloads.tidy" => "رتّبت التنزيلات",
+            "system.lock" => "قفلت الجهاز 🔒",
+            "system.sleep" => "رح نيّم الجهاز 💤",
+            "app.list" or "file.find" or "clipboard.read" or "system.battery" or "system.network" => data is null ? "شفت" : Digits.ToArabicIndic(data),
             "image.make" => "رسمتلك صورة",
             "voice.make" => "عملتلك ملف صوتي",
             _ when call.Tool.StartsWith("mcp.", StringComparison.Ordinal) => $"شغّلت {Iso(McpParts(call.Tool).Tool)}",
@@ -202,8 +228,16 @@ public static class ToolTemplates
             return on switch { true => $"شغّل {name}؟", false => $"طفي {name}؟", _ => $"غيّر {name}؟" };
         }
         var line = Done(call);
+        string? S(string k) => a.ValueKind == JsonValueKind.Object && a.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         return call.Tool switch
         {
+            // 0.23 hands that always ask (spec §10.6): what exactly will happen, in his words.
+            "app.close" => $"بسكّر {Iso(S("app") ?? "")}؟ (إذا في شي مو محفوظ، البرنامج رح يسألك)",
+            "text.type" => $"بكتب هالنص بـ {Iso(S("app") ?? "")}؟\n«{Clip(ToolOutput.Sanitize(S("text") ?? "").Replace('\n', ' '), 120)}»",
+            "downloads.tidy" => "برتّب التنزيلات بمجلدات حسب النوع؟ (نقل بس، ما بمسح شي)",
+            "system.lock" => "بقفل الجهاز؟",
+            "system.sleep" => "بحطّ الجهاز بوضع النوم؟",
+            "web.open" => $"هالرابط مو إنت يلي بعتّه، بفتحه؟\n{Iso(Clip(S("url") ?? "", 120))}",
             "shelf.clear" => "فضّي رفّي؟",
             "hush.on" => "بسكت شوي؟",
             "sleep.hide" => "بغيب شوي؟",
@@ -212,6 +246,8 @@ public static class ToolTemplates
             _ => $"بعمل هيك؟ ({line})",
         };
     }
+
+    private static string Clip(string s, int max) => s.Length <= max ? s : s[..(char.IsHighSurrogate(s[max - 2]) ? max - 2 : max - 1)] + "…";
 
     private static string Setting(string? key, JsonElement a)
     {

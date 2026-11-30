@@ -169,6 +169,32 @@ internal sealed class EngineTools
             return Ok(c);
         });
         Add("settings.set", SetSetting, UndoSetting, CanUndoSetting);
+        // 0.23 Mark I-a «الإيدين»: each hand with its level from Core (HandsCatalog); nothing here deletes anything.
+        if (m.Hands is { } h)
+        {
+            static ToolOutcome Pending(ToolCall _) => ToolOutcome.Fail("failed", ToolTemplates.Failed);
+            Add("app.list", h.AppList);
+            Add("file.find", Pending, runAsync: h.FileFindAsync);
+            Add("clipboard.read", h.ClipboardRead);
+            Add("system.battery", h.Battery);
+            Add("system.network", h.NetworkNow);
+            Add("app.open", Pending, runAsync: h.AppOpenAsync);
+            Add("web.search", h.WebSearch);
+            Add("web.open", h.WebOpen);
+            Add("file.open", h.FileOpen);
+            Add("system.volume", h.Volume);
+            Add("system.brightness", h.Brightness);
+            Add("window.switch", h.Window);
+            Add("window.minimize", h.Window);
+            Add("window.maximize", h.Window);
+            Add("clipboard.write", h.ClipboardWrite);
+            Add("note.file", h.NoteFile);
+            Add("app.close", h.Window);
+            Add("text.type", h.Window);
+            Add("downloads.tidy", Pending, runAsync: h.TidyAsync);
+            Add("system.lock", h.Lock);
+            Add("system.sleep", h.Sleep);
+        }
         if (acts is not null)
         {
             Add("weather.now", c => acts.WeatherNow() is { } w ? new ToolOutcome(true, w, JsonSerializer.Serialize(w, EngineToolsJson.Default.String))

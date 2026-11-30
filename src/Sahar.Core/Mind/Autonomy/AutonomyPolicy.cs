@@ -39,6 +39,10 @@ public sealed class AutonomyPolicy : IAutonomyPolicy
         if (source == ActSource.User)
             return cls == ActionClass.B ? new(Verdict.Ask, "b-class") : new(Verdict.Act);
 
+        // 0.23: her hands work for his lines only (she never opens, types, moves, locks or reads his files and clipboard
+        // on her own); the battery and the network are facts she may look at.
+        if (Hands.HandsCatalog.IsHand(call.Tool) && call.Tool is not ("system.battery" or "system.network")) return Refuse("self-hands");
+
         // Her own: never while he is away, locked, in adhan quiet, fullscreen, or on a call (spec §3.7 row C) — except
         // pausing the music the moment a call starts.
         if (ctx.CameraMic && ctx.CallStarting && call.Tool == "music.control" && Op(call) == "pause")

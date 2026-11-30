@@ -13,7 +13,7 @@ namespace Sahar.Engine.Mind;
 internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
 {
     public static readonly TimeSpan Wait = TimeSpan.FromMinutes(2);
-    private readonly Queue<(string Question, Action<bool> Answer)> _waiting = new();
+    private readonly Queue<(string Question, Action<bool> Answer, bool Link)> _waiting = new();
     private DispatcherQueueTimer? _timer;
     private Action<bool>? _current;
     private int _gen;
@@ -21,6 +21,10 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
     /// <summary>0.16: the chat window is open — the question goes into it (inline «إي» / «لا»); returns false when not open.
     /// The chat calls the answer back itself.</summary>
     public Func<string, Action<bool>, bool>? InChat { get; set; }
+
+    /// <summary>0.23 bug 18: a question from a link turn goes into «تجربة Claude 🔗» (its own conversation), never her
+    /// header or her bubble; false when the chat cannot take it.</summary>
+    public Func<string, Action<bool>, bool>? InLink { get; set; }
 
     /// <summary>"header", "bubble" or "chat" while a question is open, else null (tests and debug-mind).</summary>
     public string? Where { get; private set; }
@@ -32,13 +36,16 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
     /// <summary>The chat shows «ما جاوبت، فما عملت شي» for a timeout, or collapses the buttons.</summary>
     public Action<bool>? TimedOutInChat { get; set; }
 
-    public void Ask(string question, Action<bool> answer)
+    public void Ask(string question, Action<bool> answer, bool link = false)
     {
-        if (_current is not null) { _waiting.Enqueue((question, answer)); return; }
-        Show(question, answer);
+        if (_current is not null) { _waiting.Enqueue((question, answer, link)); return; }
+        Show(question, answer, link);
     }
 
-    private void Show(string question, Action<bool> answer)
+    /// <summary>0.23: the ask is open now (the work face «عندها سؤال»).</summary>
+    public event Action? Opened;
+
+    private void Show(string question, Action<bool> answer, bool link)
     {
         int gen = ++_gen;
         _current = answer;
@@ -48,7 +55,11 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
             if (gen != _gen || _current is null) return;
             Finish(yes);
         }
-        if (menu.IsOpen)
+        if (link && InLink is { } inLink && inLink(question, yes => ui.TryEnqueue(() => Done(yes))))
+        {
+            Where = "chat";
+        }
+        else if (menu.IsOpen)
         {
             Where = "header";
             menu.MindAsk(question, Done);
@@ -68,7 +79,8 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
         _timer.Interval = Timeout;
         _timer.Tick += OnTimeout;
         _timer.Start();
-        Log.Write($"mind: ask ({Where})");
+        Log.Write($"mind: ask ({Where}{(link ? ", link" : "")})");
+        Opened?.Invoke();
     }
 
     private void OnTimeout(DispatcherQueueTimer t, object o)
@@ -95,8 +107,8 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
         catch (Exception e) { Log.Write($"mind: ask error {e.GetType().Name}"); }
         if (_waiting.Count > 0)
         {
-            var (q, a) = _waiting.Dequeue();
-            Show(q, a);
+            var (q, a, l) = _waiting.Dequeue();
+            Show(q, a, l);
         }
     }
 }

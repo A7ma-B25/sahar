@@ -117,6 +117,39 @@ internal sealed unsafe class ClipboardSense
         finally { Native.GlobalUnlock(h); }
     }
 
+    /// <summary>0.23 clipboard.read: the text he copied now, by the same rules as her history (never a private copy, a
+    /// password manager's or a secret-looking one); (null, why) otherwise: private | empty | busy.</summary>
+    public (string? Text, string? Why) ReadNow()
+    {
+        if (!Open()) return (null, "busy");
+        try
+        {
+            var names = new List<string>();
+            bool text = false;
+            uint? canInclude = null;
+            char* buffer = stackalloc char[128];
+            for (uint f = Native.EnumClipboardFormats(0); f != 0; f = Native.EnumClipboardFormats(f))
+            {
+                if (f == CF_UNICODETEXT) text = true;
+                else if (f >= 0xC000)
+                {
+                    int n = Native.GetClipboardFormatName(f, buffer, 128);
+                    if (n > 0) names.Add(new string(buffer, 0, n));
+                    if (f == _historyFormat && Native.GetClipboardData(f) is var h && h != 0 && Native.GlobalLock(h) is var p && p != 0)
+                    {
+                        canInclude = *(uint*)p;
+                        Native.GlobalUnlock(h);
+                    }
+                }
+            }
+            var owner = Native.WindowProcessPath(Native.GetClipboardOwner());
+            if (!ClipboardRules.ShouldKeep(names, canInclude, owner)) return (null, "private");
+            if (!text || ReadText() is not { Length: > 0 } t) return (null, "empty");
+            return ClipboardRules.LooksSecret(t) ? (null, "private") : (t, null);
+        }
+        finally { Native.CloseClipboard(); }
+    }
+
     /// <summary>Puts a history item back on the clipboard.</summary>
     public bool PutBack(ClipItem item)
     {

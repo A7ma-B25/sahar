@@ -54,6 +54,12 @@ public sealed class ToolRegistry(IReadOnlyList<ToolSpec> announced) : IToolRegis
             "timer.start" => TimerLength(a) is { } t && t >= TimeSpan.FromSeconds(1) && t <= Sahar.Core.Tools.TimerInput.MaxDuration ? ToolCheck.Valid : Bad("seconds"),
             "goal.add" when Has(a, "until") && !DateOnly.TryParseExact(a.GetProperty("until").GetString(), "yyyy-MM-dd",
                 CultureInfo.InvariantCulture, DateTimeStyles.None, out _) => Bad("until"),
+            // 0.23 hands: set takes a level, the other ops none; a link is https; a file is an id from file.find; an app a name.
+            "system.volume" or "system.brightness" => (Str(a, "op") == "set") == Has(a, "level") ? ToolCheck.Valid : Bad("level"),
+            "web.open" => Hands.HandsRules.HttpsUrl(Str(a, "url")) is null ? Bad("url") : ToolCheck.Valid,
+            "file.open" => Hands.FindTokens.IsId(Str(a, "id")) ? ToolCheck.Valid : Bad("id"),
+            "app.open" => AppName(Str(a, "name")) ? ToolCheck.Valid : Bad("name"),
+            "window.switch" or "window.minimize" or "window.maximize" or "app.close" or "text.type" => AppName(Str(a, "app")) ? ToolCheck.Valid : Bad("app"),
             _ => ToolCheck.Valid,
         };
     }
@@ -83,6 +89,11 @@ public sealed class ToolRegistry(IReadOnlyList<ToolSpec> announced) : IToolRegis
     }
 
     private static ToolCheck Bad(string? field) => new(false, Invalid, field);
+
+    private static string? Str(JsonElement a, string k) => a.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    /// <summary>0.23: an app is named, never a path or a command line.</summary>
+    private static bool AppName(string? s) => s is { Length: > 0 } && s.Trim().Length > 0 && s.IndexOfAny(['\\', '/', ':', '"', '<', '>', '|', '*', '?']) < 0;
 
     private static bool Has(JsonElement a, string name) => a.TryGetProperty(name, out var v) && v.ValueKind != JsonValueKind.Null;
 

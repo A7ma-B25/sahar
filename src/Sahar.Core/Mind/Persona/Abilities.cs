@@ -12,11 +12,26 @@ namespace Sahar.Core.Mind.Persona;
 /// </summary>
 public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
 {
-    public const int MaxChars = 350;
+    /// <summary>0.23: 350 → 520 (her hands joined the list).</summary>
+    public const int MaxChars = 520;
     public const string Open = "<<شو بقدر هلق — بيانات>>", Close = "<</شو بقدر هلق>>";
 
-    /// <summary>0.22's limits (spec: «ما بفتح برامج، ما بشوف شاشتك، ما ببعت رسائل، ما بلمس ملفاتك»).</summary>
-    private static string Cannot(bool her) => "ما بقدر هلق: أفتح برامج، أشوف الشاشة، أبعت رسائل، ألمس " + (her ? "ملفاتها." : "ملفاته.");
+    /// <summary>0.23's limits (Mark I-a: she opens apps and files now; deleting stays a can't forever — she says where it is
+    /// and he deletes it himself; no messages; no screen until I-b).</summary>
+    private static string Cannot(bool her) => "ما بقدر هلق: أحذف شي (" + (her ? "بقلّها وينه وهي بتحذفه" : "بقلّو وينه وهو بيحذفه") + ")، أبعت رسائل، أشوف الشاشة.";
+
+    /// <summary>0.23 her hands, in his words: what she just does, then what needs his yes each time.</summary>
+    private static readonly (string Tool, string Words)[] Hands =
+    [
+        ("app.open", "أفتح برامج"), ("web.search", "أبحث بالويب"), ("web.open", "أفتح روابط"), ("file.find", "ألاقي ملفات وأفتحها"),
+        ("system.volume", "الصوت"), ("system.brightness", "السطوع"), ("window.switch", "الشبابيك"), ("clipboard.read", "الحافظة"),
+        ("note.file", "ملف بمجلدي"), ("system.battery", "البطارية والنت"),
+    ];
+
+    private static readonly (string Tool, string Words)[] AskHands =
+    [
+        ("app.close", "أسكّر برامج"), ("text.type", "أكتب ببرامج تانية"), ("downloads.tidy", "أرتّب التنزيلات"), ("system.lock", "أقفل الجهاز أو نيّمه"),
+    ];
 
     // Her abilities in his words, by tool, in the order she says them.
     private static readonly (string Tool, string Male, string Female)[] Things =
@@ -40,6 +55,8 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
             list.Where(x => names.Contains(x.Tool)).Select(x => her ? x.Female : x.Male).ToList();
         var things = Pick(Things);
         var play = Pick(Play);
+        var hands = Hands.Where(x => names.Contains(x.Tool)).Select(x => x.Words).ToList();
+        var askHands = AskHands.Where(x => names.Contains(x.Tool)).Select(x => x.Words).ToList();
         var media = new List<string>();
         if (names.Contains(MediaTools.Image.Name)) media.Add("رسم صورة");
         if (names.Contains(MediaTools.Voice.Name)) media.Add("مقطع صوت");
@@ -51,9 +68,11 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
         string Build(int keepServers)
         {
             var b = new StringBuilder(Open).Append('\n');
-            if (things.Count + play.Count + media.Count + servers.Count == 0) b.Append("- (ما في أدوات هلق: بس حكي)\n");
+            if (things.Count + play.Count + hands.Count + askHands.Count + media.Count + servers.Count == 0) b.Append("- (ما في أدوات هلق: بس حكي)\n");
             if (things.Count > 0) b.Append("- ").Append(string.Join("، ", things)).Append('\n');
             if (play.Count > 0) b.Append("- ").Append(string.Join("، ", play)).Append('\n');
+            if (hands.Count > 0) b.Append("- ").Append(string.Join("، ", hands)).Append('\n');
+            if (askHands.Count > 0) b.Append("- ").Append(her ? "بإذنها كل مرة: " : "بإذنه كل مرة: ").Append(string.Join("، ", askHands)).Append('\n');
             if (media.Count > 0) b.Append("- ").Append(string.Join("، ", media)).Append(asks ? (her ? " (بعد موافقتها)" : " (بعد موافقته)") : "").Append('\n');
             if (servers.Count > 0 && keepServers > 0)
                 b.Append("- أدوات مربوطة: ").Append(string.Join("، ", servers.Take(keepServers))).Append(keepServers < servers.Count ? "، …" : "").Append('\n');

@@ -52,6 +52,8 @@ internal sealed partial class MindEngine
     public required CameraMic CameraMic { get; init; }
     public required ActivityHub Activities { get; init; }
     public required Action<string, bool> Express { get; init; }
+    /// <summary>0.23 «الإيدين»: her hands on Windows (null = none announced).</summary>
+    public Hands.Hands? Hands { get; init; }
     /// <summary>0.22 heart: an event for her heart (talked, task.done/failed, his.distress…; fixed names only).</summary>
     public Action<string> Feel { get; set; } = _ => { };
     /// <summary>0.22 heart: her heart now (the moment's Feelings line; the initiative topic, spent once taken).</summary>

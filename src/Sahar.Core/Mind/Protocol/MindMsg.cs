@@ -115,10 +115,14 @@ public static class MindTypes
     public static readonly IReadOnlySet<string> ToMind = new HashSet<string>
     {
         "hello", "turn", "tool-result", "answer", "cancel", "warm", "unload", "quit", "store-changed", "download", "bench", "model", "online", "tools",
+        // 0.23 voice: the ear (on/off/wake/stop/clear/status/feed in test mode), a sentence to say, stop talking.
+        "ear", "speak", "speak-stop",
     };
     public static readonly IReadOnlySet<string> ToEngine = new HashSet<string>
     {
         "ready", "state", "partial", "call", "say", "propose", "progress", "bench-result", "error", "models", "draft", "online-status", "tools-status", "tool-out",
+        // 0.23 voice: where her ear is (phase), what he said after «سحر» (text only, never audio), her talking (phase), the page's facts.
+        "ear-state", "heard", "speaking", "voice-status",
     };
 }
 

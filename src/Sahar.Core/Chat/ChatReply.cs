@@ -5,7 +5,7 @@ using Sahar.Core.Text;
 namespace Sahar.Core.Chat;
 
 /// <summary>What the reply needs to know: the next prayer (null = no city yet) and how many greetings came before.</summary>
-public sealed record ChatContext((Sahar.Core.Prayer.Prayer Prayer, TimeSpan Left)? NextPrayer, int Turn);
+public sealed record ChatContext((Sahar.Core.Prayer.Prayer Prayer, TimeSpan Left)? NextPrayer, int Turn, bool TimerRunning = false);
 
 /// <summary>Her reply to a chat line (spec §5.1), in her voice, Arabic-Indic digits, agreeing with who she talks to.</summary>
 public static class ChatReply
@@ -24,6 +24,8 @@ public static class ChatReply
         ChatKind.Empty => "",
         ChatKind.Timer when c.OutOfRange || TimerLength(c) is null => "بقدر شغّل مؤقت من ثانية لـ ٦٠٠ دقيقة.",
         ChatKind.Timer => $"تمام! شغّلت مؤقت {Sahar.Core.Tools.TimerInput.Words(TimerLength(c)!.Value)}.",
+        ChatKind.TimerStop when ctx.TimerRunning => "وقّفت المؤقت.",
+        ChatKind.TimerStop => "ما في مؤقت شغّال.",
         ChatKind.Note when c.Text is null => "اكتبلي ياها هون.",
         ChatKind.Note => "حفظتها.",
         ChatKind.Hush => "ماشي، رح اسكت…",

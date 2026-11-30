@@ -56,7 +56,7 @@ public sealed class AbilitiesTests : IDisposable
         Assert.DoesNotContain("ألعاب", b);
         Assert.DoesNotContain("رسم صورة", b);         // no media tool
         Assert.DoesNotContain("أدوات مربوطة", b);     // no MCP server
-        Assert.Contains("ما بقدر هلق: أفتح برامج، أشوف الشاشة، أبعت رسائل، ألمس ملفاته.", b);
+        Assert.Contains("ما بقدر هلق: أحذف شي (بقلّو وينه وهو بيحذفه)، أبعت رسائل، أشوف الشاشة.", b);   // 0.23
         Assert.Contains("عقلي هلق: محلي", b);
         Assert.StartsWith(Abilities.Open, b);
         Assert.EndsWith(Abilities.Close, b);
@@ -97,7 +97,22 @@ public sealed class AbilitiesTests : IDisposable
         Assert.EndsWith(Abilities.Close, b);
         Assert.Contains("ما بقدر هلق", b);
         Assert.Contains("عقلي هلق", b);
-        Assert.Equal(350, Abilities.MaxChars);
+        Assert.Equal(520, Abilities.MaxChars);   // 0.23: her hands joined the list
+    }
+
+    /// <summary>0.23: «شو بقدر هلق» names her hands (what she just does, and what asks him every time); deleting stays a can't.</summary>
+    [Fact]
+    public void Block_Hands_ListedWithTheirPermission_DeleteStaysACant()
+    {
+        var b = Abilities.Block(new Abilities(ToolCatalog.All, null), her: false);
+        Assert.True(b.Length <= Abilities.MaxChars, b.Length.ToString());
+        Assert.Contains("أفتح برامج", b);
+        Assert.Contains("أبحث بالويب", b);
+        Assert.Contains("بإذنه كل مرة: أسكّر برامج، أكتب ببرامج تانية، أرتّب التنزيلات، أقفل الجهاز أو نيّمه", b);
+        Assert.Contains("ما بقدر هلق: أحذف شي", b);
+        Assert.DoesNotContain("ما بقدر هلق: أفتح برامج", b);
+        Assert.EndsWith(Abilities.Close, b);
+        Assert.Contains("بإذنها كل مرة", Abilities.Block(new Abilities(ToolCatalog.All, null), her: true));
     }
 
     [Fact]

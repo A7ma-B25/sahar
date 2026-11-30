@@ -2,9 +2,10 @@ namespace Sahar.Core.Mind.Tools;
 
 /// <summary>
 /// Every tool she may propose (spec §3.4), mapped to her real abilities in the engine. The engine announces the
-/// subset it has now (<see cref="Core"/> always; <see cref="Activities"/> when the 0.13 sources are wired). There is
-/// deliberately NO tool that answers Claude Code permission prompts, touches files, sends anything, installs, pays,
-/// or changes Windows (spec §3.4 "tools that do not exist"; owner: never answers Claude Code permissions).
+/// subset it has now (<see cref="Core"/> always; <see cref="Activities"/> when the 0.13 sources are wired; 0.23
+/// <see cref="Hands.HandsCatalog"/> «الإيدين», each with its level). There is deliberately NO tool that answers Claude
+/// Code permission prompts, deletes anything, sends anything, installs or pays (owner: never answers Claude Code
+/// permissions; 0.23 §10.6: never deletes, even when he asks).
 /// </summary>
 public static class ToolCatalog
 {
@@ -79,7 +80,7 @@ public static class ToolCatalog
         new("shelf.clear", "فضّي رفّي", [], ActionClass.B),
     ];
 
-    public static IReadOnlyList<ToolSpec> All { get; } = [.. Core, .. Activities];
+    public static IReadOnlyList<ToolSpec> All { get; } = [.. Core, .. Activities, .. Hands.HandsCatalog.All];
 
     public static ToolSpec? Get(string name) => All.FirstOrDefault(t => t.Name == name);
 }

@@ -82,6 +82,54 @@ public sealed class ToolRegistryTests
         { "shelf.open", """{}""", true },
         { "shelf.tidy", """{}""", true },
         { "shelf.clear", """{}""", true },
+        // 0.23 hands (spec §5, §10.5): every one with good and bad arguments
+        { "app.list", """{}""", true },
+        { "app.list", """{"all":true}""", false },
+        { "file.find", """{"name":"السيرة الذاتية"}""", true },
+        { "file.find", """{"name":""}""", false },
+        { "file.find", """{"path":"C:\\Windows"}""", false },
+        { "clipboard.read", """{}""", true },
+        { "system.battery", """{}""", true },
+        { "system.network", """{}""", true },
+        { "app.open", """{"name":"كروم"}""", true },
+        { "app.open", """{"name":"C:\\Windows\\System32\\cmd.exe"}""", false },
+        { "app.open", """{"name":"cmd /c del"}""", false },
+        { "app.open", """{"name":"powershell.exe -c x"}""", true },
+        { "app.open", """{"name":"  "}""", false },
+        { "web.search", """{"query":"أسعار اللابتوبات"}""", true },
+        { "web.search", """{"query":""}""", false },
+        { "web.open", """{"url":"https://example.com/a?b=1"}""", true },
+        { "web.open", """{"url":"http://example.com"}""", false },
+        { "web.open", """{"url":"javascript:alert(1)"}""", false },
+        { "web.open", """{"url":"file:///C:/Windows/System32/calc.exe"}""", false },
+        { "web.open", """{"url":"https://user:pw@example.com"}""", false },
+        { "file.open", """{"id":"f1"}""", true },
+        { "file.open", """{"id":"f10"}""", true },
+        { "file.open", """{"id":"f11"}""", false },
+        { "file.open", """{"id":"C:\\x.pdf"}""", false },
+        { "system.volume", """{"op":"up"}""", true },
+        { "system.volume", """{"op":"set","level":40}""", true },
+        { "system.volume", """{"op":"set"}""", false },
+        { "system.volume", """{"op":"up","level":40}""", false },
+        { "system.volume", """{"op":"set","level":140}""", false },
+        { "system.brightness", """{"op":"down"}""", true },
+        { "system.brightness", """{"op":"set","level":70}""", true },
+        { "system.brightness", """{"op":"mute"}""", false },
+        { "window.switch", """{"app":"Word"}""", true },
+        { "window.minimize", """{"app":"Word"}""", true },
+        { "window.maximize", """{"app":"Word"}""", true },
+        { "window.maximize", """{"app":"C:/x.exe"}""", false },
+        { "clipboard.write", """{"text":"مرحبا"}""", true },
+        { "note.file", """{"name":"قائمة","text":"حليب"}""", true },
+        { "note.file", """{"text":"حليب"}""", true },
+        { "note.file", """{"name":"x"}""", false },
+        { "app.close", """{"app":"Spotify"}""", true },
+        { "app.close", """{}""", false },
+        { "text.type", """{"app":"Word","text":"السلام عليكم"}""", true },
+        { "text.type", """{"text":"x"}""", false },
+        { "downloads.tidy", """{}""", true },
+        { "system.lock", """{}""", true },
+        { "system.sleep", """{}""", true },
     };
 
     [Theory]
@@ -169,7 +217,8 @@ public sealed class ToolRegistryTests
     [Fact]
     public void NoClaudePermissionTool()
     {
-        string[] words = ["allow", "approve", "permission", "permit", "deny", "accept", "answer", "send", "delete", "file", "install", "pay"];
+        // 0.23: «file» left the list (the owner approved file.find / file.open / note.file in her folder, spec §10.5).
+        string[] words = ["allow", "approve", "permission", "permit", "deny", "accept", "answer", "send", "delete", "install", "pay"];
         foreach (var t in ToolCatalog.All)
             Assert.DoesNotContain(words, w => t.Name.Contains(w, StringComparison.OrdinalIgnoreCase));
         Assert.Equal(["claude.status"], ToolCatalog.All.Where(t => t.Name.StartsWith("claude", StringComparison.Ordinal)).Select(t => t.Name));

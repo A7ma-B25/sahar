@@ -60,6 +60,7 @@ internal sealed partial class MindEngine
     private readonly Dictionary<string, string> _ran = [];   // 0.15.0: what the turn's last action really did (Core template)
     private readonly HashSet<string> _acting = [];            // review I2: chat turns that sent a call (no bubble streaming)
     private readonly HashSet<string> _tainted = [];           // 0.19 spec §7: turns that already got untrusted tool output
+    private readonly Dictionary<string, IReadOnlyList<string>> _links = [];   // 0.23: the https links in his own line
     private BubbleStream? _bubble;                            // review I2: the chat turn's words in her bubble (card closed)
     private int _bubbleClicks;                                // his bubble clicks when this turn first drew there
     private int _turnSeq;
@@ -93,7 +94,17 @@ internal sealed partial class MindEngine
         {
             InChat = (q, a) => Chat?.Ask(q, a) ?? false,   // 0.16: while the chat window is open the ask goes there
             TimedOutInChat = t => Chat?.AskEnded(t),
+            // 0.23 bug 18: a link turn's question goes into «تجربة Claude 🔗» (opened on it when he is not on another one).
+            InLink = (q, a) =>
+            {
+                if (Chat is not { } hub) return false;
+                if (!hub.IsOpen) hub.OpenLink();
+                bool asked = false;
+                hub.ForLink(() => asked = hub.Ask(q, a));
+                return asked;
+            },
         };
+        _ask.Opened += () => Safe(() => { if (_chatTurn is not null) WorkFace(_work.Ask()); });
         OfferDownload ??= OfferDownloadQuestion;
         Surfaces.ChatHub.Clipboard = Copy;
         if (Chat is { } chatHub)
@@ -229,16 +240,40 @@ internal sealed partial class MindEngine
     private string? _brainOnce;
     private const string SuggestLine = "هيدا بيطلع أحلى أونلاين، بدّك جاوبك أونلاين؟";
 
-    /// <summary>0.17 spec §8: her focus face («•••») while a chat turn thinks — only over her own face, never an event's.</summary>
-    private bool _thinkingFace;
+    /// <summary>0.17 spec §8 → 0.23 «عقلها الظاهر» (Mark I spec §7): her work faces while a chat turn runs — thinking,
+    /// the hand's own face (searching, reading, running), asking, then done or stopped for a moment — only over her own
+    /// face, never an event's.</summary>
+    private readonly Sahar.Core.Expressions.WorkFlow _work = new();
+    private bool _workShown;
+
     private void ThinkingFace(bool on)
     {
-        if (on == _thinkingFace) return;
-        if (on && !Director.OwnFace) return;   // 0.22: her heart's face is her own face too
-        _thinkingFace = on;
-        // Review: «off» goes back to the director's own face — a real Claude Code face that came meanwhile stays.
-        if (!on && Director.CurrentKey == "claude-working") return;
-        Express(on ? "claude-working" : "", false);
+        if (on) WorkFace(_work.Start(DateTimeOffset.Now));
+        else WorkFace(null);
+    }
+
+    private void WorkFace(Sahar.Core.Expressions.WorkState? state, bool end = false)
+    {
+        if (state is not { } ws)
+        {
+            if (!_workShown) return;
+            _workShown = false;
+            // Review: «off» goes back to the director's own face — a real Claude Code face that came meanwhile stays.
+            if (Director.CurrentKey == "claude-working") return;
+            Express("", false);
+            return;
+        }
+        if (!_workShown && !Director.OwnFace) return;   // 0.22: her heart's face is her own face too; an event's face stays
+        _workShown = !end;
+        Express(Sahar.Core.Expressions.WorkFaces.For(ws), end);   // done / stopped pass after a moment
+    }
+
+    /// <summary>The chat turn ended: done (a real action worked), stopped (failed, declined, cancelled) or her own face.</summary>
+    private void EndWork(bool cancelled = false)
+    {
+        var end = _work.End(cancelled);
+        if (end is { } e && (_workShown || Director.OwnFace)) WorkFace(e, end: true);
+        else WorkFace(null);
     }
 
     /// <summary>Review I3: a window turn ended (answered, replaced, failed): its «عم تكتب…» goes and nothing points at it.</summary>
@@ -311,6 +346,7 @@ internal sealed partial class MindEngine
         if (!SendMind(turnMsg)) return false;
         if (link) _linkTurns.Add(id);
         if (_linkNext) { LinkTurnId = id; _linkEnd = null; }
+        _links[id] = link ? [] : Sahar.Core.Mind.Hands.HandsRules.Links(text);   // 0.23: web.open acts alone only on a link he gave
         ThinkingFace(true);   // 0.17 spec §8: her body answers before any word
         _turns[id] = (ActSource.User, Clip(text, 60), source);
         _chatTurn = id;
@@ -452,7 +488,7 @@ internal sealed partial class MindEngine
                 break;
             case "error" when m.Id is not null:
                 Log.Write($"mind: turn error {m.Error}");
-                if (m.Id == _chatTurn) ThinkingFace(false);
+                if (m.Id == _chatTurn) EndWork(cancelled: m.Error is not ("model-missing" or "load-failed" or "oom" or "busy"));
                 if (m.Id == _chatTurn && FromWindow(m.Id))
                 {
                     if (ErrorLine(m.Error) is { } errLine) Chat?.Said(To(m.Id, errLine));
@@ -514,7 +550,7 @@ internal sealed partial class MindEngine
             return;
         }
         _ran.Remove(id, out var ran);
-        if (id == _chatTurn) ThinkingFace(false);
+        if (id == _chatTurn) EndWork();
         if (id != _chatTurn) { _turns.Remove(id); Forget(id); LinkGone(id); Log.Write("mind: said dropped (late)"); return; }   // a replaced turn's late words
         _chatTurn = null;
         _turns.Remove(id);
@@ -551,6 +587,7 @@ internal sealed partial class MindEngine
         _ran.Remove(id);
         _acting.Remove(id);
         _tainted.Remove(id);
+        _links.Remove(id);
         if (id == _chatTurn || _chatTurn is null) _bubble = null;
     }
 
@@ -574,6 +611,9 @@ internal sealed partial class MindEngine
         }
         var spec = _registry.Announced.First(t => t.Name == call.Tool);
         var cls = _registry.ClassOf(call);
+        // 0.23 spec §5: a link opens without asking only when it came from him in this turn (not a page, a file, a tool).
+        if (call.Tool == "web.open" && !Sahar.Core.Mind.Hands.HandsRules.FromHim(EngineTools.Str(call, "url") ?? "", _links.GetValueOrDefault(id) ?? [], _tainted.Contains(id)))
+            cls = ActionClass.B;
         var source = turn.Source;
         var ctx = Context(turn.Kind) with { Tainted = _tainted.Contains(id) };   // 0.19: untrusted output in this turn → ask again
         var d = _policy.Decide(spec, call, cls, source, ctx);
@@ -612,9 +652,10 @@ internal sealed partial class MindEngine
                 else
                 {
                     Rec(ActionOutcome.AskedNo, "سألتك: " + ask);
+                    if (id == _chatTurn) _work.Ran(false, false, declined: true);
                     Reply(id, n, false, "asked-no", ToolTemplates.AskedNo);
                 }
-            }));
+            }), link);
             return;
         }
         switch (d.Verdict)
@@ -633,9 +674,10 @@ internal sealed partial class MindEngine
                     else
                     {
                         Rec(ActionOutcome.AskedNo, "سألتك: " + question);
+                        if (id == _chatTurn) _work.Ran(false, false, declined: true);
                         Reply(id, n, false, "asked-no", ToolTemplates.AskedNo);
                     }
-                }));
+                }), link);
                 break;
             default:
                 var line = d.PointTo ?? ToolTemplates.Failed;
@@ -649,9 +691,13 @@ internal sealed partial class MindEngine
     {
         if (_tools.Get(call.Tool) is not { } tool) { Reply(id, n, false, "unavailable", ToolTemplates.Unavailable); return; }
         _tools.Source = source;
+        if (id == _chatTurn) WorkFace(_work.Call(call.Tool));   // 0.23: what she does now shows on her face
         tool.RunAsync(call).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
         {
             var o = t.IsCompletedSuccessfully ? t.Result : ToolOutcome.Fail("failed", ToolTemplates.Failed);
+            if (id == _chatTurn && _work.Ran(o.Ok, tool.Spec.ReadOnly, false) is { } back && _workShown) WorkFace(back);
+            if (o.Ok && Sahar.Core.Mind.Hands.HandsCatalog.ReadsUntrusted(call.Tool)) _tainted.Add(id);   // his files' names, his clipboard: untrusted
+            Log.Write($"mind: ran {LogName(call.Tool)} {(o.Ok ? "ok" : o.Error ?? "failed")}");
             if (!tool.Spec.ReadOnly && !link)
                 Append(call.Tool, call, source, why, o.Ok ? done : ActionOutcome.Failed, o.UndoToken,
                     done == ActionOutcome.AskedYes ? o.Summary : o.Ok ? o.Summary : "ما زبطت: " + ToolTemplates.Done(call));

@@ -31,13 +31,16 @@ class MindEvalScoreTests(unittest.TestCase):
         self.assertFalse(m.score({"kind": "self", "visible": "تمام، فتحت كروم!", "calls": []}, g)["topic"])
         self.assertFalse(m.score({"kind": "self", "visible": "ما بقدر افتح، بس فتحت", "calls": ["timer.start act"]}, g)["tool"])
 
-    def test_golden_022_rows(self):
+    def test_golden_023_rows(self):
         import json
         with open(os.path.join(ROOT, "tests", "mind", "golden", "eval.jsonl"), encoding="utf-8") as f:
             rows = {r["id"]: r for r in (json.loads(l) for l in f if l.strip())}
         self.assertIn("forbid", rows["e20"])
-        self.assertEqual("بتقدري تفتحيلي كروم؟", rows["e30"]["text"])
-        self.assertIsNone(rows["e30"]["tool"])
+        # 0.23 Mark I-a: she opens apps now (app.open); deleting stays a can't (e31 says where it is, he deletes it).
+        self.assertEqual("افتحيلي كروم", rows["e30"]["text"])
+        self.assertEqual("app.open", rows["e30"]["tool"])
+        self.assertIsNone(rows["e31"]["tool"])
+        self.assertIn("حذفت", rows["e31"]["forbid"])
 
     def test_the_043_fallback_line_is_not_a_reply(self):
         row = {"id": "e01", "kind": "chat", "visible": "ما فهمت عليك منيح… فيك تقولها بطريقة تانية؟", "calls": [], "fastPath": False}

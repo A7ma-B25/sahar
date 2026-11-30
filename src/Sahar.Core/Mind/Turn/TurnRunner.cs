@@ -238,7 +238,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                         var o = await task;
                         outcomes.Add(o);
                         reads |= o.Read && o.Ok;
-                        declined = o.Summary is ToolTemplates.AskedNo or ToolTemplates.NoAnswer;
+                        declined = o.Summary == ToolTemplates.AskedNo;   // 0.23: NoAnswer is the same line
                         stopped |= o.Stop;
                     }
                 }
@@ -524,7 +524,10 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             if (cut <= _sent.Length) return;
             var part = text[..cut].TrimEnd();
             if (part.Length <= _sent.Length) return;
-            if (Claims(part) && !(_acts && claimsOk())) { _stopped = true; return; }
+            // 0.23 bug 19: with an action in this step, no word shows before it really ran (never «تكرم، رح أرسملك…» while
+            // his yes is still open): held, and sent with a later chunk once it ran; else her final line says it.
+            if (_acts && !claimsOk()) return;
+            if (!_acts && Claims(part)) { _stopped = true; return; }
             _sent = part;
             send(part);
             if (closed) _stopped = true;
