@@ -162,6 +162,7 @@ internal sealed class MindHost : ITurnIO
             // 0.24 eyes: on/off/status/look (a window handle; the picture stays in this process)
             case "eyes": if (m.Op is "look" or "on") _lastUse = DateTimeOffset.UtcNow; _eyes.Handle(m); break;
             case "bench": _ = Bench(m.Model == "quick"); break;
+            case "life": StartLife(m); break;   // 0.26 «دفتري»: her diary and notes, local brain only
             case "model": Model(m); break;
         }
     }
@@ -264,11 +265,76 @@ internal sealed class MindHost : ITurnIO
             finally
             {
                 MindLog.Write($"turn: {source} {sw.ElapsedMilliseconds}ms{(_timing is { } tm ? $" ({tm})" : "")}");
+                CountSlow(source, sw.ElapsedMilliseconds);   // 0.26: her diary counts her slow replies
                 _timing = null;
                 if (_turn?.Id == id) _turn = null;
                 if (_turn is null && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }   // 0.19 review: never mid-turn
                 _lastUse = DateTimeOffset.UtcNow;
                 Send(new MindMsg { T = "state", Id = id, Phase = "idle" });   // always: the header's «عم فكّر…» ends
+            }
+        });
+    }
+
+    // ---- 0.26 «دفتري»: a life job is a turn of its own kind: any chat, voice or draft turn cancels it ----
+
+    private const int SlowTurnMs = 15_000;
+    private (DateOnly Day, int Count) _slow;
+
+    private void CountSlow(string source, long ms)
+    {
+        if (source is not ("chat" or "voice") || ms < SlowTurnMs) return;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        _slow = _slow.Day == today ? (today, _slow.Count + 1) : (today, 1);
+    }
+
+    private int SlowToday() => _slow.Day == DateOnly.FromDateTime(DateTime.Now) ? _slow.Count : 0;
+
+    private Sahar.Core.Mind.Life.LifeRunner LifeRunner() => new(
+        new LazyLlm(_runtime),
+        Sahar.Core.Mind.Life.JournalStore.Open(MindPaths.Life, KeyWrap.Default),
+        day => MindParts.ActionLog(MindParts.SecretBox(MindPaths.Personal), _ => null, () => DateTimeOffset.Now).Day(day),
+        day => [.. (_online.History.Recent())
+            .Where(h => DateOnly.FromDateTime(h.At.LocalDateTime) == day && h.User.Length > 0)
+            .Select(h => Sahar.Core.Mind.Life.LifeParse.Cut(h.User.ReplaceLineEndings(" "), 120))
+            .TakeLast(8)],
+        () =>
+        {
+            var s = Settings();
+            return new Sahar.Core.Mind.Life.LifeContext(s.MindLifeMinutes, s.MindLearnChats, _hello.Lang == "en",
+                _hello.Address ?? new MindAddress(Gender.Unknown, null));
+        },
+        () => DateTimeOffset.Now, SlowToday, MindLog.Write);
+
+    private void StartLife(MindMsg req)
+    {
+        var id = req.Id ?? Guid.NewGuid().ToString("n");
+        if (_turn is not null)
+        {
+            Send(new MindMsg { T = "life-done", Id = id, Op = req.Op, Ok = false, Error = "busy" });
+            return;
+        }
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_quit.Token);
+        cts.CancelAfter(TimeSpan.FromMinutes(10) + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0));
+        _turn = (id, "life", cts);
+        _lastUse = DateTimeOffset.UtcNow;
+        _ = Task.Run(async () =>
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                // The model's load is not her thinking time: it is warmed before the runner's clock starts.
+                if (!_runtime.Loaded) Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(cts.Token) });
+                Send(await LifeRunner().RunAsync(req with { Id = id }, cts.Token));
+            }
+            catch (OperationCanceledException) { Send(new MindMsg { T = "life-done", Id = id, Op = req.Op, Ok = false, Error = "cancelled" }); }
+            catch (MindRuntimeException e) { MindLog.Write($"life: dropped {e.Code}"); Send(new MindMsg { T = "life-done", Id = id, Op = req.Op, Ok = false, Error = "model" }); }
+            catch (Exception e) { MindLog.Write($"life: failed ({e.GetType().Name})"); Send(new MindMsg { T = "life-done", Id = id, Op = req.Op, Ok = false, Error = "bad-output" }); }
+            finally
+            {
+                MindLog.Write($"life: {sw.ElapsedMilliseconds}ms");
+                if (_turn?.Id == id) _turn = null;
+                if (_turn is null && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }
+                _lastUse = DateTimeOffset.UtcNow;
             }
         });
     }

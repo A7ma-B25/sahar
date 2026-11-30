@@ -125,6 +125,8 @@ public static class MindTypes
         "ear", "speak", "speak-stop",
         // 0.24 eyes: on/off/status/look (a window handle; the picture is taken and kept in the Mind, never on this pipe).
         "eyes",
+        // 0.26 «دفتري»: a life job on her local brain — Op journal | note; Data {day, catchUp, heart:[{at,f,v,ev}], note:{f,ev}}.
+        "life",
     };
     public static readonly IReadOnlySet<string> ToEngine = new HashSet<string>
     {
@@ -133,6 +135,9 @@ public static class MindTypes
         "ear-state", "heard", "speaking", "voice-status",
         // 0.24 eyes: what a look understood (kind, stuck, the private note or the deep words), and the page's facts.
         "seen", "eyes-status",
+        // 0.26: a life job's end — Ok; Error budget | busy | bad-output | model | cancelled; Text = the ideas (JSON array of
+        // strings, journal only; shown only as her own lines later, never logged); Data = {"usedSeconds":n,"limit":m}.
+        "life-done",
     };
 }
 
