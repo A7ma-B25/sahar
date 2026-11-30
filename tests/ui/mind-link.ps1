@@ -73,7 +73,7 @@ function Stage-MindLink {
             $r = Lk-Calls @(@{ tool = '*list*' }, @{ tool = 'sahar_status'; args = @{} })
             $names = @($r[0].tools)
             Write-Host "    tools: $($names -join ', ')"
-            if ($names.Count -ne 14 -or $names -notcontains 'sahar_chat' -or $names -notcontains 'sahar_screenshot' -or $names -notcontains 'sahar_windows') { throw "tools: $($names -join ', ')" }
+            if ($names.Count -ne 15 -or $names -notcontains 'sahar_heart' -or $names -notcontains 'sahar_chat' -or $names -notcontains 'sahar_screenshot' -or $names -notcontains 'sahar_windows') { throw "tools: $($names -join ', ')" }
             if (-not $r[1].isError -or $r[1].text -notmatch 'الباب مسكّر') { throw "closed door: $($r[1].text)" }
         }
         Step 'link: «بس يشوف» — every read tool answers, a PNG of her window only; a try tool and a never-name are refused' {
@@ -331,6 +331,51 @@ function Stage-MindLink {
             $ov = @($lines | Where-Object { $_ -match '^overlay rect' -and $_ -match 'visible=true' })
             if (-not $ov -or ($ov | Where-Object { $_ -notmatch 'TRANSPARENT' -or $_ -notmatch 'mouse=false' })) { throw "the overlay: $($ov -join ' / ')" }
             if (-not ($lines | Where-Object { $_ -match '^input-body .*visible=true .*mouse=true' })) { throw 'the body''s input window does not take the mouse' }
+        }
+        Step 'link 0.22: sahar_heart — her heart through the door; events through the door move it; a feeling face, photographed' {
+            Lk-Level 'Try' ((Get-Date).ToUniversalTime().AddHours(2).ToString('o'))
+            Send '{"type":"cmd","name":"menu-close"}' | Out-Null
+            Send '{"type":"cmd","name":"mind-heart-calm"}' | Out-Null
+            $r = Lk-Calls @(
+                @{ tool = 'sahar_heart'; args = @{} },
+                @{ tool = 'sahar_chat'; args = @{ text = 'شو حاسة هلق؟ SENTINELHEART' } },
+                @{ tool = 'sahar_menu'; args = @{ item = 'dnd-on' } },
+                @{ tool = 'sahar_menu'; args = @{ item = 'dnd' } },
+                @{ tool = 'sahar_heart'; args = @{} })
+            Write-Host ("    heart before:`n      " + ($r[0].text -replace "`n", "`n      "))
+            Write-Host ("    heart after:`n      " + ($r[4].text -replace "`n", "`n      "))
+            foreach ($i in 0, 4) {
+                if ($r[$i].isError -or $r[$i].text -notmatch 'dominant=\w+ \d\.\d\d face=' -or $r[$i].text -notmatch 'why \(newest first\)') { throw "sahar_heart: $($r[$i].text)" }
+                if ($r[$i].text -notmatch 'sensitivity warm=\d curious=\d quiet=\d worry=\d hurt=\d heat=\d') { throw "sensitivities: $($r[$i].text)" }
+            }
+            if ($r[1].isError) { throw "the link chat: $($r[1].text)" }
+            if ($r[2].isError -or $r[3].isError) { throw "dnd through the door: $($r[2].text) / $($r[3].text)" }
+            $why = ($r[4].text -split "`n" | Where-Object { $_ -like 'why*' })
+            foreach ($ev in 'link.chat', 'dnd', 'dnd.off') { if ($why -notmatch "(^| )$([regex]::Escape($ev))@") { throw "the door's $ev is not in «ليش؟»: $why" } }
+            if ($r[4].text -match 'SENTINEL|شو حاسة') { throw 'a text reached her heart' }
+            # A feeling strong enough for her face (the door posts no raw event): heart-post, then the face rests on her.
+            Kva 'heart-test' '{"on":"true"}' | Out-Null
+            foreach ($n in 1..3) { Kva 'heart-post' '{"name":"played"}' | Out-Null }
+            Wait-Until { $k = Kv 'heart'; $k.dominant -eq 'joy' -and $k.expression -eq 'break' -and $k.brain -eq 'idle' } 12000 'the joy face did not rest on her'
+            $k = Kv 'heart'
+            Write-Host "    heart: $(($k.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ' ')"
+            if ($k.tint -notmatch '^(happy|excited):0\.\d\d$') { throw "no mood tint: $($k.tint)" }
+            $shot = Lk-Calls @(@{ tool = 'sahar_heart'; args = @{} }, @{ tool = 'sahar_screenshot'; args = @{ surface = 'body' } })
+            if ($shot[0].text -notmatch 'face=break') { throw "sahar_heart does not show the face: $($shot[0].text)" }
+            if (-not $shot[1].png) { throw "no body PNG: $($shot[1].text)" }
+            Copy-Item $shot[1].png (Join-Path $Out 'link-shot-heart-joy.png')
+            Lk-SignShot 'heart-face-joy'
+            # An event still wins over her heart's face (by priority), tinted by her mood; then she rests on it again.
+            Post 'celebrate' | Out-Null
+            Wait-Until { (Kv 'heart').expression -eq 'celebrate' } 3000 'an event did not win over the heart face'
+            Lk-SignShot 'heart-face-event-tinted'
+            Send '{"type":"cmd","name":"mind-heart-calm"}' | Out-Null
+            Wait-Until { (Kv 'heart').heartFace -eq '-' } 3000 '«روقي» did not take the face away'
+            Kva 'heart-test' '{"on":"false"}' | Out-Null
+            $log = @(Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Encoding utf8 | Where-Object { $_ -match ' heart: ' })
+            Write-Host "    $($log.Count) heart lines, e.g. $($log | Select-Object -Last 3)"
+            $odd = @($log | Where-Object { $_ -notmatch ' heart: (face [a-z-]+ \([a-z]+ \d\.\d\d\)|calm \(asked\)|sensitivity [a-z]+=\d)$' })
+            if ($odd.Count) { throw "odd heart lines:`n      $($odd -join "`n      ")" }
         }
         Step 'link: closing the door drops the client and the pipe at once; Sahar.Link answers «الباب مسكّر»' {
             SNav 'claude'

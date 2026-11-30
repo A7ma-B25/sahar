@@ -5821,9 +5821,74 @@ function Stage-Persona {
             if ((SText '#persona-restore') -ne 'Bring back the original') { throw "restore: $(SText '#persona-restore')" }
             Capture 'app-persona-en'
         }
+        # ---- 0.22 «قلبها» (heart H1, spec 2026-11-30 heart §8) ----
+        $heartFile = Join-Path (Split-Path $script:SettingsFile) 'heart.json'
+        Step 'heart: «قلبها» shows her feelings, mood, needs and «ليش؟» (event names only), light and dark' {
+            Stop-SettingsApp
+            Stop-Engine
+            Remove-Item $heartFile -ErrorAction SilentlyContinue
+            Write-Settings '{ "helloDone": true }'
+            Start-Engine
+            Kva 'heart-test' '{"on":"true"}' | Out-Null
+            Post 'celebrate' | Out-Null
+            foreach ($n in 'talked', 'played', 'task.done', 'poked') { Kva 'heart-post' ('{"name":"' + $n + '"}') | Out-Null }
+            $k = Kv 'heart'
+            if ($k.dominant -ne 'joy') { throw "dominant: $($k.dominant)" }
+            if ($k.reasons -notmatch '(^|,)celebrate,talked,played,task\.done,poked$') { throw "reasons: $($k.reasons)" }
+            Start-SettingsApp | Out-Null
+            [Mouse]::Move([int]$Work.Right - 2, [int]$Work.Bottom - 2)
+            SNav 'heart'
+            Start-Sleep -Milliseconds 700
+            if ((Text64 (SKv 'state').h1_64) -ne 'قلبها') { throw "h1: $(Text64 (SKv 'state').h1_64)" }
+            if (Js "!!document.getElementById('heart-off')") { throw 'the page says she is off while she runs' }
+            if (-not (Js "!!document.getElementById('heart-f-joy')")) { throw 'no joy bar' }
+            if ([int](Js "document.querySelectorAll('[id^=heart-why-]').length") -lt 5) { throw "«ليش؟» rows: $(Js "document.querySelectorAll('[id^=heart-why-]').length")" }
+            if ((SText '#heart-why-0 .label') -ne 'نكشتني') { throw "newest reason: $(SText '#heart-why-0 .label')" }
+            if ([int](Js "document.querySelectorAll('[id^=heart-sens-][role=radiogroup]').length") -ne 6) { throw 'six sensitivity rows' }
+            if ((Js "document.querySelector('#heart-sens-warm [aria-checked=true]').dataset.index") -ne '1') { throw 'sensitivity is not 1 by default' }
+            foreach ($theme in 'light', 'dark') {
+                SOk 'emulate' ('{"theme":"' + $theme + '"}')
+                Wait-Until { (SKv 'state').theme -eq $theme } 3000 "the page is not $theme"
+                Start-Sleep -Milliseconds 500
+                Capture "app-heart-$theme"
+            }
+            SOk 'emulate' '{"theme":""}'
+            # Her face while the page shows her joy: the heart's face rests on her once the event's face is gone.
+            Wait-Until { (Kv 'heart').expression -eq 'break' } 12000 'the joy face did not rest on her'
+            $st = State
+            $full = Screenshot 'heart-face-screen.png'
+            Crop-Rect $full ([int]$st.x - 70) ([int]$st.y - 70) ([int]$st.width + 140) ([int]$st.height + 140) (Join-Path $Out 'app-heart-face-joy.png')
+        }
+        Step 'heart: a sensitivity reaches her heart (and heart.json); «روقي» calms her' {
+            SClick '#heart-sens-heat-0'
+            Wait-Until { (Test-Path $heartFile) -and ((Get-Content $heartFile -Raw -Encoding UTF8) | ConvertFrom-Json).sensitivity.heat -eq 0 } 4000 'heat=0 not saved'
+            SClick '#heart-calm'
+            Wait-Until { (SText '#heart-status') -match 'روّقت' } 3000 'the calm line'
+            $k = Kv 'heart'
+            if ($k.heartFace -ne '-' -or $k.reasons -notmatch 'calm$') { throw "after «روقي»: face=$($k.heartFace) reasons=$($k.reasons)" }
+            Wait-Until { (Kv 'heart').expression -eq 'idle' } 3000 'her idle face did not come back'
+            SOk 'emulate' '{"theme":"light"}'
+            Start-Sleep -Milliseconds 500
+            Capture 'app-heart-calm-light'
+            SOk 'emulate' '{"theme":""}'
+            $text = Js "document.querySelector('main').textContent"
+            if ($text -match '\\|\.json|\.exe|SENTINEL') { throw 'the page shows a path, a file or a text' }
+        }
+        Step 'heart: she is off — the page reads heart.json and says so' {
+            Stop-SettingsApp
+            Stop-Engine
+            Start-SettingsApp | Out-Null
+            SNav 'heart'
+            Start-Sleep -Milliseconds 600
+            if (-not (Js "!!document.getElementById('heart-off')")) { throw 'no «she is off» note' }
+            if ((Js "document.querySelector('#heart-sens-heat [aria-checked=true]').dataset.index") -ne '0') { throw 'the saved sensitivity is not read back' }
+            Capture 'app-heart-off-light'
+        }
     }
     finally {
         Stop-SettingsApp
+        Stop-Engine
+        Remove-Item (Join-Path (Split-Path $script:SettingsFile) 'heart.json') -ErrorAction SilentlyContinue
         Remove-Item $personaFile -ErrorAction SilentlyContinue
         if ($kept) { Set-Content -Path $script:SettingsFile -Value $kept -Encoding UTF8 } else { Remove-Item $script:SettingsFile -ErrorAction SilentlyContinue }
     }
