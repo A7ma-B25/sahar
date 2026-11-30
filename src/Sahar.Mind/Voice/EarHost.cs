@@ -177,7 +177,9 @@ internal sealed class EarHost : IAsyncDisposable
                     {
                         if (_checking) continue;   // one check at a time: a piece that comes meanwhile is dropped
                         _checking = true;
-                        _ = Task.Run(() => CheckWakeAsync(seg));
+                        var (force, local) = (_forceWake, _localTest);   // a test file's kind belongs to its own pieces
+                        _forceWake = _localTest = false;
+                        _ = Task.Run(() => CheckWakeAsync(seg, force, local));
                     }
                     break;
                 case EarPhase.Listening:
@@ -193,7 +195,7 @@ internal sealed class EarHost : IAsyncDisposable
         }
     }
 
-    private async Task CheckWakeAsync(SpeechSegment seg)
+    private async Task CheckWakeAsync(SpeechSegment seg, bool force, bool localTest)
     {
         try
         {
@@ -201,10 +203,9 @@ internal sealed class EarHost : IAsyncDisposable
             Interlocked.Increment(ref _checks);
             var head = seg.Samples.Length > WakeWindow.TotalSeconds * EnergyVad.Rate ? seg.Samples[..(int)(WakeWindow.TotalSeconds * EnergyVad.Rate)] : seg.Samples;
             string? text = null;
-            if (!_forceWake || _localTest) text = await _whisper.TranscribeAsync(Wav.Write(head), "سحر", (int)WakeWindow.TotalMilliseconds, _quit.Token);
-            if (_localTest) _localHeard = text?.Length ?? -1;
-            var hit = _forceWake ? new WakeWord.Hit(true, "") : WakeWord.Match(text);
-            _forceWake = false;
+            if (!force || localTest) text = await _whisper.TranscribeAsync(Wav.Write(head), "سحر", (int)WakeWindow.TotalMilliseconds, _quit.Token);
+            if (localTest) _localHeard = text?.Length ?? -1;
+            var hit = force ? new WakeWord.Hit(true, "") : WakeWord.Match(text);
             if (!hit.Woke) return;
             Interlocked.Increment(ref _wakes);
             MindLog.Write($"ear: «سحر» heard locally ({sw.ElapsedMilliseconds}ms)");
@@ -271,10 +272,15 @@ internal sealed class EarHost : IAsyncDisposable
         try { samples = Wav.Mono16k(File.ReadAllBytes(path)); }
         catch (IOException) { samples = null; }
         if (samples is null) { MindLog.Write("ear: test file unreadable"); return; }
-        _forceWake = kind is "wake" or "wake+local";
-        _localTest = kind == "wake+local";
         _ = Task.Run(async () =>
         {
+            // a check still running from an earlier file finishes first (its piece is not this file's)
+            for (int i = 0; i < 2400 && _checking; i++) await Task.Delay(25);
+            lock (_gate)
+            {
+                _forceWake = kind is "wake" or "wake+local";
+                _localTest = kind == "wake+local";
+            }
             for (int at = 0; at < samples.Length; at += 1600)
             {
                 OnAudio(samples[at..Math.Min(samples.Length, at + 1600)]);

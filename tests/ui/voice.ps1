@@ -55,11 +55,12 @@ function Stage-Voice {
     $script_ = Join-Path $voHome 'script.txt'
     $lines | Set-Content -Path $script_ -Encoding UTF8
     $docs = [Environment]::GetFolderPath('MyDocuments')
-    $exe = Join-Path $docs 'sahar-ci-find.exe'
-    $txt = Join-Path $docs 'sahar-ci-find.txt'
-    Set-Content -Path $exe -Value 'not a program' -Encoding UTF8
+    # (never a local named like run.ps1's engine path: PowerShell names are case-insensitive and Start-Engine reads it)
+    $findExe = Join-Path $docs 'sahar-ci-find.exe'
+    $findTxt = Join-Path $docs 'sahar-ci-find.txt'
+    Set-Content -Path $findExe -Value 'not a program' -Encoding UTF8
     Start-Sleep -Milliseconds 1100
-    Set-Content -Path $txt -Value 'a found file' -Encoding UTF8   # the newer one: f1
+    Set-Content -Path $findTxt -Value 'a found file' -Encoding UTF8   # the newer one: f1
     $env:SAHAR_MIND_HOME = $voHome
     $env:SAHAR_MIND_SCRIPT = $script_
     $env:SAHAR_MIND_ONLINE_BASE = "http://127.0.0.1:$voPort"
@@ -165,7 +166,7 @@ function Stage-Voice {
         Copy-Item (Join-Path $voHome 'mind.log') (Join-Path $Out 'mind-voice.log') -ErrorAction SilentlyContinue
         Remove-Item Env:SAHAR_MIND_HOME, Env:SAHAR_MIND_SCRIPT, Env:SAHAR_MIND_ONLINE_BASE -ErrorAction SilentlyContinue
         if ($kept) { Set-Content -Path $script:SettingsFile -Value $kept -Encoding UTF8 } else { Remove-Item $script:SettingsFile -ErrorAction SilentlyContinue }
-        Remove-Item $exe, $txt -ErrorAction SilentlyContinue
+        Remove-Item $findExe, $findTxt -ErrorAction SilentlyContinue
         Remove-Item -Recurse -Force $voHome -ErrorAction SilentlyContinue
     }
 }
