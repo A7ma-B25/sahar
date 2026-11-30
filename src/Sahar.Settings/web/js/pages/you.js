@@ -245,6 +245,27 @@ export async function render({ S, tx, set, ask, render: rerender }) {
   }
   forgetAsk();
 
+  // ---- 0.25 «عيد ميلادك» (the owner's sheet E4 #91): day and month only, optional; «—» clears it ----
+  const bday = /^(\d\d)-(\d\d)$/.exec(S.value?.userBirthday || '');
+  const born = { month: bday ? String(Number(bday[1])) : '', day: bday ? String(Number(bday[2])) : '' };
+  const bdayError = h('span', { class: 'error-text', id: 'birthday-error', role: 'status' });
+  async function saveBirthday() {
+    bdayError.textContent = '';
+    if (!born.month && !born.day) { await set('userBirthday', ''); return; }
+    if (!born.month || !born.day) return;   // both, then it is a day
+    const r = await set('userBirthday', `${born.month.padStart(2, '0')}-${born.day.padStart(2, '0')}`);
+    if (r && r.ok === false) bdayError.textContent = tx('youBirthdayBad');
+  }
+  const daySel = select('birthday-day', [['', '—'], ...Array.from({ length: 31 }, (_, i) => [String(i + 1), num(i + 1)])], born.day,
+    (v) => { born.day = v; saveBirthday(); });
+  const monthSel = select('birthday-month', [['', '—'], ...t('youMonths').map((m, i) => [String(i + 1), m])], born.month,
+    (v) => { born.month = v; saveBirthday(); });
+  daySel.classList.add('mm-bday');
+  monthSel.classList.add('mm-bday');
+  daySel.setAttribute('aria-label', tx('youBirthdayDay'));
+  monthSel.setAttribute('aria-label', tx('youBirthdayMonth'));
+  const birthdayRow = row(tx('youBirthday'), h('span', { class: 'btn-row', id: 'birthday' }, daySel, monthSel), { desc: tx('youBirthdayHint'), labelId: 'birthday-label' });
+
   // The store as it is: his key cannot be opened (nothing is written, nothing erased) or a damaged file was kept aside.
   const storeNote = data.store === 'locked' || data.store === 'recovered'
     ? h('p', { class: 'mm-empty mm-store', id: 'you-store', role: 'status', text: tx(data.store === 'locked' ? 'youStoreLocked' : 'youStoreRecovered') })
@@ -258,6 +279,8 @@ export async function render({ S, tx, set, ask, render: rerender }) {
     proposed,
     section(tx('youConfirmed')),
     confirmed,
+    section(tx('youBirthdaySection')),
+    group(birthdayRow, h('div', { class: 'row-error' }, bdayError)),
     section(tx('youStyle')),
     group(styleRow, h('div', { class: 'm-sep' }), importRow, fileInput, importPanel, examplesRow, examplesPanel),
     section(tx('youRemember')),

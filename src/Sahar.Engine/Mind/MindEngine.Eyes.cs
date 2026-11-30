@@ -23,6 +23,9 @@ internal sealed partial class MindEngine
 
     private readonly EyeSchedule _eyeSchedule = new();
     private readonly Sight _sight = new();
+
+    /// <summary>0.25: what her eyes last saw him doing (a kind only) and when — her life faces read game and reading.</summary>
+    public (string? Kind, DateTimeOffset? At) Seen => (_sight.Kind, _sight.At);
     private readonly EyesConsent _consent = new();
     private readonly Dictionary<string, int> _refused = [];
     private DispatcherQueueTimer? _eyesTimer, _deepTimer;

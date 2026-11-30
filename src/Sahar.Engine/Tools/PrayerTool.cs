@@ -59,6 +59,10 @@ internal sealed class PrayerTool : IDisposable
         return _schedule.Next(now) is { } n ? (n.Prayer, n.At - now) : null;
     }
 
+    /// <summary>0.25: today's times (her life faces: noon, asr, maghrib, iftar, suhoor); null without a city.</summary>
+    public IReadOnlyDictionary<Sahar.Core.Prayer.Prayer, DateTimeOffset>? Today() =>
+        _schedule is null ? null : _schedule.Day(DateOnly.FromDateTime(Now.Date), Now);
+
     /// <summary>Real time, or (test mode) the clock a test set, moving on from there.</summary>
     private DateTimeOffset Now => _fakeBase is { } b ? b + _fakeClock.Elapsed : DateTimeOffset.Now;
 

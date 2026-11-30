@@ -52,6 +52,7 @@
     "saw.longwork": {"worry": 0.4, "tenderness": 0.2},
     "saw.stuck": {"worry": 0.2, "curiosity": 0.15, "tenderness": 0.1},
     "quran": { "calm": 0.5 },
-    "adhan": { "calm": 0.5 }
+    "adhan": { "calm": 0.5 },
+    "occasion": { "joy": 0.4, "love": 0.25, "excitement": 0.2, "bond": 0.005 }
   }
 }

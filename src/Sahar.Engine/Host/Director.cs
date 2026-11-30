@@ -66,6 +66,10 @@ internal sealed class Director
     public bool OwnFace => BrainKey is "idle" or "music";
     /// <summary>0.22: her heart's face while no event shows (null = her idle face). Read on every tick.</summary>
     public Func<string?> HeartFace { get; set; } = () => null;
+    /// <summary>0.25: her life face's moment (an occasion, the time, the weather), above her heart's face; null = none.</summary>
+    public Func<string?> LifeMoment { get; set; } = () => null;
+    /// <summary>0.25: what plays in front of him (a video, a game, a podcast, reading), below her heart's face; null = none.</summary>
+    public Func<string?> LifeSticky { get; set; } = () => null;
     /// <summary>0.22: every posted event (her heart listens).</summary>
     public event Action<EventKind>? Posted;
     /// <summary>0.22: the heart's face changed: show it now.</summary>
@@ -180,7 +184,10 @@ internal sealed class Director
         var output = _brain.Tick(now);
         BrainKey = output.ExpressionKey;
         var key = QuranFace.Over(output.ExpressionKey, _quran);
-        if (key == "idle" && HeartFace() is { Length: > 0 } heart) key = heart;   // 0.22: events still win by priority
+        // 0.22/0.25: events still win by priority; then a life moment, her heart's face, what plays in front of him.
+        if (key is "idle" or "music" && LifeMoment() is { Length: > 0 } moment) key = moment;
+        else if (key == "idle" && HeartFace() is { Length: > 0 } heart) key = heart;
+        else if (key is "idle" or "music" && LifeSticky() is { Length: > 0 } sticky) key = sticky;
         if (key != _lastKey)
         {
             _lastKey = key;

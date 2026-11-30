@@ -248,4 +248,13 @@ public class DiagBundleTests
         foreach (var line in new[] { DiagBundle.Said("x.zip", true), DiagBundle.Said(null, true) })
             Assert.DoesNotContain(line, c => char.IsSurrogate(c) || c is >= '\u2600' and <= '\u27BF');
     }
+
+    /// <summary>0.25: his birthday («عنك») never leaves in a log bundle — only that it is set.</summary>
+    [Fact]
+    public void SafeSettings_HidesHisBirthday()
+    {
+        var safe = DiagBundle.SafeSettings("""{ "userBirthday": "04-07", "size": "large" }""", []);
+        Assert.DoesNotContain("04-07", safe);
+        Assert.Contains("\"userBirthday\": \"<set>\"", safe);
+    }
 }

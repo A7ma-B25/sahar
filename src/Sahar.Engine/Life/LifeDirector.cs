@@ -155,6 +155,11 @@ internal sealed unsafe class LifeDirector : IDisposable
     /// <summary>Test mode: the next time you start typing she types along.</summary>
     public void ForceTypeAlong() => _forceTypeAlong = true;
 
+    /// <summary>0.25: he used the computer within the last minute (her life faces never greet an empty room).</summary>
+    public bool Active { get; private set; }
+    /// <summary>0.25: his continuous work now (sheet E3 #59).</summary>
+    public TimeSpan Working => _routine.Continuous;
+
     public ActivityLevel Level
     {
         get => _level;
@@ -177,7 +182,8 @@ internal sealed unsafe class LifeDirector : IDisposable
         var sinceInput = Native.GetLastInputInfo(&info) != 0
             ? TimeSpan.FromMilliseconds(unchecked(Native.GetTickCount() - info.DwTime))
             : TimeSpan.MaxValue;
-        _routine.Tick(now, sinceInput < TimeSpan.FromMinutes(1));
+        Active = sinceInput < TimeSpan.FromMinutes(1);
+        _routine.Tick(now, Active);
         HeartTick(now);
         bool typing = _typing.Update(now, _sinceKeyboard());
         if (typing != Typing)

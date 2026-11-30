@@ -30,6 +30,12 @@ addStrings({
     youConf: ['شوي', 'نص نص', 'كتير'],
     // likes, underPressure, whatHelps, routines, values, style, people, goals (the order of CATS in pages/you.js)
     youCats: ['بتحب', 'لما تنضغط', 'شو بيساعدك', 'روتينك', 'شو مهم إلك', 'أسلوبك', 'ناسك', 'أهدافك'],
+    youBirthdaySection: 'عيد ميلادك',
+    youBirthday: 'إيمتى عيد ميلادك؟',
+    youBirthdayHint: 'اليوم والشهر بس، وإذا بدك. بهاليوم بحتفل فيك 🎂',
+    youBirthdayDay: 'اليوم',
+    youBirthdayMonth: 'الشهر',
+    youBirthdayBad: 'هاليوم مو موجود بهالشهر.',
     youMonths: ['كانون التاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين التاني', 'كانون الأول'],
 
     youStyle: 'طريقتك بالحكي',
@@ -105,6 +111,12 @@ addStrings({
     youThisWeek: 'this week',
     youConf: ['a little', 'fairly', 'very'],
     youCats: ['You like', 'Under pressure', 'What helps', 'Your routine', 'What matters', 'Your style', 'Your people', 'Your goals'],
+    youBirthdaySection: 'Your birthday',
+    youBirthday: 'When is your birthday?',
+    youBirthdayHint: 'Day and month only, if you like. On that day I celebrate you 🎂',
+    youBirthdayDay: 'Day',
+    youBirthdayMonth: 'Month',
+    youBirthdayBad: 'That day is not in that month.',
     youMonths: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
 
     youStyle: 'How you talk',

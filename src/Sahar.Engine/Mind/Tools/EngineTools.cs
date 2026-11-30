@@ -379,6 +379,9 @@ internal sealed class EngineTools
         return Ok(c, "reminder:" + r.Id);
     }
 
+    /// <summary>0.25 «يوم مهم» (sheet E4 #97): one of his own reminders is due later today (never one she set herself).</summary>
+    public bool ReminderLaterToday(DateTimeOffset now) => _book.Pending().Any(r => !r.Self && r.Due > now && r.Due.Date == now.Date);
+
     /// <summary>Her reminders after a restart: each is armed again (one that came due while she was off speaks now).</summary>
     public void ArmSaved()
     {

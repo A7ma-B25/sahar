@@ -77,6 +77,8 @@ internal sealed class MediaSource
 
     /// <summary>Music is playing now (her headphones and sway, 0.13 §1.5).</summary>
     public bool Playing => _song is { Playing: true };
+    /// <summary>0.25 (sheet E3 #71): what plays is a podcast (its words or its app; read in memory only).</summary>
+    public bool PodcastPlaying => _song is { Playing: true } s && Sahar.Core.Life.PodcastHint.Is(s.Title, s.Artist, s.Album, s.App);
     /// <summary>The cover's colour, for her halo (null without a cover).</summary>
     public Rgba? Colour => _song?.Colour;
     public event Action? PlayingChanged;

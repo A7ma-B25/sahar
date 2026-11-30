@@ -16,3 +16,6 @@
 .mm-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); padding: 0 14px 10px; cursor: pointer; }
 .mm-check input { inline-size: 16px; block-size: 16px; accent-color: var(--accent); margin: 0; }
 .mm-store { margin-block-end: 20px; color: var(--ink); }
+
+/* 0.25 «عيد ميلادك»: two short pickers side by side (day, month). */
+.mm-bday { inline-size: 132px; }

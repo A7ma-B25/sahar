@@ -61,6 +61,9 @@ public sealed class Routine
         }
     }
 
+    /// <summary>0.25: his continuous work right now (for «ساعة شغل متواصلة», sheet E3 #59).</summary>
+    public TimeSpan Continuous => _continuous;
+
     public bool TakeBreakDue() => Take(ref _breakDue);
 
     public bool TakeLateNightDue() => Take(ref _lateNightDue);

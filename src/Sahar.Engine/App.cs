@@ -455,9 +455,11 @@ internal sealed unsafe class App
 
         // The first start: she says hello and asks your name and whether you are a man or a woman, so her words
         // agree with you. Skipped answers are fine; closing the name bubble asks again next start.
+        Action helloFace = () => { };   // 0.25 (sheet E4 #99): her first hello's face, once ever (set with her life faces)
         void StartHello()
         {
             Log.Write("hello: asking who you are");
+            helloFace();
             speech.Say("أهلين! أنا سَحَر 🌙");
             Sahar.Engine.Surfaces.Cards.Hello(panel, (name, you) => ui.TryEnqueue(() => Safe(() => FinishHello(name, you))));
         }
@@ -1033,6 +1035,34 @@ internal sealed unsafe class App
         // ---- 0.23 Mark I-a: her ear and her voice ----
         mind.VoiceLine = text => ui.TryEnqueue(() => Safe(() => ChatLine(text, window: false, voice: true)));
         mind.VideoPlaying = () => media.VideoPlaying;
+        // ---- 0.25 «حياتها»: her life faces (sheets E3/E4): the time, the weather, what plays, the days that are his ----
+        DateOnly? firstDay = null;
+        try { if (settings.HelloDone && File.Exists(SettingsStore.DefaultPath)) firstDay = DateOnly.FromDateTime(File.GetCreationTime(SettingsStore.DefaultPath)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        using var lifeFaces = new LifeFacePlayer(ui, director, Path.Combine(Path.GetDirectoryName(SettingsStore.DefaultPath)!, "faces.json"), firstDay)
+        {
+            Enabled = !_options.TestMode,   // a test asks for a face by name (life-face)
+            Feel = ev => Safe(() => lifeDirector.Feel(ev)),
+        };
+        helloFace = () => Safe(lifeFaces.FirstHello);
+        DateTimeOffset? rainSeenAt = null;
+        weather.Forecasted += f => { if (Sahar.Core.Life.LifeFaces.Raining(f.CodeNow)) rainSeenAt = f.At; };
+        lifeFaces.Read = () =>
+        {
+            if (_state.Hidden || games.Running || show.Running || menu.IsOpen) return null;
+            var now = DateTimeOffset.Now;
+            var (seen, seenAt) = mind.Seen;
+            bool recent = seenAt is { } sa && now - sa <= TimeSpan.FromMinutes(10);
+            var lifeMedia = new Sahar.Core.Life.LifeMedia(
+                Video: media.VideoPlaying,
+                Game: recent && seen == "game",
+                Podcast: mediaSource.PodcastPlaying && settings.ActMusic,
+                Reading: recent && seen is "read" or "study",
+                SongEnded: false);
+            return new Sahar.Core.Life.LifeNow(now, lifeDirector.Active, prayer.Today(),
+                settings.WeatherEnabled && settings.ActWeather ? weather.Last : null, rainSeenAt, lifeMedia, lifeDirector.Working,
+                Sahar.Core.Life.DayOfYear.Parse(settings.UserBirthday), lifeFaces.Since, mind.ReminderLaterToday(), FirstHello: false);
+        };
         mind.SessionLocked = () => sessionLocked;   // 0.24: her eyes never look at a locked session
         mind.QuietHours = () => settings.QuietFrom is { } qf && settings.QuietTo is { } qt
             && TimeOnly.FromDateTime(DateTime.Now) is var nowT && (qf <= qt ? nowT >= qf && nowT < qt : nowT >= qf || nowT < qt);
@@ -1158,6 +1188,14 @@ internal sealed unsafe class App
                 lifeDirector.Heart.State.Energy = F(r.Args?.GetValueOrDefault("energy"));
                 lifeDirector.ShowHeart();
                 return new PipeReply(true, HeartTestLine(lifeDirector, sahar, _state.Expression, director));
+            });
+            // 0.25: a life face by name (sheets E3/E4) for some seconds (key=…, seconds=…); never written in her diary.
+            pipe.Register("life-face", r =>
+            {
+                var key = r.Args?.GetValueOrDefault("key") ?? "";
+                float secs = float.TryParse(r.Args?.GetValueOrDefault("seconds"), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 8f;
+                if (!lifeFaces.Force(key, secs)) return new PipeReply(false, "unknown life face");
+                return new PipeReply(true, State: _state.Snapshot());
             });
             // 0.22: her own work states (Mark I will drive them): state=<thinking|wrote|…|new> shows its face; state=none
             // gives her face back. Test mode only; nothing in her brain or the agent flow calls it.

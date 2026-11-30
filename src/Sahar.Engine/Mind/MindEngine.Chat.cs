@@ -46,6 +46,21 @@ internal sealed partial class MindEngine
     public Action<string>? MoveToChat { get; set; }
 
     private EngineTools _tools = null!;
+    private (DateTimeOffset At, bool Value) _reminderToday = (DateTimeOffset.MinValue, false);
+
+    /// <summary>0.25: his reminder later today (read from her reminder book at most every 5 minutes).</summary>
+    public bool ReminderLaterToday()
+    {
+        var now = DateTimeOffset.Now;
+        if (now - _reminderToday.At >= TimeSpan.FromMinutes(5) || now.Date != _reminderToday.At.Date)
+        {
+            bool v = false;
+            try { v = _tools is not null && _tools.ReminderLaterToday(now); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException) { }
+            _reminderToday = (now, v);
+        }
+        return _reminderToday.Value;
+    }
     private Sahar.Core.Mind.Memory.ISecretBox _box = null!;
     private IToolRegistry _registry = null!;
     private readonly IAutonomyPolicy _policy = MindParts.Policy();

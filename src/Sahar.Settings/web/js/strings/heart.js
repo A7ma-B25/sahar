@@ -114,6 +114,7 @@ addStrings({
     "heartE_saw_stuck": "شكلو في شي معلّق عالشاشة",
     "heartE_quran": "القرآن",
     "heartE_adhan": "الأذان",
+    "heartE_occasion": "يوم إلنا (عيد، عيد ميلادك، رمضان…)",
     "heartE_calm": "روّقت"
   },
   "en": {
@@ -228,6 +229,7 @@ addStrings({
     "heartE_saw_stuck": "Something looked stuck on the screen",
     "heartE_quran": "The Quran",
     "heartE_adhan": "The adhan",
+    "heartE_occasion": "A day of ours (Eid, your birthday, Ramadan…)",
     "heartE_calm": "I calmed down"
   }
 });

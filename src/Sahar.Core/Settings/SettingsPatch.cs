@@ -20,7 +20,7 @@ public static class SettingsPatch
 
     public static IReadOnlyList<string> Keys { get; } =
     [
-        "userName", "userGender", "size", "activity", "awarenessEnabled", "autoMood", "playsAlone", "weatherEnabled",
+        "userName", "userGender", "userBirthday", "size", "activity", "awarenessEnabled", "autoMood", "playsAlone", "weatherEnabled",
         "innerStars", "menuItems", "menuHeader", "menuOpen", "menuPlace", "menuShortcut", "appearance", "language",
         "prayerMethod", "prayerHanafiAsr", "prayerReminderOn", "prayerReminderMinutes", "quranReciter",
         "actMusic", "actWeather", "actClaude", "actShelf", "actSystem", "actMicCam", "actCopy", "actAway", "actScreenTime",
@@ -37,6 +37,15 @@ public static class SettingsPatch
     public static IReadOnlyList<int> UnloadMinutes { get; } = [1, 5, 15, 30];
     public static IReadOnlyList<int> EpisodeDays { get; } = [7, 30, 90];
 
+    /// <summary>0.25 «عنك»: "MM-DD" (a real day; 02-29 is one), or empty/null to clear it.</summary>
+    private static SaharSettings? Birthday(SaharSettings s, JsonElement value, out string? error)
+    {
+        error = null;
+        if (value.ValueKind == JsonValueKind.Null || (value.ValueKind == JsonValueKind.String && value.GetString() is { Length: 0 })) return s with { UserBirthday = null };
+        if (value.ValueKind == JsonValueKind.String && Sahar.Core.Life.DayOfYear.Parse(value.GetString()) is { } d) return s with { UserBirthday = d.ToString() };
+        return null;   // Apply: «bad value»
+    }
+
     public static SaharSettings Apply(SaharSettings s, string key, JsonElement value, out string? error)
     {
         error = null;
@@ -44,6 +53,7 @@ public static class SettingsPatch
         {
             "userName" => value.ValueKind == JsonValueKind.String ? s with { UserName = Address.CleanName(value.GetString()!) } : null,
             "userGender" => Enum<Gender>(value) is { } g ? s with { UserGender = g } : null,
+            "userBirthday" => Birthday(s, value, out error),
             "size" => Enum<SaharSize>(value) is { } z ? s with { Size = z } : null,
             "activity" => Enum<ActivityLevel>(value) is { } a ? s with { Activity = a } : null,
             "awarenessEnabled" => Bool(value) is { } b1 ? s with { AwarenessEnabled = b1 } : null,

@@ -18,6 +18,7 @@ public class SettingsPatchTests
     [
         ("userName", "\"  Sami  \""),
         ("userGender", "\"female\""),
+        ("userBirthday", "\"04-07\""),
         ("size", "\"large\""),
         ("activity", "\"lively\""),
         ("awarenessEnabled", "false"),
@@ -271,5 +272,24 @@ public class SettingsPatchTests
         Assert.True(s.ActMusic && s.ActAway && s.ShelfScreenshots);
         Assert.False(s.ActScreenTime);
         Assert.Equal(Sahar.Core.Activities.PausedKeep.TenMinutes, s.MusicPausedKeep);
+    }
+
+    /// <summary>0.25 «عنك»: his birthday, day and month only (a real day), or cleared.</summary>
+    [Fact]
+    public void UserBirthday_ARealDay_OrCleared()
+    {
+        Assert.Equal("04-07", Apply("userBirthday", "\"04-07\"", out var e1).UserBirthday);
+        Assert.Null(e1);
+        Assert.Equal("02-29", Apply("userBirthday", "\"02-29\"", out _).UserBirthday);
+        var had = new SaharSettings { UserBirthday = "04-07" };
+        Assert.Null(Apply("userBirthday", "\"\"", out var e2, had).UserBirthday);
+        Assert.Null(e2);
+        Assert.Null(Apply("userBirthday", "null", out _, had).UserBirthday);
+        foreach (var bad in new[] { "\"02-30\"", "\"13-01\"", "\"4-7\"", "\"1990-04-07\"", "7", "true" })
+        {
+            var r = Apply("userBirthday", bad, out var e, had);
+            Assert.Equal("04-07", r.UserBirthday);
+            Assert.NotNull(e);
+        }
     }
 }

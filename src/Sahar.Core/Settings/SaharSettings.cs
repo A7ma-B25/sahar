@@ -69,6 +69,8 @@ public sealed record SaharSettings
     /// <summary>Who she talks to (asked on the first start): her words agree with it, and she uses your name.</summary>
     public string? UserName { get; set; }
     public Gender UserGender { get; set; } = Gender.Unknown;
+    /// <summary>0.25 «عنك»: his birthday as "MM-DD" (optional, never the year) — her «عيد ميلادك» face (sheet E4 #91).</summary>
+    public string? UserBirthday { get; set; }
     public bool HelloDone { get; set; }
     /// <summary>Automatic update checks (2 min after start, then every 12 h); the tray item works either way.</summary>
     public bool UpdateCheckEnabled { get; set; } = true;
