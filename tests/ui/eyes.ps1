@@ -59,7 +59,8 @@ function Ey-Log { Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -
 function Ey-Her([string]$name) {
     $st = State
     $full = Screenshot "$name-screen.png"
-    Crop $full ([int]($st.x + $st.width / 2)) ([int]($st.y + $st.height / 2)) ([int]([Math]::Max($st.width, $st.height) * 2.6)) (Join-Path $Out "$name.png")
+    # She sits bottom-right: her bubble, her card and her ask open up and to the left of her (CI 46428549660 cut them).
+    Crop $full ([int]($st.x + $st.width / 2 - 200)) ([int]($st.y + $st.height / 2 - 190)) 560 (Join-Path $Out "$name.png")
     Remove-Item $full -ErrorAction SilentlyContinue
 }
 
@@ -77,7 +78,7 @@ function Stage-Eyes {
     $env:SAHAR_MIND_ONLINE_BASE = "http://127.0.0.1:$eyPort"
     $script:eyWindows = @()
     # {0}: his blocklist for «عيوني»
-    $eyBase = '{{ "helloDone": true, "mindEnabled": true, "mindChatBrain": "local", "mindInitiative": "Often", "eyesOn": true, "eyesEveryMinutes": 1, "eyesOnlineModel": "fake/vision:free", "eyesBlockedApps": {0} }}'
+    $eyBase = '{{ "helloDone": true, "mindEnabled": true, "mindChatBrain": "local", "mindInitiative": "Often", "mindOnlineConsent": true, "eyesOn": true, "eyesEveryMinutes": 1, "eyesOnlineModel": "fake/vision:free", "eyesBlockedApps": {0} }}'
     try {
         Step 'eyes: the fake is up (127.0.0.1 only); a window of his is in front' {
             Wait-Until { try { Ey-Fake '/_stats' | Out-Null; $true } catch { $false } } 10000 'fake_llm.py did not start'
@@ -196,7 +197,7 @@ function Stage-Eyes {
             if ((Js "document.getElementById('eyes-on').getAttribute('aria-checked')") -ne 'true') { throw 'the eyes switch is not on' }
             Wait-Until { (SText '#eyes-file-state') -ne '' } 10000 'the vision file state is not shown'
             if ((SText '#eyes-never') -notmatch 'ما بتنحفظ') { throw 'the never-leaves line is missing' }
-            Js "document.getElementById('eyes-title').scrollIntoView({block:'start'}); true" | Out-Null
+            Js "document.getElementById('eyes-title').scrollIntoView({block:'start'}); window.scrollBy(0, -24); true" | Out-Null
             foreach ($theme in 'light', 'dark') {
                 SOk 'emulate' ('{"theme":"' + $theme + '"}')
                 Start-Sleep -Milliseconds 600

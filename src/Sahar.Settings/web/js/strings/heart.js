@@ -110,7 +110,7 @@ addStrings({
     "heartE_his_distress": "كنت متضايق",
     "heartE_other_assistant": "جبت سيرة مساعد تاني",
     "heartE_saw_new": "شافت شي جديد عالشاشة",
-    "heartE_saw_longwork": "صرلك كتير عم تشتغل بلا وقفة",
+    "heartE_saw_longwork": "شغل طويل بلا وقفة",
     "heartE_saw_stuck": "شكلو في شي معلّق عالشاشة",
     "heartE_quran": "القرآن",
     "heartE_adhan": "الأذان",
