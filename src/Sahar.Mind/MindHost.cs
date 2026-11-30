@@ -191,7 +191,7 @@ internal sealed class MindHost : ITurnIO
                     MindLog.Write($"turn: route {(brain == BrainChoice.Online ? "online" : "local")} ({reason})");
                     if (brain == BrainChoice.Online)
                     {
-                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events).RunAsync(turn with { Id = id }, _hello, chain, this, cts.Token);
+                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools).RunAsync(turn with { Id = id }, _hello, chain, this, cts.Token);
                         MindLog.Write(o.Answered
                             ? FormattableString.Invariant($"turn: online {o.Provider ?? "fixed"} first={o.FirstMs}ms total={o.TotalMs}ms out={o.OutTokens}")
                             : $"turn: online fell through ({o.LastError ?? "none"}){(o.Note == OnlineTurn.ToldLine ? ", told" : o.Note is not null ? ", offline told" : "")}");

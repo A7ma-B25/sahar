@@ -44,6 +44,8 @@ public interface IPromptParts
 {
     /// <summary>Persona and rules for a voice (Syrian Arabic; supportive techniques only; no diagnoses or labels).</summary>
     string Persona(MindVoice voice, MindAddress address);
+    /// <summary>0.22: the same, with the generated «شو بقدر هلق» block (her real abilities this turn) after the persona.</summary>
+    string Persona(MindVoice voice, MindAddress address, Sahar.Core.Mind.Persona.Abilities? can) => Persona(voice, address);
     /// <summary>The confirmed profile and retrieved memories for this line, as quoted data blocks within budget.</summary>
     string PersonalBlock(string line, int maxTokens);
     /// <summary>A cue phrase or a high-risk tag → the fixed reply; null otherwise (idioms excluded).</summary>

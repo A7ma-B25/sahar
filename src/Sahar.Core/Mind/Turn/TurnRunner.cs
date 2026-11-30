@@ -66,7 +66,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
 
     private string Prefix(MindMsg hello, string source, IReadOnlyList<ToolSpec> tools, bool link = false) =>
         PromptBuilder.Prefix(prompts.Persona(source == "draft" ? MindVoice.Self : hello.Caps?.Voice ?? MindVoice.Complementary,
-            Sahar.Core.Link.LinkTurns.Address(hello.Address, link)), tools);   // 0.21 review M2: in the link she talks to Claude
+            Sahar.Core.Link.LinkTurns.Address(hello.Address, link), new Persona.Abilities(tools, null)), tools);   // 0.22: «شو بقدر هلق»   // 0.21 review M2: in the link she talks to Claude
 
     /// <summary>The engine's tools, plus (his own chat/voice lines only) the Mind's MCP and media tools.</summary>
     private IReadOnlyList<ToolSpec> Tools(MindMsg hello, string source, bool link = false)

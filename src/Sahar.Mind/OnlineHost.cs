@@ -66,9 +66,10 @@ internal sealed class OnlineHost(Func<SaharSettings> settings, Action<MindMsg> s
         }
     }
 
-    public OnlineTurn Turn(IPromptParts prompts, IMindStore store, Sahar.Core.Mind.Tools.ToolEvents? events = null) => new(Client, prompts, store, State, History)
+    public OnlineTurn Turn(IPromptParts prompts, IMindStore store, Sahar.Core.Mind.Tools.ToolEvents? events = null, IMindTools? tools = null) => new(Client, prompts, store, State, History)
     {
-        ToolEvents = events,   // 0.20: what her tools did in this conversation (template lines)
+        ToolEvents = events,
+        MindTools = tools,   // 0.22: «شو بقدر هلق» lists his MCP servers and the media tools too   // 0.20: what her tools did in this conversation (template lines)
         Log = kind => MindLog.Write($"online: {kind}"),
         PartialEvery = TimeSpan.FromMilliseconds(60),
     };

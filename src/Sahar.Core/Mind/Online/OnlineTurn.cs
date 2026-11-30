@@ -35,6 +35,9 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
     public Action<string>? Log { get; init; }
     /// <summary>0.20: her tool events in this conversation (Core templates), for the online brain.</summary>
     public Tools.ToolEvents? ToolEvents { get; init; }
+    /// <summary>0.22: the Mind's MCP and media tools, for «شو بقدر هلق» (online replies never run them: the router sends
+    /// a line naming one to the local brain).</summary>
+    public IMindTools? MindTools { get; init; }
     /// <summary>Partials at most this often (a 1500-token answer is not 1500 pipe lines); the last words always go in the say.</summary>
     public TimeSpan PartialEvery { get; init; } = TimeSpan.Zero;
     /// <summary>No first word from any provider within this: the online try ends and her local brain answers.</summary>
@@ -57,7 +60,12 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         if (usable.Count == 0) return new(false, null, OnlineErrors.Quota, AllOut(chain) && state.TellOnce() ? ToldLine : null, 0, 0, 0);
         io.Send(new MindMsg { T = "state", Id = id, Phase = "thinking" });
         bool link = turn.Link == true;   // 0.21: the link conversation: nothing of his in, nothing kept
-        var persona = prompts.Persona(hello.Caps?.Voice ?? MindVoice.Complementary, Sahar.Core.Link.LinkTurns.Address(hello.Address, link));
+        // 0.22: her real abilities (the engine's tools and, for his own lines, the Mind's), named per provider below.
+        IReadOnlyList<Tools.ToolSpec> engineTools = hello.Tools ?? [];
+        IReadOnlyList<Tools.ToolSpec> mine = MindTools?.Announced.Where(t => t.MindSide && engineTools.All(x => x.Name != t.Name)).ToList() ?? [];
+        var can = Sahar.Core.Link.LinkTurns.Tools([.. engineTools, .. mine], link);
+        string PersonaFor(ProviderProfile p) => prompts.Persona(hello.Caps?.Voice ?? MindVoice.Complementary, Sahar.Core.Link.LinkTurns.Address(hello.Address, link),
+            new Persona.Abilities(can, p.Name));
         var personal = link ? "" : OnlinePolicy.Personal(store, line, PromptBuilder.PersonalTokens);
         var onlinePairs = link ? [] : history.Recent().Where(t => t.Brain == "online").ToList();
         using var cap = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -71,7 +79,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         foreach (var (p, key) in usable)
         {
             tried++;
-            var messages = OnlinePrompt.Build(persona, onlinePairs, personal, turn.Situation, line, p.PromptCap, link ? null : ToolEvents?.Note());
+            var messages = OnlinePrompt.Build(PersonaFor(p), onlinePairs, personal, turn.Situation, line, p.PromptCap, link ? null : ToolEvents?.Note());
             string? model = null;
             for (int attempt = 1; attempt <= 2; attempt++)
             {

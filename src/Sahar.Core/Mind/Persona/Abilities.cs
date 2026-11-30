@@ -1,0 +1,81 @@
+using System.Text;
+using Sahar.Core.Mind.Tools;
+
+namespace Sahar.Core.Mind.Persona;
+
+/// <summary>
+/// 0.22 «شو بقدر هلق» (bugs 15/20; spec 2026-11-30 persona-capabilities): what she can really do in this turn — the
+/// announced tools (engine, MCP, media) and the active brain (<see cref="Online"/> = the provider's name, null = her
+/// local brain). <see cref="Block"/> writes it fresh for every turn (never by hand), with this version's fixed «ما بقدر
+/// هلق» list (it shrinks as she gains abilities): a quoted data block of at most <see cref="MaxChars"/>; MCP servers by
+/// name (slug) only, never a tool's description. Pure.
+/// </summary>
+public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
+{
+    public const int MaxChars = 350;
+    public const string Open = "<<شو بقدر هلق — بيانات>>", Close = "<</شو بقدر هلق>>";
+
+    /// <summary>0.22's limits (spec: «ما بفتح برامج، ما بشوف شاشتك، ما ببعت رسائل، ما بلمس ملفاتك»).</summary>
+    private static string Cannot(bool her) => "ما بقدر هلق: أفتح برامج، أشوف الشاشة، أبعت رسائل، ألمس " + (her ? "ملفاتها." : "ملفاته.");
+
+    // Her abilities in his words, by tool, in the order she says them.
+    private static readonly (string Tool, string Male, string Female)[] Things =
+    [
+        ("timer.start", "مؤقت", "مؤقت"), ("reminder.set", "تذكير", "تذكير"), ("note.save", "ملاحظات", "ملاحظات"),
+        ("prayer.next", "أوقات الصلاة", "أوقات الصلاة"), ("quran.open", "القرآن", "القرآن"),
+        ("music.control", "الموسيقى (تشغيل/وقف/التالي)", "الموسيقى (تشغيل/وقف/التالي)"), ("weather.now", "الطقس", "الطقس"),
+        ("claude.status", "حالة Claude Code", "حالة Claude Code"), ("shelf.open", "رفّي", "رفّي"),
+    ];
+
+    private static readonly (string Tool, string Male, string Female)[] Play =
+    [
+        ("game.start", "ألعاب معه", "ألعاب معها"), ("move.play", "حركاتي", "حركاتي"), ("hush.on", "إسكات حالي", "إسكات حالي"),
+        ("sleep.hide", "اختفي شوي", "اختفي شوي"),
+    ];
+
+    public static string Block(Abilities a, bool her)
+    {
+        var names = a.Tools.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        List<string> Pick((string Tool, string Male, string Female)[] list) =>
+            list.Where(x => names.Contains(x.Tool)).Select(x => her ? x.Female : x.Male).ToList();
+        var things = Pick(Things);
+        var play = Pick(Play);
+        var media = new List<string>();
+        if (names.Contains(MediaTools.Image.Name)) media.Add("رسم صورة");
+        if (names.Contains(MediaTools.Voice.Name)) media.Add("مقطع صوت");
+        bool asks = a.Tools.Any(t => t.Source == ToolSource.Media && t.Grant != ToolGrant.Always);
+        var servers = a.Tools.Where(t => t.Source == ToolSource.Mcp).Select(t => Slug(t.Name)).Where(s => s.Length > 0)
+            .Distinct(StringComparer.Ordinal).ToList();
+        string brain = "- عقلي هلق: " + (a.Online is { Length: > 0 } p ? "أونلاين (" + PromptParts.Quote(p) + ")" : "محلي");
+
+        string Build(int keepServers)
+        {
+            var b = new StringBuilder(Open).Append('\n');
+            if (things.Count + play.Count + media.Count + servers.Count == 0) b.Append("- (ما في أدوات هلق: بس حكي)\n");
+            if (things.Count > 0) b.Append("- ").Append(string.Join("، ", things)).Append('\n');
+            if (play.Count > 0) b.Append("- ").Append(string.Join("، ", play)).Append('\n');
+            if (media.Count > 0) b.Append("- ").Append(string.Join("، ", media)).Append(asks ? (her ? " (بعد موافقتها)" : " (بعد موافقته)") : "").Append('\n');
+            if (servers.Count > 0 && keepServers > 0)
+                b.Append("- أدوات مربوطة: ").Append(string.Join("، ", servers.Take(keepServers))).Append(keepServers < servers.Count ? "، …" : "").Append('\n');
+            else if (servers.Count > 0) b.Append("- أدوات مربوطة: …\n");
+            b.Append(brain).Append('\n').Append(Cannot(her)).Append('\n').Append(Close);
+            return b.ToString();
+        }
+        for (int keep = servers.Count; keep >= 0; keep--)
+        {
+            var text = Build(keep);
+            if (text.Length <= MaxChars) return text;
+        }
+        // Never reached with 0.22's lists (≈ 300 characters with every tool): keep the markers, cut the middle.
+        var all = Build(0);
+        int body = MaxChars - Close.Length - 2;
+        return all[..body] + "…\n" + Close;
+    }
+
+    /// <summary>The server's name in an MCP tool's qualified name <c>mcp.&lt;slug&gt;.&lt;tool&gt;</c>.</summary>
+    private static string Slug(string qualified)
+    {
+        var parts = qualified.Split('.');
+        return parts.Length >= 3 && parts[0] == "mcp" ? PromptParts.Quote(parts[1]) : "";
+    }
+}
