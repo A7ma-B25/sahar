@@ -6,6 +6,7 @@ import { toYou } from './address.js';
 import { visiblePages } from './pages/registry.js';
 import { h, ghost, pri } from './controls.js';
 import { icon, brandMark, fileMark } from './icons.js';
+import { drawTracker } from './settle.js';
 
 const S = { value: {}, caps: { pages: [] }, pairs: [], page: 'sahar', reset: 0, loaded: false };
 const root = document.documentElement;
@@ -112,17 +113,17 @@ async function pageModule(id) {
   return modules[id];
 }
 
-let renderSeq = 0;
+const draws = drawTracker();   // 0.25: the test pipe's «emulate» waits until the newest draw is done
 let shownPage = null;
 /** Draws the sidebar and the page. Keeps the focused control (by id) and the scroll; fades a new page in. */
 export async function render(keepFocus = true, entering = false) {
-  const seq = ++renderSeq;
+  const seq = draws.begin();
   const focusId = keepFocus ? document.activeElement?.id : null;
   const want = S.page;
   // 0.21 review I5: before another page draws, «-» (nothing may be photographed until it says which page it is).
   if (shownPage !== want) { shownPage = null; try { await request('page-shown', { page: '-' }); } catch { /* the bridge clears it first */ } }
   const mod = await pageModule(want);
-  if (seq !== renderSeq) return;
+  if (!draws.current(seq)) return;
   const scroller = document.querySelector('.main');
   const scroll = scroller && !entering ? scroller.scrollTop : 0;
   if (current?.leave) current.leave();
@@ -136,7 +137,8 @@ export async function render(keepFocus = true, entering = false) {
   document.body.replaceChildren(h('div', { class: 'app' }, nav(), main));
   main.scrollTop = scroll;
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
-  if (shownPage !== want) { shownPage = want; request('page-shown', { page: want }).catch(() => {}); }   // 0.21: her link never photographs «عنك» / «شو عملت اليوم»
+  if (shownPage !== want) { shownPage = want; request('page-shown', { page: want }).catch(() => {}); }
+  draws.done(seq);   // 0.21: her link never photographs «عنك» / «شو عملت اليوم»
 }
 
 export function go(id) {
@@ -171,6 +173,8 @@ window.sahar = {
   flush: async () => { if (current?.flush) await current.flush(); },
   /** Light/dark and motion asked again (after the test pipe emulates them: no change event comes then). */
   relook: async () => { applyLook(); await render(); },
+  /** The newest draw of the page is done (the test pipe waits on it after «emulate»). */
+  settled: () => draws.settled(),
 };
 
 onPush(async (msg) => {

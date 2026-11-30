@@ -708,7 +708,8 @@ internal sealed partial class MotionController
         {
             elapsed += dt;
             t = MathF.Min(1, t + dt / secs);
-            var o = FlightPath.Offset(pattern, t, BodySize.X / dip) * dip;
+            // 0.25: the sheet flights start and stop from rest (FlightPath.Ease); the 0.8 patrol keeps its own sine.
+            var o = FlightPath.Offset(pattern, sheet is null ? t : FlightPath.Ease(t), BodySize.X / dip) * dip;
             var next = Clamp(start + o * dir);
             float vx = (next.X - last.X) / MathF.Max(dt, 1e-3f);
             last = next;

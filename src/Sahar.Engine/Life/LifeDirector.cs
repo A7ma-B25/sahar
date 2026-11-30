@@ -421,7 +421,8 @@ internal sealed unsafe class LifeDirector : IDisposable
     public bool TrySheetMove(MotionKind k, System.Numerics.Vector2? target = null, float? side = null)
     {
         if (!Enabled || Paused || Sulking()) return false;
-        bool calm = MoveGate.Calm(_director.Hidden, _director.Where != Sahar.Core.Brain.FullscreenWhere.None, _media.VideoPlaying, Typing, !Resting);
+        bool calm = MoveGate.Calm(_director.Hidden, _director.Where != Sahar.Core.Brain.FullscreenWhere.None, _media.VideoPlaying, Typing, !Resting)
+            && !MoveGate.Quiet(k, DndOn(), CameraMicOn(), AdhanOn() || QuranOn());
         if (!_moveGate.May(k, DateTimeOffset.Now, calm)) return false;
         _motion.Aim(target, side);
         _motion.Play(k);

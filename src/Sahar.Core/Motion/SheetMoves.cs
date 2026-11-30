@@ -195,6 +195,11 @@ public sealed class MoveGate
     public static bool Calm(bool hidden, bool fullscreen, bool video, bool typing, bool busy) =>
         !hidden && !fullscreen && !video && !typing && !busy;
 
+    /// <summary>CI 46451730794: quiet holds them, as it holds her old moves — «لا تزعجني», the camera or the mic in use,
+    /// the adhan or the Quran; only #99 (her calm) plays at the adhan and the Quran.</summary>
+    public static bool Quiet(MotionKind k, bool dnd, bool cameraMic, bool prayerOrQuran) =>
+        dnd || cameraMic || (prayerOrQuran && k != MotionKind.Meditate);
+
     public bool May(MotionKind k, DateTimeOffset now, bool calm)
     {
         if (!calm) return false;

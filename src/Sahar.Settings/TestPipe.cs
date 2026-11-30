@@ -142,6 +142,12 @@ internal sealed class TestPipe(UiSyncContext ui, HostWindow window, WebHost web,
                 await web.View!.CallDevToolsProtocolMethodAsync("Emulation.setEmulatedMedia",
                     JsonSerializer.Serialize(new EmulatedMedia(features), TestJson.Default.EmulatedMedia));
                 await Eval("window.sahar && window.sahar.relook ? (window.sahar.relook(), true) : false");
+                // 0.25 (CI 46451730794): the re-draw is async; a step that types right after must type into the new page.
+                for (var i = 0; i < 60; i++)
+                {
+                    if (await Eval("!!(window.sahar && window.sahar.settled && window.sahar.settled())") == "true") break;
+                    await Task.Delay(50);
+                }
                 return new PipeReply(true);
             }
             case "eval":

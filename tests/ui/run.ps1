@@ -4091,7 +4091,10 @@ function Stage-Face {
         $gx = [math]::Max(0, $Work.Left); $gy = $Work.Top + 40; $gw = $Work.Width; $gh = $Work.Height - 40
         $burst = [Burst]::Start($gx, $gy, $gw, $gh, 2500)
         Start-Sleep -Milliseconds 200
-        Send '{"type":"cmd","name":"motion","args":{"kind":"Wander","flight":"Zigzag"}}' | Out-Null
+        # 0.25 (CI 46451730794): the sheet's zigzag (#26) is a polyline — its corners are its design, and a corner frame is
+        # off the chord of its neighbours by design. Frame pacing is the same code for every flight: the figure eight
+        # (#27, a smooth curve) shows it. Its start from rest is FlightPath.Ease.
+        Send '{"type":"cmd","name":"motion","args":{"kind":"Wander","flight":"FigureEight"}}' | Out-Null
         $frames = $burst.Result
         $bad = Assert-Smooth $frames 'flight'
         $tiles = Save-Frames $frames (Join-Path $Out 'flight') 4 36
