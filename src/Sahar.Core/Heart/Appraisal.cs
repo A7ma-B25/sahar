@@ -14,7 +14,18 @@ public sealed class Appraisal
 {
     private readonly Dictionary<string, Delta[]> _rows;
 
-    private Appraisal(Dictionary<string, Delta[]> rows) => _rows = rows;
+    private readonly Dictionary<string, string> _faces;
+
+    private Appraisal(Dictionary<string, Delta[]> rows, Dictionary<string, string>? faces = null)
+    {
+        _rows = rows;
+        _faces = faces ?? [];
+    }
+
+    /// <summary>0.22 H2: the face for a feeling (wire name, or <c>joy.high</c>), from the table's <c>faces</c>; null when
+    /// the table names none. Only her expression keys pass (checked by <see cref="HeartView"/> against the catalog).</summary>
+    public string? Face(string feeling) => _faces.GetValueOrDefault(feeling);
+    public IReadOnlyDictionary<string, string> Faces => _faces;
 
     public IReadOnlyCollection<string> Events => _rows.Keys;
 
@@ -29,8 +40,13 @@ public sealed class Appraisal
     public static Appraisal Parse(string json)
     {
         var rows = new Dictionary<string, Delta[]>(StringComparer.Ordinal);
+        var faces = new Dictionary<string, string>(StringComparer.Ordinal);
         using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip });
-        if (!doc.RootElement.TryGetProperty("events", out var events) || events.ValueKind != JsonValueKind.Object) return new(rows);
+        if (doc.RootElement.TryGetProperty("faces", out var fs) && fs.ValueKind == JsonValueKind.Object)
+            foreach (var f in fs.EnumerateObject())
+                if (f.Value.ValueKind == JsonValueKind.String && !f.Name.StartsWith("//", StringComparison.Ordinal) && f.Value.GetString() is { Length: > 0 and <= 40 } key)
+                    faces[f.Name] = key;
+        if (!doc.RootElement.TryGetProperty("events", out var events) || events.ValueKind != JsonValueKind.Object) return new(rows, faces);
         foreach (var ev in events.EnumerateObject())
         {
             if (ev.Value.ValueKind != JsonValueKind.Object) continue;
@@ -44,6 +60,6 @@ public sealed class Appraisal
             }
             rows[ev.Name] = [.. list];
         }
-        return new(rows);
+        return new(rows, faces);
     }
 }

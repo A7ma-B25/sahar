@@ -8,6 +8,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 ASSETS = os.path.join(ROOT, "src", "Sahar.Core", "assets")
 FILES = ["art/sahar-rig.json", "palette.json", "expressions.json"]
+sys.path.insert(0, HERE)
+import design as D  # noqa: E402
+import export_rig as E  # noqa: E402
 
 
 def core_enum(path, name):
@@ -57,7 +60,7 @@ class ExportTests(unittest.TestCase):
         eyes = set(core_enum("src/Sahar.Core/Expressions/Expression.cs", "Eyes"))
         mouths = set(core_enum("src/Sahar.Core/Expressions/Expression.cs", "Mouth"))
         self.assertEqual(list(range(len(self.exprs))), [e["id"] for e in self.exprs])
-        self.assertEqual(30, len(self.exprs))
+        self.assertEqual(43, len(self.exprs))   # 0.22 H2: 13 heart faces after the 30
         self.assertEqual(len(self.exprs), len({e["key"] for e in self.exprs}))
         for e in self.exprs:
             self.assertIn(e["mood"], moods, e["key"])
@@ -111,3 +114,38 @@ class ExportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HeartFacesTests(unittest.TestCase):
+    """0.22 H2: the 13 heart faces are the owner's original sheets (E4 #77–85, 89, 90, 100; E3 #60), part for part.
+    The sheet fragments below were copied from those sheets (face: eyes then mouth; body: top/mid/bottom stops)."""
+    SHEET = {
+        "loves-you": ('<path d="M100 132 c-7 -6 -14 -12 -9 -18 c3 -4 8 -3 9 1 c1 -4 6 -5 9 -1 c5 6 -2 12 -9 18 Z" fill="#E5486D"/><path d="M140 132 c-7 -6 -14 -12 -9 -18 c3 -4 8 -3 9 1 c1 -4 6 -5 9 -1 c5 6 -2 12 -9 18 Z" fill="#E5486D"/><path d="M111 139 q9 10 18 0 Z" fill="#2A2350"/>', ("#FFFFFF", "#FFEFF4", "#FFC2D3")),
+        "sad": ('<ellipse cx="100" cy="127" rx="8.5" ry="9.5" fill="#2A2350"/><ellipse cx="140" cy="127" rx="8.5" ry="9.5" fill="#2A2350"/><circle cx="102" cy="123" r="3" fill="#FFFFFF"/><circle cx="142" cy="123" r="3" fill="#FFFFFF"/><path d="M89 114 l17 -6 M151 114 l-17 -6" stroke="#2A2350" stroke-width="2.4" stroke-linecap="round"/><path d="M92 138 q-3 6 0 9 q3 -3 0 -9" fill="#8CC8F2"/><path d="M114 145 q6 -5 12 0" fill="none" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/>', ("#E9E6F7", "#C9C3E6", "#8E88B8")),
+        "bored": ('<path d="M91 122 h18 M131 122 h18" stroke="#2A2350" stroke-width="3" stroke-linecap="round"/><path d="M92 123 a8 6 0 0 0 16 0 Z M132 123 a8 6 0 0 0 16 0 Z" fill="#2A2350"/><path d="M115 142 h10" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/>', ("#FFFFFF", "#F1ECFF", "#CBC1F0")),
+        "surprised": ('<ellipse cx="100" cy="124" rx="10.5" ry="13" fill="#2A2350"/><ellipse cx="140" cy="124" rx="10.5" ry="13" fill="#2A2350"/><circle cx="104" cy="118" r="4" fill="#FFFFFF"/><circle cx="144" cy="118" r="4" fill="#FFFFFF"/><ellipse cx="120" cy="144" rx="5" ry="6.5" fill="#2A2350"/>', ("#FFFFFF", "#FFF0E6", "#FFC7A6")),
+        "scared": ('<ellipse cx="100" cy="126" rx="8.5" ry="10" fill="#2A2350"/><ellipse cx="140" cy="126" rx="8.5" ry="10" fill="#2A2350"/><circle cx="103" cy="122" r="3" fill="#FFFFFF"/><circle cx="143" cy="122" r="3" fill="#FFFFFF"/><path d="M90 110 l16 -5 M150 110 l-16 -5" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/><path d="M112 143 q4 -3 8 0 q4 3 8 0" fill="none" stroke="#2A2350" stroke-width="2.4" stroke-linecap="round"/>', ("#F1EEF8", "#DCD6EE", "#ABA3CC")),
+        "proud": ('<ellipse cx="100" cy="124" rx="10" ry="12" fill="#2A2350"/><ellipse cx="140" cy="124" rx="10" ry="12" fill="#2A2350"/><path d="M103 113 l1.6 4 l4 1.6 l-4 1.6 l-1.6 4 l-1.6 -4 l-4 -1.6 l4 -1.6Z M143 113 l1.6 4 l4 1.6 l-4 1.6 l-1.6 4 l-1.6 -4 l-4 -1.6 l4 -1.6Z" fill="#FFFFFF"/><path d="M111 139 q9 10 18 0 Z" fill="#2A2350"/>', ("#FFFFFF", "#FFF6DE", "#FFD889")),
+        "shy": ('<path d="M91 125 q9 6 18 0 M131 125 q9 6 18 0" fill="none" stroke="#2A2350" stroke-width="3.6" stroke-linecap="round"/><path d="M114 141 q6 4.5 12 0" fill="none" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/>', ("#FFFFFF", "#FFEFF4", "#FFC2D3")),
+        "laughing": ('<path d="M91 127 q9 -10 18 0 M131 127 q9 -10 18 0" fill="none" stroke="#2A2350" stroke-width="4.2" stroke-linecap="round"/><path d="M111 139 q9 9 18 0 Z" fill="#2A2350"/><path d="M116 143 q4 6 8 0 Z" fill="#FF8FA3"/>', ("#FFFFFF", "#FFF0EA", "#FFC9B5")),
+        "wink": ('<ellipse cx="100" cy="124" rx="9" ry="11" fill="#2A2350"/><circle cx="103" cy="119" r="3.4" fill="#FFFFFF"/><path d="M131 127 q9 -10 18 0" fill="none" stroke="#2A2350" stroke-width="4.2" stroke-linecap="round"/><path d="M114 141 q6 4.5 12 0" fill="none" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/>', ("#FFFFFF", "#FFF0EA", "#FFC9B5")),
+        "thinking": ('<ellipse cx="100" cy="124" rx="9" ry="11" fill="#2A2350"/><ellipse cx="140" cy="124" rx="9" ry="11" fill="#2A2350"/><circle cx="104" cy="116" r="3.6" fill="#FFFFFF"/><circle cx="144" cy="116" r="3.6" fill="#FFFFFF"/><path d="M115 142 h10" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/>', ("#FFFFFF", "#F1ECFF", "#CBC1F0")),
+        "singing": ('<path d="M91 125 q9 6 18 0 M131 125 q9 6 18 0" fill="none" stroke="#2A2350" stroke-width="3.6" stroke-linecap="round"/><ellipse cx="120" cy="143" rx="5" ry="6" fill="#2A2350"/>', ("#FFFFFF", "#FFF0EA", "#FFC9B5")),
+        "missed-you": ('<path d="M100 132 c-7 -6 -14 -12 -9 -18 c3 -4 8 -3 9 1 c1 -4 6 -5 9 -1 c5 6 -2 12 -9 18 Z" fill="#E5486D"/><path d="M140 132 c-7 -6 -14 -12 -9 -18 c3 -4 8 -3 9 1 c1 -4 6 -5 9 -1 c5 6 -2 12 -9 18 Z" fill="#E5486D"/><path d="M111 139 q9 10 18 0 Z" fill="#2A2350"/>', ("#FFFFFF", "#FFEFF4", "#FFC2D3")),
+        "worried": ('<ellipse cx="100" cy="126" rx="8.5" ry="10" fill="#2A2350"/><ellipse cx="140" cy="126" rx="8.5" ry="10" fill="#2A2350"/><circle cx="103" cy="122" r="3" fill="#FFFFFF"/><circle cx="143" cy="122" r="3" fill="#FFFFFF"/><path d="M90 110 l16 -5 M150 110 l-16 -5" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"/><path d="M112 143 q4 -3 8 0 q4 3 8 0" fill="none" stroke="#2A2350" stroke-width="2.4" stroke-linecap="round"/>', ("#FFFFFF", "#FFF0E6", "#FFC7A6")),
+    }
+
+    def test_each_heart_face_is_its_sheet_part_for_part(self):
+        names = {v: k for k, v in E.palette_names().items()}
+        by_key = {e[1]: e for e in E.EXPR}
+        self.assertEqual(list(self.SHEET), [e[1] for e in E.EXPR[30:]])
+        for key, (face, body) in self.SHEET.items():
+            _, _, mood, eyes, mouth, *_ = by_key[key]
+            self.assertEqual(E.shapes(face), E.shapes(D.eyes(E.EYES[eyes]) + D.mouth(E.MOUTHS[mouth])), key)
+            m = D.MOODS[names[mood]]
+            self.assertEqual(body, (m["top"], m["mid"], m["bot"]), key)
+
+    def test_the_first_30_are_unchanged(self):
+        self.assertEqual(["idle", "music"], [e[1] for e in E.EXPR[:2]])
+        self.assertEqual("angry", E.EXPR[29][1])
+        self.assertEqual(list(range(43)), [e[0] for e in E.EXPR])

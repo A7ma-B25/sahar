@@ -68,7 +68,7 @@ public class ShakeTests
     [Fact]
     public void Faces_DizzySickAngry()
     {
-        Assert.Equal(30, ExpressionCatalog.All.Count);
+        Assert.Equal(43, ExpressionCatalog.All.Count);   // 0.22 H2: 13 heart faces
         var d = ExpressionCatalog.Get("dizzy");
         Assert.Equal((27, Mood.Calm, Eyes.Dizzy, Mouth.Wobble), (d.Id, d.Mood, d.Eyes, d.Mouth));
         Assert.True(d.Extras.HasFlag(Extras.Stars));

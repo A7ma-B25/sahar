@@ -264,7 +264,7 @@ public sealed class HeartTests : IDisposable
     public void View_Face_OnlyAboveThreshold_FromTheExisting30()
     {
         var keys = ExpressionCatalog.All.Select(e => e.Key).ToHashSet();
-        Assert.Equal(30, keys.Count);
+        Assert.Equal(43, keys.Count);
         foreach (var f in Enum.GetValues<Feeling>()) Assert.Contains(HeartView.FaceFor(f), keys);
         foreach (var f in Enum.GetValues<Feeling>()) Assert.False(Sahar.Core.Life.AttentionPacer.NeedsYou(HeartView.FaceFor(f)), f.ToString());
         var h = New();
@@ -272,9 +272,47 @@ public sealed class HeartTests : IDisposable
         h.State[Feeling.Curiosity] = 0.34f;
         Assert.Null(h.View().Face);
         h.State[Feeling.Curiosity] = 0.36f;
-        Assert.Equal("notification", h.View().Face);
+        Assert.Equal("thinking", h.View().Face);
         h.State[Feeling.Curiosity] = 0; h.State[Feeling.Love] = 0.6f;
         Assert.Null(h.View().Face);                                // love never leads alone below 0.7
+    }
+
+    /// <summary>0.22 H2: the coordinator's mapping, from heart.json's faces table.</summary>
+    [Theory]
+    [InlineData(Feeling.Love, "loves-you")] [InlineData(Feeling.Tenderness, "loves-you")]
+    [InlineData(Feeling.Sadness, "sad")] [InlineData(Feeling.Disappointment, "sad")]
+    [InlineData(Feeling.Boredom, "bored")] [InlineData(Feeling.Surprise, "surprised")]
+    [InlineData(Feeling.Tension, "scared")] [InlineData(Feeling.Pride, "proud")] [InlineData(Feeling.Shyness, "shy")]
+    [InlineData(Feeling.Jealousy, "wink")] [InlineData(Feeling.Curiosity, "thinking")] [InlineData(Feeling.Gratitude, "singing")]
+    [InlineData(Feeling.Missing, "missed-you")] [InlineData(Feeling.Worry, "worried")]
+    [InlineData(Feeling.Anger, "angry")] [InlineData(Feeling.Sleepy, "sleep")] [InlineData(Feeling.Frustration, "hot")]
+    public void H2_FeelingFaces(Feeling f, string face) => Assert.Equal(face, HeartView.FaceFor(f));
+
+    [Fact]
+    public void H2_Joy_HighLaughs_SoftSings()
+    {
+        Assert.Equal("laughing", HeartView.FaceFor(Feeling.Joy, 0.7f));
+        Assert.Equal("singing", HeartView.FaceFor(Feeling.Joy, 0.45f));
+        var h = New();
+        h.State[Feeling.Joy] = 0.8f;
+        Assert.Equal("laughing", h.View().Face);
+        h.State[Feeling.Joy] = 0.4f;
+        Assert.Equal("singing", h.View().Face);
+    }
+
+    [Fact]
+    public void H2_ATableNamingNoExpression_IsHerIdleFace()
+    {
+        var t = Appraisal.Parse("{\"faces\":{\"joy\":\"no-such-face\",\"pride\":\"proud\"},\"events\":{}}");
+        Assert.Equal("idle", HeartView.FaceFor(Feeling.Joy, 0.5f, t));
+        Assert.Equal("proud", HeartView.FaceFor(Feeling.Pride, 0.5f, t));
+        Assert.Equal("idle", HeartView.FaceFor(Feeling.Worry, 0.5f, t));   // none named
+        foreach (var (feeling, key) in Appraisal.Default.Faces)
+        {
+            Assert.True(feeling == "joy.high" || Feelings.Parse(feeling) is not null, feeling);
+            Assert.Contains(key, ExpressionCatalog.All.Select(e => e.Key));
+        }
+        Assert.All(Feelings.All, i => Assert.NotNull(Appraisal.Default.Face(i.Wire)));
     }
 
     [Fact]

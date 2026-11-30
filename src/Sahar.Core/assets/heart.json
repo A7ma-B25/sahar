@@ -1,5 +1,13 @@
 {
   "//": "Sahar's heart (0.22, spec 2026-11-30 heart §5.1): event -> deltas. Feelings by name (joy … love), needs as need.<name> (negative = met), bond. Positive deltas accumulate as new = old + d(1-old); negative ones shrink as new = old(1+d). The §7 rules in code stay above this table.",
+  "faces": {
+    "//": "0.22 H2: feeling -> her resting face (the owner's sheets E4 #77-85, 89, 90, 100; E3 #60). joy.high is joy from 0.6 up. A name that is not one of her expressions is ignored (her idle face).",
+    "joy": "singing", "joy.high": "laughing", "excitement": "back", "pride": "proud", "gratitude": "singing",
+    "tenderness": "loves-you", "curiosity": "thinking", "relief": "singing", "calm": "idle", "surprise": "surprised",
+    "missing": "missed-you", "worry": "worried", "sadness": "sad", "disappointment": "sad", "frustration": "hot",
+    "anger": "angry", "tension": "scared", "shyness": "shy", "boredom": "bored", "sleepy": "sleep",
+    "jealousy": "wink", "love": "loves-you"
+  },
   "events": {
     "music": { "joy": 0.25, "excitement": 0.3, "need.curiosity": -0.1 },
     "claude.working": { "curiosity": 0.15, "need.achievement": -0.1 },

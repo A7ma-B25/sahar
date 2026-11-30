@@ -227,7 +227,7 @@ public sealed class HeartEngine
     }
 
     /// <summary>What she shows now (see <see cref="HeartView"/>).</summary>
-    public HeartView View() => new(State, Rules);
+    public HeartView View() => new(State, Rules, _appraisal);
 
     /// <summary>The heart's topic for her next own line (spec §6: curiosity = a question, missing = a welcome once,
     /// pride = sharing, worry = checking on him); a once-per-return topic is spent here. Null: nothing to propose.</summary>

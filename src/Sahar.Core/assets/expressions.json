@@ -328,5 +328,148 @@
   "orbTop": "#FFB3AC",
   "orbBottom": "#B3261E",
   "extras": "Steam"
+ },
+ {
+  "id": 30,
+  "key": "loves-you",
+  "mood": "Love",
+  "eyes": "Heart",
+  "mouth": "Grin",
+  "orbGlyph": "💗",
+  "orbTop": "#FFEAF0",
+  "orbBottom": "#D25A7A",
+  "extras": "Hearts"
+ },
+ {
+  "id": 31,
+  "key": "sad",
+  "mood": "Sleepy",
+  "eyes": "Sad",
+  "mouth": "Frown",
+  "orbGlyph": "💧",
+  "orbTop": "#E3EEFB",
+  "orbBottom": "#3E5A86",
+  "extras": "None"
+ },
+ {
+  "id": 32,
+  "key": "bored",
+  "mood": "Calm",
+  "eyes": "Half",
+  "mouth": "Flat",
+  "orbGlyph": "💤",
+  "orbTop": "#EEEFF4",
+  "orbBottom": "#5A5D78",
+  "extras": "None"
+ },
+ {
+  "id": 33,
+  "key": "surprised",
+  "mood": "Alert",
+  "eyes": "Wide",
+  "mouth": "BigO",
+  "orbGlyph": "❗",
+  "orbTop": "#FFE9DD",
+  "orbBottom": "#E07A52",
+  "extras": "None"
+ },
+ {
+  "id": 34,
+  "key": "scared",
+  "mood": "Dim",
+  "eyes": "Worried",
+  "mouth": "Wobble",
+  "orbGlyph": "😨",
+  "orbTop": "#EEEFF4",
+  "orbBottom": "#5A5D78",
+  "extras": "Shiver"
+ },
+ {
+  "id": 35,
+  "key": "proud",
+  "mood": "Excited",
+  "eyes": "Sparkle",
+  "mouth": "Grin",
+  "orbGlyph": "🏅",
+  "orbTop": "#FFF4D2",
+  "orbBottom": "#D9A23A",
+  "extras": "None"
+ },
+ {
+  "id": 36,
+  "key": "shy",
+  "mood": "Love",
+  "eyes": "Closed",
+  "mouth": "Smile",
+  "orbGlyph": "🌸",
+  "orbTop": "#FFEAF0",
+  "orbBottom": "#D25A7A",
+  "extras": "None"
+ },
+ {
+  "id": 37,
+  "key": "laughing",
+  "mood": "Happy",
+  "eyes": "Happy",
+  "mouth": "Tongue",
+  "orbGlyph": "😂",
+  "orbTop": "#FFF4D2",
+  "orbBottom": "#D9A23A",
+  "extras": "Squish"
+ },
+ {
+  "id": 38,
+  "key": "wink",
+  "mood": "Happy",
+  "eyes": "Wink",
+  "mouth": "Smile",
+  "orbGlyph": "😉",
+  "orbTop": "#FFEAF0",
+  "orbBottom": "#D25A7A",
+  "extras": "None"
+ },
+ {
+  "id": 39,
+  "key": "thinking",
+  "mood": "Calm",
+  "eyes": "Up",
+  "mouth": "Flat",
+  "orbGlyph": "🤔",
+  "orbTop": "#E6E0FF",
+  "orbBottom": "#2A1C66",
+  "extras": "None"
+ },
+ {
+  "id": 40,
+  "key": "singing",
+  "mood": "Happy",
+  "eyes": "Closed",
+  "mouth": "Sing",
+  "orbGlyph": "🎤",
+  "orbTop": "#F2E4F7",
+  "orbBottom": "#5A2468",
+  "extras": "Notes"
+ },
+ {
+  "id": 41,
+  "key": "missed-you",
+  "mood": "Love",
+  "eyes": "Heart",
+  "mouth": "Grin",
+  "orbGlyph": "🤗",
+  "orbTop": "#FFEAF0",
+  "orbBottom": "#D25A7A",
+  "extras": "Hearts"
+ },
+ {
+  "id": 42,
+  "key": "worried",
+  "mood": "Alert",
+  "eyes": "Worried",
+  "mouth": "Wobble",
+  "orbGlyph": "🧘",
+  "orbTop": "#FFE9DD",
+  "orbBottom": "#E07A52",
+  "extras": "Sweat"
  }
 ]

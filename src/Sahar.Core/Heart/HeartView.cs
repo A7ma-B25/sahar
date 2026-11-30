@@ -16,10 +16,14 @@ public sealed class HeartView
     public const float FaceAt = 0.35f;
     public const string TopicAsk = "ask", TopicWelcome = "welcome", TopicShare = "share", TopicCheckIn = "check-in";
 
+    /// <summary>Joy from here shows her laughing face (#84); below it, her soft singing joy (#90).</summary>
+    public const float JoyHigh = 0.6f;
+
     private readonly HeartState _s;
     private readonly HeartRules _rules;
+    private readonly Appraisal _table;
 
-    internal HeartView(HeartState s, HeartRules rules) { _s = s; _rules = rules; }
+    internal HeartView(HeartState s, HeartRules rules, Appraisal table) { _s = s; _rules = rules; _table = table; }
 
     private (Feeling Feeling, float Value)[]? _ranked;
 
@@ -38,24 +42,15 @@ public sealed class HeartView
 
     public (Feeling Feeling, float Value) Dominant => Ranked[0];
 
-    /// <summary>The nearest existing face for a feeling (spec §6.1: until H2 draws the missing ones).</summary>
-    public static string FaceFor(Feeling f) => f switch
+    /// <summary>0.22 H2: her face for a feeling at a strength, from heart.json's <c>faces</c> (the owner's sheets); a
+    /// name that is not one of her expressions, or none, is her idle face.</summary>
+    public static string FaceFor(Feeling f, float value = 1f, Appraisal? table = null)
     {
-        Feeling.Joy or Feeling.Gratitude or Feeling.Relief => "break",
-        Feeling.Excitement or Feeling.Pride or Feeling.Missing => "back",
-        Feeling.Tenderness or Feeling.Shyness => "screenshot",
-        Feeling.Curiosity => "notification",
-        Feeling.Calm => "idle",
-        Feeling.Surprise => "dragged",
-        Feeling.Worry or Feeling.Sadness => "offline",
-        Feeling.Disappointment or Feeling.Boredom => "dnd",
-        Feeling.Frustration or Feeling.Tension => "hot",
-        Feeling.Anger => "angry",
-        Feeling.Sleepy => "sleep",
-        Feeling.Jealousy => "poked",
-        Feeling.Love => "claude-done",
-        _ => "idle",
-    };
+        table ??= Appraisal.Default;
+        var wire = Sahar.Core.Heart.Feelings.Of(f).Wire;
+        var key = (f == Feeling.Joy && value >= JoyHigh ? table.Face("joy.high") : null) ?? table.Face(wire);
+        return key is not null && Expressions.ExpressionCatalog.All.Any(e => e.Key == key) ? key : "idle";
+    }
 
     /// <summary>Her resting face now, or null (no feeling but calm reaches <see cref="FaceAt"/>).</summary>
     public string? Face
@@ -66,7 +61,7 @@ public sealed class HeartView
             var ranked = Ranked;
             var (f, v) = ranked[0].Feeling != Feeling.Calm ? ranked[0] : ranked[1];
             float lead = f == Feeling.Love ? v * 0.5f : v;
-            return lead < FaceAt ? null : FaceFor(f);
+            return lead < FaceAt ? null : FaceFor(f, v, _table);
         }
     }
 

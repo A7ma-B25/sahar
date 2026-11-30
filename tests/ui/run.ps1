@@ -88,6 +88,9 @@ function Assert-Body([string]$shot, [string]$baseline, $state) {
 $ExpressionKeys = @('music', 'claude-working', 'claude-permission', 'claude-done', 'timer-done', 'celebrate', 'rain',
     'battery-low', 'charging', 'download', 'sleep', 'back', 'notification', 'dnd', 'offline', 'online', 'screenshot',
     'copied', 'reminder', 'error', 'hot', 'poked', 'dragged', 'break', 'late-night', 'quran', 'dizzy', 'sick', 'angry')
+# 0.22 H2: the heart's 13 faces (ids 30–42; the owner's sheets E4 #77–85, 89, 90, 100 and E3 #60), in catalog order.
+$HeartFaceKeys = @('loves-you', 'sad', 'bored', 'surprised', 'scared', 'proud', 'shy', 'laughing', 'wink', 'thinking', 'singing',
+    'missed-you', 'worried')
 
 function Crop([string]$path, [int]$cx, [int]$cy, [int]$size, [string]$to) {
     $src = [System.Drawing.Bitmap]::new($path)
@@ -435,6 +438,29 @@ function Stage-Gallery {
         if ($r.error -ne 'unknown expression') { throw "error was '$($r.error)'" }
     }
     Step 'contact sheet' { Contact-Sheet $script:tiles 5 260 (Join-Path $Out 'gallery.png') }
+    # 0.22 H2: each of the 13 heart faces on her, cropped, then one contact sheet (gallery-heart.png) for the owner.
+    $heartDir = Join-Path $Out 'gallery-heart'
+    New-Item -ItemType Directory -Force -Path $heartDir | Out-Null
+    $script:heartTiles = @()
+    for ($i = 0; $i -lt $HeartFaceKeys.Count; $i++) {
+        $key = $HeartFaceKeys[$i]
+        $n = '{0:D2}-{1}' -f ($i + 30), $key
+        Step "heart face $n" {
+            $r = Send ('{"type":"cmd","name":"expression","args":{"key":"' + $key + '"}}')
+            if (-not $r.ok) { throw "expression $key not ok: $($r.error)" }
+            Start-Sleep -Milliseconds 900   # the face's blink swap and the moon's glyph
+            $st = (Send '{"type":"cmd","name":"state"}').state
+            if ($st.expression -ne $key) { throw "state.expression is '$($st.expression)', expected '$key'" }
+            $shot = Screenshot "gallery-full.png"
+            $tile = Join-Path $heartDir "$n.png"
+            Crop $shot ([int]($st.x + $st.width / 2)) ([int]($st.y + $st.height / 2 - 20)) 260 $tile
+            $script:heartTiles += $tile
+        }
+    }
+    Step 'heart faces contact sheet' {
+        if ($script:heartTiles.Count -ne 13) { throw "heart face tiles: $($script:heartTiles.Count)" }
+        Contact-Sheet $script:heartTiles 5 260 (Join-Path $Out 'gallery-heart.png')
+    }
     Stop-Engine
 }
 

@@ -96,7 +96,7 @@ def palette():
     return {names[k]: {"top": v["top"], "mid": v["mid"], "bottom": v["bot"], "glow": v["glow"], "bud": v["bud"], "blush": v["blush"]}
             for k, v in D.MOODS.items()}
 
-# (id, key, mood, eyes, mouth, orbGlyph, orbTop, orbBottom, extras) — expressions board 1–25 (spec §5), then 26–29
+# (id, key, mood, eyes, mouth, orbGlyph, orbTop, orbBottom, extras) — expressions board 1–25 (spec §5), then 26–29, then 30–42 (0.22 H2)
 EXPR = [
     (0, "idle", "Calm", "Open", "Smile", None, None, None, []),
     (1, "music", "Happy", "Happy", "Smile", "🎵", "#C77AD6", "#5A2468", ["Headphones", "Notes"]),
@@ -128,6 +128,21 @@ EXPR = [
     (27, "dizzy", "Calm", "Dizzy", "Wobble", "💫", "#FFE89A", "#C9A43A", ["Stars"]),
     (28, "sick", "Sick", "Dizzy", "Puff", "🤢", "#CDEFC2", "#5E9E4E", ["Sweat"]),
     (29, "angry", "Angry", "Half", "Puff", "💢", "#FFB3AC", "#B3261E", ["Steam"]),
+    # 0.22 heart H2: the owner's original sheets (31/10/2026) E4 #77–85, 89, 90, 100 and E3 #60 — every part is one the
+    # rig already has (eyes, mouth, mood colours, the moon's glyph and colours, particles), copied from the sheet.
+    (30, "loves-you", "Love", "Heart", "Grin", "💗", "#FFEAF0", "#D25A7A", ["Hearts"]),          # 77 بتحبك
+    (31, "sad", "Sleepy", "Sad", "Frown", "💧", "#E3EEFB", "#3E5A86", []),                      # 78 زعلانة
+    (32, "bored", "Calm", "Half", "Flat", "💤", "#EEEFF4", "#5A5D78", []),                      # 79 ضجرانة
+    (33, "surprised", "Alert", "Wide", "BigO", "❗", "#FFE9DD", "#E07A52", []),                  # 80 متفاجئة
+    (34, "scared", "Dim", "Worried", "Wobble", "😨", "#EEEFF4", "#5A5D78", ["Shiver"]),         # 81 خايفة
+    (35, "proud", "Excited", "Sparkle", "Grin", "🏅", "#FFF4D2", "#D9A23A", []),                # 82 فخورة فيك
+    (36, "shy", "Love", "Closed", "Smile", "🌸", "#FFEAF0", "#D25A7A", []),                     # 83 خجلانة
+    (37, "laughing", "Happy", "Happy", "Tongue", "😂", "#FFF4D2", "#D9A23A", ["Squish"]),       # 84 عم تضحك
+    (38, "wink", "Happy", "Wink", "Smile", "😉", "#FFEAF0", "#D25A7A", []),                     # 85 بتغمزلك
+    (39, "thinking", "Calm", "Up", "Flat", "🤔", "#E6E0FF", "#2A1C66", []),                     # 89 بتفكّر
+    (40, "singing", "Happy", "Closed", "Sing", "🎤", "#F2E4F7", "#5A2468", ["Notes"]),          # 90 عم تغني
+    (41, "missed-you", "Love", "Heart", "Grin", "🤗", "#FFEAF0", "#D25A7A", ["Hearts"]),        # 100 رجعت بعد غياب
+    (42, "worried", "Alert", "Worried", "Wobble", "🧘", "#FFE9DD", "#E07A52", ["Sweat"]),       # 60 ساعتين بلا استراحة (قلقانة عليك)
 ]
 
 def expressions():
