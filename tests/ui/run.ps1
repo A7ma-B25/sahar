@@ -4670,7 +4670,7 @@ function Stage-Settings {
         SNav 'sahar'
         SOk 'eval' ('{"code64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("document.activeElement?.blur(); true")) + '"}')
         $seen = @()
-        foreach ($i in 1..20) {   # 0.14: four more sidebar entries (her brain's pages) before the page's controls; 0.17: «العقل أونلاين»; 0.22: «قلبي»
+        foreach ($i in 1..21) {   # 0.14: four more sidebar entries (her brain's pages) before the page's controls; 0.17: «العقل أونلاين»; 0.22: «قلبي»; 0.26: «دفتري»
             SKey 'Tab'
             $f = Text64 (SKv 'state').focus64
             if ($f -eq 'body' -or -not $f) { throw "Tab $i reached the body" }
@@ -4838,7 +4838,7 @@ function Stage-Settings {
             if ($r.ok) { throw "the hidden page '$page' opened" }
         }
         $n = [int](Js "document.querySelectorAll('.nav-item, .nav-about').length")
-        if ($n -ne 17) { throw "the sidebar has $n entries" }   # 0.13: «النشاطات»; 0.14: her brain's four; 0.16: «شخصية سحر»; 0.17: «العقل أونلاين»; 0.19: «الأدوات»; 0.21: «باب Claude»; 0.22: «قلبي»
+        if ($n -ne 18) { throw "the sidebar has $n entries" }   # 0.13: «النشاطات»; 0.14: her brain's four; 0.16: «شخصية سحر»; 0.17: «العقل أونلاين»; 0.19: «الأدوات»; 0.21: «باب Claude»; 0.22: «قلبي»; 0.26: «دفتري»
         if ((Text64 (SKv 'state').title64) -ne 'إعدادات سَحَر') { throw 'window title' }
         SNav 'about'
         if ((Text64 (SKv 'state').h1_64) -ne 'عن سحر') { throw 'the last page is not «عن سحر»' }

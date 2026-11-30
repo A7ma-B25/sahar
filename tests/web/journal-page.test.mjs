@@ -71,6 +71,9 @@ test('journal-page renders a day', async () => {
   assert.match(all, /لسا ما تغيّر شي فيني/);
   assert.match(all, /فكّرت اليوم ٧ دقايق من ٢٠/);
   assert.equal(strings.ar.pageJournal, 'دفتري');
+  // CI 46460690900: the section said «وقت تفكيري باليوم» right above a row with the same words.
+  const heads = roots.flatMap((r) => [...walk(r)]).filter((e) => e.tagName === 'H2' && e.className === 'section').map((e) => e.textContent);
+  assert.deepEqual(heads, ['شو تغيّر فيني', 'تفكيري']);
 });
 
 test('no edit or delete controls', async () => {

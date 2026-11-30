@@ -110,7 +110,7 @@ export async function render({ S, tx, ask, set, render: rerender }) {
     book,
     section(tx('journalChanges')),
     changed,
-    section(tx('journalBudget')),
+    section(tx('journalThinking')),
     group(budgetControl(tx, limit, set, rerender),
       h('p', { class: 'desc jr-used', id: 'journal-used', role: 'status', text: minutesLine(tx, life.usedSeconds, limit) })),
   ].filter(Boolean);

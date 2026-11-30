@@ -198,9 +198,9 @@ internal sealed partial class MindEngine
 
     private void RegisterLifeTestCommands()
     {
-        // The UI stage: a journal job now, whatever the hour and the senses (its fake brain answers it).
+        // The UI stage (debug-life is the 0.25 life director's): a journal job now, whatever the hour and the senses (its fake brain answers it).
         Pipe.Register("life-now", _ => new PipeReply(true, "life=" + LifeTick(force: true)));
-        Pipe.Register("debug-life", _ => new PipeReply(true,
+        Pipe.Register("debug-diary", _ => new PipeReply(true,
             $"running={(_lifeId is null ? "false" : "true")} last={_diary.LastJournalDay?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "-"} ideas={(_ideas.Any(DateTimeOffset.Now) ? "true" : "false")}"));
     }
 }

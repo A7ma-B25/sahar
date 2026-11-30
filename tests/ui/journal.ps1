@@ -41,8 +41,8 @@ function Stage-Journal {
             Send '{"type":"cmd","name":"mind-test-fake","args":{"on":"false"}}' | Out-Null
             $r = (Send '{"type":"cmd","name":"life-now"}').error
             if ($r -ne 'life=journal') { throw "life-now: $r" }
-            Wait-Until { (Kv 'debug-life').last -eq $today } 60000 "the page was not kept: $((Kv 'debug-life').GetEnumerator() -join ' ') / $(([regex]::Matches((Jr-MindLog), 'life: [^\r\n]*') | ForEach-Object Value) -join '; ')"
-            if ((Kv 'debug-life').ideas -ne 'true') { throw 'the review''s idea did not reach her queue' }
+            Wait-Until { (Kv 'debug-diary').last -eq $today } 60000 "the page was not kept: $((Kv 'debug-diary').GetEnumerator() -join ' ') / $(([regex]::Matches((Jr-MindLog), 'life: [^\r\n]*') | ForEach-Object Value) -join '; ')"
+            if ((Kv 'debug-diary').ideas -ne 'true') { throw 'the review''s idea did not reach her queue' }
             if ((Jr-MindLog) -notmatch 'life: journal written words=\d+ ideas=1 used=\d+s') { throw "mind.log: $(([regex]::Matches((Jr-MindLog), 'life: [^\r\n]*') | ForEach-Object Value) -join '; ')" }
             $files = @(Get-ChildItem (Join-Path $jrHome 'life\journal') -Filter 'day-*.enc' -ErrorAction SilentlyContinue)
             if ($files.Count -ne 1) { throw "diary files: $($files.Count)" }
@@ -53,7 +53,7 @@ function Stage-Journal {
             }
             if ((Jr-Fake '/_stats').hits.PSObject.Properties.Count -ne 0) { throw 'her page or her idea went to the online provider' }
             $r = (Send '{"type":"cmd","name":"life-now"}').error   # the same day again: nothing new is written over it
-            Wait-Until { (Kv 'debug-life').running -eq 'false' } 30000 'the second job did not end'
+            Wait-Until { (Kv 'debug-diary').running -eq 'false' } 30000 'the second job did not end'
             if ((Jr-MindLog) -notmatch 'life: journal already written') { throw "a written day was asked again: $r" }
         }
         Step 'journal: «العقل أونلاين» — consent and a key (for the offline step)' {
