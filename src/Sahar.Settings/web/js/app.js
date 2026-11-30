@@ -130,7 +130,8 @@ export async function render(keepFocus = true, entering = false) {
   const page = h('div', { class: entering && !reduced() ? 'page enter' : 'page', id: 'page', 'data-page': S.page });
   const b = banner();
   if (b) page.append(b);
-  page.append(...[].concat(await mod.render({ S, tx, set, ask, render, reduced, reload: () => window.sahar.reload() })));
+  // 0.25: a page's empty slot (null, e.g. «عنك»'s store note when all is well) is skipped, never shown as «null».
+  page.append(...[].concat(await mod.render({ S, tx, set, ask, render, reduced, reload: () => window.sahar.reload() })).filter((n) => n !== null && n !== undefined && n !== false));
   const main = h('main', { class: 'main' }, page);
   document.body.replaceChildren(h('div', { class: 'app' }, nav(), main));
   main.scrollTop = scroll;

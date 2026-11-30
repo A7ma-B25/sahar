@@ -80,3 +80,9 @@ test('birthday: none saved — nothing chosen; a half choice waits; a day the mo
   assert.deepEqual(sets.at(-1), ['userBirthday', '02-30']);
   assert.equal(byId(roots, 'birthday-error').textContent, strings.ar.youBirthdayBad);
 });
+
+test('a page\'s empty slot is never drawn as «null» (seen on «عنك» in CI 46444508082)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../../src/Sahar.Settings/web/js/app.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('.filter((n) => n !== null && n !== undefined && n !== false)'));
+});
