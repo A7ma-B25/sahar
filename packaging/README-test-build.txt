@@ -1,8 +1,9 @@
 سَحَر · Sahar — نسخة تجريبية 0.26.0 (ويندوز)
 =============================================
 
-شو الجديد بـ 0.26.0 «دفتري» — سحر صار عندها دفتر مذكرات 📓🌙
+شو الجديد بـ 0.26.0 — دفترها، حياتها، وعيونها 📓🌅👀
 -------------------------------------------------
+«دفتري» — سحر صار عندها دفتر مذكرات 📓🌙
 - سحر صارت تكتب دفترها كل ليلة بعد الساعة ٩: صفحة عن يومها، بصوتها وبالشامي، لحالها وإلها هي. بتكتب عن قلبها خلال النهار
   وليش، وشو أنواع الشغلات يلي عملتها (بلا عناوين)، وشو زبط وشو ما زبط. وإذا حكيتوا سوا وكنت مشغّل التعلّم من «حكينا» بـ «عقلي»، بتذكر
   شوي من حكيكن. وإذا كان الجهاز مطفي بالليل، بتكتب صفحة امبارح تاني يوم الصبح (امبارح بس، مش كل الأيام).
@@ -20,8 +21,7 @@
 - إذا انقطع النت بتقلّك مرة وحدة: «النت مقطوع، عم اشتغل من راسي، رح كون أبطأ شوي 🌙» وبتكمّل بعقلها المحلي. ولما يرجع النت
   بتعرف لحالها وبتقلّك «رجع النت ✨».
 
-شو الجديد بـ 0.25.0 «حياتها» — سحر صار عندها حياة 🌅🌧️🎂
--------------------------------------------------
+«حياتها» — سحر صار عندها حياة 🌅🌧️🎂
 - ٣٣ وجه جديد من رسماتك الأصلية: صباح الخير، الضهر، العصر، المغرب، نص الليل، بداية الأسبوع، الجمعة، الويكند، وساعة شغل
   متواصلة (فخورة فيك). الضهر والعصر والمغرب بيمشوا مع أوقات صلاتك إذا حاطط مدينة.
 - الطقس بيبيّن على وجهها (إذا الطقس شغّال): مشمس، غايم، تلج، هوا قوي، عاصفة، حر، برد، وقوس قزح بعد المطر.
@@ -34,12 +34,12 @@
   بتجيب رسالة، بترن الجرس، بتطير تحت المطر، بتتشحن، بتنام لما البطارية تخلص، بتحتفل لما Claude يخلّص، بتختفي وبتطلع
   من مكان تاني، بتتفرّط نجوم، بتكبر وبتصغر «أنا هون»، بتلحق قمرها، بترسم قلب، وبتتأمّل وقت الأذان والقرآن.
 - طيراتها صارت متل رسماتك بالزبط، وحسب «قديش نشيطة»: الهادية بتطير على مهل، والنشيطة بتعمل كل الحركات.
-- وما بتتحرّك أبداً فوق فيديو أو شاشة كاملة أو وإنت عم تكتب، وما بتاخد ولا كبسة منك.
+- وما بتتحرّك أبداً فوق فيديو أو شاشة كاملة أو وإنت عم تكتب، ولا وإنت حاطط «لا تزعجني» أو بمكالمة (وقت الأذان والقرآن
+  بتتأمّل بس)، وما بتاخد ولا كبسة منك.
 - إصلاحات: «عقلي» و«الخصوصية» صاروا يقولوا الصح (إذا في عقل أونلاين أو Groq أو رؤية أونلاين بيقولوا هيك)؛ بطاقة «عام»
   صار عرضها متل الباقي؛ وإذا خدمة الرسم مشغولة بتجرّب مرة تانية وبعدين بتقلّك إنها مشغولة وجرّب بعد شوي.
 
-شو الجديد بـ 0.24.0 — سحر صار إلها عيون 👀
--------------------------------------------------
+«عيونها» — سحر صار إلها عيون 👀
 - متل شخص قاعد جنبك قدام اللابتوب: كل دقيقة أو دقيقتين، ولما تنقل لبرنامج تاني، بتطلّع نظرة عالشباك يلي قدّامك بس (مش كل
   الشاشة)، بعقلها المحلي (Gemma 4 E4B مع ملف الرؤية الرسمي)، وبتفهم شو عم تعمل: عم تبرمج، عم تكتب، عم تدرس، عم تحضر…
 - الصور ما بتنحفظ أبداً، وما بتطلع من جهازك. بالسجل بينكتب نوع الشغل والأرقام بس، لا صور ولا كلام من الشاشة ولا عناوين.
@@ -479,8 +479,9 @@
 Sahar — test build 0.26.0 (Windows)
 ==================================
 
-What's new in 0.26.0 "my diary" — Sahar keeps a diary 📓🌙
+What's new in 0.26.0 — her diary, her life, and her eyes 📓🌅👀
 -------------------------------------------------
+"My diary" — Sahar keeps a diary 📓🌙
 - Every night after 9 pm Sahar writes a page about her day, in her own voice, for herself: how her heart moved and why, the
   kinds of things she did (never titles), what worked and what didn't. If you turned on learning from «Our chats» on «عقلي», a little of
   what you talked about too. If the laptop was off at night, she writes yesterday's page the next morning (yesterday only,
@@ -499,8 +500,7 @@ What's new in 0.26.0 "my diary" — Sahar keeps a diary 📓🌙
 - When the internet drops she tells you once — «النت مقطوع، عم اشتغل من راسي، رح كون أبطأ شوي 🌙» — and keeps going on her
   local brain; when it's back she notices by herself and says «رجع النت ✨».
 
-What's new in 0.25.0 "her life" — Sahar has a life 🌅🌧️🎂
--------------------------------------------------
+"Her life" — Sahar has a life 🌅🌧️🎂
 - 33 new faces from your original sheets: good morning, noon, asr, maghrib, midnight, the week's start, Friday, the weekend,
   and an hour of work in a row (proud of you). Noon, asr and maghrib follow your prayer times when a city is set.
 - The weather shows on her face (with her weather on): sunny, cloudy, snow, strong wind, a storm, heat, cold, and a rainbow
@@ -516,13 +516,13 @@ What's new in 0.25.0 "her life" — Sahar has a life 🌅🌧️🎂
   in the rain, charges, sleeps when the battery runs out, celebrates when Claude is done, teleports, scatters into stars,
   pulses "I'm here", follows her moon, draws a heart, and meditates at the adhan and the Quran.
 - Her flights now follow your sheets exactly, by activity level: calm flies gently, lively does every move.
-- She never moves over a video, a full screen or while you type, and never takes a click from you.
+- She never moves over a video, a full screen or while you type, nor under do-not-disturb or during a call (during the adhan
+  and the Quran she only meditates), and never takes a click from you.
 - Fixes: «عقلي» and the privacy page now tell the truth (they name the online brain, Groq or online vision when they're on);
   the «عام» card is as wide as the others; when the drawing service is busy she tries once more, then says it's busy and to
   try later.
 
-What's new in 0.24.0 — Sahar has eyes 👀
--------------------------------------------------
+"Her eyes" — Sahar has eyes 👀
 - Like someone sitting next to you at the laptop: every minute or two, and when you switch apps, she glances at the window in
   front of you only (never the whole screen) with her local brain (Gemma 4 E4B with its official vision file) and understands
   what you're doing: coding, writing, studying, watching…
