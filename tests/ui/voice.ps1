@@ -160,7 +160,7 @@ function Stage-Voice {
             $files = (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\settings.log'), (Join-Path $voHome 'mind.log')
             foreach ($f in $files) {
                 if (-not (Test-Path $f)) { continue }
-                $bad = @(Get-Content $f -Encoding utf8 | Where-Object { $_ -match 'كروم|اللابتوبات|أسعار|sahar-ci-find|good-groq|RIFF|google\.com|Documents' })
+                $bad = @(Get-Content $f -Encoding utf8 | Where-Object { $_ -notmatch ' test: Lina ' -and $_ -match 'كروم|اللابتوبات|أسعار|sahar-ci-find|good-groq|RIFF|google\.com|Documents' })   # « test: Lina …» is the diag stage's own planted line (one job runs every stage on test-build)
                 if ($bad.Count) { throw "$(Split-Path $f -Leaf) holds what it must not:`n      $($bad -join "`n      ")" }
             }
             if ((Get-Content (Join-Path $voHome 'mind.log') -Raw) -notmatch 'ear: understood \(groq') { throw 'her ear did not log the kind of what it understood' }
