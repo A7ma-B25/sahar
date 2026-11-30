@@ -10,6 +10,7 @@ import '../strings/heart.js';
 
 const FAMILIES = ['warm', 'curious', 'quiet', 'worry', 'hurt', 'heat'];
 const SHOWN = 0.05;   // a feeling under this is quiet: not listed
+const LEADS = 0.2;    // the «strongest» chip names a feeling only from here
 const state = { status: null, statusKind: '' };
 
 export function away() { state.status = null; }
@@ -64,7 +65,7 @@ export async function render({ tx, ask, render: rerender }) {
   const redraw = () => rerender(true);
 
   const feelings = (heart.feelings || []).filter((f) => f.id !== 'calm' && f.value >= SHOWN);
-  const lead = feelings[0];
+  const lead = feelings[0] && feelings[0].value >= LEADS ? feelings[0] : null;   // a faint feeling leads nothing: she is calm
   const head = h('div', { class: 'hr-head' },
     h('span', { class: 'label', id: 'heart-now-label', text: tx('heartNow') }),
     chips(
@@ -106,7 +107,7 @@ export async function render({ tx, ask, render: rerender }) {
       seg);
   });
 
-  return [
+  return [   // (no null in the list: app.js appends each item as it is)
     title(tx('heartTitle')),
     sub(tx('heartSub')),
     engine ? null : h('p', { class: 'note hr-off', id: 'heart-off', text: tx('heartOff') }),
@@ -125,5 +126,5 @@ export async function render({ tx, ask, render: rerender }) {
     why,
     section(tx('heartSens')),
     group(...sens, note(tx('heartSensSub'))),
-  ];
+  ].filter(Boolean);
 }

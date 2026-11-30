@@ -43,6 +43,7 @@ test('heart: the page sits right after «شخصيتي», with an icon that exist
 test('heart: text only through textContent, and the bridge requests it uses', () => {
   const src = readFileSync(new URL('../../src/Sahar.Settings/web/js/pages/heart.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /innerHTML|insertAdjacentHTML|outerHTML/);
+  assert.match(src, /\]\.filter\(Boolean\);/);   // CI 46376829144: a null part was appended as the text «null»
   for (const t of ['mind-heart', 'mind-heart-calm', 'mind-heart-sensitivity']) assert.match(src, new RegExp(`'${t}'`));
   const css = readFileSync(new URL('../../src/Sahar.Settings/web/css/heart.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);   // Porcelain tokens only: light and dark follow by themselves

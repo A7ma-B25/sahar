@@ -5851,7 +5851,13 @@ function Stage-Persona {
                 Wait-Until { (SKv 'state').theme -eq $theme } 3000 "the page is not $theme"
                 Start-Sleep -Milliseconds 500
                 Capture "app-heart-$theme"
+                # Below the fold: the mood, the needs, «ليش؟» and the sensitivities.
+                SOk 'eval' ('{"code64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("document.getElementById('heart-why').scrollIntoView({ block: 'start' }); true")) + '"}')
+                Start-Sleep -Milliseconds 300
+                Capture "app-heart-why-$theme"
+                SOk 'eval' ('{"code64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("document.querySelector('.main').scrollTop = 0; true")) + '"}')
             }
+            if ((Js "document.querySelector('#page').textContent.includes('null')")) { throw 'the page shows «null»' }
             SOk 'emulate' '{"theme":""}'
             # Her face while the page shows her joy: the heart's face rests on her once the event's face is gone.
             Wait-Until { (Kv 'heart').expression -eq 'break' } 12000 'the joy face did not rest on her'

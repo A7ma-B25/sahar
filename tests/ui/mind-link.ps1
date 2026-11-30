@@ -370,6 +370,7 @@ function Stage-MindLink {
             # An event still wins over her heart's face (by priority), tinted by her mood; then she rests on it again.
             Post 'celebrate' | Out-Null
             Wait-Until { (Kv 'heart').expression -eq 'celebrate' } 3000 'an event did not win over the heart face'
+            Start-Sleep -Milliseconds 800   # the face's blink swap
             Lk-SignShot 'heart-face-event-tinted'
             Send '{"type":"cmd","name":"mind-heart-calm"}' | Out-Null
             Wait-Until { (Kv 'heart').heartFace -eq '-' } 3000 '«روقي» did not take the face away'
