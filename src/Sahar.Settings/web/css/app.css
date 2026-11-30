@@ -49,7 +49,9 @@ p, .pr { text-wrap: pretty; }
   font-size: 13px; font-weight: 400; color: var(--text-3); background: transparent; text-align: start;
 }
 .nav-about[aria-current=page] { font-weight: 500; color: var(--accent-ink); background: var(--accent-soft); }
-.main { flex: 1 1 auto; min-inline-size: 0; overflow-y: auto; padding: 32px clamp(20px, 4vw, 48px) 48px; }
+/* 0.25 bug 23: the scrollbar's gutter is always kept — a page that scrolls («الخصوصية») and one that doesn't («عام») have
+   the same width, so their cards match (CI 46433335761: 668 vs 658 px). */
+.main { flex: 1 1 auto; min-inline-size: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 32px clamp(20px, 4vw, 48px) 48px; }
 .page { max-inline-size: 680px; display: flex; flex-direction: column; }
 /* 0.17.1: the window's own height (680 DIP) left the sidebar 7 px too tall, so it grew a second scrollbar beside the
    page's: shorter windows get a tighter sidebar (one scroll area, the page's), the smallest one still scrolls it. */

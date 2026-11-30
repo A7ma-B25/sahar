@@ -3,6 +3,7 @@
 import { h, title, sub, section, group, switchRow, note, pri, dng, ghost } from '../controls.js';
 import '../strings/mind-memory.js';
 import '../strings/diag-capture.js';
+import { netLine } from '../net-use.js';
 
 // Which «أكيد؟» is open and what each action last said: kept across a redraw (the window coming back redraws).
 const kept = { open: null, status: {} };
@@ -81,7 +82,7 @@ export function render({ S, tx, set, ask, reload }) {
   capture.id = 'sw-capture';
   return [
     title(tx('pagePrivacy')),
-    sub(tx('privacySub')),
+    sub(netLine(S.value, tx, 'privacySubLocal', 'privacySubNet')),   // 0.25 bug 21: truthful for his settings
     section(tx('groupClip')),
     group(clip),
     section(tx('groupNet')),

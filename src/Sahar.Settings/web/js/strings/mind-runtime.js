@@ -3,8 +3,7 @@ import { addStrings } from '../i18n.js';
 
 addStrings({
   ar: {
-    brainSub: 'كيف بفكّر، وشو بعمل لحالي. كل شي من جوّا جهازك.',
-    brainOn: 'عم فكّر من جوّا جهازك، بلا نت',
+    brainSub: 'كيف بفكّر، وشو بعمل لحالي.',
     brainOff: 'عقلي مو منزّل لسا',
     brainPaused: 'عقلي منزّل، بس طافيته',
     brainChangeModel: 'غيّري النموذج',
@@ -123,8 +122,7 @@ addStrings({
     aboutModels: 'النماذج المقترحة',
   },
   en: {
-    brainSub: 'How I think, and what I do by myself. All of it inside your PC.',
-    brainOn: 'Thinking inside your PC, offline',
+    brainSub: 'How I think, and what I do by myself.',
     brainOff: 'My brain is not downloaded yet',
     brainPaused: 'My brain is downloaded, but turned off',
     brainChangeModel: 'Change the model',

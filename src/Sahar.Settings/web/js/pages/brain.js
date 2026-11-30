@@ -8,6 +8,7 @@ import { hand, HAND, chip, chips, card, meta, item } from '../mind-ui.js';
 import { startPoll, stopPoll } from '../poll.js';
 import '../strings/mind-runtime.js';
 import '../strings/eyes.js';
+import { netLine } from '../net-use.js';
 
 const lower = (v) => String(v ?? '').toLowerCase();
 const LEVELS = ['often', 'normal', 'rare', 'off'];
@@ -121,7 +122,7 @@ export async function render(ctx) {
   const stage = h('div', { class: 'mr-preview', id: 'brain-preview' });
   preview = await mount(stage, { size: 84, reduced });
 
-  const line = active ? (v.mindEnabled ? tx('brainOn') : tx('brainPaused')) : tx('brainOff');
+  const line = active ? (v.mindEnabled ? netLine(v, tx, 'brainOnLocal', 'brainOnNet') : tx('brainPaused')) : tx('brainOff');   // 0.25 bug 21: truthful
   const status = card(h('div', { class: 'mr-status' }, stage,
     h('div', { class: 'm-text' },
       h('span', { class: 'mr-status-line', id: 'brain-line', text: line }),

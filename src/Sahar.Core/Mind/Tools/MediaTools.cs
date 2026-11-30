@@ -106,6 +106,11 @@ public static partial class MediaTools
 
     public static string HttpCode(int status) => "http-" + status.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>0.25 bug 24: Pollinations is busy (500, 502, 503, 504: its queue or its servers) — she tries once more
+    /// after <see cref="ImageRetryAfter"/>, then says so plainly (<see cref="ToolTemplates.ImageBusy"/>).</summary>
+    public static bool ImageBusy(int status) => status is 500 or 502 or 503 or 504;
+    public static readonly TimeSpan ImageRetryAfter = TimeSpan.FromSeconds(4);
+
     /// <summary>When to check a media tool again after <paramref name="failures"/> failed checks in a row; null = not by
     /// itself (it works, or only he can change it: «محلي فقط», no key, a bad key — a change there checks again).</summary>
     public static TimeSpan? NextCheck(string? code, int failures) => code switch

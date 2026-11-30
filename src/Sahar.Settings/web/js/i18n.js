@@ -178,7 +178,6 @@ export const strings = {
     langHint: 'هلق بتتغيّر هون بس، وأنا لسا بحكي عربي.',
     langs: ['تلقائي', 'عربي', 'English'],
 
-    privacySub: 'كل شي بيضل على جهازك.',
     groupClip: 'الحافظة',
     clipClear: 'امسح يلي نسخته',
     clipHint: 'آخر شي نسخته، يلي بتلاقيه بالقائمة.',
@@ -384,7 +383,6 @@ export const strings = {
     langHint: 'For now it changes only here; I still speak Arabic.',
     langs: ['Auto', 'عربي', 'English'],
 
-    privacySub: 'Everything stays on your PC.',
     groupClip: 'Clipboard',
     clipClear: 'Clear what you copied',
     clipHint: 'The last things you copied, the ones in my menu.',

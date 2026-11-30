@@ -85,6 +85,8 @@ public static class ToolTemplates
 
     /// <summary>0.20: her line while she waits out Pollinations' gap herself.</summary>
     public const string ImagePreparing = "لحظة، عم حضّر الرسمة…";
+    /// <summary>0.25 bug 24: Pollinations stayed busy (a 5xx twice, a short wait between).</summary>
+    public const string ImageBusy = "خدمة الرسم مشغولة هلق، جرّب بعد شوي.";
 
     /// <summary>0.20: an MCP tool that answered with an error (its words are on the card above her line).</summary>
     public static string ToolErrored(string tool) => $"{Iso(McpParts(tool).Tool)} رجّعت غلط، شوف الكرت فوق";

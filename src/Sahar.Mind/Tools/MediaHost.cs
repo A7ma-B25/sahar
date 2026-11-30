@@ -21,6 +21,10 @@ internal sealed class MediaHost
     public static readonly TimeSpan ImageGap = ProviderProfiles.TestBase is not null && int.TryParse(Environment.GetEnvironmentVariable("SAHAR_MIND_IMAGE_GAP_S"), out var g) && g is >= 0 and <= 45
         ? TimeSpan.FromSeconds(g) : TimeSpan.FromSeconds(45);
     public const string Voice = "noura";
+    /// <summary>0.25 bug 24: the wait before the one retry when Pollinations is busy. CI (loopback test base only):
+    /// <c>SAHAR_MIND_IMAGE_RETRY_S</c> (0–10).</summary>
+    public static readonly TimeSpan ImageRetry = ProviderProfiles.TestBase is not null && int.TryParse(Environment.GetEnvironmentVariable("SAHAR_MIND_IMAGE_RETRY_S"), out var rs) && rs is >= 0 and <= 10
+        ? TimeSpan.FromSeconds(rs) : MediaTools.ImageRetryAfter;
 
     private readonly HttpClient _images = new(new SocketsHttpHandler { UseProxy = ProviderProfiles.TestBase is null, AllowAutoRedirect = true, MaxAutomaticRedirections = 3, ConnectTimeout = TimeSpan.FromSeconds(15) })
     { Timeout = Timeout.InfiniteTimeSpan };
@@ -73,8 +77,23 @@ internal sealed class MediaHost
         try
         {
             _lastImage = DateTimeOffset.UtcNow;
-            using var res = await _images.GetAsync(MediaTools.ImageUri(prompt, Random.Shared.Next(1, int.MaxValue)), HttpCompletionOption.ResponseHeadersRead, limit.Token);
+            var res = await _images.GetAsync(MediaTools.ImageUri(prompt, Random.Shared.Next(1, int.MaxValue)), HttpCompletionOption.ResponseHeadersRead, limit.Token);
             MindLog.Write($"tool: image {(int)res.StatusCode} {sw.ElapsedMilliseconds}ms");
+            // 0.25 bug 24: busy (5xx) — one more try after a short wait, then a plain «busy, try later».
+            if (MediaTools.ImageBusy((int)res.StatusCode))
+            {
+                res.Dispose();
+                await Task.Delay(ImageRetry, limit.Token);
+                _lastImage = DateTimeOffset.UtcNow;
+                res = await _images.GetAsync(MediaTools.ImageUri(prompt, Random.Shared.Next(1, int.MaxValue)), HttpCompletionOption.ResponseHeadersRead, limit.Token);
+                MindLog.Write($"tool: image retry {(int)res.StatusCode} {sw.ElapsedMilliseconds}ms");
+                if (MediaTools.ImageBusy((int)res.StatusCode))
+                {
+                    res.Dispose();
+                    return new MindToolResult(false, "none", ToolTemplates.ImageBusy, Error: "busy");
+                }
+            }
+            using var _res = res;
             if (res.StatusCode is HttpStatusCode.PaymentRequired or HttpStatusCode.TooManyRequests) return Wait(RetryAfter(res) ?? 45);
             if (!res.IsSuccessStatusCode) return Fail(MediaTools.HttpCode((int)res.StatusCode));
             var bytes = await res.Content.ReadAsByteArrayAsync(limit.Token);
