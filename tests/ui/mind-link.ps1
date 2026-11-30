@@ -323,9 +323,9 @@ function Stage-MindLink {
             } finally { Stop-Process -Id $np.Id -Force -ErrorAction SilentlyContinue }
             if ($w.isError -or $w.text -notmatch '^windows: \d+ \(take the mouse: \d+\)') { throw "sahar_windows: $($w.text)" }
             Set-Content -Path (Join-Path $Out 'link-windows.txt') -Value $w.text -Encoding utf8
-            $lines = @($w.text -split "`n" | Select-Object -Skip 1)
+            $lines = @($w.text -split "`n" | Select-Object -Skip 1 | Where-Object { $_ -notmatch '^(cursor=|hers-under-cursor=)' })
             foreach ($l in @($lines | Where-Object { $_ -match 'visible=true' } | Select-Object -First 10)) { Write-Host "    $l" }
-            $odd = @($lines | Where-Object { $_ -notmatch '^(overlay|overlay-spare|input-body|input-bubble|input-tag|menu|chat-field|game|tray|knock|settings|surface|engine:[\w.:-]+|settings:[\w.:-]+|webview2:[\w.:-]+) rect=-?\d+,-?\d+,\d+x\d+ visible=(true|false) alpha=\d+ flags=\S+ mouse=(true|false)$' })
+            $odd = @($lines | Where-Object { $_ -notmatch '^(overlay|overlay-spare|input-body|input-bubble|input-tag|menu|chat-field|game|tray|knock|settings|surface|engine:[\w.:-]+|settings:[\w.:-]+|webview2:[\w.:-]+) rect=-?\d+,-?\d+,\d+x\d+ visible=(true|false) alpha=\d+ flags=\S+ mouse=(true|false)( (z=\d+|cursor=\w+|disabled=(true|false)))*$' })
             if ($odd.Count) { throw "lines that are not hers or not well formed:`n      $($odd -join "`n      ")" }
             if ($w.text -match '(?i)notepad') { throw 'another app''s window was listed' }
             $ov = @($lines | Where-Object { $_ -match '^overlay rect' -and $_ -match 'visible=true' })
