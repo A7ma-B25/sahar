@@ -215,6 +215,7 @@ internal sealed class MindHost : ITurnIO
                             ? FormattableString.Invariant($"turn: online {o.Provider ?? "fixed"} first={o.FirstMs}ms total={o.TotalMs}ms out={o.OutTokens}")
                             : $"turn: online fell through ({o.LastError ?? "none"}){(o.Note == OnlineTurn.ToldLine ? ", told" : o.Note is not null ? ", offline told" : "")}");
                         _online.SendStatus();
+                        if (_online.State.Offline) _online.Probe(_quit.Token);   // 0.26: offline until a probe reaches one
                         if (o.Provider == ProviderProfiles.OpenRouterId) _ = _online.RefreshOpenRouterAsync(_quit.Token).ContinueWith(_ => _online.SendStatus(), TaskScheduler.Default);
                         if (o.Answered) return;
                         // Out for today, or no internet: she says so once, then her local brain answers.

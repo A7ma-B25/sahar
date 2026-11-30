@@ -29,7 +29,10 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
 {
     public static readonly TimeSpan MaxRetryWait = TimeSpan.FromSeconds(3), RetryWait = TimeSpan.FromMilliseconds(800);
     public const string ToldLine = "خلّصت طلبات الأونلاين لليوم 🌙 رح كمّل من عقلي المحلي.";
-    public const string OfflineLine = "ما في نت هلق، عم جاوبك من عندي 🌙";
+    /// <summary>0.26 (spec §4.7): said once when the net drops; her local brain answers meanwhile.</summary>
+    public const string OfflineLine = "النت مقطوع، عم اشتغل من راسي، رح كون أبطأ شوي 🌙";
+    /// <summary>0.26: said once when a probe reaches a provider again.</summary>
+    public const string BackLine = "رجع النت ✨";
     public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
     public Action<string>? Log { get; init; }
@@ -176,7 +179,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
     /// <summary>Every provider of the chain is out for today by its own numbers.</summary>
     private bool AllOut(IReadOnlyList<(ProviderProfile P, string Key)> chain) => chain.All(c => state.Exhausted(c.P.Id));
 
-    /// <summary>No provider could be reached: online rests a minute; she says it once per rest.</summary>
+    /// <summary>No provider could be reached: offline until a probe reaches one; she says it once per outage.</summary>
     private string? Rest()
     {
         bool already = state.Offline;

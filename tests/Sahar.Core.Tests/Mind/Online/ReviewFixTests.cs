@@ -189,7 +189,9 @@ public sealed class ReviewFixTests
         var r2 = await Turn().RunAsync(Line("y"), Hello, Chain("groq", "openrouter"), new FakeIO(), default);
         Assert.Null(r2.Note);
         Assert.Equal(2, _asked.Count);   // nothing asked while offline
-        _now = _now.AddSeconds(61);   // 0.17.2: a minute's rest (was 3)
+        _now = _now.AddSeconds(61);   // 0.26 (spec §4.7): no timed rest any more — offline until a probe reaches a provider
+        Assert.True(State.Offline);
+        State.BackOnline();
         Assert.False(State.Offline);
     }
 

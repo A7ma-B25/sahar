@@ -17,13 +17,13 @@ namespace Sahar.Core.Mind.Online;
 public sealed class OnlineState(ISecretBox box, Func<DateTimeOffset> now)
 {
     public const string File = "online-state";
-    public static readonly TimeSpan DefaultCooldown = TimeSpan.FromSeconds(45), OfflineRest = TimeSpan.FromSeconds(60), ProviderCooldown = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan DefaultCooldown = TimeSpan.FromSeconds(45), ProbeEvery = TimeSpan.FromSeconds(60), ProviderCooldown = TimeSpan.FromSeconds(60);
     private readonly object _gate = new();
     private string? _day;
     private bool _told;
     private readonly Dictionary<string, Entry> _p = [];
     private readonly Dictionary<string, DateTimeOffset> _cool = [];
-    private DateTimeOffset _offlineUntil = DateTimeOffset.MinValue;
+    private bool _offline, _backPending;
     private bool _loaded, _readable;
 
     private sealed class Entry { public string Day = ""; public int Used; public int? Limit; public bool Out; }
@@ -66,11 +66,30 @@ public sealed class OnlineState(ISecretBox box, Func<DateTimeOffset> now)
         lock (_gate) return _cool.TryGetValue(provider, out var until) && now() < until;
     }
 
-    /// <summary>Every provider failed to connect: online rests a few minutes (no 3 × 12 s wait before each answer).</summary>
-    public void GoOffline() { lock (_gate) _offlineUntil = now() + OfflineRest; }
-    public bool Offline { get { lock (_gate) return now() < _offlineUntil; } }
-    /// <summary>0.17.2: a provider answered (the warm-up): the rest ends now.</summary>
-    public void BackOnline() { lock (_gate) _offlineUntil = DateTimeOffset.MinValue; }
+    /// <summary>Every provider failed to connect: offline (no 3 × 12 s wait before each answer). 0.26 (spec §4.7): it
+    /// stays until a probe reaches a provider (<see cref="BackOnline"/>; the Mind probes every <see cref="ProbeEvery"/>).</summary>
+    public void GoOffline() { lock (_gate) _offline = true; }
+    public bool Offline { get { lock (_gate) return _offline; } }
+    /// <summary>0.17.2: a provider answered (the warm-up or the probe): offline ends now, and «رجع النت» is due once.</summary>
+    public void BackOnline()
+    {
+        lock (_gate)
+        {
+            if (_offline) _backPending = true;
+            _offline = false;
+        }
+    }
+
+    /// <summary>0.26: true once after an outage ended (she says «رجع النت» once per outage).</summary>
+    public bool TakeBackLine()
+    {
+        lock (_gate)
+        {
+            bool due = _backPending;
+            _backPending = false;
+            return due;
+        }
+    }
 
     public bool Exhausted(string provider)
     {

@@ -129,22 +129,25 @@ public sealed class Fix0172Tests
         Assert.False(State.Offline);
     }
 
+    /// <summary>0.26 (spec §4.7): offline stays until a probe reaches a provider (it was a 60 s rest in 0.17.2); she
+    /// says it once per outage.</summary>
     [Fact]
-    public async Task EveryProviderUnreachable_Offline_Rests60s_ThenTriesAgainByItself()
+    public async Task EveryProviderUnreachable_Offline_UntilAProbeReaches()
     {
         Fail("groq", OnlineErrors.Offline, "NameResolutionError");
         Fail("openrouter", OnlineErrors.Offline, "connect-timeout");
         var r = await Turn().RunAsync(Line("x"), Hello, Chain("groq", "openrouter"), new FakeIO(), default);
         Assert.Equal(OnlineTurn.OfflineLine, r.Note);
         Assert.True(State.Offline);
-        Assert.Equal(TimeSpan.FromSeconds(60), OnlineState.OfflineRest);
-        _now = _now.AddSeconds(59);
+        _now = _now.AddMinutes(10);
         Assert.True(State.Offline);
-        _now = _now.AddSeconds(2);
-        Assert.False(State.Offline);
-        Assert.True(State.Usable("groq") && State.Usable("openrouter"));   // the next line goes online again, by itself
+        var r1 = await Turn().RunAsync(Line("y"), Hello, Chain("groq", "openrouter"), new FakeIO(), default);
+        Assert.False(r1.Answered);
+        Assert.Null(r1.Note);   // said once per outage
+        State.BackOnline();     // the probe reached a provider
+        Assert.True(State.Usable("groq") && State.Usable("openrouter"));
         Say("groq", "رجعت");
-        var r2 = await Turn().RunAsync(Line("y"), Hello, Chain("groq", "openrouter"), new FakeIO(), default);
+        var r2 = await Turn().RunAsync(Line("z"), Hello, Chain("groq", "openrouter"), new FakeIO(), default);
         Assert.Equal("groq", r2.Provider);
     }
 

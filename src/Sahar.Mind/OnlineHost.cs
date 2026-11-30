@@ -165,6 +165,32 @@ internal sealed class OnlineHost(Func<SaharSettings> settings, Action<MindMsg> s
             return ok;
         }));
         if (reached.Any(r => r) && State.Offline) { State.BackOnline(); MindLog.Write("online: back online (warm)"); }
+        // 0.26 (spec §4.7): «رجع النت ✨», once per outage (the engine shows it only when her moment allows).
+        if (State.TakeBackLine()) send(new MindMsg { T = "online-back", Text = OnlineTurn.BackLine });
+    }
+
+    private int _probing;
+
+    /// <summary>0.26 (spec §4.7): while offline, a probe every minute — the warm-up request, no chat quota — until a
+    /// provider answers. One probe loop at a time; it ends with her (the token).</summary>
+    public void Probe(CancellationToken ct)
+    {
+        if (!State.Offline || Interlocked.Exchange(ref _probing, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (State.Offline && !ct.IsCancellationRequested)
+                {
+                    await Task.Delay(OnlineState.ProbeEvery, ct);
+                    _warmAt = 0;
+                    await WarmAsync(ct);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e) { MindLog.Write($"online: probe failed ({e.GetType().Name})"); }
+            finally { Interlocked.Exchange(ref _probing, 0); }
+        });
     }
 
     /// <summary>OpenRouter's own counter (GET key costs no quota): at start, on the page, after its calls.</summary>

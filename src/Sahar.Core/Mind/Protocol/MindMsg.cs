@@ -138,6 +138,8 @@ public static class MindTypes
         // 0.26: a life job's end — Ok; Error budget | busy | bad-output | model | cancelled; Text = the ideas (JSON array of
         // strings, journal only; shown only as her own lines later, never logged); Data = {"usedSeconds":n,"limit":m}.
         "life-done",
+        // 0.26 (spec §4.7): a probe reached a provider after an outage — «رجع النت ✨», once per outage.
+        "online-back",
     };
 }
 

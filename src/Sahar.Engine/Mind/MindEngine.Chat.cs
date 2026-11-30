@@ -533,6 +533,9 @@ internal sealed partial class MindEngine
             case "propose":
                 Log.Write($"mind: proposal ({m.Kind})");
                 break;
+            case "online-back":
+                OnlineBack();
+                break;
         }
     }
 
@@ -594,6 +597,16 @@ internal sealed partial class MindEngine
         Log.Write($"mind: said ({line.Length} chars, {(place == ReplyPlace.Header ? "card" : Menu.IsOpen ? "bubble" : "bubble, card closed")}{(line != text ? ", confirmation" : "")}{(place == ReplyPlace.Bubble && dismissed ? ", he clicked it away" : "")})");
         if (place == ReplyPlace.Header) Menu.SetReply(line);
         else if (new BubbleStream().Final(line, dismissed) is { } shown) Speech.Say(Address.For(Address.You, shown));
+    }
+
+    /// <summary>0.26 (spec §4.7): the net is back — «رجع النت ✨» in her bubble when her moment allows; otherwise it is
+    /// dropped (the next answer coming from online says it anyway).</summary>
+    private void OnlineBack()
+    {
+        var gate = _gate.Check(GateInputs());
+        if (!gate.Open) { Log.Write($"mind: back online, line dropped ({gate.ClosedBy ?? "closed"})"); return; }
+        Log.Write("mind: back online, said");
+        Speech.Say(Words(Sahar.Core.Mind.Online.OnlineTurn.BackLine), comment: true);
     }
 
     /// <summary>Review I2: he clicked this turn's bubble away since it first drew there.</summary>
