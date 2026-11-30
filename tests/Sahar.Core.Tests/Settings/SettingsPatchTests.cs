@@ -63,6 +63,7 @@ public class SettingsPatchTests
         ("mindLearnExamples", "true"),
         ("mindLearnMusic", "true"),
         ("mindEpisodeDays", "7"),
+        ("mindLifeMinutes", "30"),            // 0.26 «دفتري»
         ("allowCapture", "true"),
         ("mindLocalOnly", "true"),
         ("mindOnlineConsent", "true"),

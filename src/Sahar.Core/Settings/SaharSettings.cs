@@ -123,6 +123,8 @@ public sealed record SaharSettings
     public bool MindLearnMusic { get; set; }
     /// <summary>Raw chat episodes kept this many days (7 / 30 / 90), then summarised.</summary>
     public int MindEpisodeDays { get; set; } = 30;
+    /// <summary>0.26 «وقت تفكيري باليوم»: her inner life's brain minutes a day (0–60, step 5; 0 = off).</summary>
+    public int MindLifeMinutes { get; set; } = 20;
     /// <summary>0.15 «اسمح بتصويرها»: her windows show in screen recordings and screenshots (off: Windows leaves them out).</summary>
     public bool AllowCapture { get; set; }
     /// <summary>0.17 «محلي فقط»: nothing leaves the laptop (no online brain, no key test, no quota read).</summary>

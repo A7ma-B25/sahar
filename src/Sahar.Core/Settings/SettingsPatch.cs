@@ -26,7 +26,7 @@ public static class SettingsPatch
         "actMusic", "actWeather", "actClaude", "actShelf", "actSystem", "actMicCam", "actCopy", "actAway", "actScreenTime",
         "lyricsEnabled", "lyricsConsented", "musicPausedKeep", "shelfScreenshots",
         "mindEnabled", "mindUnloadMinutes", "mindInitiative", "mindSelfActions", "mindVoice", "mindBackend", "mindUseGpu",
-        "mindLearnChats", "mindLearnImports", "mindLearnExamples", "mindLearnMusic", "mindEpisodeDays",
+        "mindLearnChats", "mindLearnImports", "mindLearnExamples", "mindLearnMusic", "mindEpisodeDays", "mindLifeMinutes",
         "allowCapture",
         "mindLocalOnly", "mindOnlineConsent", "mindOnlineChain", "mindGroqModel", "mindOpenRouterModel", "mindCustomUrl", "mindCustomModel", "mindChatBrain",
         "voiceWake", "voiceHotkey", "voiceMic",
@@ -36,6 +36,9 @@ public static class SettingsPatch
     /// <summary>«فرّغي عقلي بعد» choices, and how long chat episodes are kept (spec §8, §7.3).</summary>
     public static IReadOnlyList<int> UnloadMinutes { get; } = [1, 5, 15, 30];
     public static IReadOnlyList<int> EpisodeDays { get; } = [7, 30, 90];
+
+    /// <summary>0.26 «وقت تفكيري باليوم»: clamped to 0–60, then down to a step of 5.</summary>
+    public static int LifeMinutes(int n) => Math.Clamp(n, 0, 60) / 5 * 5;
 
     /// <summary>0.25 «عنك»: "MM-DD" (a real day; 02-29 is one), or empty/null to clear it.</summary>
     private static SaharSettings? Birthday(SaharSettings s, JsonElement value, out string? error)
@@ -100,6 +103,7 @@ public static class SettingsPatch
             "mindLearnExamples" => Bool(value) is { } m6 ? s with { MindLearnExamples = m6 } : null,
             "mindLearnMusic" => Bool(value) is { } m7 ? s with { MindLearnMusic = m7 } : null,
             "mindEpisodeDays" => Int(value) is { } ed && EpisodeDays.Contains(ed) ? s with { MindEpisodeDays = ed } : null,
+            "mindLifeMinutes" => Int(value) is { } lm ? s with { MindLifeMinutes = LifeMinutes(lm) } : null,
             "allowCapture" => Bool(value) is { } c1 ? s with { AllowCapture = c1 } : null,
             "mindLocalOnly" => Bool(value) is { } o1 ? s with { MindLocalOnly = o1 } : null,
             "mindOnlineConsent" => Bool(value) is { } o2 ? s with { MindOnlineConsent = o2 } : null,
