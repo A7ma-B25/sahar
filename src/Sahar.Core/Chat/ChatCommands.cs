@@ -9,8 +9,10 @@ namespace Sahar.Core.Chat;
 
 /// <summary>What a chat line asks for (spec §5.1; owner ruling 0.9 adds games and her moves).</summary>
 /// <remarks>0.23 bug 22: <see cref="TimerStop"/> — «وقّف المؤقت» stops the running timer at once (from the card, the chat and
-/// Claude's door), never a turn of her brain.</remarks>
-public enum ChatKind { Empty, Timer, Note, Hush, Sleep, Play, Game, Move, Prayer, Greeting, Unknown, TimerStop }
+/// Claude's door), never a turn of her brain.
+/// 0.24 Mark I-b: <see cref="ScreenLook"/> — «شو عالشاشة؟» asks for her deeper look at his front window (local; with
+/// «أونلاين» in the same line, <see cref="ChatCommand.Online"/>).</remarks>
+public enum ChatKind { Empty, Timer, Note, Hush, Sleep, Play, Game, Move, Prayer, Greeting, Unknown, TimerStop, ScreenLook }
 
 /// <summary>
 /// One parsed chat line. Timer: <see cref="Minutes"/>, or <see cref="OutOfRange"/> when the number is not 1–600.
@@ -18,7 +20,7 @@ public enum ChatKind { Empty, Timer, Note, Hush, Sleep, Play, Game, Move, Prayer
 /// Game: <see cref="Game"/>. Move: <see cref="Move"/> (null = a soul hop, «نطّي»).
 /// </summary>
 public sealed record ChatCommand(ChatKind Kind, int? Minutes = null, string? Text = null, TimeSpan? HushFor = null, bool OutOfRange = false,
-    GameKind? Game = null, MotionKind? Move = null, TimeSpan? Duration = null)
+    GameKind? Game = null, MotionKind? Move = null, TimeSpan? Duration = null, bool Online = false)
 {
     /// <summary>A timer: its length (0.15.0: seconds and hours too); <see cref="Minutes"/> is set when it is whole minutes.</summary>
     public static ChatCommand TimerFor(TimeSpan length) =>
@@ -43,12 +45,24 @@ public static class ChatCommands
     private static readonly HashSet<string> PrayerWords = ["الصلاة", "الصلاه", "صلاة", "prayer"];
     private static readonly HashSet<string> GreetingWords = ["كيفك", "شلونك", "مرحبا", "اهلين", "اهلا", "هلا", "السلام", "hi", "hello", "hey"];
 
+    private static readonly string[] ScreenAsks =
+    [
+        "شو عالشاشة", "شو عالشاشه", "شو على الشاشة", "شو على الشاشه", "شو في عالشاشة", "شو في على الشاشة", "شو بالشاشة",
+        "شوفي الشاشة", "شوفي الشاشه", "شوفي شاشتي", "طلعي عالشاشة", "اطلعي عالشاشة", "طلعي على الشاشة", "شو شايفة عالشاشة",
+        "what's on my screen", "what’s on my screen", "whats on my screen", "what is on my screen", "look at my screen",
+    ];
+    private static readonly HashSet<string> OnlineWords = ["اونلاين", "بالنت", "بالانترنت", "online"];
+
     public static ChatCommand Parse(string text)
     {
         var norm = Normalize(text ?? "");
         if (norm.Length == 0) return new(ChatKind.Empty);
         if (norm == "be quiet") return new(ChatKind.Hush);
         var words = norm.Split(' ');
+        // 0.24 «شو عالشاشة؟»: a short line that asks for it (a leading «سحر» is fine), «أونلاين» in it sends it online.
+        var plain = " " + string.Join(' ', norm.Split([' ', '?', '؟', '!', '.', '،', ','], StringSplitOptions.RemoveEmptyEntries)) + " ";
+        if (words.Length <= 7 && ScreenAsks.Any(p => plain.Contains(" " + p + " ", StringComparison.Ordinal)))
+            return new(ChatKind.ScreenLook, Online: OnlineWords.Any(w => plain.Contains(" " + w + " ", StringComparison.Ordinal)));
         int skip = words.Length > 1 && words[0] == "يلا" ? 1 : 0;
         // 0.14.1: «حطيلي مؤقت ٥ دقايق», «سجلي ملاحظة: …» — a polite verb before a command word is skipped too.
         if (words.Length > skip + 1 && Polite.Contains(words[skip]) && (TimerWords.Contains(words[skip + 1]) || NoteWords.Contains(words[skip + 1].TrimEnd(':'))))

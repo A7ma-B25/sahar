@@ -30,6 +30,7 @@ public static class SettingsPatch
         "allowCapture",
         "mindLocalOnly", "mindOnlineConsent", "mindOnlineChain", "mindGroqModel", "mindOpenRouterModel", "mindCustomUrl", "mindCustomModel", "mindChatBrain",
         "voiceWake", "voiceHotkey", "voiceMic",
+        "eyesOn", "eyesEveryMinutes", "eyesBlockedApps", "eyesOnlineModel",
     ];
 
     /// <summary>«فرّغي عقلي بعد» choices, and how long chat episodes are kept (spec §8, §7.3).</summary>
@@ -105,6 +106,11 @@ public static class SettingsPatch
             "voiceHotkey" => value.ValueKind == JsonValueKind.String ? VoiceKey(s, value.GetString()!, out error) : null,
             "voiceMic" => value.ValueKind == JsonValueKind.String && value.GetString()!.Trim() is var mic && mic.Length <= 64 && !mic.Any(char.IsControl)
                 ? s with { VoiceMic = mic.Length == 0 ? null : mic } : null,
+            // 0.24 «عيوني»: on/off, every 1 or 2 minutes, his blocklist (program names), the online vision model id.
+            "eyesOn" => Bool(value) is { } eo ? s with { EyesOn = eo } : null,
+            "eyesEveryMinutes" => Int(value) is { } em && em is 1 or 2 ? s with { EyesEveryMinutes = em } : null,
+            "eyesBlockedApps" => AppNames(value) is { } apps ? s with { EyesBlockedApps = apps } : null,
+            "eyesOnlineModel" => ModelId(value) is { } vm ? s with { EyesOnlineModel = vm.Length == 0 ? null : vm } : null,
             _ => Unknown(out error),
         };
         if (next is null)
@@ -181,6 +187,24 @@ public static class SettingsPatch
     }
 
     /// <summary>A list of item ids: unknown ids and duplicates dropped, in the card's order kept as given.</summary>
+    /// <summary>0.24: program names for «عيوني»'s blocklist — each trimmed, lower case, without ".exe"; never a path or
+    /// a control character; at most 50 of 64 characters; empty ones dropped, repeats once.</summary>
+    private static IReadOnlyList<string>? AppNames(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() > 50) return null;
+        var list = new List<string>();
+        foreach (var e in v.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.String) return null;
+            var raw = e.GetString()!.Trim();
+            if (raw.Length == 0) continue;
+            if (raw.Length > 64 || raw.Any(char.IsControl) || raw.IndexOfAny(['\\', '/', ':']) >= 0) return null;
+            var name = Sahar.Core.Senses.PrivacyLists.ExeName(raw);
+            if (name.Length > 0 && !list.Contains(name)) list.Add(name);
+        }
+        return list;
+    }
+
     private static IReadOnlyList<string>? Items(JsonElement v)
     {
         if (v.ValueKind != JsonValueKind.Array) return null;

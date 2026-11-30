@@ -35,6 +35,17 @@ public static class ModelCatalog
         "e7647be17ae1108f2f605ed061ca0608b171afff", "gemma-3-270m-it-Q8_0.gguf", 291_545_600,
         "0ef57d2c838458a1952664260dcba38e5bdda37494f3af732f06e4add24068e3", "Q8_0", license: "Gemma");
 
+    /// <summary>0.24 Mark I-b her eyes: Gemma 4 E4B's official vision projector, from the same repo and commit as her
+    /// model (HF API 2026-11-30; its header says <c>clip.vision.projector_type = gemma4v</c>, which llama.cpp b12207
+    /// reads). Downloaded on first use when he turns «عيوني» on, checked against this SHA-256.</summary>
+    public static ProjectorPin Projector { get; } = new("gemma-4-e4b-mmproj-f16", "unsloth/gemma-4-E4B-it-GGUF",
+        "bfc15c382204943c3a8fff0c750b94ae2364d7a3", "mmproj-F16.gguf", 990_372_672, "ddf46c21d7078e95338cfc22306b19b276a29a5ad089023449dd54d4b6170a51");
+
+    public static Uri ProjectorUrl() => new($"https://huggingface.co/{Projector.Repo}/resolve/{Projector.Commit}/{Uri.EscapeDataString(Projector.File)}");
+
+    /// <summary>The projector belongs to Gemma 4 E4B (both of her pinned quants); any other brain has no eyes.</summary>
+    public static bool ProjectorFits(string? modelId) => modelId is "gemma-4-e4b-q4km" or "gemma-4-e4b-q5km";
+
     public static ModelEntry? Find(string id) => Recommended.FirstOrDefault(m => m.Id == id) ?? (id == CiTiny.Id ? CiTiny : null);
 
     /// <summary>The pinned download address: <c>huggingface.co/&lt;repo&gt;/resolve/&lt;commit&gt;/&lt;file&gt;</c>.</summary>
@@ -44,3 +55,6 @@ public static class ModelCatalog
         string quant, string license = "Apache-2.0") =>
         new(id, name, ModelOrigin.Recommended, role, bytes, sha, repo, commit, file, Quant: quant, License: license);
 }
+
+/// <summary>0.24: a pinned file that is not a model of its own (her eyes' projector).</summary>
+public sealed record ProjectorPin(string Id, string Repo, string Commit, string File, long Bytes, string Sha256);

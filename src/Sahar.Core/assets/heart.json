@@ -48,6 +48,9 @@
     "task.failed": { "disappointment": 0.35, "sadness": 0.15, "tension": 0.1 },
     "his.distress": { "tenderness": 0.5 },
     "other.assistant": { "jealousy": 0.3, "curiosity": 0.1 },
+    "saw.new": {"curiosity": 0.3, "need.curiosity": -0.2},
+    "saw.longwork": {"worry": 0.4, "tenderness": 0.2},
+    "saw.stuck": {"worry": 0.2, "curiosity": 0.15, "tenderness": 0.1},
     "quran": { "calm": 0.5 },
     "adhan": { "calm": 0.5 }
   }

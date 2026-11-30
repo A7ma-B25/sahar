@@ -153,4 +153,15 @@ public sealed record SaharSettings
     public string VoiceHotkey { get; set; } = "Ctrl+Space";
     /// <summary>0.23: the microphone by its Windows name (null = Windows' default).</summary>
     public string? VoiceMic { get; set; }
+    /// <summary>0.24 «عيوني» (Mark I-b): a local glance at his front window every 1–2 minutes and when the front app
+    /// changes (off until he turns it on: it downloads her eyes' projector first, ≈ 990 MB).</summary>
+    public bool EyesOn { get; set; }
+    /// <summary>0.24: how often she glances (1 or 2 minutes).</summary>
+    public int EyesEveryMinutes { get; set; } = 2;
+    /// <summary>0.24: «وقّفي عيونك» until then (null = not paused). Set by the engine (the page's pause buttons).</summary>
+    public DateTimeOffset? EyesPausedUntil { get; set; }
+    /// <summary>0.24: programs she never looks at, by name (lower case, no ".exe"), besides the fixed rules.</summary>
+    public IReadOnlyList<string> EyesBlockedApps { get; set; } = [];
+    /// <summary>0.24: the OpenRouter model with vision used only when he asks «شو عالشاشة؟ أونلاين» (null = none set).</summary>
+    public string? EyesOnlineModel { get; set; }
 }

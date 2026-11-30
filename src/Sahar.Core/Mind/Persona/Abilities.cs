@@ -12,13 +12,24 @@ namespace Sahar.Core.Mind.Persona;
 /// </summary>
 public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
 {
-    /// <summary>0.23: 350 → 520 (her hands joined the list).</summary>
-    public const int MaxChars = 520;
+    /// <summary>0.23: 350 → 520 (her hands joined the list); 0.24: 600 (her eyes).</summary>
+    public const int MaxChars = 600;
+
+    /// <summary>0.24 Mark I-b: her eyes can see (the projector is on this PC and her brain fits it): «شو عالشاشة؟».</summary>
+    public bool EyesReady { get; init; }
+    /// <summary>0.24: «عيوني» is on too: a glance at his front window every 1–2 minutes.</summary>
+    public bool EyesOn { get; init; }
     public const string Open = "<<شو بقدر هلق — بيانات>>", Close = "<</شو بقدر هلق>>";
 
     /// <summary>0.23's limits (Mark I-a: she opens apps and files now; deleting stays a can't forever — she says where it is
     /// and he deletes it himself; no messages; no screen until I-b).</summary>
-    private static string Cannot(bool her) => "ما بقدر هلق: أحذف شي (" + (her ? "بقلّها وينه وهي بتحذفه" : "بقلّو وينه وهو بيحذفه") + ")، أبعت رسائل، أشوف الشاشة.";
+    private static string Cannot(bool her, bool eyes) => "ما بقدر هلق: أحذف شي (" + (her ? "بقلّها وينه وهي بتحذفه" : "بقلّو وينه وهو بيحذفه") + ")، أبعت رسائل"
+        + (eyes ? "." : "، أشوف الشاشة (إلا ما " + (her ? "تشغّلي" : "تشغّل") + " «عيوني» بالإعدادات).");
+
+    /// <summary>0.24 her eyes, in his words (only what is true now).</summary>
+    private static string? Eyes(Abilities a, bool her) => !a.EyesReady ? null
+        : a.EyesOn ? "- عيوني: بطلّع عالشباك يلي " + (her ? "قدّامها" : "قدّامو") + " كل شوي بعقلي المحلي (الصورة ما بتنحفظ ولا بتطلع)، و«شو عالشاشة؟» لما " + (her ? "تطلب" : "يطلب")
+        : "- «شو عالشاشة؟» لما " + (her ? "تطلب" : "يطلب") + " (بعقلي المحلي)";
 
     /// <summary>0.23 her hands, in his words: what she just does, then what needs his yes each time.</summary>
     private static readonly (string Tool, string Words)[] Hands =
@@ -77,7 +88,8 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
             if (servers.Count > 0 && keepServers > 0)
                 b.Append("- أدوات مربوطة: ").Append(string.Join("، ", servers.Take(keepServers))).Append(keepServers < servers.Count ? "، …" : "").Append('\n');
             else if (servers.Count > 0) b.Append("- أدوات مربوطة: …\n");
-            b.Append(brain).Append('\n').Append(Cannot(her)).Append('\n').Append(Close);
+            if (Eyes(a, her) is { } eyes) b.Append(eyes).Append('\n');
+            b.Append(brain).Append('\n').Append(Cannot(her, a.EyesReady)).Append('\n').Append(Close);
             return b.ToString();
         }
         for (int keep = servers.Count; keep >= 0; keep--)

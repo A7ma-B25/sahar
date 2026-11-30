@@ -10,7 +10,10 @@ public static class ServerArgs
 {
     /// <param name="device">0.14.1: the one GPU to offload to (<c>--device Vulkan1</c>, from <see cref="Devices.Pick"/>);
     /// null = llama.cpp's own choice. Never for the CPU backend.</param>
-    public static IReadOnlyList<string> For(TierPlan plan, string modelPath, int port, string apiKey, int threads, string? device = null)
+    /// <param name="projector">0.24 her eyes: the pinned vision projector (Gemma 4's mmproj) while her eyes are on; null =
+    /// no picture support (the command line as before). It stays on the CPU unless the GPU has 8 GB or more (his 6 GB
+    /// card keeps every text layer), and a picture takes at most 400 tokens.</param>
+    public static IReadOnlyList<string> For(TierPlan plan, string modelPath, int port, string apiKey, int threads, string? device = null, string? projector = null)
     {
         var a = new List<string>
         {
@@ -28,8 +31,16 @@ public static class ServerArgs
         if (plan.Offload == Offload.Fit) a.AddRange(["--fit", "on"]);
         if (plan.Offload == Offload.Auto) a.AddRange(["--fit", "on", "--fit-target", "1024"]);
         if (device is { Length: > 0 } && plan.Backend != Backend.Cpu && plan.Offload != Offload.None) a.AddRange(["--device", device]);
+        if (projector is { Length: > 0 })
+        {
+            a.AddRange(["--mmproj", projector, "--image-max-tokens", ImageMaxTokens.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+            if (plan.Tier != Tier.Gpu8 || plan.Backend == Backend.Cpu || plan.Offload == Offload.None) a.Add("--no-mmproj-offload");
+        }
         return a;
     }
+
+    /// <summary>0.24: the most tokens one picture may take (gemma4v is dynamic, 70–1120; a 1280×720 look is ≈ 400).</summary>
+    public const int ImageMaxTokens = 400;
 
     /// <summary>0.17.2: with every layer on the GPU the CPU only feeds it: 4 threads at most (his 24 logical CPUs gave
     /// 10, spinning beside Explorer). On the CPU (or a partial fit) the computed count stays.</summary>

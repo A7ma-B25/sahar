@@ -1,7 +1,11 @@
 namespace Sahar.Core.Mind.Runtime;
 
-/// <summary>One chat message for the model. <see cref="Role"/>: system | user | assistant.</summary>
-public sealed record ChatMessage(string Role, string Content);
+/// <summary>One chat message for the model. <see cref="Role"/>: system | user | assistant. 0.24 (Mark I-b): <see cref="Png"/>
+/// is a picture of his front window for her eyes (in memory only; the client sends it as an image part, never logs it).</summary>
+public sealed record ChatMessage(string Role, string Content)
+{
+    public byte[]? Png { get; init; }
+}
 
 /// <summary>Sampling (spec §3.5): chat 0.7 / 0.9 / 40, ≤ 256 tokens (0.14.1: 160 cut a decision with an Arabic say and a
 /// remember item mid-JSON); reflection may think, ≤ 2 K.</summary>

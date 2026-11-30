@@ -82,17 +82,18 @@ public class DiagBundleTests
               "version": 1, "size": "large", "userName": "Lina", "userGender": "female",
               "weatherCity": "حلب", "weatherLatitude": 36.2, "weatherLongitude": 37.16,
               "prayerCity": "Aleppo", "prayerLatitude": 36.2, "prayerLongitude": 37.16,
-              "blockedApps": ["secret.exe", "bank.exe"], "menuItems": ["play", "radio"],
+              "blockedApps": ["secret.exe", "bank.exe"], "menuItems": ["play", "radio"], "eyesBlockedApps": ["hiddenapp"],
               "apiToken": "abc123", "mindEnabled": true, "quranLastSurah": null
             }
             """;
         var safe = DiagBundle.SafeSettings(json, []);
-        foreach (var gone in new[] { "Lina", "حلب", "Aleppo", "36.2", "37.16", "secret.exe", "bank.exe", "abc123" })
+        foreach (var gone in new[] { "Lina", "حلب", "Aleppo", "36.2", "37.16", "secret.exe", "bank.exe", "abc123", "hiddenapp" })
             Assert.DoesNotContain(gone, safe);
         Assert.Contains("\"size\": \"large\"", safe);
         Assert.Contains("\"userName\": \"<set>\"", safe);
         Assert.Contains("\"prayerLatitude\": \"<set>\"", safe);
         Assert.Contains("\"blockedApps\": \"<2 apps>\"", safe);
+        Assert.Contains("\"eyesBlockedApps\": \"<1 apps>\"", safe);   // 0.24 «عيوني»
         Assert.Contains("\"apiToken\": \"<hidden>\"", safe);
         Assert.Contains("\"mindEnabled\": true", safe);
         Assert.Contains("\"play\"", safe);

@@ -156,7 +156,7 @@ public static partial class DiagBundle
                 w.WriteStringValue(e.ValueKind == JsonValueKind.String && e.GetString() is "" ? "" : "<set>");
                 return;
             }
-            if (key == "blockedApps" && e.ValueKind == JsonValueKind.Array) { w.WriteStringValue($"<{e.GetArrayLength()} apps>"); return; }
+            if (key is "blockedApps" or "eyesBlockedApps" && e.ValueKind == JsonValueKind.Array) { w.WriteStringValue($"<{e.GetArrayLength()} apps>"); return; }   // 0.24: «عيوني»'s list too
         }
         switch (e.ValueKind)
         {

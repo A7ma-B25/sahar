@@ -6,7 +6,9 @@ namespace Sahar.Core.Mind;
 /// <see cref="App"/> only with «علّق على شغلك» on and the app not blocked; <see cref="MusicTitle"/> only with the
 /// music learning source on. 0.22 (heart §6): <see cref="Feelings"/> (was the fixed «calm» mood) is her heart in one
 /// line — the strongest two feelings, the mood, the highest need; <see cref="Topic"/> what her heart proposes for an
-/// initiative line (ask | welcome | share | check-in), else null.
+/// initiative line (ask | welcome | share | check-in), else null. 0.24 (Mark I-b): <see cref="Seen"/> — what her eyes saw him
+/// doing, in coarse words («شايفته عم يبرمج من 45 دقيقة»), only on her own initiative turns (which stay local) and only with
+/// «عيوني» on: never a note, a title or anything read off the screen, and never in a turn that may go online.
 /// </summary>
 public sealed record Situation(
     string LocalTime, string Weekday,
@@ -15,4 +17,5 @@ public sealed record Situation(
     string? App = null, int? AppMinutes = null,
     bool MusicPlaying = false, string? MusicTitle = null,
     int ClaudeWorking = 0, int ClaudeWaiting = 0,
-    string? Weather = null, string Battery = "ok", string Feelings = "هادية", int HerLinesToday = 0, string? Topic = null);
+    string? Weather = null, string Battery = "ok", string Feelings = "هادية", int HerLinesToday = 0, string? Topic = null,
+    string? Seen = null);

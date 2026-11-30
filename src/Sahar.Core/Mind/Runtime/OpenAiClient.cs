@@ -185,7 +185,24 @@ public sealed class OpenAiClient : ILlm, IDisposable
             {
                 w.WriteStartObject();
                 w.WriteString("role", m.Role);
-                w.WriteString("content", m.Content);
+                if (m.Png is { Length: > 0 } png)
+                {
+                    // 0.24 her eyes: the text and the picture as parts (OpenAI's image_url with a data URL; llama-server
+                    // with its projector reads it the same way).
+                    w.WriteStartArray("content");
+                    w.WriteStartObject();
+                    w.WriteString("type", "text");
+                    w.WriteString("text", m.Content);
+                    w.WriteEndObject();
+                    w.WriteStartObject();
+                    w.WriteString("type", "image_url");
+                    w.WriteStartObject("image_url");
+                    w.WriteString("url", "data:image/png;base64," + Convert.ToBase64String(png));
+                    w.WriteEndObject();
+                    w.WriteEndObject();
+                    w.WriteEndArray();
+                }
+                else w.WriteString("content", m.Content);
                 w.WriteEndObject();
             }
             w.WriteEndArray();

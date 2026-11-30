@@ -39,6 +39,8 @@ public static class SettingsChanges
         if (a.AllowCapture != b.AllowCapture) list.Add("capture");
         if (a.LinkLevel != b.LinkLevel || a.LinkTryUntil != b.LinkTryUntil) list.Add("link");   // 0.21 «باب Claude»
         if (a.VoiceWake != b.VoiceWake || a.VoiceHotkey != b.VoiceHotkey || a.VoiceMic != b.VoiceMic) list.Add("voice");   // 0.23 «صوتها»
+        if (a.EyesOn != b.EyesOn || a.EyesEveryMinutes != b.EyesEveryMinutes || a.EyesPausedUntil != b.EyesPausedUntil
+            || !SameItems(a.EyesBlockedApps, b.EyesBlockedApps) || a.EyesOnlineModel != b.EyesOnlineModel) list.Add("eyes");   // 0.24 «عيوني»
         return list;
     }
 

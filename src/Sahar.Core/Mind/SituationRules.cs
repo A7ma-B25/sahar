@@ -32,6 +32,8 @@ public sealed record SituationInputs(DateTimeOffset Now)
     /// <summary>0.22: the heart's initiative topic (initiative turns only).</summary>
     public string? Topic { get; init; }
     public int HerLinesToday { get; init; }
+    /// <summary>0.24: <c>Sight.Seen</c> (the engine sets it for her initiative turns only).</summary>
+    public string? Seen { get; init; }
 }
 
 /// <summary>
@@ -60,7 +62,8 @@ public static class SituationRules
             ClaudeWorking: i.ClaudeWorking, ClaudeWaiting: i.ClaudeWaiting,
             Weather: s.WeatherEnabled ? i.Weather : null,
             Battery: !i.HasBattery ? "ok" : i.Charging ? "charging" : i.BatteryPercent < 20 ? "low" : "ok",
-            Feelings: i.Feelings, HerLinesToday: i.HerLinesToday, Topic: i.Topic);
+            Feelings: i.Feelings, HerLinesToday: i.HerLinesToday, Topic: i.Topic,
+            Seen: s.EyesOn ? i.Seen : null);   // 0.24: only with «عيوني» on
     }
 
     private static bool Blocked(SituationInputs i, SaharSettings s)

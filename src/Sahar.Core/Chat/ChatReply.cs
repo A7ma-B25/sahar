@@ -34,6 +34,7 @@ public static class ChatReply
         ChatKind.Move => "هيك؟",
         ChatKind.Prayer when ctx.NextPrayer is { } p => Digits.ToArabicIndic($"{PrayerNames.Arabic(p.Prayer)} بعد {PrayerText.Duration(p.Left)}"),
         ChatKind.Prayer => "ما بعرف مدينتك لسا. خبّرني ياها.",
+        ChatKind.ScreenLook => "خليني شوف… 👀",   // 0.24: her real answer comes once she looked
         ChatKind.Greeting => Greetings[((ctx.Turn % Greetings.Length) + Greetings.Length) % Greetings.Length],
         _ => Learning,
     };

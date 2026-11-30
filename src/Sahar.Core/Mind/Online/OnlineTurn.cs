@@ -79,7 +79,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         foreach (var (p, key) in usable)
         {
             tried++;
-            var messages = OnlinePrompt.Build(PersonaFor(p), onlinePairs, personal, turn.Situation, line, p.PromptCap, link ? null : ToolEvents?.Note());
+            var messages = OnlinePrompt.Build(PersonaFor(p), onlinePairs, personal, turn.Situation is { } sit ? sit with { Seen = null } : null, line, p.PromptCap, link ? null : ToolEvents?.Note());
             string? model = null;
             for (int attempt = 1; attempt <= 2; attempt++)
             {

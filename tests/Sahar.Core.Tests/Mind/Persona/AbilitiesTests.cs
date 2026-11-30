@@ -56,7 +56,7 @@ public sealed class AbilitiesTests : IDisposable
         Assert.DoesNotContain("ألعاب", b);
         Assert.DoesNotContain("رسم صورة", b);         // no media tool
         Assert.DoesNotContain("أدوات مربوطة", b);     // no MCP server
-        Assert.Contains("ما بقدر هلق: أحذف شي (بقلّو وينه وهو بيحذفه)، أبعت رسائل، أشوف الشاشة.", b);   // 0.23
+        Assert.Contains("ما بقدر هلق: أحذف شي (بقلّو وينه وهو بيحذفه)، أبعت رسائل، أشوف الشاشة (إلا ما تشغّل «عيوني» بالإعدادات).", b);   // 0.24: without her eyes
         Assert.Contains("عقلي هلق: محلي", b);
         Assert.StartsWith(Abilities.Open, b);
         Assert.EndsWith(Abilities.Close, b);
@@ -97,7 +97,7 @@ public sealed class AbilitiesTests : IDisposable
         Assert.EndsWith(Abilities.Close, b);
         Assert.Contains("ما بقدر هلق", b);
         Assert.Contains("عقلي هلق", b);
-        Assert.Equal(520, Abilities.MaxChars);   // 0.23: her hands joined the list
+        Assert.Equal(600, Abilities.MaxChars);   // 0.23: her hands joined the list; 0.24: her eyes
     }
 
     /// <summary>0.23: «شو بقدر هلق» names her hands (what she just does, and what asks him every time); deleting stays a can't.</summary>
