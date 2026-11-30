@@ -34,6 +34,9 @@ internal sealed class EarHost : IAsyncDisposable
     private readonly EnergyVad _listenVad = new();
     private readonly object _gate = new();
     private readonly CancellationTokenSource _quit = new();
+    private readonly SemaphoreSlim _feeds = new(1, 1);   // test files one after another, never interleaved
+    private int _pendingFeeds;
+    private bool Feeding => Volatile.Read(ref _pendingFeeds) > 0;
     private string _phase = EarPhase.Off;
     private bool _wakeOn, _checking, _forceWake, _localTest;
     private long _listenSamples;
@@ -272,8 +275,13 @@ internal sealed class EarHost : IAsyncDisposable
         try { samples = Wav.Mono16k(File.ReadAllBytes(path)); }
         catch (IOException) { samples = null; }
         if (samples is null) { MindLog.Write("ear: test file unreadable"); return; }
+        Interlocked.Increment(ref _pendingFeeds);
         _ = Task.Run(async () =>
         {
+            // CI 46415201808: two files fed at once interleaved their chunks (a silence cut his words in two)
+            await _feeds.WaitAsync(_quit.Token);
+            try
+            {
             // a check still running from an earlier file finishes first (its piece is not this file's)
             for (int i = 0; i < 2400 && _checking; i++) await Task.Delay(25);
             lock (_gate)
@@ -290,6 +298,14 @@ internal sealed class EarHost : IAsyncDisposable
             }
             // silence after the file: the last words end, and an ear still listening gives up as with a live mic
             OnAudio(new short[(int)((ListenFor.TotalSeconds + 1) * EnergyVad.Rate)]);
+            // what the file started (a check, his words to Groq) ends before the next file
+            for (int i = 0; i < 2400 && (_checking || _phase == EarPhase.Understanding); i++) await Task.Delay(25);
+            }
+            finally
+            {
+                _feeds.Release();
+                Interlocked.Decrement(ref _pendingFeeds);
+            }
         });
     }
 
@@ -304,7 +320,7 @@ internal sealed class EarHost : IAsyncDisposable
             _whisper.ModelReady ? "done" : _whisper.DownloadState, recs, bytes, words, mics, _key() is not null);
         var json = JsonSerializer.Serialize(s, VoiceJson.Default.VoiceStatus);
         // test mode: the counters a stage checks (never text): wakes, pieces checked, sent to Groq, local text length
-        if (_testMode) json = json[..^1] + FormattableString.Invariant($$$""","test":{"wakes":{{{_wakes}}},"checks":{{{_checks}}},"groq":{{{_groqSent}}},"local":{{{_localHeard}}},"spoken":{{{_voice.Spoken}}}}}""");
+        if (_testMode) json = json[..^1] + FormattableString.Invariant($$$""","test":{"wakes":{{{_wakes}}},"checks":{{{_checks}}},"groq":{{{_groqSent}}},"local":{{{_localHeard}}},"spoken":{{{_voice.Spoken}}},"feeding":{{{(Feeding ? "true" : "false")}}}}}""");
         _send(new MindMsg { T = "voice-status", Data = json });
     }
 

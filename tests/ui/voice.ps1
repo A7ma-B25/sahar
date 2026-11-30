@@ -21,6 +21,10 @@ function Vo-Feed([string]$file, [string]$kind) {
     $path = (Resolve-Path (Join-Path $PSScriptRoot "fixtures\$file")).Path
     Send ('{"type":"cmd","name":"voice-feed","args":{"path":' + ($path | ConvertTo-Json) + ',"kind":"' + $kind + '"}}') | Out-Null
 }
+# CI 46415201808: the next step starts only after the last file was fed and what it started ended.
+function Vo-FeedDone([int]$ms = 120000) {
+    Wait-Until { $s = (Vo-Voice).status; $s -and $s.test -and $s.test.feeding -eq $false } $ms 'the test file was not fed to the end'
+}
 function Vo-Key {
     # A real Ctrl+Space through Windows' input (RegisterHotKey sees it whatever window is in front).
     Add-Type -TypeDefinition 'public static class VoKeys { [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, System.UIntPtr extra); }' -ErrorAction SilentlyContinue
@@ -84,10 +88,13 @@ function Stage-Voice {
             Start-Sleep -Seconds 3
             if ((Vo-Count '/groq/audio/transcriptions') -ne $before) { throw 'his words went to Groq before «سحر»' }
             if ((Vo-Voice).ear -ne 'waiting') { throw "her ear woke without her name: $((Vo-Voice).ear)" }
+            Vo-FeedDone
+            if ((Vo-Count '/groq/audio/transcriptions') -ne $before) { throw 'his words went to Groq before «سحر»' }
         }
         Step 'voice: the bundled whisper.cpp runs the pinned model on this PC (local text came back)' {
             Vo-Feed 'voice-noname.wav' 'wake+local'
             Wait-Until { $s = (Vo-Voice).status; $s -and $s.test.local -ge 0 } 90000 'local whisper gave no text'
+            Vo-FeedDone
             Wait-Until { (Vo-Voice).ear -eq 'waiting' } 60000 'her ear did not go back to waiting'
         }
         Step 'voice: the scene — «سحر» … «افتحي كروم وابحثي عن أسعار اللابتوبات» → her search opens, her reply is spoken' {
@@ -101,6 +108,7 @@ function Stage-Voice {
             $v = Vo-Voice
             if ($v.sentences -lt 1) { throw "no sentence went to her voice: $($v.sentences)" }
             if ((Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Raw) -notmatch 'mind: ran web\.search ok') { throw 'web.search did not run' }
+            Vo-FeedDone
         }
         Step 'voice: the hotkey (a real Ctrl+Space) opens her ear — «عم اسمع» face and ring — and a second press closes it' {
             Wait-Until { (Vo-Voice).ear -eq 'waiting' } 60000 'her ear did not go back to waiting'

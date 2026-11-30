@@ -5,7 +5,7 @@ namespace Sahar.Engine.Render;
 
 /// <summary>
 /// 0.23 «عم اسمع» (spec I-a §1): while her ear listens to him (after «سحر» or the hotkey) a soft green ring breathes around
-/// her, outside the timer's ring; it goes the moment she stops listening. Still with reduced motion (no breathing).
+/// her, just inside the timer's ring; it goes the moment she stops listening. Still with reduced motion (no breathing).
 /// </summary>
 internal sealed class ListenRing(SaharVisual v, Func<bool> reduced)
 {
@@ -20,13 +20,14 @@ internal sealed class ListenRing(SaharVisual v, Func<bool> reduced)
         var c = v.Root.Compositor;
         var units = SaharVisual.BodyUnits;
         var centre = new Vector2(units.X + units.Width / 2, units.Y + units.Height / 2) * v.Scale;
-        float radius = units.Width / 2 * v.Scale + 16 * v.DpiScale;
+        // inside her canvas (CI 46415201808: a ring further out was cut off by the overlay), just inside the timer's ring
+        float radius = units.Width / 2 * v.Scale + 5 * v.DpiScale;
         var g = c.CreateEllipseGeometry();
         g.Center = centre;
         g.Radius = new Vector2(radius);
         var s = c.CreateSpriteShape(g);
         s.StrokeBrush = c.CreateColorBrush(Colour);
-        s.StrokeThickness = 3 * v.DpiScale;
+        s.StrokeThickness = 2.5f * v.DpiScale;
         _ring = c.CreateShapeVisual();
         _ring.Size = v.Root.Size;
         _ring.Shapes.Add(s);
