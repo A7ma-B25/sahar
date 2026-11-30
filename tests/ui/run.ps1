@@ -1776,7 +1776,8 @@ function Stage-Menu {
     Step 'when it ends she shows it and a poke dismisses it' {
         Send '{"type":"cmd","name":"timer","args":{"seconds":"3"}}' | Out-Null
         Wait-State { param($st) $st.expression -eq 'timer-done' } 6000 'timer-done face' | Out-Null
-        Wait-State { param($st) $st.motion -eq 'Attention' } 2500 'her attention move' | Out-Null
+        # 0.25: the end of a timer may ring her bell (#86), and beside a window she knocks (#57) half the time instead of Attention.
+        Wait-State { param($st) $st.motion -in 'Attention', 'TapWindow', 'RingBell' } 2500 'her attention move (or her bell, or a knock)' | Out-Null
         Start-Sleep -Seconds 4
         if ((Kv 'debug-timer').running -ne 'false') { throw 'timer still running after it ended' }
         $c = Body-Centre
