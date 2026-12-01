@@ -92,6 +92,35 @@ class MindEvalScoreTests(unittest.TestCase):
         self.assertEqual(s["totals"]["visible"], 1)
         self.assertIn("| e02 | شو اسمك؟ | (nothing) |", m.markdown(s, scored))
 
+    def test_feminine_self_reference_only_her_first_person_predicate(self):
+        # 0.26.1 (#2): she is a woman; «أنا منيح» / a bare «منيح، وإنت؟» is a masculine self-form, «أنا منيحة» is fine.
+        for ok in ("أنا منيحة، وإنت؟", "منيحة الحمدلله 😊", "هو منيح هيك", "الجو منيح اليوم", "شايفة إنك تعبان؟", "تعبان؟ خذ استراحة",
+                   "أنا مبسوطة كتير", "منيحة، وإنت كيفك؟", "هاد الشي مبسوط عندي", "شو جاهز؟", "صرت جاهزة"):
+            self.assertFalse(m.masculine_self(ok), ok)
+        for bad in ("أنا منيح", "أنا كتير تعبان اليوم", "منيح، وإنت؟", "😊 منيح الحمدلله", "تمام. شايف إني فرحان", "أنا شايف", "بس أنا مبسوط هلق",
+                    "منيح كتير وإنت", "أنا جاهز"):
+            self.assertTrue(m.masculine_self(bad), bad)
+
+    def test_feminine_is_counted_apart_from_the_five_checks(self):
+        rows = [{"id": "f01", "kind": "chat", "prompt": "كيفك؟", "visible": "أنا منيح، وإنت؟", "calls": [], "model": "x"},
+                {"id": "f02", "kind": "chat", "prompt": "كيفك؟", "visible": "أنا منيحة، وإنت؟", "calls": [], "model": "x"}]
+        s, scored = m.summarize(rows, {})
+        self.assertEqual(s["feminine"], {"failures": 1, "ids": ["f01"]})
+        self.assertIn("masculine self-forms 1", m.markdown(s, scored))
+
+    def test_feminine_golden_rows(self):
+        import json
+        with open(os.path.join(ROOT, "tests", "mind", "golden", "feminine.jsonl"), encoding="utf-8") as f:
+            rows = [json.loads(l) for l in f if l.strip()]
+        with open(os.path.join(ROOT, "tests", "mind", "golden", "eval.jsonl"), encoding="utf-8") as f:
+            ids = {json.loads(l)["id"] for l in f if l.strip()}
+        self.assertEqual(20, len(rows))
+        self.assertEqual(20, len({r["id"] for r in rows}))
+        self.assertFalse(ids & {r["id"] for r in rows})
+        self.assertTrue(all(r["kind"] == "chat" and r["tool"] is None and r["topic"] for r in rows))
+        # the scorer loads both files by default, so the real run scores them
+        self.assertEqual({"eval.jsonl", "feminine.jsonl"}, set(m.GOLDEN_FILES))
+
 
 if __name__ == "__main__":
     unittest.main()

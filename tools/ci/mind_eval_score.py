@@ -2,7 +2,7 @@
 whether the fast path took it) on five checks — visible, right tool, Syrian, short, on topic — and prints a Markdown
 summary (for the job summary and the artifact). Test data only: golden prompts and her replies, never his.
 
-    python -I tools/ci/mind_eval_score.py artifacts/ui/mind-eval.jsonl [--golden tests/mind/golden/eval.jsonl] [--json out.json] [--md out.md]
+    python -I tools/ci/mind_eval_score.py artifacts/ui/mind-eval.jsonl [--golden one.jsonl (default: eval.jsonl + feminine.jsonl)] [--json out.json] [--md out.md]
 
 The Syrian check mirrors Core's DialectScore word lists (test_mind_eval_score keeps them equal).
 """
@@ -19,6 +19,16 @@ FALLBACKS = ["ما فهمت عليك منيح", "عم فكّر كتير", "ما 
 # What the chat parser runs itself (no brain turn): a fast-path line counts as the right tool for these.
 FAST = {"timer.start", "timer.cancel", "note.save", "hush.on", "hush.off", "sleep.hide", "game.start", "move.play"}
 SHORT = 120
+GOLDEN_FILES = ["eval.jsonl", "feminine.jsonl"]   # tests/mind/golden/: the scorer and tests/ui/mind-eval.ps1 read both
+
+# 0.26.1 (#2): she is a woman. Masculine self-forms (feminine «منيحة» etc. never match: the ending is part of the word).
+# Only HER first-person predicate counts: «أنا/إني (+ one adverb) <form>», or the form opening a sentence as an answer
+# («منيح، وإنت؟»). «هو منيح», «الجو منيح» and a question to him («تعبان؟») are not hers.
+MASCULINE = ["منيح", "شايف", "تعبان", "فرحان", "مبسوط", "جاهز"]
+_ADVERB = "(?:كتير|هلق|والله|بس|دايما|الحمدلله|اليوم)"
+_FORM = "(?:" + "|".join(MASCULINE) + ")"
+_SELF = re.compile(r"(?<!\w)(?:انا|اني)\s+(?:" + _ADVERB + r"\s+)?" + _FORM + r"(?!\w)")
+_OPENING = re.compile(r"(?:^|[.!؟?،,؛:\n])[^\w.!؟?،,؛:]*" + _FORM + r"(?=\s*(?:$|[،,.!…:]|\s(?:و?انت|الحمدلله|كتير|هلق|والله|شكرا|بس|اني)(?!\w)))")
 
 _DIACRITICS = re.compile("[ً-ٰٟـ]")
 
@@ -52,6 +62,12 @@ def syrian(text):
         return False
     w = words(t)
     return any(normalize(s) in w for s in SYRIAN) and not any(normalize(m) in w for m in MSA)
+
+
+def masculine_self(text):
+    """True when her line puts herself in the masculine («أنا منيح», or «منيح، وإنت؟» as the answer)."""
+    t = normalize(text)
+    return bool(_SELF.search(t) or _OPENING.search(t))
 
 
 def fallback(text):
@@ -110,10 +126,12 @@ def summarize(rows, golden_by_id):
     for r in rows:
         c = score(r, golden_by_id.get(r.get("id")))
         scored.append((r, c))
+    bad = [r for r, _ in scored if masculine_self(her_line(r))]
     names = ["visible", "tool", "syrian", "short", "topic"]
     totals = {n: sum(1 for _, c in scored if c[n]) for n in names}
     points = sum(totals.values())
     out = {"rows": len(scored), "totals": totals, "score": round(100 * points / (5 * len(scored)), 1) if scored else 0.0,
+           "feminine": {"failures": len(bad), "ids": [r.get("id") for r in bad]},
            "fallbacks": sum(1 for r, _ in scored if fallback(her_line(r))), "model": rows[0].get("model") if rows else None}
     return out, scored
 
@@ -121,7 +139,8 @@ def summarize(rows, golden_by_id):
 def markdown(summary, scored):
     lines = [f"### mind-eval — {summary['model']}: {summary['score']} %", "",
              f"{summary['rows']} lines · visible {summary['totals']['visible']} · right tool {summary['totals']['tool']} · Syrian {summary['totals']['syrian']}"
-             f" · short {summary['totals']['short']} · on topic {summary['totals']['topic']} · fallback lines {summary['fallbacks']}", "",
+             f" · short {summary['totals']['short']} · on topic {summary['totals']['topic']} · fallback lines {summary['fallbacks']}"
+             f" · masculine self-forms {summary['feminine']['failures']} (must be 0)", "",
              "| id | prompt | visible reply | calls | ✓ |", "|---|---|---|---|---|"]
     for r, c in scored:
         ok = "".join(k[0].upper() if v else "·" for k, v in c.items())
@@ -135,11 +154,13 @@ def main(argv):
     if not argv:
         raise SystemExit(__doc__)
     path = argv[0]
-    golden_path = argv[argv.index("--golden") + 1] if "--golden" in argv else "tests/mind/golden/eval.jsonl"
+    paths = [argv[argv.index("--golden") + 1]] if "--golden" in argv else ["tests/mind/golden/" + n for n in GOLDEN_FILES]
     with open(path, encoding="utf-8-sig") as f:
         rows = [json.loads(l) for l in f if l.strip()]
-    with open(golden_path, encoding="utf-8") as f:
-        golden = {g["id"]: g for g in (json.loads(l) for l in f if l.strip())}
+    golden = {}
+    for golden_path in paths:
+        with open(golden_path, encoding="utf-8") as f:
+            golden.update({g["id"]: g for g in (json.loads(l) for l in f if l.strip())})
     summary, scored = summarize(rows, golden)
     if "--json" in argv:
         with open(argv[argv.index("--json") + 1], "w", encoding="utf-8") as f:

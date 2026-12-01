@@ -15,7 +15,7 @@ function Stage-MindEval {
     $model = Join-Path $root "artifacts\mind\eval-model\$($pin.file)"
     $budget = if ($env:SAHAR_EVAL_BUDGET_S) { [int]$env:SAHAR_EVAL_BUDGET_S } else { 240 }
     $only = if ($env:SAHAR_EVAL_ONLY) { @($env:SAHAR_EVAL_ONLY -split ',') } else { @() }
-    $rows = @(Get-Content (Join-Path $root 'tests\mind\golden\eval.jsonl') -Encoding utf8 | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json } |
+    $rows = @(@('eval.jsonl', 'feminine.jsonl') | ForEach-Object { Get-Content (Join-Path $root "tests\mind\golden\$_") -Encoding utf8 } | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json } |
         Where-Object { $only.Count -eq 0 -or $only -contains $_.id })
     $home0 = Join-Path $env:TEMP ("sahar-eval-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path (Join-Path $home0 'models') | Out-Null

@@ -128,6 +128,7 @@ public sealed class PersonaTests : IDisposable
             Assert.True(him.IndexOf(rule, StringComparison.Ordinal) > him.IndexOf("القهوة", StringComparison.Ordinal), rule);
         }
         Assert.Contains("بصيغة المذكّر", him);
+        foreach (var t in new[] { him, her }) Assert.Contains("إنتِ بنت: احكي عن حالك دايماً بالمؤنّث (منيحة، شايفة، تعبانة، فرحانة، مبسوطة، خلّصت)", t);   // 0.26.1: fixed, so his persona cannot drop it
         Assert.Contains("سامر", him);
         Assert.Contains("بصيغة المؤنّث", her);
     }

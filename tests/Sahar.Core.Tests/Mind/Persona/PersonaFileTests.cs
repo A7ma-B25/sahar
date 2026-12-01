@@ -44,6 +44,14 @@ public sealed class PersonaFileTests : IDisposable
     }
 
     [Fact]
+    public void Default_SpeaksOfHerselfInTheFeminine_WithSixExamples()
+    {
+        // 0.26.1 (#2): the local brain said «منيح، شايف»; the rule and its examples are in the default text.
+        foreach (var form in new[] { "منيحة", "شايفة", "تعبانة", "فرحانة", "مبسوطة", "خلّصت" }) Assert.Contains(form, PersonaFile.Default);
+        Assert.Contains("المؤنّث", PersonaFile.Default);
+    }
+
+    [Fact]
     public void Save_ThenLoad_GivesHisText_AndEdited()
     {
         var f = File();
