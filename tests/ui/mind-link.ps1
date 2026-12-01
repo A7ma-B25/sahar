@@ -354,7 +354,7 @@ function Stage-MindLink {
             foreach ($ev in 'link.chat', 'dnd', 'dnd.off') { if ($why -notmatch "(^| )$([regex]::Escape($ev))@") { throw "the door's $ev is not in «ليش؟»: $why" } }
             if ($r[4].text -match 'SENTINEL|شو حاسة') { throw 'a text reached her heart' }
             # A feeling strong enough for her face (the door posts no raw event): heart-post, then the face rests on her.
-            Kva 'heart-test' '{"on":"true"}' | Out-Null
+            Kva 'heart-test' '{"on":"true","hold_ms":"300"}' | Out-Null
             foreach ($n in 1..3) { Kva 'heart-post' '{"name":"played"}' | Out-Null }
             Wait-Until { $k = Kv 'heart'; $k.dominant -eq 'joy' -and $k.expression -in @('laughing','singing') -and $k.brain -eq 'idle' } 12000 'the joy face did not rest on her'
             $k = Kv 'heart'

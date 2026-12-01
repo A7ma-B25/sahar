@@ -57,7 +57,10 @@ internal sealed unsafe class LifeDirector : IDisposable
     private readonly HeartEngine _heart;
     private readonly string _heartPath;
     private string? _heartFace;
-    private readonly FaceHold _faceHold = new();
+    private FaceHold _faceHold = new();
+    /// <summary>Test mode only (the test pipe's «heart-test»): a short face hold so a stage sees faces follow the heart;
+    /// production keeps 60 s / 15%.</summary>
+    public void SetFaceHoldForTest(TimeSpan hold) => _faceHold = new FaceHold(hold, 0.15f);
     private (Sahar.Core.Art.Mood? Mood, float Amount) _tint;
     private bool _quranWas, _adhanWas;
 

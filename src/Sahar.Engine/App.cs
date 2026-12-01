@@ -1187,6 +1187,9 @@ internal sealed unsafe class App
             pipe.Register("heart", _ => new PipeReply(true, HeartTestLine(lifeDirector, sahar, _state.Expression, director)));
             pipe.Register("heart-test", r =>
             {
+                // 0.26.1: the face holds a feeling 60 s; a stage may shorten it (this pipe exists in test mode only).
+                if (int.TryParse(r.Args?.GetValueOrDefault("hold_ms"), NumberStyles.None, CultureInfo.InvariantCulture, out var holdMs) && holdMs is >= 0 and <= 60000)
+                    lifeDirector.SetFaceHoldForTest(TimeSpan.FromMilliseconds(holdMs));
                 lifeDirector.HeartShown = r.Args?.GetValueOrDefault("on") != "false";
                 lifeDirector.ShowHeart();
                 return new PipeReply(true, HeartTestLine(lifeDirector, sahar, _state.Expression, director));

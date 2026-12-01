@@ -6101,7 +6101,7 @@ function Stage-Persona {
             Remove-Item $heartFile -ErrorAction SilentlyContinue
             Write-Settings '{ "helloDone": true }'
             Start-Engine
-            Kva 'heart-test' '{"on":"true"}' | Out-Null
+            Kva 'heart-test' '{"on":"true","hold_ms":"300"}' | Out-Null
             Post 'celebrate' | Out-Null
             foreach ($n in 'talked', 'played', 'task.done', 'poked') { Kva 'heart-post' ('{"name":"' + $n + '"}') | Out-Null }
             $k = Kv 'heart'
