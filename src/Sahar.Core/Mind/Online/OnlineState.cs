@@ -23,6 +23,7 @@ public sealed class OnlineState(ISecretBox box, Func<DateTimeOffset> now)
     private bool _told;
     private readonly HashSet<string> _toldFor = [];
     private readonly HashSet<string> _bad = [];
+    private readonly Dictionary<string, string> _restCode = [];
     private readonly Dictionary<string, Entry> _p = [];
     private readonly Dictionary<string, DateTimeOffset> _cool = [];
     private bool _offline, _backPending;
@@ -112,13 +113,18 @@ public sealed class OnlineState(ISecretBox box, Func<DateTimeOffset> now)
     {
         if (code == OnlineErrors.KeyBad) { lock (_gate) _bad.Add(provider); return; }
         if (code == OnlineErrors.Quota && retryAfter is > 0) { Cool(provider, retryAfter); return; }
-        if (OnlinePolicy.RestFor(code, now()) is { } rest) Cool(provider, rest);
+        if (OnlinePolicy.RestFor(code, now()) is { } rest) { Cool(provider, rest); lock (_gate) _restCode[provider] = code; }
     }
 
-    /// <summary>His key for this provider changed or just tested fine: its rest (blocked, bad key) ends now.</summary>
+    /// <summary>His key for this provider changed or just tested fine: a bad-key or blocked rest ends now. A daily-quota
+    /// or server rest stays (a new key does not give back the day's requests).</summary>
     public void KeyChanged(string provider)
     {
-        lock (_gate) { _bad.Remove(provider); _cool.Remove(provider); }
+        lock (_gate)
+        {
+            _bad.Remove(provider);
+            if (_restCode.TryGetValue(provider, out var c) && c == OnlineErrors.Blocked) { _cool.Remove(provider); _restCode.Remove(provider); }
+        }
     }
 
     private bool KeyIsBad(string provider) { lock (_gate) return _bad.Contains(provider); }

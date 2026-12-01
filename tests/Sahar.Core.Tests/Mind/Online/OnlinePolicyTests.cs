@@ -68,4 +68,16 @@ public sealed class OnlinePolicyTests
         now = Evening.AddHours(3);   // next day
         Assert.True(s.TellOnce(OnlineErrors.Blocked));
     }
+
+    [Fact]
+    public void KeyChanged_EndsBlocked_ButNotTheDaysQuotaRest()
+    {
+        var s = new OnlineState(new MemBox(), () => Evening);
+        s.Rest("groq", OnlineErrors.Blocked, null);
+        s.Rest("openrouter", OnlineErrors.Quota, null);
+        s.KeyChanged("groq");
+        s.KeyChanged("openrouter");
+        Assert.True(s.Usable("groq"));
+        Assert.False(s.Usable("openrouter"));
+    }
 }

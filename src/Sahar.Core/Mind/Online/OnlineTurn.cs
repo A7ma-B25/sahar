@@ -66,7 +66,9 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         }
         if (chain.Count == 0 || state.Offline) return new(false, null, null, null, 0, 0, 0);
         var usable = chain.Where(c => state.Usable(c.P.Id)).ToList();
-        if (usable.Count == 0) return new(false, null, OnlineErrors.Quota, AllOut(chain) && state.TellOnce() ? ToldLine : null, 0, 0, 0);
+        // 0.26.1: a provider whose day is over by its own numbers is told once a day too (never a silent switch).
+        string? restReason = chain.Any(c => state.Exhausted(c.P.Id)) ? OnlineErrors.Quota : null;
+        if (usable.Count == 0) return new(false, null, OnlineErrors.Quota, FailLine(chain, restReason), 0, 0, 0);
         io.Send(new MindMsg { T = "state", Id = id, Phase = "thinking" });
         bool link = turn.Link == true;   // 0.21: the link conversation: nothing of his in, nothing kept
         // 0.22: her real abilities (the engine's tools and, for his own lines, the Mind's), named per provider below.
@@ -81,7 +83,6 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         cap.CancelAfter(FirstWordCap);
         bool firstWord = false;
         string? last = null;
-        string? restLine = null;   // 0.26.1: the first 403/429 rest of this turn, told once a day
         bool spoke = false;
         // 0.17.2: "no internet" needs every provider that could answer (not out for today) tried and unreachable.
         bool everyoneTried = chain.Where(c => !state.Exhausted(c.P.Id)).All(c => usable.Any(u => u.P.Id == c.P.Id));
@@ -116,9 +117,11 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                     var said = reply.Text.Trim();
                     if (said.Length == 0) { last = OnlineErrors.BadOutput; Log?.Invoke($"{p.Id} {last}"); break; }
                     var guarded = Guard(said, english);
+                    // 0.26.1: the rest's line goes BEFORE the final say (the engine drops a note after its turn ended).
+                    if (TakeRestLine(restReason) is { } told) io.Send(new MindMsg { T = "say", Id = id, Text = told, Final = false, Kind = "note", Brain = "local" });
                     io.Send(new MindMsg { T = "say", Id = id, Text = guarded.Text, Mood = guarded.Mood, Final = true, Brain = "online" });
                     if (!link) history.Add(line, guarded.Text ?? said, "online");
-                    return new(true, p.Id, null, restLine, first < 0 ? (int)sw.ElapsedMilliseconds : first, (int)sw.ElapsedMilliseconds, reply.OutputTokens);
+                    return new(true, p.Id, null, null, first < 0 ? (int)sw.ElapsedMilliseconds : first, (int)sw.ElapsedMilliseconds, reply.OutputTokens);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested && cap.IsCancellationRequested)
                 {
@@ -164,18 +167,14 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                         await Delay(wait, ct);
                         continue;
                     }
-                    if (e.Code == OnlineErrors.Quota && state.Exhausted(p.Id)) { }   // its own daily numbers already say so
-                    else
-                    {
-                        state.Rest(p.Id, e.Code, rate?.RetryAfterS);
-                        restLine ??= RestLine(p.Id, e.Code, rate?.RetryAfterS);
-                    }
+                    if (!(e.Code == OnlineErrors.Quota && state.Exhausted(p.Id))) state.Rest(p.Id, e.Code, rate?.RetryAfterS);   // exhausted: already out by its own numbers
+                    restReason ??= RestReason(p.Id, e.Code, rate?.RetryAfterS, state.Exhausted(p.Id));
                     break;
                 }
             }
         }
         bool offline = tried > 0 && unreachable == tried && everyoneTried;
-        string? note = offline ? Rest() : AllOut(chain) && state.TellOnce() ? ToldLine : restLine;
+        string? note = offline ? Rest() : FailLine(chain, restReason);
         return new(false, null, last, note, 0, (int)sw.ElapsedMilliseconds, 0);
 
         void Wipe()
@@ -186,12 +185,29 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         }
     }
 
-    /// <summary>The line for a rest that was just applied, once a day per reason: 403 names Groq (the only blocked one he has
-    /// met); a 429 with its own Retry-After is a short limit and says nothing.</summary>
-    private string? RestLine(string provider, string code, double? retryAfter) => code switch
+    /// <summary>Which told-once reason (if any) a failure calls for: 403 names Groq (the only blocked one he has met); a
+    /// daily 429 (no Retry-After of its own, or the provider's day is over by its numbers) is the quota line.</summary>
+    private static string? RestReason(string provider, string code, double? retryAfter, bool exhausted) => code switch
     {
-        OnlineErrors.Blocked when provider == ProviderProfiles.GroqId && state.TellOnce(code) => BlockedLine,
-        OnlineErrors.Quota when retryAfter is not > 0 && state.TellOnce(code) => QuotaLine,
+        OnlineErrors.Blocked when provider == ProviderProfiles.GroqId => OnlineErrors.Blocked,
+        OnlineErrors.Quota when exhausted || retryAfter is not > 0 => OnlineErrors.Quota,
+        _ => null,
+    };
+
+    /// <summary>The line for a turn nobody answered: «all out for today» when every provider is out (it already says what the
+    /// quota line says, so that day's quota flag is spent with it), else the rest's own line.</summary>
+    private string? FailLine(IReadOnlyList<(ProviderProfile P, string Key)> chain, string? reason)
+    {
+        if (!AllOut(chain)) return TakeRestLine(reason);
+        state.TellOnce(OnlineErrors.Quota);
+        return state.TellOnce() ? ToldLine : null;
+    }
+
+    /// <summary>The line for a reason, consuming its once-a-day flag only now, when the caller is about to say it.</summary>
+    private string? TakeRestLine(string? reason) => reason switch
+    {
+        OnlineErrors.Blocked when state.TellOnce(reason) => BlockedLine,
+        OnlineErrors.Quota when state.TellOnce(reason) => QuotaLine,
         _ => null,
     };
 

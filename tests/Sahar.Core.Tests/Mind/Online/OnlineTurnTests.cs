@@ -97,13 +97,18 @@ public sealed class OnlineTurnTests
         Fail("groq", "blocked");
         Say("openrouter", "تمام");
         Say("openrouter", "تاني");
-        var r = await Turn().RunAsync(Line("سؤال"), Hello, Chain("groq", "openrouter"), new FakeIO(), default);
+        var io = new FakeIO();
+        var r = await Turn().RunAsync(Line("سؤال"), Hello, Chain("groq", "openrouter"), io, default);
         Assert.Equal("openrouter", r.Provider);
-        Assert.Equal(OnlineTurn.BlockedLine, r.Note);
+        var says = io.Of("say").ToList();   // the note comes BEFORE the final say (the engine drops one after its turn ended)
+        Assert.Equal(2, says.Count);
+        Assert.Equal((OnlineTurn.BlockedLine, "note", false), (says[0].Text, says[0].Kind, says[0].Final));
+        Assert.True(says[1].Final);
         Assert.Equal("Groq محجوب من عندك بلا VPN، عم كمّل بغيره", OnlineTurn.BlockedLine);
         Assert.False(State.Usable("groq"));
         var again = await Turn().RunAsync(Line("سؤال"), Hello, Chain("groq", "openrouter"), new FakeIO(), default);
         Assert.Equal("openrouter", again.Provider);
+        Assert.Single(again.Provider is null ? [] : new[] { again.Provider });
         Assert.Null(again.Note);   // told once; groq is not even asked
         Assert.Equal(1, State.Usage("groq").Used);
     }
@@ -121,6 +126,33 @@ public sealed class OnlineTurnTests
         var again = await Turn().RunAsync(Line("سؤال"), Hello, Chain("openrouter"), new FakeIO(), default);
         Assert.False(again.Answered);
         Assert.Null(again.Note);
+    }
+
+    [Fact]
+    public async Task ExhaustedGroq_OpenRouterAnswers_QuotaLineToldOnce_BeforeTheAnswer()
+    {
+        State.Exhaust("groq");
+        Say("openrouter", "تمام");
+        Say("openrouter", "تاني");
+        var io = new FakeIO();
+        await Turn().RunAsync(Line("سؤال"), Hello, Chain("groq", "openrouter"), io, default);
+        var says = io.Of("say").ToList();
+        Assert.Equal(OnlineTurn.QuotaLine, says[0].Text);
+        Assert.True(says[^1].Final);
+        var io2 = new FakeIO();
+        await Turn().RunAsync(Line("سؤال"), Hello, Chain("groq", "openrouter"), io2, default);
+        Assert.Single(io2.Of("say"));   // told once a day
+    }
+
+    [Fact]
+    public async Task Blocked_NotGroq_RestsSilently()
+    {
+        Fail("openrouter", "blocked");
+        var io = new FakeIO();
+        var r = await Turn().RunAsync(Line("سؤال"), Hello, Chain("openrouter"), io, default);
+        Assert.Null(r.Note);
+        Assert.False(State.Usable("openrouter"));
+        Assert.True(State.TellOnce(OnlineErrors.Blocked));   // nothing was spent
     }
 
     [Fact]

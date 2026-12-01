@@ -217,9 +217,9 @@ internal sealed class MindHost : ITurnIO
                         _online.SendStatus();
                         if (_online.State.Offline) _online.Probe(_quit.Token);   // 0.26: offline until a probe reaches one
                         if (o.Provider == ProviderProfiles.OpenRouterId) _ = _online.RefreshOpenRouterAsync(_quit.Token).ContinueWith(_ => _online.SendStatus(), TaskScheduler.Default);
-                        // Out for today, blocked (403), or no internet: she says so once (0.26.1: also after an answer by another provider).
+                        if (o.Answered) return;   // 0.26.1: a rest's line was already sent by the turn, before the answer
+                        // Out for today, blocked (403), or no internet: she says so once, then her local brain answers.
                         if (o.Note is { } note) Send(new MindMsg { T = "say", Id = id, Text = note, Final = false, Kind = "note", Brain = "local" });
-                        if (o.Answered) return;
                     }
                 }
                 // 0.17 review: the chat window takes long text for the online brain; her small local brain gets its start.
