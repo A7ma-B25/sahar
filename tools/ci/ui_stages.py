@@ -70,10 +70,13 @@ RULES = [
     ("tests/ui/journal.ps1", ["journal"]),
     ("src/Sahar.Core/Mind/Life/", ["mind", "journal"]),
     ("src/Sahar.Engine/Mind/MindEngine.Life.cs", ["journal"]),
-    # 0.27 «جارفيس»: research handed to Hermes (the fake Hermes and the stage; the job loop in Core).
+    # 0.27 «جارفيس»: research handed to Hermes (the fake Hermes and the stage; the job loop in Core; its Mind host and the
+    # engine's job side — before her brain's wider prefixes: the first match decides).
     ("tests/ui/jarvis.ps1", ["jarvis"]),
     ("tests/ui/fake_hermes.py", ["jarvis"]),
     ("src/Sahar.Core/Jobs/", ["jarvis"]),
+    ("src/Sahar.Mind/Hermes/", ["jarvis"]),
+    ("src/Sahar.Engine/Mind/MindEngine.Jobs.cs", ["jarvis"]),
     ("tests/ui/voice.ps1", ["voice"]),
     ("tests/ui/fixtures/", ["voice"]),
     ("src/Sahar.Mind/Voice/", ["voice"]),

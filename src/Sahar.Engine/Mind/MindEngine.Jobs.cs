@@ -102,6 +102,8 @@ internal sealed partial class MindEngine
             _bootResume.IsRepeating = false;
             _bootResume.Tick += (_, _) => Safe(() =>
             {
+                // review minor: checked again when it fires (he may have turned «هيرمز» or her mind off in those 3 s)
+                if (!JobsPending.WakeAtBoot(Settings(), Sahar.Core.Mind.MindPaths.Jobs)) { Log.Write("mind: research pending at boot, not now"); return; }
                 bool sent = Send(new MindMsg { T = "job-op", Op = "resume" });
                 Log.Write($"mind: research pending at boot, {(sent ? "her mind woken" : "no mind")}");
             });

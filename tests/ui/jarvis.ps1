@@ -52,12 +52,15 @@ function Jv-ChatOpen {
     Send '{"type":"cmd","name":"chat-open","args":{"fresh":"true"}}' | Out-Null
     Wait-Surface 'chat' | Out-Null
 }
-# His line in the chat window; returns the job research.start queued.
+# His line in the chat window; returns the job research.start queued. CI round 1: a function's one-item array comes back as
+# the item itself, and a string indexed with [-1] is its last letter («6») — so every read is wrapped in @() again.
 function Jv-Ask {
-    $before = (Jv-Queued).Count
+    $before = @(Jv-Queued).Count
     Window-Line $script:jvQuestion
-    Wait-Until { (Jv-Queued).Count -gt $before } 20000 "research.start queued nothing: $(([regex]::Matches((Jv-MindLog), '(turn|tool): [^\r\n]*') | Select-Object -Last 4 | ForEach-Object Value) -join '; ')"
-    (Jv-Queued)[-1]
+    Wait-Until { @(Jv-Queued).Count -gt $before } 20000 "research.start queued nothing: $(([regex]::Matches((Jv-MindLog), '(turn|tool): [^\r\n]*') | Select-Object -Last 4 | ForEach-Object Value) -join '; ')"
+    $id = [string]@(Jv-Queued)[-1]
+    if ($id -notmatch '^[0-9a-f]{12}$') { throw "not a job id: '$id'" }
+    $id
 }
 # A value the chat page computes (JSON.stringify(...) in, the value out).
 function Jv-ChatJs([string]$code) {
@@ -102,7 +105,12 @@ function Stage-Jarvis {
     $script:jvHome = Join-Path $env:TEMP ("sahar-jarvis-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path (Join-Path $jvHome 'models') | Out-Null
     $script:lkHome = $jvHome   # mind-link.ps1's Lk-Calls keeps its call files here
-    $script:jvPagePort = Get-Random -Minimum 20000 -Maximum 40000
+    $script:jvPagePort = 0
+    for ($try = 0; $try -lt 20 -and -not $script:jvPagePort; $try++) {   # review minor: a random port that is free now
+        $p = Get-Random -Minimum 20000 -Maximum 40000
+        $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $p)
+        try { $probe.Start(); $script:jvPagePort = $p } catch { } finally { $probe.Stop() }
+    }
     $script:jvCertPem = Join-Path $jvHome 'page-cert.pem'
     $script:jvKeyPem = Join-Path $jvHome 'page-key.pem'
     $script:jvFake = $null
@@ -194,6 +202,8 @@ function Stage-Jarvis {
             Wait-Until { (Js "!!document.getElementById('jb-row-$jvMain')") -eq 'true' } 10000 "«شغلي» does not list the job: $(SText '#jb-list')"
             if ((SText "#jb-state-$jvMain") -ne 'عم تشتغل') { throw "state on «شغلي»: $(SText "#jb-state-$jvMain")" }
             if ((SText "#jb-steps-$jvMain") -ne 'خطوات: 2') { throw "steps on «شغلي»: $(SText "#jb-steps-$jvMain")" }
+            $used = [int](Jv-Job $jvMain).used   # spec §1.3 «كم طلب انصرف»: settled at the attempt's end, so 0 while it runs
+            if ((SText "#jb-req-$jvMain") -ne "طلبات: $used") { throw "requests on «شغلي»: $(SText "#jb-req-$jvMain") (the job says $used)" }
             if ((SText "#jb-q-$jvMain") -notmatch 'سنجابميك') { throw 'his question is not on his page' }
             foreach ($b in "jb-stop-$jvMain", "jb-finish-$jvMain") { if ((Js "!!document.getElementById('$b')") -ne 'true') { throw "no $b" } }
             foreach ($theme in 'light', 'dark') {
@@ -339,6 +349,14 @@ function Stage-Jarvis {
             Jv-WaitState $id 'stopped' 10000 'the job is not stopped'
             if ((Jv-Job $id).error -ne 'killed') { throw "error: $((Jv-Job $id).error)" }
             Wait-Until { (Jv-HerCount 'وقّفت البحث\.') -ge 1 } 5000 'no «وقّفت البحث.» line'
+            # nothing new starts while it is off: no run, the job stays stopped, and research.start is not offered to his line
+            $runs = @((Jv-Stats).runs).Count
+            $queued = @(Jv-Queued).Count
+            Window-Line $jvQuestion
+            Start-Sleep -Seconds 4
+            if (@((Jv-Stats).runs).Count -ne $runs) { throw 'a run started with «هيرمز» off' }
+            if (@(Jv-Queued).Count -ne $queued) { throw 'a job was queued with «هيرمز» off' }
+            if ((Jv-Job $id).state -ne 'stopped') { throw "the stopped job moved: $((Jv-Job $id).state)" }
             SClick '#hm-switch'
             Wait-Settings '"hermesEnabled"\s*:\s*true' 5000 'the switch did not come back on'
             Stop-SettingsApp
@@ -396,7 +414,10 @@ function Stage-Jarvis {
         }
         Step 'jarvis §11: her mind asleep — «شغلي» says so plainly (never «no jobs»), and opening it does not wake her' {
             if (Test-Path (Join-Path $jvHome 'jobs\pending')) { throw 'the pending marker stayed with every job finished' }
+            $woken = Jv-Count (Jv-Log) 'mind: research pending at boot'
             Jv-Restart -NoWake   # no marker: no Mind at boot
+            Start-Sleep -Seconds 5   # past the engine's 3 s boot check
+            if ((Jv-Count (Jv-Log) 'mind: research pending at boot') -ne $woken) { throw 'the engine woke her Mind at boot with no job pending' }
             Start-SettingsApp | Out-Null
             SNav 'jobs'
             Wait-Until { (Js "!!document.getElementById('jb-mind-off')") -eq 'true' } 10000 "no «mind off» line: $(SText '#jb-list')"
@@ -460,8 +481,9 @@ function Stage-Jarvis {
                 $store.Certificates.Find('FindByThumbprint', $script:jvThumb, $false) | ForEach-Object { $store.Remove($_) }
                 $left = $store.Certificates.Find('FindByThumbprint', $script:jvThumb, $false).Count
                 Write-Host "    the stage's root certificate removed (left: $left)"
+                if ($left -ne 0) { $script:failures += "jarvis: the stage's root certificate is still trusted ($left left)" }
             }
-            catch { Write-Host "    could not remove the stage's root certificate: $_" }
+            catch { Write-Host "    FAIL: could not remove the stage's root certificate: $_"; $script:failures += "jarvis: the stage's root certificate was not removed: $_" }
             finally { $store.Close() }
             $script:jvThumb = $null
         }

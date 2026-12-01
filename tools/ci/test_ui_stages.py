@@ -71,6 +71,9 @@ class UiStagesTests(unittest.TestCase):
         self.assertEqual(["smoke", "jarvis"], select({"tests/ui/fake_hermes.py": None}))
         self.assertEqual(["smoke", "jarvis"], select({"src/Sahar.Core/Jobs/JobRunner.cs": None}))
         self.assertEqual(["smoke", "jarvis"], select({"src/Sahar.Core/Jobs/Hermes/HermesClient.cs": None}))
+        self.assertEqual(["smoke", "jarvis"], select({"src/Sahar.Mind/Hermes/ResearchHost.cs": None}))   # not the mind stage
+        self.assertEqual(["smoke", "jarvis"], select({"src/Sahar.Engine/Mind/MindEngine.Jobs.cs": None}))
+        self.assertEqual(["smoke", "mind"], select({"src/Sahar.Mind/MindHost.cs": None}))   # the rest of her brain stays the mind stage
         self.assertEqual(ALL, select({"src/Sahar.Core/Link/LinkContract.cs": None}))   # the rest of Core: every stage
 
     def test_order_is_the_groups_order_and_smoke_first(self):
