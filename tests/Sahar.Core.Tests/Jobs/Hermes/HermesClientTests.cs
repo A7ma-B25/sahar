@@ -55,13 +55,15 @@ public sealed class HermesClientTests
         Assert.StartsWith("http://127.0.0.1:8642/p/sahar-research/v1/toolsets", f.Seen[0].Url);
     }
 
+    /// <summary>Final fix wave: a named profile's key is rejected on the gateway's unprefixed routes (the docs), so there is no
+    /// root fallback any more — a 404 on the profile's capabilities is that profile missing.</summary>
     [Fact]
-    public async Task Runs_CapabilitiesFallsBackToRoot_On404()
+    public async Task Runs_Capabilities404_IsMissingProfile_NoRootFallback()
     {
         var f = new FakeProvider(Json("{}", 404), Json("{\"features\":{\"runs\":true}}"));
-        Assert.True(await Client(f).RunsSupportedAsync(default));
-        Assert.Equal("http://127.0.0.1:8642/p/sahar-research/v1/capabilities", f.Seen[0].Url);
-        Assert.Equal("http://127.0.0.1:8642/v1/capabilities", f.Seen[1].Url);
+        var e = await Assert.ThrowsAsync<HermesException>(() => Client(f).RunsSupportedAsync(default));
+        Assert.Equal("missing-profile", e.Code);
+        Assert.Equal("http://127.0.0.1:8642/p/sahar-research/v1/capabilities", Assert.Single(f.Seen).Url);
     }
 
     [Fact]
@@ -263,5 +265,128 @@ public sealed class HermesClientTests
         var evs = new List<HermesEvent>();
         await foreach (var e in Client(f).EventsAsync("r", default)) evs.Add(e);
         Assert.Equal("run.interrupted", Assert.Single(evs).Type);
+    }
+
+    // ---- final fix wave (C1, C2, I1, M2): Hermes' documented shapes, verbatim from the API-server docs ----
+
+    /// <summary>GET /v1/capabilities exactly as the docs show it: no «runs» key; the four run features are what count (C1).</summary>
+    private const string DocsCapabilities = """
+        {  "object": "hermes.api_server.capabilities",  "platform": "hermes-agent",  "model": "hermes-agent",  "auth": {"type": "bearer", "required": true},  "features": {    "chat_completions": true,    "responses_api": true,    "run_submission": true,    "run_status": true,    "run_events_sse": true,    "run_stop": true,    "reasoning_streaming": true  }}
+        """;
+
+    [Fact]
+    public async Task RunsSupported_DocsCapabilities_True()
+    {
+        Assert.True(await Client(new FakeProvider(Json(DocsCapabilities))).RunsSupportedAsync(default));
+    }
+
+    [Theory]
+    [InlineData("run_submission")]
+    [InlineData("run_status")]
+    [InlineData("run_events_sse")]
+    [InlineData("run_stop")]
+    public async Task RunsSupported_OneRunFeatureFalse_False(string feature)
+    {
+        var body = DocsCapabilities.Replace($"\"{feature}\": true", $"\"{feature}\": false", StringComparison.Ordinal);
+        Assert.False(await Client(new FakeProvider(Json(body))).RunsSupportedAsync(default));
+    }
+
+    [Fact]
+    public async Task RunsSupported_OneRunFeatureMissing_False()
+    {
+        var body = DocsCapabilities.Replace("\"run_stop\": true,", "", StringComparison.Ordinal);
+        Assert.False(await Client(new FakeProvider(Json(body))).RunsSupportedAsync(default));
+    }
+
+    /// <summary>GET /v1/toolsets as the docs show it: a top-level array of {name, label, description, enabled, configured, tools}.
+    /// A disabled set (here «terminal») is not the profile's: skipped before the invariant (I1).</summary>
+    [Fact]
+    public async Task Tools_DocsArray_SkipsDisabledSets()
+    {
+        const string body = """
+            [{"name": "web", "label": "Web", "description": "Search and read the web", "enabled": true, "configured": true, "tools": ["web_search", "web_extract"]},
+             {"name": "terminal", "label": "Terminal", "description": "Run commands", "enabled": false, "configured": true, "tools": ["terminal"]}]
+            """;
+        Assert.Equal(["web_search", "web_extract"], await Client(new FakeProvider(Json(body))).ToolsAsync(default));
+    }
+
+    [Fact]
+    public async Task Tools_DocsArray_EnabledExtraSet_Counted()
+    {
+        const string body = """
+            [{"name": "web", "label": "Web", "description": "", "enabled": true, "configured": true, "tools": ["web_search", "web_extract"]},
+             {"name": "terminal", "label": "Terminal", "description": "", "enabled": true, "configured": true, "tools": ["terminal"]}]
+            """;
+        Assert.Equal(["web_search", "web_extract", "terminal"], await Client(new FakeProvider(Json(body))).ToolsAsync(default));
+    }
+
+    [Fact]
+    public async Task Tools_WrapperShape_StillRead_AndDisabledSkipped()
+    {
+        const string body = """{"toolsets":[{"name":"web","enabled":true,"tools":["web_search"]},{"name":"x","enabled":false,"tools":["terminal"]}]}""";
+        Assert.Equal(["web_search"], await Client(new FakeProvider(Json(body))).ToolsAsync(default));
+    }
+
+    /// <summary>C2: tool.started carries «tool» and «preview» (the docs); the preview is digested like args, never kept.</summary>
+    [Fact]
+    public async Task Events_DocsPreview_Digested()
+    {
+        var f = new FakeProvider(Json("event: tool.started\ndata: {\"type\":\"tool.started\",\"tool\":\"web_search\",\"preview\":\"سر المهمة\"}\n\n" +
+                                      "event: tool.started\ndata: {\"type\":\"tool.started\",\"tool\":\"web_search\",\"preview\":\"something else\"}\n\n"));
+        var evs = new List<HermesEvent>();
+        await foreach (var e in Client(f).EventsAsync("r", default)) evs.Add(e);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("\"سر المهمة\""))), evs[0].ArgsDigest);
+        Assert.NotEqual(evs[0].ArgsDigest, evs[1].ArgsDigest);
+        Assert.DoesNotContain("سر", evs[0].ToString());
+    }
+
+    /// <summary>C2 end to end: 5 starts with different previews never trip the loop breaker; 5 identical ones do.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task Events_Previews_ThroughTheLoopBreaker(bool identical, bool trips)
+    {
+        var sse = string.Concat(Enumerable.Range(0, 5).Select(i =>
+            "event: tool.started\ndata: {\"type\":\"tool.started\",\"tool\":\"web_search\",\"preview\":\"query " + (identical ? 0 : i) + "\"}\n\n"));
+        var loop = new Sahar.Core.Jobs.LoopBreaker();
+        var tripped = false;
+        await foreach (var e in Client(new FakeProvider(Json(sse))).EventsAsync("r", default))
+            tripped |= e.ArgsDigest is { } d && loop.Add(e.Tool ?? "", d);
+        Assert.Equal(trips, tripped);
+    }
+
+    [Fact]
+    public async Task Events_NoArgumentField_NoDigest()
+    {
+        var f = new FakeProvider(Json("event: tool.started\ndata: {\"type\":\"tool.started\",\"tool\":\"web_search\"}\n\n"));
+        var evs = new List<HermesEvent>();
+        await foreach (var e in Client(f).EventsAsync("r", default)) evs.Add(e);
+        Assert.Null(Assert.Single(evs).ArgsDigest);
+    }
+
+    /// <summary>M2: a numeric field that is not a number (or not an int) is skipped — never an InvalidOperationException.</summary>
+    [Theory]
+    [InlineData("\"2\"")]
+    [InlineData("null")]
+    [InlineData("true")]
+    [InlineData("{}")]
+    [InlineData("2.5")]
+    public async Task Status_GenerationNotANumber_SkippedNoThrow(string generation)
+    {
+        var f = new FakeProvider(Json("{\"status\":\"waiting_for_approval\",\"pending_controls\":[{\"prompt_id\":\"a\",\"execution_generation\":" + generation + "}]}"));
+        var r = await Client(f).StatusAsync("r", default);
+        Assert.Equal("waiting_for_approval", r.Status);
+        Assert.Empty(r.Pending);
+    }
+
+    [Fact]
+    public async Task Status_DocsCompletedRun_Parsed()
+    {
+        var f = new FakeProvider(Json("""
+            {  "object": "hermes.run",  "run_id": "run_abc123",  "status": "completed",  "session_id": "space-session",  "model": "hermes-agent",  "output": "Done.",  "usage": {"input_tokens": 50, "output_tokens": 200, "total_tokens": 250, "cache_read_tokens": 40, "cache_write_tokens": 0},  "runtime": {"provider": "openai", "model": "gpt-5", "route_source": "global"}}
+            """));
+        var r = await Client(f).StatusAsync("run_abc123", default);
+        Assert.Equal(("completed", "Done.", "space-session"), (r.Status, r.Output, r.SessionId));
+        Assert.Empty(r.Pending);
     }
 }

@@ -54,6 +54,11 @@ class FakeHermesTests(unittest.TestCase):
         self.assertIn(st, (200, 202), b)
         return b["run_id"]
 
+    def test_start_answers_the_docs_shape(self):
+        st, b = self.call("POST", P + "runs", {"input": "q", "instructions": "x"}, headers={"Idempotency-Key": "sahar-eeeeeeeeeeee-1"})
+        self.assertEqual((202, "started"), (st, b["status"]))   # {"run_id", "status": "started"}
+        self.assertEqual({"run_id", "status"}, set(b))
+
     def stream(self, run, until=("run.completed", "run.interrupted"), max_s=10.0, stop_after=None):
         """The SSE events (type, data) as HermesEvents reads them; keepalives counted apart."""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=max_s)
@@ -97,13 +102,27 @@ class FakeHermesTests(unittest.TestCase):
 
     # ---- the gateway and the fixed check ----
 
+    # The shapes are the API-server docs' (final fix wave): /v1/capabilities has the run features and no «runs» key; /v1/toolsets
+    # is a top-level array of {name, label, description, enabled, configured, tools}.
+    DOCS_FEATURES = ("run_submission", "run_status", "run_events_sse", "run_stop")
+
     def test_health_toolsets_capabilities(self):
-        self.assertEqual(200, self.call("GET", "/health")[0])
+        st, b = self.call("GET", "/health", key=None)   # unauthenticated liveness probe (the docs)
+        self.assertEqual((200, {"status": "ok"}), (st, b))
         st, b = self.call("GET", P + "toolsets")
         self.assertEqual(200, st)
-        self.assertEqual(["web_search", "web_extract"], [t for s in b["toolsets"] for t in s["tools"]])
+        self.assertIsInstance(b, list)
+        for s in b:
+            self.assertEqual({"name", "label", "description", "enabled", "configured", "tools"}, set(s))
+        self.assertEqual(["web_search", "web_extract"], [t for s in b if s["enabled"] for t in s["tools"]])
+        self.assertIn("terminal", [t for s in b if not s["enabled"] for t in s["tools"]])   # a disabled set: her client skips it
         st, b = self.call("GET", P + "capabilities")
-        self.assertEqual((200, True), (st, b["features"]["runs"]))
+        self.assertEqual(200, st)
+        self.assertEqual("hermes.api_server.capabilities", b["object"])
+        self.assertEqual({"type": "bearer", "required": True}, b["auth"])
+        self.assertNotIn("runs", b["features"])
+        for f in self.DOCS_FEATURES:
+            self.assertIs(True, b["features"][f], f)
         self.assertEqual(200, self.call("GET", "/p/sahar-research-local/v1/toolsets")[0])
 
     def test_bad_key_is_401_and_unknown_profile_404(self):
@@ -116,7 +135,7 @@ class FakeHermesTests(unittest.TestCase):
     def test_extra_tool_profile(self):
         self.scenario("extra-tool")
         st, b = self.call("GET", P + "toolsets")
-        self.assertIn("terminal", [t for s in b["toolsets"] for t in s["tools"]])
+        self.assertIn("terminal", [t for s in b if s["enabled"] for t in s["tools"]])
 
     # ---- ok ----
 
@@ -125,7 +144,9 @@ class FakeHermesTests(unittest.TestCase):
         events, _ = self.stream(run)
         self.assertEqual(["tool.started", "tool.completed", "tool.started", "tool.completed", "run.completed"], [t for t, _ in events])
         self.assertEqual("web_search", events[0][1]["tool"])
-        self.assertIn("args", events[0][1])
+        self.assertIsInstance(events[0][1]["preview"], str)   # the docs: tool.started carries «tool» and «preview»
+        self.assertNotIn("args", events[0][1])
+        self.assertNotEqual(events[0][1]["preview"], events[2][1]["preview"])
         s = self.status(run)
         self.assertEqual(("completed", "sahar-aaaaaaaaaaaa", []), (s["status"], s["session_id"], s["pending_controls"]))
         report = json.loads(s["output"])
@@ -188,7 +209,7 @@ class FakeHermesTests(unittest.TestCase):
         run = self.start()
         events, keepalives = self.stream(run, max_s=5, stop_after="keepalive")
         self.assertEqual(5, len(events))
-        self.assertTrue(all(t == "tool.started" and d["tool"] == "web_search" and d["args"] == {"query": "same"} for t, d in events))
+        self.assertTrue(all(t == "tool.started" and d["tool"] == "web_search" and d["preview"] == "same" for t, d in events))
         self.assertEqual("running", self.status(run)["status"])   # it never ends by itself
         self.call("POST", P + f"runs/{run}/stop", b"")
         self.assertEqual("cancelled", self.status(run)["status"])
@@ -217,9 +238,10 @@ class FakeHermesTests(unittest.TestCase):
     def test_approval_waits_and_a_deny_fails_it(self):
         self.scenario("approval")
         run = self.start()
-        events, _ = self.stream(run, max_s=5, stop_after="approval.requested")
-        self.assertEqual(["tool.started", "approval.requested"], [t for t, _ in events])
+        events, _ = self.stream(run, max_s=5, stop_after="approval.request")
+        self.assertEqual(["tool.started", "approval.request"], [t for t, _ in events])
         s = self.status(run)
+        self.assertEqual("waiting_for_approval", s["status"])
         self.assertEqual([{"prompt_id": "prompt-1", "execution_generation": 1}], s["pending_controls"])
         self.assertEqual(409, self.call("POST", P + f"runs/{run}/approval", {"request_id": "prompt-1", "execution_generation": 2, "choice": "deny"})[0])
         self.assertEqual(200, self.call("POST", P + f"runs/{run}/approval", {"request_id": "prompt-1", "execution_generation": 1, "choice": "deny"})[0])

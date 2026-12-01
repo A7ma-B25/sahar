@@ -326,7 +326,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         {
             case "completed":
                 return await ReportAsync(job, h, st.Output, 0, ct);
-            case "running" or "stopping" or "queued" or "pending":
+            case "started" or "running" or "stopping" or "waiting_for_approval" or "queued" or "pending":
                 if (job.Brain == JobBrain.Local) await LoadBigAsync(ct);   // only when it will be watched
                 return await WatchMainAsync(job, h, run, ct);
             default:
@@ -489,7 +489,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                     if ((result = Check(job.Id, deadline, main)) is not null) break;
                     if (ev.Type == "tool.started")
                     {
-                        if (loop.Add(ev.Tool ?? "", ev.ArgsDigest ?? "")) { result = new(Kind.Loop); break; }
+                        // C2: a start without any argument field is not «the same call» — never fed to the breaker
+                        if (ev.ArgsDigest is { } digest && loop.Add(ev.Tool ?? "", digest)) { result = new(Kind.Loop); break; }
                         if (velocity.Add(now())) { result = new(Kind.Velocity); break; }
                     }
                     else if (ev.Type == "tool.completed" && main)
@@ -536,7 +537,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             switch (st.Status)
             {
                 case "completed": return (new(Kind.Completed, st.Output), job);
-                case "running" or "stopping" or "queued" or "pending": await Delay(Tick, ct); continue;   // listen again
+                case "started" or "running" or "stopping" or "waiting_for_approval" or "queued" or "pending": await Delay(Tick, ct); continue;   // listen again
                 default: return (new(Kind.Interrupted), job);
             }
         }

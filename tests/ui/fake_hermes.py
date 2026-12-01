@@ -1,14 +1,19 @@
 """A fake Hermes Agent gateway for the 'jarvis' stage (0.27 «جارفيس»): 127.0.0.1 only, never the internet.
 
-It speaks the Runs API as src/Sahar.Core/Jobs/Hermes/HermesClient.cs reads it (spec §3), and serves the page its report cites.
+It speaks the Runs API in the shapes of Hermes' own API-server docs (hermes-agent.nousresearch.com, «API Server»; final fix wave:
+the fake once mirrored our client's guesses, now the docs win), and serves the page its report cites.
 
 Hermes (http://127.0.0.1:<port>; every /p/... request needs "Authorization: Bearer <key>", else 401):
-  GET  /health                               200 (the gateway is up)
-  GET  /p/<profile>/v1/toolsets              {"toolsets":[{"name":"web","tools":["web_search","web_extract"]}]} (+ "terminal": extra-tool)
-  GET  /p/<profile>/v1/capabilities          {"features":{"runs":true}}
-  POST /p/<profile>/v1/runs                  {"run_id"}; Idempotency-Key: the same key and body = the same run, another body = 409
-  GET  /p/<profile>/v1/runs/<id>             {"run_id","status","output","session_id","pending_controls":[...]}
-  GET  /p/<profile>/v1/runs/<id>/events      SSE: "event: <type>" + "data: {json}" per event, ": keepalive" while it waits
+  GET  /health                               {"status":"ok"} (unauthenticated liveness probe)
+  GET  /p/<profile>/v1/toolsets              [{"name","label","description","enabled","configured","tools":[...]}, ...]: «web» enabled
+                                             (web_search, web_extract); «terminal» disabled (enabled in extra-tool)
+  GET  /p/<profile>/v1/capabilities          {"object":"hermes.api_server.capabilities",...,"features":{"run_submission":true,
+                                             "run_status":true,"run_events_sse":true,"run_stop":true,...}} (no «runs» key)
+  POST /p/<profile>/v1/runs                  202 {"run_id","status":"started"}; Idempotency-Key: the same key and body = the same
+                                             run, another body = 409 idempotency_key_conflict
+  GET  /p/<profile>/v1/runs/<id>             {"object":"hermes.run","run_id","status","output","session_id","pending_controls":[...]}
+  GET  /p/<profile>/v1/runs/<id>/events      SSE: "event: <type>" + "data: {json}" per event, ": keepalive" while it waits;
+                                             tool.started carries «tool» and «preview» (an argument preview), never «args»
   POST /p/<profile>/v1/runs/<id>/stop        the run is cancelled (its stream ends)
   POST /p/<profile>/v1/runs/<id>/approval    {"request_id","execution_generation","choice"}: a deny clears the control
   Profiles: sahar-research and sahar-research-local; any other is 404 (missing-profile).
@@ -26,7 +31,7 @@ Scenarios (env FAKE_HERMES=ok|loop|quota|unknown|extra-tool|approval, default ok
   unknown     attempt 1 (Idempotency-Key ending «-1») never ends; once its stream drops (she restarted) its status is «unknown»;
               a later attempt runs as ok
   extra-tool  the profile also has «terminal» (her fixed check refuses before any run)
-  approval    the run asks an approval and waits; a deny ends it
+  approval    the run asks an approval (approval.request; status waiting_for_approval) and waits; a deny ends it
 Nothing is written to disk. A run keeps its input only to compare an Idempotency-Key's body; /_stats never returns a body,
 an input or a key — ids, keys' job parts, counts and times (ms since the epoch) only.
 """
@@ -63,6 +68,14 @@ def count(route):
         COUNTS[route] = COUNTS.get(route, 0) + 1
 
 
+def capabilities():
+    """GET /v1/capabilities in the docs' shape (no «runs» key)."""
+    return {"object": "hermes.api_server.capabilities", "platform": "hermes-agent", "model": "hermes-agent",
+            "auth": {"type": "bearer", "required": True},
+            "features": {"chat_completions": True, "responses_api": True, "run_submission": True, "run_status": True,
+                         "run_events_sse": True, "run_stop": True, "reasoning_streaming": True}}
+
+
 def page_url():
     return f"https://{CONFIG['page_host']}:{CONFIG['page_port']}/usb-mics"
 
@@ -93,21 +106,26 @@ def report():
     }, ensure_ascii=False)
 
 
+def done(tool):
+    """tool.completed as the docs list it: tool, duration (s), error, and a short result preview."""
+    return {"tool": tool, "duration": 0.3, "error": False, "preview": "ok"}
+
+
 def new_run(profile, key, session, body):
     """The run's script is fixed when it starts (a later /_scenario does not change a run already going)."""
     scenario = STATE["scenario"]
     if scenario == "unknown" and not key.endswith("-1"):
         scenario = "ok"
     if scenario == "loop":
-        events = [("tool.started", {"tool": "web_search", "args": {"query": "same"}}) for _ in range(5)]
+        events = [("tool.started", {"tool": "web_search", "preview": "same"}) for _ in range(5)]
     elif scenario == "approval":
-        events = [("tool.started", {"tool": "web_search", "args": {"query": "a"}}),
-                  ("approval.requested", {"prompt_id": "prompt-1", "execution_generation": 1})]
+        events = [("tool.started", {"tool": "web_search", "preview": "a"}),
+                  ("approval.request", {"prompt_id": "prompt-1", "execution_generation": 1})]
     elif scenario == "unknown":
-        events = [("tool.started", {"tool": "web_search", "args": {"query": "a"}}), ("tool.completed", {"tool": "web_search"})]
+        events = [("tool.started", {"tool": "web_search", "preview": "a"}), ("tool.completed", done("web_search"))]
     else:
-        events = [("tool.started", {"tool": "web_search", "args": {"query": "a"}}), ("tool.completed", {"tool": "web_search"}),
-                  ("tool.started", {"tool": "web_extract", "args": {"url": "page"}}), ("tool.completed", {"tool": "web_extract"})]
+        events = [("tool.started", {"tool": "web_search", "preview": "a"}), ("tool.completed", done("web_search")),
+                  ("tool.started", {"tool": "web_extract", "preview": "page"}), ("tool.completed", done("web_extract"))]
     rid = "run-%04d" % (len(RUNS) + 1)
     run = {
         "id": rid, "profile": profile, "key": key, "session": session, "body": body, "scenario": scenario,
@@ -127,6 +145,8 @@ def public(run):
 def status_of(run):
     if run["scenario"] == "unknown" and run["dropped"] and run["status"] == "running":
         return "unknown"
+    if run["status"] == "running" and run["pending"]:
+        return "waiting_for_approval"
     return run["status"]
 
 
@@ -173,7 +193,7 @@ class Hermes(BaseHTTPRequestHandler):
             with LOCK:
                 return self._send(200, {"scenario": STATE["scenario"], "hold": STATE["hold"], "runs": [public(r) for r in RUNS.values()],
                                         "counts": dict(COUNTS), **TALLY})
-        if u.path == "/health":
+        if u.path in ("/health", "/v1/health"):
             count("health")
             return self._send(200, {"status": "ok"})
         r = self._route()
@@ -186,10 +206,14 @@ class Hermes(BaseHTTPRequestHandler):
         if profile not in PROFILES:
             return self._send(404, {"error": "no such profile"})
         if rest == ["toolsets"]:
-            tools = ["web_search", "web_extract"] + (["terminal"] if STATE["scenario"] == "extra-tool" else [])
-            return self._send(200, {"toolsets": [{"name": "web", "tools": tools}]})
+            return self._send(200, [
+                {"name": "web", "label": "Web", "description": "Search and read web pages", "enabled": True, "configured": True,
+                 "tools": ["web_search", "web_extract"]},
+                {"name": "terminal", "label": "Terminal", "description": "Run shell commands",
+                 "enabled": STATE["scenario"] == "extra-tool", "configured": True, "tools": ["terminal"]},
+            ])
         if rest == ["capabilities"]:
-            return self._send(200, {"features": {"runs": True, "sessions": True}})
+            return self._send(200, capabilities())
         if len(rest) >= 2 and rest[0] == "runs":
             with LOCK:
                 run = RUNS.get(rest[1])
@@ -198,7 +222,8 @@ class Hermes(BaseHTTPRequestHandler):
             if len(rest) == 2:
                 with LOCK:
                     st = status_of(run)
-                    return self._send(200, {"run_id": run["id"], "status": st, "output": run["output"] if st == "completed" else None,
+                    return self._send(200, {"object": "hermes.run", "run_id": run["id"], "status": st,
+                                            "output": run["output"] if st == "completed" else None,
                                             "session_id": run["session"],
                                             "pending_controls": [dict(p) for p in run["pending"]]})
             if len(rest) == 3 and rest[2] == "events":
@@ -330,7 +355,7 @@ class Hermes(BaseHTTPRequestHandler):
                 return self._send(200, {"run_id": old["id"], "status": status_of(old)})
             run = new_run(profile, key or "none", req.get("session_id"), body)
             CHANGED.notify_all()
-        self._send(202, {"run_id": run["id"], "status": "running"})
+        self._send(202, {"run_id": run["id"], "status": "started"})
 
 
 class Page(BaseHTTPRequestHandler):

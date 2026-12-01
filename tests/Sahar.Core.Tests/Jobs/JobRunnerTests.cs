@@ -623,6 +623,44 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(4, after.Used);
     }
 
+    /// <summary>Final fix wave C2: a tool start with no argument field at all (no preview) is never fed to the loop breaker —
+    /// normal research with 6 such starts is not a loop.</summary>
+    [Fact]
+    public async Task Loop_StartsWithoutArguments_NeverTrip()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [.. Enumerable.Repeat(new HermesEvent("tool.started", "web_search", null), 6), Completed("web_search"), Done];
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Empty(_online.Stopped);
+    }
+
+    /// <summary>Final fix wave (the docs' statuses): «started» and «waiting_for_approval» are not terminal — a resumed run in
+    /// either is listened to again, never a new attempt.</summary>
+    [Theory]
+    [InlineData("started")]
+    [InlineData("waiting_for_approval")]
+    public async Task Resume_NonTerminalDocsStatus_ListenedTo(string status)
+    {
+        var job = _ledger.Add("research", "سؤال", 10);
+        Assert.True(_budget.TryReserve(job.Id));
+        _ledger.Move(job.Id, JobState.Running, j => j with
+        {
+            Brain = JobBrain.Online, RunId = "r9", SessionId = "s9", Reserved = JobBudget.Reserve, Steps = 0, Started = _now,
+        });
+        var asked = 0;
+        _online.StatusOf = run => run == "r9" ? new HermesRun(Interlocked.Increment(ref asked) == 1 ? status : "completed", GoodReport, "s9", [], null) : null;
+
+        await _runner.ResumeAsync(CancellationToken.None);
+
+        var after = _ledger.Get(job.Id)!;
+        Assert.Equal(JobState.Ready, after.State);
+        Assert.Empty(_online.Starts);                    // the same run, no new attempt
+        Assert.Equal(1, _online.Listens("r9"));
+    }
+
     [Fact]
     public async Task ThreeInterruptions_Failed()
     {

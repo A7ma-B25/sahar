@@ -68,6 +68,9 @@ public sealed partial class HermesClient(HttpClient http, Uri baseUri, string pr
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return "down"; }
     }
 
+    /// <summary><c>GET /v1/toolsets</c>: the docs' top-level array of <c>{name, label, description, enabled, configured, tools}</c>
+    /// (the older <c>{"toolsets": [...]}</c> wrapper is still read). A set with <c>"enabled": false</c> is not the profile's and is
+    /// skipped before the invariant (final fix wave I1); a set without the flag counts (fails closed).</summary>
     public async Task<IReadOnlyList<string>> ToolsAsync(CancellationToken ct)
     {
         using var doc = await GetJsonAsync("toolsets", ct, "missing-profile");
@@ -76,25 +79,36 @@ public sealed partial class HermesClient(HttpClient http, Uri baseUri, string pr
             : doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("toolsets", out var t) ? t : default;
         if (sets.ValueKind != JsonValueKind.Array) return tools;
         foreach (var set in sets.EnumerateArray())
-            if (set.ValueKind == JsonValueKind.Object && set.TryGetProperty("tools", out var arr) && arr.ValueKind == JsonValueKind.Array)
-                foreach (var tool in arr.EnumerateArray())
-                {
-                    var name = tool.ValueKind == JsonValueKind.String ? tool.GetString()
-                        : tool.ValueKind == JsonValueKind.Object && tool.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
-                    if (!string.IsNullOrEmpty(name) && !tools.Contains(name)) tools.Add(name);
-                }
+        {
+            if (set.ValueKind != JsonValueKind.Object) continue;
+            if (set.TryGetProperty("enabled", out var on) && on.ValueKind == JsonValueKind.False) continue;
+            if (!set.TryGetProperty("tools", out var arr) || arr.ValueKind != JsonValueKind.Array) continue;
+            foreach (var tool in arr.EnumerateArray())
+            {
+                var name = tool.ValueKind == JsonValueKind.String ? tool.GetString()
+                    : tool.ValueKind == JsonValueKind.Object && tool.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+                if (!string.IsNullOrEmpty(name) && !tools.Contains(name)) tools.Add(name);
+            }
+        }
         return tools;
     }
 
+    /// <summary>The four documented run features (final fix wave C1): <c>features.run_submission</c>, <c>run_status</c>,
+    /// <c>run_events_sse</c> and <c>run_stop</c> all true. A <c>runs</c> key (true / an object, or «runs» in a list) is kept only as a
+    /// legacy alias. A 404 is the profile missing (a named profile's key is refused on the gateway's own routes: no root fallback).</summary>
     public async Task<bool> RunsSupportedAsync(CancellationToken ct)
     {
-        JsonDocument doc;
-        try { doc = await GetJsonAsync("capabilities", ct); }
-        catch (HermesException e) when (e.Code == "not-found") { doc = await GetJsonAsync("v1/capabilities", ct, gateway: true); }   // older gateways: root capabilities
-        using (doc) return HasRuns(doc.RootElement, 0);
+        using var doc = await GetJsonAsync("capabilities", ct, "missing-profile");
+        var root = doc.RootElement;
+        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("features", out var f) && f.ValueKind == JsonValueKind.Object
+            && RunFeatures.All(n => f.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.True))
+            return true;
+        return HasRuns(root, 0);
     }
 
-    // «runs» as a property (true / object) or a string in an array, anywhere in the first few levels.
+    private static readonly string[] RunFeatures = ["run_submission", "run_status", "run_events_sse", "run_stop"];
+
+    // Legacy: «runs» as a property (true / object) or a string in an array, anywhere in the first few levels.
     private static bool HasRuns(JsonElement e, int depth)
     {
         if (depth > 4) return false;
@@ -151,7 +165,7 @@ public sealed partial class HermesClient(HttpClient http, Uri baseUri, string pr
         if (o.TryGetProperty("pending_controls", out var pc) && pc.ValueKind == JsonValueKind.Array)
             foreach (var c in pc.EnumerateArray())
                 if (c.ValueKind == JsonValueKind.Object && Str(c, "prompt_id") is { } pid
-                    && c.TryGetProperty("execution_generation", out var g) && g.TryGetInt32(out var gi))   // no generation = cannot be denied exactly: skipped
+                    && Int(c, "execution_generation") is { } gi)   // no (integer) generation = cannot be denied exactly: skipped
                     pending.Add(new HermesControl(pid, gi));
         string? error = null;
         if (o.TryGetProperty("error", out var er))
@@ -233,4 +247,9 @@ public sealed partial class HermesClient(HttpClient http, Uri baseUri, string pr
 
     private static string? Str(JsonElement o, string name) =>
         o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    /// <summary>M2: an integer field, or null for anything else (a string, null, a fraction): the kind is checked first, so
+    /// <see cref="JsonElement.TryGetInt32"/> can never throw <see cref="InvalidOperationException"/> past the runner's catches.</summary>
+    private static int? Int(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : null;
 }

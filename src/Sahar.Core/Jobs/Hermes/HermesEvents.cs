@@ -4,7 +4,8 @@ using System.Text.Json;
 
 namespace Sahar.Core.Jobs.Hermes;
 
-/// <summary>One event of a run's SSE stream. <see cref="ArgsDigest"/> is the SHA-256 hex of the args JSON; the args themselves are never kept (spec §3, §9).</summary>
+/// <summary>One event of a run's SSE stream. <see cref="ArgsDigest"/> is the SHA-256 hex of the args (or preview) JSON, null when the event
+/// carries none; the args themselves are never kept (spec §3, §9).</summary>
 public sealed record HermesEvent(string Type, string? Tool, string? ArgsDigest)
 {
     public override string ToString() => $"HermesEvent {{ Type = {Type}, Tool = {Tool} }}";
@@ -12,14 +13,16 @@ public sealed record HermesEvent(string Type, string? Tool, string? ArgsDigest)
 
 /// <summary>
 /// Reads Hermes' <c>GET /v1/runs/{id}/events</c> SSE stream (spec §3): <c>:</c> comment lines (keepalive) and blank lines are skipped;
-/// the type comes from the JSON <c>type</c>/<c>event</c> field, else from the preceding <c>event:</c> line. The tool/args field names are
-/// not documented, so the plausible ones are accepted: tool = <c>tool</c>/<c>name</c>/<c>tool_name</c>, args = <c>args</c>/<c>arguments</c>/<c>input</c>
-/// (also inside a <c>data</c>/<c>payload</c> object). Never logs; nothing but the type, tool name and digest leaves this file.
+/// the type comes from the JSON <c>type</c>/<c>event</c> field, else from the preceding <c>event:</c> line. The docs say
+/// <c>tool.started</c> carries <c>tool</c> and <c>preview</c> (an argument preview; final fix wave C2); the older guesses are still
+/// read: tool = <c>tool</c>/<c>name</c>/<c>tool_name</c>, args = <c>preview</c>/<c>args</c>/<c>arguments</c>/<c>input</c> (also inside a
+/// <c>data</c>/<c>payload</c> object). An event with none of them has no digest (null): the runner never feeds it to the loop
+/// breaker. Never logs; nothing but the type, tool name and digest leaves this file.
 /// </summary>
 public static class HermesEvents
 {
     private static readonly string[] ToolNames = ["tool", "name", "tool_name"];
-    private static readonly string[] ArgNames = ["args", "arguments", "input"];
+    private static readonly string[] ArgNames = ["preview", "args", "arguments", "input"];
 
     public static async IAsyncEnumerable<HermesEvent> ReadAsync(TextReader reader, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
