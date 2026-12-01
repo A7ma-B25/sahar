@@ -152,7 +152,7 @@ test('minutes line', async () => {
 test('the page sits right after «قلبي», with an icon that exists, its css on the tokens', () => {
   const i = pages.findIndex((p) => p.id === 'journal');
   assert.equal(pages[i - 1].id, 'heart');
-  assert.deepEqual({ ...pages[i] }, { id: 'journal', group: 2, icon: 'book-open', available: true, title: 'pageJournal' });
+  assert.deepEqual({ ...pages[i] }, { id: 'journal', group: 2, icon: 'book-open', available: true, title: 'pageJournal', fallback: { ar: 'دفتري', en: 'My diary' } });
   assert.ok(ICONS['book-open']);
   const css = readFileSync(new URL('../../src/Sahar.Settings/web/css/journal.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);

@@ -3,7 +3,7 @@
 import { request, onPush, tell } from './bridge.js';
 import { t, setLang, getLang } from './i18n.js';
 import { toYou } from './address.js';
-import { visiblePages } from './pages/registry.js';
+import { visiblePages, pageTitle } from './pages/registry.js';
 import { h, ghost, pri } from './controls.js';
 import { icon, brandMark, fileMark } from './icons.js';
 import { drawTracker } from './settle.js';
@@ -73,14 +73,14 @@ function nav() {
   const item = (p) => h('button', {
     class: 'nav-item hv', type: 'button', id: `nav-${p.id}`, 'data-page': p.id, 'aria-current': S.page === p.id ? 'page' : null,
     onclick: () => go(p.id),
-  }, icon(document, p.icon), h('span', { text: t(p.title) }));
+  }, icon(document, p.icon), h('span', { text: pageTitle(p, t, getLang()) }));
   return h('nav', { class: 'nav', 'aria-label': t('navLabel') },
     h('div', { class: 'brand' }, brandMark(document), h('span', { class: 'brand-name', text: t('brand') })),
     ...groups.map((g) => h('div', { class: 'nav-group' }, ...g.map(item))),
     about ? h('button', {
       class: 'nav-about hv', type: 'button', id: 'nav-about', 'data-page': 'about', 'aria-current': S.page === 'about' ? 'page' : null,
       onclick: () => go('about'),
-    }, h('span', {}, t(about.title) + ' · ', h('bdi', { class: 'tnum', text: S.caps.version || '' }))) : null);
+    }, h('span', {}, pageTitle(about, t, getLang()) + ' · ', h('bdi', { class: 'tnum', text: S.caps.version || '' }))) : null);
 }
 
 /** «نبلّش من جديد»: a calm note above any page while settings.json can't be read. */

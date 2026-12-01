@@ -1,26 +1,33 @@
 // The pages (spec §6; 0.13 adds النشاطات; 0.14 adds her brain's four as their own group, mockups «الإصدار 14 —
 // الذكاء»; 0.16 adds «شخصية سحر» after عقلي; 0.17 «العقل أونلاين» after شخصية سحر; 0.19 «الأدوات» after it), grouped by spacing; two stay hidden until they work (plan Ruling 1). Group 5 is the foot (about).
 export const pages = [
-  { id: 'sahar', group: 1, icon: 'sparkle', available: true, title: 'pageSahar' },
-  { id: 'menu', group: 1, icon: 'squares-four', available: true, title: 'pageMenu' },
-  { id: 'brain', group: 2, icon: 'brain', available: true, title: 'pageBrain' },
-  { id: 'persona', group: 2, icon: 'smiley', available: true, title: 'pagePersona' },
-  { id: 'heart', group: 2, icon: 'heart', available: true, title: 'pageHeart' },   // 0.22 «قلبها» (heart H1)
-  { id: 'journal', group: 2, icon: 'book-open', available: true, title: 'pageJournal' },   // 0.26 «دفتري»
-  { id: 'online', group: 2, icon: 'globe-simple', available: true, title: 'pageOnline' },
-  { id: 'tools', group: 2, icon: 'wrench', available: true, title: 'pageTools' },
-  { id: 'models', group: 2, icon: 'cpu', available: true, title: 'pageModels' },
-  { id: 'you', group: 2, icon: 'user-circle', available: true, title: 'pageYou' },
-  { id: 'today', group: 2, icon: 'clock-counter-clockwise', available: true, title: 'pageToday' },
-  { id: 'sounds', group: 3, icon: 'speaker-high', available: false, title: 'pageSounds' },
-  { id: 'prayer', group: 3, icon: 'moon-stars', available: true, title: 'pagePrayer' },
-  { id: 'listen', group: 3, icon: 'headphones', available: true, title: 'pageListen' },
-  { id: 'activities', group: 3, icon: 'pulse', available: true, title: 'pageActivities' },
-  { id: 'general', group: 4, icon: 'sliders-horizontal', available: true, title: 'pageGeneral' },
-  { id: 'privacy', group: 4, icon: 'shield-check', available: true, title: 'pagePrivacy' },
-  { id: 'claude', group: 4, icon: 'terminal-window', available: true, title: 'pageClaude' },   // 0.21 «باب Claude»
-  { id: 'about', group: 5, icon: 'info', available: true, title: 'aboutTitle' },
+  { id: 'sahar', group: 1, icon: 'sparkle', available: true, title: 'pageSahar', fallback: { ar: 'سحورة', en: 'Sahar' } },
+  { id: 'menu', group: 1, icon: 'squares-four', available: true, title: 'pageMenu', fallback: { ar: 'القائمة', en: 'Menu' } },
+  { id: 'brain', group: 2, icon: 'brain', available: true, title: 'pageBrain', fallback: { ar: 'عقلي', en: 'Mind' } },
+  { id: 'persona', group: 2, icon: 'smiley', available: true, title: 'pagePersona', fallback: { ar: 'شخصيتي', en: 'My personality' } },
+  { id: 'heart', group: 2, icon: 'heart', available: true, title: 'pageHeart', fallback: { ar: 'قلبي', en: 'My heart' } },   // 0.22 «قلبها» (heart H1)
+  { id: 'journal', group: 2, icon: 'book-open', available: true, title: 'pageJournal', fallback: { ar: 'دفتري', en: 'My diary' } },   // 0.26 «دفتري»
+  { id: 'online', group: 2, icon: 'globe-simple', available: true, title: 'pageOnline', fallback: { ar: 'العقل أونلاين', en: 'Online brain' } },
+  { id: 'tools', group: 2, icon: 'wrench', available: true, title: 'pageTools', fallback: { ar: 'الأدوات', en: 'Tools' } },
+  { id: 'models', group: 2, icon: 'cpu', available: true, title: 'pageModels', fallback: { ar: 'النماذج', en: 'Models' } },
+  { id: 'you', group: 2, icon: 'user-circle', available: true, title: 'pageYou', fallback: { ar: 'عنك', en: 'About you' } },
+  { id: 'today', group: 2, icon: 'clock-counter-clockwise', available: true, title: 'pageToday', fallback: { ar: 'شو عملت اليوم', en: 'Today' } },
+  { id: 'sounds', group: 3, icon: 'speaker-high', available: false, title: 'pageSounds', fallback: { ar: 'الأصوات', en: 'Sounds' } },
+  { id: 'prayer', group: 3, icon: 'moon-stars', available: true, title: 'pagePrayer', fallback: { ar: 'الصلاة', en: 'Prayer' } },
+  { id: 'listen', group: 3, icon: 'headphones', available: true, title: 'pageListen', fallback: { ar: 'الاستماع', en: 'Listening' } },
+  { id: 'activities', group: 3, icon: 'pulse', available: true, title: 'pageActivities', fallback: { ar: 'النشاطات', en: 'Activities' } },
+  { id: 'general', group: 4, icon: 'sliders-horizontal', available: true, title: 'pageGeneral', fallback: { ar: 'عام', en: 'General' } },
+  { id: 'privacy', group: 4, icon: 'shield-check', available: true, title: 'pagePrivacy', fallback: { ar: 'الخصوصية', en: 'Privacy' } },
+  { id: 'claude', group: 4, icon: 'terminal-window', available: true, title: 'pageClaude', fallback: { ar: 'باب Claude', en: 'Claude door' } },   // 0.21 «باب Claude»
+  { id: 'about', group: 5, icon: 'info', available: true, title: 'aboutTitle', fallback: { ar: 'عن سحر', en: 'About' } },
 ];
+
+/** A page's sidebar title: its string when the tables have it, else its own fallback — never the raw key
+ * (the «دفتري» string lives in a page module that may load after the sidebar draws). `tr` is i18n's t. */
+export function pageTitle(p, tr, lang) {
+  const s = tr(p.title);
+  return typeof s === 'string' && s !== p.title ? s : p.fallback[lang === 'en' ? 'en' : 'ar'];
+}
 
 /** The pages shown: available ones the host lists (caps.pages), in sidebar order. */
 export function visiblePages(caps) {
