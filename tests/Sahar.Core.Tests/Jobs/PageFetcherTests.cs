@@ -186,4 +186,64 @@ public class PageFetcherTests
         var h = new FakeHandler(_ => Redirect("//"));
         Assert.Null(await new PageFetcher(h, PublicDns).TextAsync("https://a.test/x", default));
     }
+
+    // ---- final fix wave I4: verification diagnosability ----
+
+    private static HttpResponseMessage Bytes(byte[] body, string contentType)
+    {
+        var c = new ByteArrayContent(body);
+        c.Headers.TryAddWithoutValidation("Content-Type", contentType);
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = c };
+    }
+
+    /// <summary>A charset this build cannot decode is «unreachable» (⚠), never a silent UTF-8 decode that turns into ✖.</summary>
+    [Theory]
+    [InlineData("text/html; charset=windows-1256")]
+    [InlineData("text/html; charset=x-no-such-charset")]
+    [InlineData("text/html; charset=\"shift_jis\"")]
+    public async Task UnsupportedCharset_Unreachable(string contentType)
+    {
+        var f = new PageFetcher(new FakeHandler(_ => Bytes(Encoding.UTF8.GetBytes("<p>the battery lasts for twelve hours</p>"), contentType)), PublicDns);
+        Assert.Null(await f.TextAsync("https://a.test/x", default));
+    }
+
+    [Theory]
+    [InlineData("text/html; charset=utf-8")]
+    [InlineData("text/html; charset=\"UTF-8\"")]
+    [InlineData("text/html")]
+    public async Task Utf8OrNoCharset_Decoded(string contentType)
+    {
+        var f = new PageFetcher(new FakeHandler(_ => Bytes(Encoding.UTF8.GetBytes("<p>بطارية تدوم اثنتي عشرة ساعة</p>"), contentType)), PublicDns);
+        Assert.Equal("بطارية تدوم اثنتي عشرة ساعة", await f.TextAsync("https://a.test/x", default));
+    }
+
+    [Fact]
+    public async Task Latin1_Decoded()
+    {
+        var f = new PageFetcher(new FakeHandler(_ => Bytes(Encoding.Latin1.GetBytes("<p>café crème</p>"), "text/html; charset=iso-8859-1")), PublicDns);
+        Assert.Equal("café crème", await f.TextAsync("https://a.test/x", default));
+    }
+
+    private sealed class HeaderHandler : HttpMessageHandler
+    {
+        public string? Agent;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            Agent = r.Headers.UserAgent.ToString();
+            return Task.FromResult(Page("<p>ok</p>"));
+        }
+    }
+
+    /// <summary>A browser-like User-Agent (fewer bot blocks), fixed, with no token that names her.</summary>
+    [Fact]
+    public async Task UserAgent_BrowserLike_NoSaharToken()
+    {
+        var h = new HeaderHandler();
+        await new PageFetcher(h, PublicDns).TextAsync("https://a.test/x", default);
+        Assert.StartsWith("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", h.Agent);
+        Assert.Contains("Chrome/", h.Agent);
+        Assert.DoesNotContain("sahar", h.Agent!, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("compatible", h.Agent!, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(PageFetcher.UserAgent, h.Agent);
+    }
 }

@@ -33,6 +33,7 @@ public sealed class JobRunnerTests : IDisposable
     private bool _bigLoads = true;
     private int _bigLoadCalls;
     private readonly List<Job> _changes = [];
+    private readonly List<string> _log = [];
     private readonly CountingBox _box;
     private Action<Job>? _onChange;
     private readonly JobLedger _ledger;
@@ -52,6 +53,7 @@ public sealed class JobRunnerTests : IDisposable
             j => { lock (_changes) _changes.Add(j); _onChange?.Invoke(j); }, () => _now)
         {
             Delay = (_, ct) => Task.Delay(1, ct),
+            Log = l => { lock (_log) _log.Add(l); },
             ReleaseBigModel = () => { lock (_changes) _releasedAt.Add(_changes[^1].State); return Task.CompletedTask; },
         };
     }
@@ -769,6 +771,29 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(3 + 1 + 1, after.Used);             // the steps, the finish run, once
         Assert.Equal(1, _online.Listens("f9"));
         Assert.Equal(0, _online.Listens("r9"));
+    }
+
+    /// <summary>Final fix wave I4: the job's log names the per-source counts (verified / not found / unreachable) — numbers and
+    /// codes only, never a URL, a host or a quote.</summary>
+    [Fact]
+    public async Task Verify_LogsThePerSourceCounts_Only()
+    {
+        _online.Outputs.Add(GoodReport);
+        _pages.Remove("https://b.example/page");          // B's page cannot be fetched: unreachable
+        _online.Script = (_, _) => [Started("web_search", "d1"), Completed("web_search"), Done];
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);
+        string[] lines;
+        lock (_log) lines = [.. _log];
+        Assert.Contains($"job: {job.Id} sources verified=1 not-found=0 unreachable=1", lines);
+        foreach (var l in lines)
+        {
+            Assert.DoesNotContain("example", l);
+            Assert.DoesNotContain("battery", l);
+            Assert.DoesNotContain("لابتوب", l);
+        }
     }
 
     [Fact]

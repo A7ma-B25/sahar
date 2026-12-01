@@ -73,14 +73,20 @@ public static partial class ReportMarkdown
     internal static string Line(string? s) =>
         Digits.Shown(string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => new string(w.Where(c => !char.IsControl(c)).ToArray()))));
 
-    /// <summary>The quote word for word (its digits too), on one line; <c>&lt;</c> written as <c>&amp;lt;</c> (it still reads the same).</summary>
-    private static string Quote(string s) => string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace("<", "&lt;", StringComparison.Ordinal);
+    /// <summary>The quote word for word (its digits too), on one line; <c>&lt;</c> written as <c>&amp;lt;</c> and a link's brackets
+    /// escaped (<see cref="NoLink"/>; it still reads the same).</summary>
+    private static string Quote(string s) => NoLink(string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace("<", "&lt;", StringComparison.Ordinal));
+
+    /// <summary>Final fix wave M5: web text cannot make a link (or an image) in the file — every <c>[</c> and a bare <c>](</c> are
+    /// backslash-escaped; Markdown still shows them as written.</summary>
+    internal static string NoLink(string s) => s.Replace("[", "\\[", StringComparison.Ordinal).Replace("](", "]\\(", StringComparison.Ordinal);
 
     /// <summary>Fix round 1 (minor 8): web text in the file cannot start a heading, a list, a quote or a numbered item of its own,
-    /// and cannot open a tag: one line (<see cref="Line"/>), a leading <c># - &gt; * +</c> or <c>1.</c> escaped, <c>&lt;</c> as <c>&amp;lt;</c>.</summary>
+    /// and cannot open a tag: one line (<see cref="Line"/>), a leading <c># - &gt; * +</c> or <c>1.</c> escaped, <c>&lt;</c> as <c>&amp;lt;</c>;
+    /// nor a link (<see cref="NoLink"/>, final fix wave M5).</summary>
     internal static string Md(string? s)
     {
-        var t = Line(s).Replace("<", "&lt;", StringComparison.Ordinal);
+        var t = NoLink(Line(s).Replace("<", "&lt;", StringComparison.Ordinal));
         if (t.Length > 0 && t[0] is '#' or '-' or '>' or '*' or '+') return "\\" + t;
         return LeadingNumber().Replace(t, "$1\\.", 1);
     }

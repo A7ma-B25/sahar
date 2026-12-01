@@ -171,6 +171,22 @@ public sealed class ResearchFixR1Tests
         Assert.Contains("<https://a.example/x>", md);   // our own autolink stays
     }
 
+    /// <summary>Final fix wave M5: a web text cannot make a link in the saved file — «[text](url)» and a bare «](» are escaped
+    /// (they still read the same); our own links stay «&lt;url&gt;».</summary>
+    [Fact]
+    public void Markdown_WebTextCannotMakeALink()
+    {
+        var bad = new VerifiedReport([new(new ReportOption("[A", "](https://evil.example/t) [click](https://evil.example/x)", "see ![img](https://evil.example/i.png)",
+            ["[pro](https://evil.example/p)"], [], [new("https://a.example/x", "a quote with [a link](https://evil.example/q) inside it")]), [SourceCheck.Verified], true)],
+            "A", "[why](https://evil.example/w)", ["gap ](https://evil.example/g)"]);
+        var md = ReportMarkdown.From(bad, "[his](https://evil.example/h) question");
+        Assert.DoesNotMatch(@"(?<!\\)\]\(", md);                 // no «](» left unescaped anywhere
+        Assert.DoesNotMatch(@"(?<!\\)\[[^\]\n]*\]\(", md);
+        Assert.Contains("\\[click]\\(https://evil.example/x)", md);
+        Assert.Contains("a quote with \\[a link]\\(https://evil.example/q) inside it", md);
+        Assert.Contains("<https://a.example/x>", md);              // our own autolink stays
+    }
+
     // ---- 9: «افتح المصدر» only to a public host ----
 
     [Theory]

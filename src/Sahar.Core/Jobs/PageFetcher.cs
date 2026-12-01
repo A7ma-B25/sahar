@@ -18,6 +18,8 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
     public const int MaxRedirects = 3;
     public const int MaxBytes = 2 * 1024 * 1024;
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+    /// <summary>Final fix wave I4: a fixed, browser-like User-Agent (fewer bot blocks on the pages he will read); no token names her.</summary>
+    public const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     public async Task<string?> TextAsync(string url, CancellationToken ct)
     {
@@ -37,7 +39,7 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
         {
             if (!await VettedAsync(uri, resolve, ct, test).ConfigureAwait(false)) return null;
             using var req = new HttpRequestMessage(HttpMethod.Get, uri);
-            req.Headers.UserAgent.ParseAdd("Mozilla/5.0 (compatible; SaharQuoteCheck)");
+            req.Headers.UserAgent.ParseAdd(UserAgent);
             req.Headers.Accept.ParseAdd("text/html,text/plain;q=0.9");
             using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (res.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
@@ -55,7 +57,8 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
 
             var body = await ReadCappedAsync(res.Content, ct).ConfigureAwait(false);
             if (body is null) return null;
-            var text = HtmlText.From(DecodeBody(body, res.Content.Headers.ContentType?.CharSet));
+            if (DecodeBody(body, res.Content.Headers.ContentType?.CharSet) is not { } decoded) return null;   // a charset it cannot read: ⚠
+            var text = HtmlText.From(decoded);
             return string.IsNullOrWhiteSpace(text) ? null : text;
         }
     }
@@ -74,12 +77,16 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
         return ms.ToArray();
     }
 
-    private static string DecodeBody(byte[] body, string? charset)
+    /// <summary>The body in its declared charset (none = UTF-8). Final fix wave I4: a charset this build cannot decode (e.g.
+    /// windows-1256 without the code-pages provider) is null = unreachable (⚠), never a silent UTF-8 decode whose garbage would
+    /// read as «the quote is not on the page» (✖).</summary>
+    private static string? DecodeBody(byte[] body, string? charset)
     {
         Encoding enc = Encoding.UTF8;
         if (!string.IsNullOrWhiteSpace(charset))
         {
-            try { enc = Encoding.GetEncoding(charset.Trim('"', '\'', ' ')); } catch (ArgumentException) { }
+            try { enc = Encoding.GetEncoding(charset.Trim('"', '\'', ' ')); }
+            catch (ArgumentException) { return null; }
         }
         return enc.GetString(body);
     }

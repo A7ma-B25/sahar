@@ -403,6 +403,9 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         }
         var verified = QuoteCheck.Verify(report, checks);
         Log?.Invoke($"job: {job.Id} verified {verified.Options.Count(o => o.Confirmed)}/{verified.Options.Count}");
+        // final fix wave I4: the per-source outcome counts, so the laptop trial can tell blocked pages from wrong quotes (numbers only)
+        var all = checks.SelectMany(c => c).ToList();
+        Log?.Invoke($"job: {job.Id} sources verified={all.Count(c => c == SourceCheck.Verified)} not-found={all.Count(c => c == SourceCheck.NotFound)} unreachable={all.Count(c => c == SourceCheck.Unreachable)}");
         return await MoveAsync(job, JobState.Ready, j => j with { Verified = verified });
     }
 
