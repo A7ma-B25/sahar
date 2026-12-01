@@ -128,7 +128,7 @@ public static class Intents
 
     // 0.26.1 (#10): a question about what is on his screen is a look through her local eyes («شو عالشاشة؟»).
     private static readonly string[] ScreenWords = Phrases.FoldAll([
-        "شاشه*", "عالشاشه", "شو شايفه", "شو عم تشوفي", "شوفي", "شايفه شي",
+        "شاشه*", "شاشت*", "عالشاشه", "شو شايفه", "شو عم تشوفي", "شوفي", "بتشوفي", "شايفه شي",
         "screen", "what do you see", "look at my",
     ]);
 

@@ -165,6 +165,8 @@ public sealed class RouterPolicyPromptTests
     [InlineData("شوفي شاشتي")]
     [InlineData("what do you see on my screen")]
     [InlineData("شو عم تشوفي عالشاشة")]
+    [InlineData("شو على شاشتك؟")]
+    [InlineData("شو بتشوفي بشاشتي؟")]
     public void Screen_Questions_RouteLocal(string line)
     {
         Assert.True(Intents.Screen(line));
@@ -195,6 +197,15 @@ public sealed class RouterPolicyPromptTests
         var off = Abilities.Block(new Abilities(tools, "OpenRouter"), her: false);
         Assert.DoesNotContain("مو بالأونلاين", off);
         Assert.Contains("أشوف الشاشة", off);
+    }
+
+    [Fact]
+    public void OnlinePrompt_NoEyesClaim_WhenEyesNotAvailable()
+    {
+        ToolSpec[] tools = [new("timer.start", "x", [], ActionClass.A)];
+        var block = Abilities.Block(new Abilities(tools, "OpenRouter") { EyesReady = false }, her: false);
+        Assert.DoesNotContain("عندي عيون", block);
+        Assert.Contains("«عيوني»", block);
     }
 
     [Theory]
