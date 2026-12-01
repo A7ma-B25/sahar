@@ -292,6 +292,9 @@ internal sealed class ChatHub
         if (_open) Push();
     }
 
+    /// <summary>Ruling 3: the result card of this job is already in his chat.</summary>
+    public bool HasResearch(string jobId) => Sahar.Core.Jobs.ResearchCardData.InChat(_store, jobId);
+
     /// <summary>Her fixed line about a job (the local brain, «بكرا», «فشلت لأنو…») in his latest conversation; no window, no
     /// «ردّيت عليك» bubble (the engine decides what she says out loud).</summary>
     public void JobLine(string text)

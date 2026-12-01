@@ -141,17 +141,22 @@ public static class Intents
         return f.Length > 0 && Phrases.Any(f, ScreenWords);
     }
 
-    // 0.27 Jarvis (spec §1, §5.1): asking her to research something (research.start, handed to Hermes).
-    private static readonly string[] ResearchWords = Phrases.FoldAll([
-        "ابحثيلي*", "ابحثيلنا*", "ابحثي عن", "ابحثي على", "دوريلي*", "دوريلنا*", "فتشيلي*", "فتشيلنا*", "ابحثلي*",
-        "research", "look into", "find me the best", "find the best",
+    // 0.27 Jarvis (spec §1, §5.1): asking her to research something (research.start, handed to Hermes). Fix round 1: only an
+    // imperative at the start of the line (after her name), never a line that merely contains the word.
+    private static readonly string[] ResearchStarts = Phrases.FoldAll([
+        "ابحثيلي", "ابحثيلنا", "ابحثي عن", "ابحثي على", "ابحثي ع", "دوريلي", "دوريلنا", "فتشيلي", "فتشيلنا", "شوفيلي عن", "شوفيلي شو",
+        "research",
     ]);
+    private static readonly string[] HerNames = Phrases.FoldAll(["يا سحر", "سحر", "سحوره", "يا سحوره"]);
 
     /// <summary>0.27: does he ask her to research something (a job for Hermes)? Routed to her local decision brain.</summary>
     public static bool Research(string? line)
     {
-        var f = Phrases.Fold(line);
-        return f.Length > 0 && Phrases.Any(f, ResearchWords);
+        var f = Phrases.Fold(line).TrimStart(' ', '،', ',', '!', '.');
+        foreach (var n in HerNames.OrderByDescending(n => n.Length))
+            if (f.StartsWith(n + " ", StringComparison.Ordinal) || f.StartsWith(n + "،", StringComparison.Ordinal) || f.StartsWith(n + ",", StringComparison.Ordinal))
+            { f = f[n.Length..].TrimStart(' ', '،', ',', '!', '.'); break; }
+        return ResearchStarts.Any(p => f.StartsWith(p, StringComparison.Ordinal) && (f.Length == p.Length || !char.IsLetterOrDigit(f[p.Length])));
     }
 
     public static bool Action(string? line)

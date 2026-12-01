@@ -10,7 +10,7 @@ public sealed record ReportOption(string Id, string Title, string Summary,
     IReadOnlyList<string> Pros, IReadOnlyList<string> Cons, IReadOnlyList<ReportSource> Sources);
 
 /// <summary>Hermes's research report after the shape rules (spec §5.3). Nothing here is verified yet: see <see cref="QuoteCheck"/>.</summary>
-public sealed record ResearchReport(IReadOnlyList<ReportOption> Options, string? RecommendOption, string? RecommendWhy, IReadOnlyList<string> Gaps)
+public sealed partial record ResearchReport(IReadOnlyList<ReportOption> Options, string? RecommendOption, string? RecommendWhy, IReadOnlyList<string> Gaps)
 {
     public const int MaxOptions = 3;
     public const int MinQuoteWords = 6;
@@ -75,13 +75,17 @@ public sealed record ResearchReport(IReadOnlyList<ReportOption> Options, string?
         if (!root.TryGetProperty("options", out var opts) || opts.ValueKind != JsonValueKind.Array) return null;
 
         var options = new List<ReportOption>();
+        var given = new Dictionary<string, string>(StringComparer.Ordinal);   // Hermes' id → the id kept
         foreach (var o in opts.EnumerateArray())
         {
             if (options.Count >= MaxOptions) break;
             if (o.ValueKind != JsonValueKind.Object) continue;
-            var id = Str(o, "id");
-            if (string.IsNullOrWhiteSpace(id)) continue;
-            options.Add(new ReportOption(id.Trim(), Str(o, "title") ?? "", Str(o, "summary") ?? "",
+            var raw = Str(o, "id")?.Trim();
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            // Task 18 fix round 1: an id is [A-Za-z0-9]{1,8} and unique, else re-numbered (A, B, C…): no web text reaches a log
+            var id = IdOk().IsMatch(raw) && options.All(x => x.Id != raw) ? raw : Fresh(options);
+            given.TryAdd(raw, id);
+            options.Add(new ReportOption(id, Str(o, "title") ?? "", Str(o, "summary") ?? "",
                 Strings(o, "pros"), Strings(o, "cons"), Sources(o)));
         }
         if (options.Count == 0) return null;
@@ -90,10 +94,19 @@ public sealed record ResearchReport(IReadOnlyList<ReportOption> Options, string?
         if (root.TryGetProperty("recommendation", out var rec) && rec.ValueKind == JsonValueKind.Object)
         {
             var id = Str(rec, "option")?.Trim();
-            if (id is not null && options.Any(x => x.Id == id)) { recOption = id; recWhy = Str(rec, "why"); }
+            if (id is not null && given.TryGetValue(id, out var kept)) { recOption = kept; recWhy = Str(rec, "why"); }
         }
         return new ResearchReport(options, recOption, recWhy, Strings(root, "gaps"));
     }
+
+    private static string Fresh(List<ReportOption> taken)
+    {
+        for (var c = 'A'; c <= 'Z'; c++)
+            if (taken.All(x => x.Id != c.ToString())) return c.ToString();
+        return "O" + taken.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z0-9]{1,8}$")] private static partial System.Text.RegularExpressions.Regex IdOk();
 
     private static List<ReportSource> Sources(JsonElement option)
     {

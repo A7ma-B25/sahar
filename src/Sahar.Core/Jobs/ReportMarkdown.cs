@@ -12,7 +12,7 @@ namespace Sahar.Core.Jobs;
 /// heading or a list of its own), links are written as <c>&lt;url&gt;</c>, digits are Western (quotes and links untouched).
 /// The file's name is the date and time only (<see cref="FileName"/>), never a title. Pure.
 /// </summary>
-public static class ReportMarkdown
+public static partial class ReportMarkdown
 {
     public const string Folder = "بحث";
 
@@ -31,7 +31,7 @@ public static class ReportMarkdown
     {
         var b = new StringBuilder();
         b.Append("# بحث سحر\n\n");
-        b.Append("**السؤال:** ").Append(Line(goal)).Append("\n\n");
+        b.Append("**السؤال:** ").Append(Md(goal)).Append("\n\n");
         var confirmed = r.Options.Count(o => o.Confirmed);
         b.Append(confirmed > 0 ? ToolTemplates.ResearchConfirmed : ToolTemplates.ResearchUnverified).Append(": ")
             .Append(confirmed.ToString(CultureInfo.InvariantCulture)).Append(" من ")
@@ -39,8 +39,8 @@ public static class ReportMarkdown
         foreach (var o in r.Options)
         {
             var opt = o.Option;
-            b.Append("\n## ").Append(Line(opt.Id)).Append(": ").Append(Line(opt.Title)).Append(o.Confirmed ? " ✔" : " ⚠").Append("\n\n");
-            if (Line(opt.Summary) is { Length: > 0 } summary) b.Append(summary).Append("\n\n");
+            b.Append("\n## ").Append(Md(opt.Id)).Append(": ").Append(Md(opt.Title)).Append(o.Confirmed ? " ✔" : " ⚠").Append("\n\n");
+            if (Md(opt.Summary) is { Length: > 0 } summary) b.Append(summary).Append("\n\n");
             List("المزايا", opt.Pros, b);
             List("العيوب", opt.Cons, b);
             b.Append("**المصادر:**\n");
@@ -52,11 +52,11 @@ public static class ReportMarkdown
             }
         }
         if (r.RecommendOption is { } rec)
-            b.Append("\n## نصيحتي\n\nالخيار ").Append(Line(rec)).Append(r.RecommendWhy is { Length: > 0 } why ? ": " + Line(why) : "").Append('\n');
+            b.Append("\n## نصيحتي\n\nالخيار ").Append(Md(rec)).Append(r.RecommendWhy is { Length: > 0 } why ? ": " + Md(why) : "").Append('\n');
         if (r.Gaps.Count > 0)
         {
             b.Append("\n## شو ناقص\n\n");
-            foreach (var g in r.Gaps) b.Append("- ").Append(Line(g)).Append('\n');
+            foreach (var g in r.Gaps) b.Append("- ").Append(Md(g)).Append('\n');
         }
         return b.ToString();
     }
@@ -65,7 +65,7 @@ public static class ReportMarkdown
     {
         if (items.Count == 0) return;
         b.Append("**").Append(title).Append(":**\n");
-        foreach (var x in items) b.Append("- ").Append(Line(x)).Append('\n');
+        foreach (var x in items) b.Append("- ").Append(Md(x)).Append('\n');
         b.Append('\n');
     }
 
@@ -73,8 +73,19 @@ public static class ReportMarkdown
     internal static string Line(string? s) =>
         Digits.Shown(string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => new string(w.Where(c => !char.IsControl(c)).ToArray()))));
 
-    /// <summary>The quote word for word (its digits too), on one line.</summary>
-    private static string Quote(string s) => string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    /// <summary>The quote word for word (its digits too), on one line; <c>&lt;</c> written as <c>&amp;lt;</c> (it still reads the same).</summary>
+    private static string Quote(string s) => string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace("<", "&lt;", StringComparison.Ordinal);
+
+    /// <summary>Fix round 1 (minor 8): web text in the file cannot start a heading, a list, a quote or a numbered item of its own,
+    /// and cannot open a tag: one line (<see cref="Line"/>), a leading <c># - &gt; * +</c> or <c>1.</c> escaped, <c>&lt;</c> as <c>&amp;lt;</c>.</summary>
+    internal static string Md(string? s)
+    {
+        var t = Line(s).Replace("<", "&lt;", StringComparison.Ordinal);
+        if (t.Length > 0 && t[0] is '#' or '-' or '>' or '*' or '+') return "\\" + t;
+        return LeadingNumber().Replace(t, "$1\\.", 1);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(\d+)\.")] private static partial System.Text.RegularExpressions.Regex LeadingNumber();
 
     /// <summary>A link cannot close its own angle brackets.</summary>
     private static string Url(string s) => s.Replace("<", "%3C", StringComparison.Ordinal).Replace(">", "%3E", StringComparison.Ordinal).Replace(" ", "%20", StringComparison.Ordinal);

@@ -97,6 +97,7 @@ internal sealed class ResearchHost : IDisposable
             _begun = true;
         }
         if (_registry.Find(ModelCatalog.BigId) is { Installed: true }) EnsureRelay();
+        ResendReady();   // ruling 3: a result the engine may not have shown before the restart
         Kick();
         _ = WaitingLoopAsync();
     }
@@ -139,10 +140,38 @@ internal sealed class ResearchHost : IDisposable
             case "stop" when m.Id is { } id: _runner.Stop(id); break;
             case "finish" when m.Id is { } id: _runner.Finish(id); break;
             case "decide" when m.Id is { } id && m.Data is { Length: > 0 } option: _runner.Decide(id, option); break;
-            case "deeper" when m.Id is { } parent && m.Data is { Length: > 0 } chosen: Deeper(parent, chosen); break;
+            case "deeper" when m.Id is { } parent && m.Data is { Length: > 0 } chosen: DeeperAck(parent, chosen); break;
             case "list": List(); break;
             case "resume": Kick(); break;
         }
+    }
+
+    /// <summary>Fix round 1: the engine hears back at once — the new job (Op «deeper», with its goal: her start line and the heart's
+    /// job-start key on it), or an error when nothing could be queued (her failed line).</summary>
+    private void DeeperAck(string parent, string chosen)
+    {
+        if (Deeper(parent, chosen) is { } id && Get(id) is { } job)
+        {
+            lock (_named) _named.Add(id);
+            _send(JobMsg(job, withQuestion: true) with { Op = "deeper" });
+        }
+        else _send(new MindMsg { T = "job", Op = "deeper", Id = parent, Error = "not-queued" });
+    }
+
+    private Job? Get(string id)
+    {
+        try { return _ledger.Get(id); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>Ruling 3: a Ready job's card is never lost — its result goes again (the engine ignores one it already shows).</summary>
+    private void ResendReady()
+    {
+        try
+        {
+            foreach (var m in JobResults.Resend(_ledger.All())) _send(m);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: results wait ({e.GetType().Name})"); }
     }
 
     private void List()
@@ -150,6 +179,7 @@ internal sealed class ResearchHost : IDisposable
         try
         {
             foreach (var j in _ledger.All()) _send(JobMsg(j, withQuestion: true));
+            ResendReady();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: list waits ({e.GetType().Name})"); }
     }

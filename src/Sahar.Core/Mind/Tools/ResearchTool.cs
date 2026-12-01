@@ -14,4 +14,8 @@ public static class ResearchTool
     public static ToolSpec Spec { get; } = new(Name, "سلّمي سؤال بحث لهيرمز وارجعيلي بخيارات موثّقة",
         [new("question", ArgType.String, true, MaxLength: QuestionMax), new("minutes", ArgType.Int, false, MinMinutes, MaxMinutes)],
         ActionClass.Read, ReadOnly: true, Source: ToolSource.Hermes, Grant: ToolGrant.Read);
+
+    /// <summary>Task 18 ruling 2: offered only when Hermes is set up (a profile key saved), «هيرمز» is on, and «محلي فقط» is off
+    /// (his question goes to the web). Otherwise she answers from her own brain as before.</summary>
+    public static bool Offered(bool localOnly, bool switchOn, bool setUp) => !localOnly && switchOn && setUp;
 }

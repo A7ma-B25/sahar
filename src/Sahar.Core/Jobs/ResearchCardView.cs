@@ -25,6 +25,17 @@ public sealed record ResearchCardData(string JobId, VerifiedReport? Report, stri
 
     /// <summary>The option exists in this report (a decision or «أعمق» names one it really has).</summary>
     public bool Has(string? option) => option is not null && Report?.Options.Any(o => o.Option.Id == option) == true;
+
+    /// <summary>Fix round 1 (minor 6): a card button names its option by index; the id comes from the stored report.</summary>
+    public string? OptionAt(string? index) =>
+        Report is { } r && int.TryParse(index, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var i) && i < r.Options.Count
+            ? r.Options[i].Option.Id : null;
+
+    /// <summary>Ruling 3: the result card of this job is already in his chat (a re-sent result is then ignored). A «بكرا؟» card
+    /// is not the result.</summary>
+    public static bool InChat(Sahar.Core.Chat.ChatStore store, string jobId) =>
+        store.List().Any(c => store.Load(c.Id).Any(m => m.Kind == Sahar.Core.Chat.ChatLine.Research
+            && JobWire.CardFrom(m.Data) is { Ask: null } d && d.JobId == jobId && (d.Report is not null || d.Raw is not null)));
 }
 
 /// <summary>
@@ -69,7 +80,7 @@ public static class ResearchCardView
         {
             var o = r.Options[i];
             var opt = o.Option;
-            j.Item().S("id", ReportMarkdown.Line(opt.Id)).S("title", ReportMarkdown.Line(opt.Title)).S("summary", ReportMarkdown.Line(opt.Summary))
+            j.Item().S("id", ReportMarkdown.Line(opt.Id)).S("n", i.ToString(System.Globalization.CultureInfo.InvariantCulture)).S("title", ReportMarkdown.Line(opt.Title)).S("summary", ReportMarkdown.Line(opt.Summary))
                 .T("confirmed", o.Confirmed).T("recommended", r.RecommendOption == opt.Id).T("chosen", d.Choice == opt.Id);
             j.A("pros");
             foreach (var p in opt.Pros) j.V(ReportMarkdown.Line(p));

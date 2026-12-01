@@ -236,10 +236,10 @@ const researchMsg = (over = {}) => ({
     job: 'j1', msg: 'm4', head: 'خلصت وتأكدت',
     labels: { label: 'بحث هيرمز', pick: 'اختار هاد', deeper: 'ابحثي أعمق بهاد', save: 'احفظ التقرير', saved: 'حفظته', open: 'افتح المصدر', chosen: 'اخترته', why: 'نصيحتي', pros: 'مزايا', cons: 'عيوب', sources: 'المصادر', gaps: 'شو ناقص' },
     options: [
-      { id: 'A', title: 'Blue Yeti Nano', summary: 'مايك [x](https://evil.example) **قوي**', confirmed: true, recommended: true, pros: ['صوت واضح'], cons: ['تقيل'],
+      { id: 'A', n: '0', title: 'Blue Yeti Nano', summary: 'مايك [x](https://evil.example) **قوي**', confirmed: true, recommended: true, pros: ['صوت واضح'], cons: ['تقيل'],
         sources: [{ ref: '0:0', host: 'a.example', badge: 'ok', badgeText: '✔ تأكدت', quote: 'the Yeti Nano sounds clear' },
           { ref: '0:1', host: 'b.example', badge: 'warn', badgeText: '⚠ ما قدرت اتأكد', quote: 'unreachable quote' }] },
-      { id: 'B', title: 'Fifine', summary: '', pros: [], cons: [], sources: [{ ref: '1:0', host: 'c.example', badge: 'bad', badgeText: '✖ الاقتباس مو بالصفحة', quote: 'not there' }] },
+      { id: 'B', n: '1', title: 'Fifine', summary: '', pros: [], cons: [], sources: [{ ref: '1:0', host: 'c.example', badge: 'bad', badgeText: '✖ الاقتباس مو بالصفحة', quote: 'not there' }] },
     ],
     recommend: 'A', why: 'أوضح صوت', gaps: ['ما لقيت تجارب عربية'],
     ...over,
@@ -257,11 +257,12 @@ test('research card: options, badges ✔ ⚠ ✖, the advice and its buttons; we
   assert.match(s, /\[x\]\(https:\/\/evil\.example\) \*\*قوي\*\*/);           // never markdown
   assert.equal(find(card, (n) => n.tag === 'a' || n.tag === 'strong'), null);   // no link anywhere: sources open through her
   assert.ok(!JSON.stringify(t).includes('https://a.example'));
-  find(t, (n) => n.attrs['data-id'] === 'pick-m4-A').attrs.on.click();
-  find(t, (n) => n.attrs['data-id'] === 'deeper-m4-B').attrs.on.click();
+  find(t, (n) => n.attrs['data-id'] === 'pick-m4-0').attrs.on.click();
+  find(t, (n) => n.attrs['data-id'] === 'deeper-m4-1').attrs.on.click();
   find(t, (n) => n.attrs['data-id'] === 'save-m4').attrs.on.click();
   find(t, (n) => n.attrs['data-id'] === 'open-m4-0:1').attrs.on.click();
-  assert.deepEqual(events, [['research', 'm4:pick:A'], ['research', 'm4:deeper:B'], ['research', 'm4:save:-'], ['research', 'm4:open:0:1']]);
+  assert.deepEqual(events, [['research', 'm4:pick:0'], ['research', 'm4:deeper:1'],   // options by index, never their id text
+     ['research', 'm4:save:-'], ['research', 'm4:open:0:1']]);
   for (const label of ['اختار هاد', 'ابحثي أعمق بهاد', 'احفظ التقرير', 'افتح المصدر']) assert.match(s, new RegExp(label));
 });
 

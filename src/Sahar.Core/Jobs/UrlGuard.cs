@@ -12,6 +12,19 @@ public static class UrlGuard
     /// <summary>https and absolute — a relative Uri has no scheme to read, so it is refused.</summary>
     public static bool SchemeOk(Uri u) => u.IsAbsoluteUri && u.Scheme == Uri.UriSchemeHttps;
 
+    /// <summary>Task 18 «افتح المصدر»: an https link to a public host — an address literal must pass <see cref="AddressOk"/>; a name
+    /// must have a dot and not be <c>localhost</c> or under <c>.localhost</c>, <c>.local</c>, <c>.internal</c>, <c>.lan</c>, <c>.home.arpa</c>.</summary>
+    public static bool PublicHost(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || !SchemeOk(u) || u.UserInfo.Length > 0) return false;
+        if (u.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6)
+            return IPAddress.TryParse(u.Host.Trim('[', ']'), out var ip) && AddressOk(ip);
+        if (u.HostNameType != UriHostNameType.Dns) return false;
+        var host = u.IdnHost.TrimEnd('.').ToLowerInvariant();
+        if (!host.Contains('.') || host == "localhost") return false;
+        return !new[] { ".localhost", ".local", ".internal", ".lan", ".home.arpa" }.Any(x => host.EndsWith(x, StringComparison.Ordinal));
+    }
+
     public static bool AddressOk(IPAddress a)
     {
         if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();

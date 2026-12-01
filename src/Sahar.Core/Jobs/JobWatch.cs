@@ -29,7 +29,7 @@ public sealed class JobWatch
     private sealed class Seen1
     {
         public DateTimeOffset? Since;
-        public bool ToldLocal, ToldDown;
+        public bool ToldLocal, ToldDown, ToldStart;
     }
 
     private readonly Dictionary<string, Seen1> _jobs = new(StringComparer.Ordinal);
@@ -43,6 +43,22 @@ public sealed class JobWatch
 
     /// <summary>His question for a job, while she still has it (the Mind sends it on a job's first message).</summary>
     public string? Question(string id) => _questions.GetValueOrDefault(id);
+
+    /// <summary>Fix round 1: the Mind's answer to «ابحثي أعمق بهاد» (a <c>job</c> with Op «deeper»): the new job (her start line
+    /// and the heart's job-start, once), or an error (her failed line). Only this ack says the start line — never a queued job
+    /// that came some other way (a «list», a restart).</summary>
+    public JobReaction DeeperAck(JobInfo? j, string? error, string? question)
+    {
+        if (j is null || error is not null) return new JobReaction(ToolTemplates.ToolFailed);
+        if (question is { Length: > 0 }) _questions[j.Id] = question;
+        if (!_jobs.TryGetValue(j.Id, out var s)) _jobs[j.Id] = s = new Seen1();
+        if (s.ToldStart) return JobReaction.None;
+        s.ToldStart = true;
+        return new JobReaction(ToolTemplates.ResearchStarted(j.Minutes), Start);
+    }
+
+    /// <summary>Fix round 1 (minor 11): an answer on a «بكرا؟» card applies only while its job is not live again.</summary>
+    public bool AnswerApplies(string jobId) => !_jobs.ContainsKey(jobId);
 
     /// <summary>A <c>job</c> message.</summary>
     public JobReaction Seen(JobInfo j, DateTimeOffset now, string? question = null)
@@ -64,6 +80,7 @@ public sealed class JobWatch
     public JobReaction Ended(JobInfo j, bool report, bool raw)
     {
         _jobs.Remove(j.Id);
+        if (j.State != "paused-quota") _questions.Remove(j.Id);   // a paused job comes back tomorrow: its question stays for the card
         return j.State switch
         {
             // a report that did not arrive readable: she still says it ended, never silently

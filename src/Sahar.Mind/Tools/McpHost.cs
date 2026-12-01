@@ -90,7 +90,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             if (s.MindLocalOnly) f = f with { Servers = f.Servers.Where(Local).ToList(), Media = f.Media with { ImageChecked = false, VoiceChecked = false } };
             var list = McpCatalog.Announced(f, groqKey() is not null);
             if (_media.VoiceOutToday) list = list.Where(t => t.Name != MediaTools.Voice.Name).ToList();
-            return research is not null && !s.MindLocalOnly ? [.. list, ResearchTool.Spec] : list;
+            return research is not null && ResearchTool.Offered(s.MindLocalOnly, s.HermesEnabled, HermesSetUp()) ? [.. list, ResearchTool.Spec] : list;
         }
     }
 
@@ -526,11 +526,18 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         finally { _gate.Release(); }
     }
 
+    /// <summary>Task 18 ruling 2: Hermes is set up once a profile key is in her box; a box that cannot be read says no.</summary>
+    private static bool HermesSetUp()
+    {
+        try { return Sahar.Core.Jobs.Hermes.HermesProfiles.SetUp(MindParts.SecretBox(MindPaths.Personal)); }
+        catch (Exception) { return false; }
+    }
+
     /// <summary>0.27 Jarvis (spec §1.2, §5.1, §10): queues his question for Hermes and answers at once with her fixed line. The
     /// switch off (or unreadable: a safety control fails closed) sends nothing and says so. Logs the job id only.</summary>
     private MindToolResult Research(ToolCall call)
     {
-        if (research is null || settings().MindLocalOnly) return new(false, "none", ToolTemplates.ToolChanged, Error: "changed");
+        if (research is null || settings().MindLocalOnly || !HermesSetUp()) return new(false, "none", ToolTemplates.ToolChanged, Error: "changed");
         if (Sahar.Core.Jobs.KillSwitch.Off(SettingsStore.DefaultPath))
         {
             MindLog.Write("tool: research off");

@@ -28,8 +28,7 @@ internal sealed partial class MindEngine
     private bool _researchFace;            // her face is the research face (not a chat turn's)
     private WorkState? _researchState;     // which one (a step of the same job does not show it again)
     private DateTimeOffset? _doneUnsaid;   // «خلصت البحث» waits for her moment
-    private DateTimeOffset? _deeperAt;     // «ابحثي أعمق بهاد» was sent: the new job's first message gets the start line
-    private static readonly TimeSpan DoneKept = TimeSpan.FromHours(6), DeeperWait = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan DoneKept = TimeSpan.FromHours(6);
 
     partial void AttachJobs()
     {
@@ -44,16 +43,18 @@ internal sealed partial class MindEngine
 
     partial void JobSeen(MindMsg m)
     {
+        if (m.Op == "deeper")
+        {
+            // fix round 1: the Mind's ack of «ابحثي أعمق بهاد» — the new job (start line, job-start) or «ما زبطت»
+            Log.Write($"mind: research deeper {(m.Error is null ? "queued " + m.Id : "not queued")}");
+            var ack = _jobWatch.DeeperAck(m.Error is null ? m.JobInfo : null, m.Error, m.Text);
+            if (ack.Heart is { } h) Feel(h);
+            if (ack.Line is { } said) JobSay(said);
+            return;
+        }
         if (m.JobInfo is not { } j) return;
         Log.Write($"mind: job {j.Id} {j.State}{(j.Brain is { } b ? " " + b : "")} steps {j.Steps} used {j.Used}{(j.Error is { } e ? $" ({e})" : "")}");
-        bool fresh = !_jobWatch.Tracks(j.Id);
         var r = _jobWatch.Seen(j, DateTimeOffset.Now, m.Text);
-        if (fresh && j.State == "queued" && _deeperAt is { } at && DateTimeOffset.Now - at < DeeperWait)
-        {
-            _deeperAt = null;
-            Feel(JobWatch.Start);
-            JobSay(ToolTemplates.ResearchStarted(j.Minutes));
-        }
         if (r.Line is { } line) JobSay(line);
         ResearchFace(r.Face);
         if (_jobWatch.Active) _jobTimer?.Start();
@@ -62,7 +63,10 @@ internal sealed partial class MindEngine
     partial void JobEnded(MindMsg m)
     {
         if (m.JobInfo is not { } j) return;
+        // ruling 3: a Ready result comes again after a Mind restart or a «list»; the card he already has is not shown twice
+        if (j.State == "ready" && Chat?.HasResearch(j.Id) == true) { Log.Write($"mind: job {j.Id} result already shown"); return; }
         var report = j.State == "ready" ? JobWire.ResultFrom(m.Data) : null;
+        var goal = _jobWatch.Question(j.Id);   // his question, read before Ended prunes it
         var raw = j.State == "failed" && m.Text is { Length: > 0 } t ? t : null;
         // spec §11: her one line above the card (her local brain's, or the fixed words — the Mind already chose)
         var herLine = j.State == "ready" && m.Text is { Length: > 0 } said ? Sahar.Core.Text.Digits.Shown(said) : null;
@@ -71,7 +75,7 @@ internal sealed partial class MindEngine
         if (r.Heart is { } heart) Feel(heart);
         if (r.Card)
         {
-            var card = new ResearchCardData(j.Id, report, report is null ? raw : null, null, false, _jobWatch.Question(j.Id),
+            var card = new ResearchCardData(j.Id, report, report is null ? raw : null, null, false, goal,
                 Ask: r.Ask is null ? null : j.Error);
             var text = r.Ask ?? (report is null ? r.Line ?? ToolTemplates.ResearchFailed(j.Error) : herLine ?? ResearchCardView.Head(card));
             Chat?.ResearchCard(text, card);
@@ -145,20 +149,22 @@ internal sealed partial class MindEngine
         var card = c.Card;
         switch (c.Action)
         {
-            case "pick" when card.Has(c.Arg) && card.Choice is null:
-                // spec §5.5: his decision is recorded (the runner's ledger and «شو عملت اليوم», ids only); relief
-                Send(new MindMsg { T = "job-op", Op = "decide", Id = card.JobId, Data = c.Arg });
-                _log.Append("research.decide", ToolTemplates.ResearchDecided(card.JobId, c.Arg), ActSource.User, null, ActionOutcome.Done, null);
+            // the page names an option by its index; the id comes from the stored card (fix round 1, minor 6)
+            case "pick" when card.OptionAt(c.Arg) is { } picked && card.Choice is null:
+                // spec §5.5: his decision is recorded (the runner's ledger and «شو عملت اليوم», ids only); relief — only once it went
+                if (!Send(new MindMsg { T = "job-op", Op = "decide", Id = card.JobId, Data = picked })) { Chat?.JobLine(ToolTemplates.Failed); break; }
+                _log.Append("research.decide", ToolTemplates.ResearchDecided(card.JobId, picked), ActSource.User, null, ActionOutcome.Done, null);
                 Feel(JobWatch.Decided);
-                c.Update(d => d with { Choice = c.Arg });
+                c.Update(d => d with { Choice = picked });
                 Log.Write($"mind: research decided {card.JobId}");
                 break;
-            case "deeper" when card.Has(c.Arg):
-                if (Send(new MindMsg { T = "job-op", Op = "deeper", Id = card.JobId, Data = c.Arg })) _deeperAt = DateTimeOffset.Now;
-                Log.Write($"mind: research deeper {card.JobId}");
+            case "deeper" when card.OptionAt(c.Arg) is { } deeper:
+                // the Mind answers (JobSeen, Op «deeper»): the start line or «ما زبطت»
+                if (!Send(new MindMsg { T = "job-op", Op = "deeper", Id = card.JobId, Data = deeper })) Chat?.JobLine(ToolTemplates.ToolFailed);
+                Log.Write($"mind: research deeper asked {card.JobId}");
                 break;
             case "save" when card.Report is not null:
-                if (Surfaces.ResearchCard.Save(card, _jobWatch.Question(card.JobId), DateTime.Now))
+                if (Surfaces.ResearchCard.Save(card, card.Goal, DateTime.Now))
                 {
                     c.Update(d => d with { Saved = true });
                     Chat?.JobLine(ToolTemplates.ResearchSaved);
@@ -170,7 +176,7 @@ internal sealed partial class MindEngine
                 c.Update(d => d with { Answer = "tomorrow" });
                 Log.Write($"mind: research tomorrow {card.JobId}");
                 break;
-            case "no" when card.Ask is not null && card.Answer is null:
+            case "no" when card.Ask is not null && card.Answer is null && _jobWatch.AnswerApplies(card.JobId):   // a stale «لأ» never stops a live job
                 Send(new MindMsg { T = "job-op", Op = "stop", Id = card.JobId });
                 c.Update(d => d with { Answer = "no" });
                 Log.Write($"mind: research not tomorrow {card.JobId}");
@@ -181,10 +187,10 @@ internal sealed partial class MindEngine
         }
     }
 
-    /// <summary>«افتح المصدر» (spec §5.5): the same rule as web.open — https only; his own tap, so no question.</summary>
+    /// <summary>«افتح المصدر» (spec §5.5): the same rule as web.open — https only — and a public host (fix round 1); his own tap, so no question.</summary>
     private void OpenSource(string url)
     {
-        if (Sahar.Core.Mind.Hands.HandsRules.HttpsUrl(url) is not { } safe || _tools.Get("web.open") is not { } open)
+        if (Sahar.Core.Mind.Hands.HandsRules.HttpsUrl(url) is not { } safe || !UrlGuard.PublicHost(safe) || _tools.Get("web.open") is not { } open)
         {
             Log.Write("mind: research source not opened");
             return;

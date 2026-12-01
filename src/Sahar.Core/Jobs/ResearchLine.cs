@@ -14,7 +14,7 @@ namespace Sahar.Core.Jobs;
 /// 0.27 spec §11 «جملتها فوق البطاقة» and §10 «يلي جاي من برا بيانات»: her one line above the result card, written by her local
 /// brain from the verified options only. The options go in as a quoted data block (<see cref="Open"/> … <see cref="Close"/>;
 /// any marker inside the web text is taken out first), never as instructions. Her reply is JSON <c>{"line"}</c>: one sentence,
-/// at most <see cref="MaxWords"/> words / <see cref="MaxChars"/> characters, no link, no marker, and no number that is not in the
+/// at most <see cref="MaxWords"/> words / <see cref="MaxChars"/> characters, no link, domain or @, no marker, and no number that is not in the
 /// block (no new facts); Western digits. Anything else — a bad reply, an error, no answer within the limit, nothing verified —
 /// is the fixed template (<see cref="Fallback"/>). Never logged. Pure except the call it is given.
 /// </summary>
@@ -74,7 +74,8 @@ public static partial class ResearchLine
         var line = Digits.Shown((text ?? "").Split('\n')[0].Trim());
         if (line.Length == 0 || line.Length > MaxChars || line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length > MaxWords) return null;
         if (line.Contains("http", StringComparison.OrdinalIgnoreCase) || line.Contains("www.", StringComparison.OrdinalIgnoreCase)
-            || line.Contains("<<", StringComparison.Ordinal) || line.Contains(">>", StringComparison.Ordinal)) return null;
+            || line.Contains("<<", StringComparison.Ordinal) || line.Contains(">>", StringComparison.Ordinal)
+            || line.Contains('@') || Domain().IsMatch(line)) return null;   // fix round 1: no address of any kind
         var known = Number().Matches(Data(r)).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
         return Number().Matches(line).All(m => known.Contains(m.Value)) ? line : null;
     }
@@ -103,4 +104,5 @@ public static partial class ResearchLine
     };
 
     [GeneratedRegex(@"\d+")] private static partial Regex Number();
+    [GeneratedRegex(@"\b[\p{L}\p{N}-]+\.[A-Za-z]{2,}\b")] private static partial Regex Domain();
 }
