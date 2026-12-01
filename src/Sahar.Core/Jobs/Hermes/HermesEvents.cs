@@ -5,7 +5,10 @@ using System.Text.Json;
 namespace Sahar.Core.Jobs.Hermes;
 
 /// <summary>One event of a run's SSE stream. <see cref="ArgsDigest"/> is the SHA-256 hex of the args JSON; the args themselves are never kept (spec §3, §9).</summary>
-public sealed record HermesEvent(string Type, string? Tool, string? ArgsDigest);
+public sealed record HermesEvent(string Type, string? Tool, string? ArgsDigest)
+{
+    public override string ToString() => $"HermesEvent {{ Type = {Type}, Tool = {Tool} }}";
+}
 
 /// <summary>
 /// Reads Hermes' <c>GET /v1/runs/{id}/events</c> SSE stream (spec §3): <c>:</c> comment lines (keepalive) and blank lines are skipped;

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Sahar.Core.Jobs.Hermes;
 
@@ -9,7 +10,11 @@ namespace Sahar.Core.Jobs.Hermes;
 public sealed record HermesControl(string PromptId, int Generation);
 
 /// <summary>A run's status object (<c>GET /v1/runs/{id}</c>). <see cref="Error"/> is Hermes' own text: never log it.</summary>
-public sealed record HermesRun(string Status, string? Output, string? SessionId, IReadOnlyList<HermesControl> Pending, string? Error);
+public sealed record HermesRun(string Status, string? Output, string? SessionId, IReadOnlyList<HermesControl> Pending, string? Error)
+{
+    /// <summary>Status only: Hermes' text (output, error) must never reach a log through the generated ToString.</summary>
+    public override string ToString() => $"HermesRun {{ Status = {Status} }}";
+}
 
 /// <summary>Any Hermes failure; <see cref="Code"/> is our own short code, never a body.</summary>
 public class HermesException(string code) : Exception(code) { public string Code { get; } = code; }
@@ -36,37 +41,36 @@ public interface IHermes
 /// Hermes Agent's Runs API over HTTP (spec §3): every request is <c>Bearer key</c> against <c>{base}/p/{profile}/v1/…</c>.
 /// Pure System.Text.Json (Utf8JsonWriter / JsonDocument), AOT-safe. The key and response bodies are never logged or put in an exception.
 /// </summary>
-public sealed class HermesClient(HttpClient http, Uri baseUri, string profile, string key) : IHermes
+public sealed partial class HermesClient(HttpClient http, Uri baseUri, string profile, string key) : IHermes
 {
     private readonly string _root = baseUri.ToString().TrimEnd('/') + "/p/" + Uri.EscapeDataString(profile) + "/v1/";
 
-    private HttpRequestMessage Req(HttpMethod m, string path, byte[]? json = null)
+    private readonly string _gateway = baseUri.ToString().TrimEnd('/') + "/";
+
+    private HttpRequestMessage Req(HttpMethod m, string path, byte[]? json = null, bool gateway = false)
     {
-        var r = new HttpRequestMessage(m, _root + path);
+        var r = new HttpRequestMessage(m, (gateway ? _gateway : _root) + path);
         r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         if (json is not null) { r.Content = new ByteArrayContent(json); r.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json"); }
         return r;
     }
 
+    /// <summary><c>GET {base}/health</c> at the gateway root (2xx = ok); a transport error or timeout = down. The key / profile
+    /// problems show on the profile-scoped probe (<see cref="ToolsAsync"/>: key-bad, missing-profile).</summary>
     public async Task<string> HealthAsync(CancellationToken ct)
     {
         try
         {
-            using var r = await http.SendAsync(Req(HttpMethod.Get, "health"), ct);
-            return r.StatusCode switch
-            {
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "key-bad",
-                HttpStatusCode.NotFound => "missing-profile",
-                _ when r.IsSuccessStatusCode => "ok",
-                _ => "down",
-            };
+            using var r = await http.SendAsync(Req(HttpMethod.Get, "health", gateway: true), ct);
+            return r.IsSuccessStatusCode ? "ok" : "down";
         }
         catch (HttpRequestException) { return "down"; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return "down"; }
     }
 
     public async Task<IReadOnlyList<string>> ToolsAsync(CancellationToken ct)
     {
-        using var doc = await GetJsonAsync("toolsets", ct);
+        using var doc = await GetJsonAsync("toolsets", ct, "missing-profile");
         var tools = new List<string>();
         var sets = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement
             : doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("toolsets", out var t) ? t : default;
@@ -84,8 +88,10 @@ public sealed class HermesClient(HttpClient http, Uri baseUri, string profile, s
 
     public async Task<bool> RunsSupportedAsync(CancellationToken ct)
     {
-        using var doc = await GetJsonAsync("capabilities", ct);
-        return HasRuns(doc.RootElement, 0);
+        JsonDocument doc;
+        try { doc = await GetJsonAsync("capabilities", ct); }
+        catch (HermesException e) when (e.Code == "not-found") { doc = await GetJsonAsync("v1/capabilities", ct, gateway: true); }   // older gateways: root capabilities
+        using (doc) return HasRuns(doc.RootElement, 0);
     }
 
     // «runs» as a property (true / object) or a string in an array, anywhere in the first few levels.
@@ -125,7 +131,10 @@ public sealed class HermesClient(HttpClient http, Uri baseUri, string profile, s
         using var r = await SendAsync(req, ct);
         if (r.StatusCode == HttpStatusCode.Conflict) throw new HermesConflict();
         Check(r);
-        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct)); }
+        catch (JsonException) { throw new HermesException("bad-output"); }
+        using var _ = doc;
         if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("run_id", out var id) && id.ValueKind == JsonValueKind.String && id.GetString() is { Length: > 0 } s)
             return s;
         throw new HermesException("bad-output");
@@ -141,13 +150,14 @@ public sealed class HermesClient(HttpClient http, Uri baseUri, string profile, s
         var pending = new List<HermesControl>();
         if (o.TryGetProperty("pending_controls", out var pc) && pc.ValueKind == JsonValueKind.Array)
             foreach (var c in pc.EnumerateArray())
-                if (c.ValueKind == JsonValueKind.Object && Str(c, "prompt_id") is { } pid)
-                    pending.Add(new HermesControl(pid, c.TryGetProperty("execution_generation", out var g) && g.TryGetInt32(out var gi) ? gi : 0));
+                if (c.ValueKind == JsonValueKind.Object && Str(c, "prompt_id") is { } pid
+                    && c.TryGetProperty("execution_generation", out var g) && g.TryGetInt32(out var gi))   // no generation = cannot be denied exactly: skipped
+                    pending.Add(new HermesControl(pid, gi));
         string? error = null;
         if (o.TryGetProperty("error", out var er))
             error = er.ValueKind == JsonValueKind.String ? er.GetString()
                 : er.ValueKind == JsonValueKind.Object ? Str(er, "message") ?? er.GetRawText() : null;
-        if (error is not null && (error.Contains("429", StringComparison.Ordinal) || error.Contains("rate", StringComparison.OrdinalIgnoreCase)))
+        if (error is not null && QuotaText().IsMatch(error))
             throw new HermesQuota();
         return new HermesRun(status, Str(o, "output"), Str(o, "session_id"), pending, error);
     }
@@ -189,11 +199,14 @@ public sealed class HermesClient(HttpClient http, Uri baseUri, string profile, s
         Check(r);
     }
 
-    private async Task<JsonDocument> GetJsonAsync(string path, CancellationToken ct)
+    [GeneratedRegex(@"\b429\b|rate[ _-]?limit|too many requests|\bquota\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex QuotaText();
+
+    private async Task<JsonDocument> GetJsonAsync(string path, CancellationToken ct, string? notFound = null, bool gateway = false)
     {
-        using var req = Req(HttpMethod.Get, path);
+        using var req = Req(HttpMethod.Get, path, gateway: gateway);
         using var r = await SendAsync(req, ct);
-        Check(r);
+        Check(r, notFound);
         try { return JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct)); }
         catch (JsonException) { throw new HermesException("bad-output"); }
     }
@@ -202,17 +215,18 @@ public sealed class HermesClient(HttpClient http, Uri baseUri, string profile, s
     {
         try { return await http.SendAsync(req, o, ct); }
         catch (HttpRequestException) { throw new HermesException("down"); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new HermesException("down"); }
     }
 
     // The body is never read for an error: our own code only.
-    private static void Check(HttpResponseMessage r)
+    private static void Check(HttpResponseMessage r, string? notFound = null)
     {
         if (r.IsSuccessStatusCode) return;
         throw (int)r.StatusCode switch
         {
             429 => new HermesQuota(),
             401 or 403 => new HermesException("key-bad"),
-            404 => new HermesException("not-found"),
+            404 => new HermesException(notFound ?? "not-found"),
             _ => new HermesException("http-" + (int)r.StatusCode),
         };
     }
