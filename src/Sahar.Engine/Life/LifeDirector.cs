@@ -57,6 +57,7 @@ internal sealed unsafe class LifeDirector : IDisposable
     private readonly HeartEngine _heart;
     private readonly string _heartPath;
     private string? _heartFace;
+    private readonly FaceHold _faceHold = new();
     private (Sahar.Core.Art.Mood? Mood, float Amount) _tint;
     private bool _quranWas, _adhanWas;
 
@@ -488,7 +489,17 @@ internal sealed unsafe class LifeDirector : IDisposable
     public void ShowHeart()
     {
         var view = _heart.View();
-        var face = HeartShown ? view.Face : null;
+        string? face;
+        if (!HeartShown) { _faceHold.Reset(); face = null; }   // cleared by his setting: not a feeling's change, no hold
+        else
+        {
+            // 0.26.1 (#5): the face holds a feeling ≥ 60 s; the tint (below) and the heart's numbers are untouched.
+            var candidate = view.Face;
+            float shownValue = 0f;
+            foreach (var (rf, rv) in view.Ranked)
+                if (_heartFace is not null && HeartView.FaceFor(rf, rv) == _heartFace && rv > shownValue) shownValue = rv;
+            face = _faceHold.Next(candidate, view.Dominant.Value, shownValue, DateTimeOffset.Now);
+        }
         if (face != _heartFace)
         {
             var (f, v) = view.Dominant;
