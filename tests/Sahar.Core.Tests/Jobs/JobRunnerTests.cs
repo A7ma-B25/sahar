@@ -116,6 +116,32 @@ public sealed class JobRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task LastCheck_OkAfterAGoodCheck_ThenTheCodeOfTheNextFailure()
+    {
+        Assert.Null(_runner.LastCheck);
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [Started("web_search", "d1"), Completed("web_search"), Done];
+        await RunNew();
+        Assert.Equal("ok", _runner.LastCheck);
+
+        _online.Tools = ["web_search", "terminal"];
+        await RunNew();
+        Assert.Equal("tools-extra", _runner.LastCheck);
+        _online.Tools = [];
+        await RunNew();
+        Assert.Equal("tools-empty", _runner.LastCheck);
+    }
+
+    [Theory]
+    [InlineData("key-bad")] [InlineData("missing-profile")] [InlineData("down")]
+    public async Task LastCheck_IsTheHealthCode(string health)
+    {
+        _online.Health = health;
+        await RunNew();
+        Assert.Equal(health, _runner.LastCheck);
+    }
+
+    [Fact]
     public async Task NotRunning_StaysQueued()
     {
         _online.Health = "down";

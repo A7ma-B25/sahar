@@ -67,6 +67,11 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     private (string Id, Kind Ask)? _ask;
     private bool _bigHeld;   // loadBigModel was asked in this flow and not released yet
 
+    /// <summary>0.27 Task 19: the last fixed check's outcome — "ok", or the code it stopped on (key-bad, missing-profile, no-runs,
+    /// tools-extra, tools-empty, down); null before any job was checked. A code only (spec §11: «حالة آخر فحص»), never Hermes' text.</summary>
+    public string? LastCheck { get => Volatile.Read(ref _lastCheck); private set => Volatile.Write(ref _lastCheck, value); }
+    private string? _lastCheck;
+
     /// <summary>A job is being worked on right now.</summary>
     public bool Busy => Volatile.Read(ref _active) is not null;
 
@@ -262,13 +267,17 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         {
             // down keeps the job queued (any attempt it holds stays held: the same key on resume)
             if (await Call(h.HealthAsync, ct) is not "ok" and var health)
+            {
+                LastCheck = health;
                 return health == "down" ? await MoveAsync(job, JobState.Queued, j => j with { Error = "down" }) : await FailAsync(job, health);
-            if (!await Call(h.RunsSupportedAsync, ct)) return await FailAsync(job, "no-runs");
-            if (ToolsetInvariant.Problem(await Call(h.ToolsAsync, ct)) is { } problem) return await FailAsync(job, "tools-" + problem);
+            }
+            if (!await Call(h.RunsSupportedAsync, ct)) { LastCheck = "no-runs"; return await FailAsync(job, "no-runs"); }
+            if (ToolsetInvariant.Problem(await Call(h.ToolsAsync, ct)) is { } problem) { LastCheck = "tools-" + problem; return await FailAsync(job, "tools-" + problem); }
+            LastCheck = "ok";
         }
         catch (HermesQuota) { budget.MarkQuotaHit(); return await RetryAsync(await SettleAsync(job), "quota", quota: true); }
-        catch (HermesException e) when (e.Code == "down") { return await MoveAsync(job, JobState.Queued, j => j with { Error = "down" }); }
-        catch (HermesException e) { return await FailAsync(job, e.Code); }
+        catch (HermesException e) when (e.Code == "down") { LastCheck = "down"; return await MoveAsync(job, JobState.Queued, j => j with { Error = "down" }); }
+        catch (HermesException e) { LastCheck = e.Code; return await FailAsync(job, e.Code); }
 
         if (await GateAsync(job) is { } beforeLoad) return beforeLoad;
         // the 0.18 guard passed (chooser) but the load failed: «بكرا» like §7 case 3, with its own code so she can say why

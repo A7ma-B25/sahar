@@ -95,7 +95,7 @@ public sealed class LinkTests
         Assert.True(LinkPages.IsAllowed("general"));
         Assert.False(LinkPages.IsAllowed("you"));
         Assert.False(LinkPages.IsAllowed("../you"));
-        Assert.Equal(SettingsBridge.Pages.Count - 6, LinkPages.Allowed.Count);   // 0.26: «دفتري» is private too
+        Assert.Equal(SettingsBridge.Pages.Count - 7, LinkPages.Allowed.Count);   // 0.26: «دفتري» is private too; 0.27: «شغلي» (his questions)
     }
 
     [Theory]

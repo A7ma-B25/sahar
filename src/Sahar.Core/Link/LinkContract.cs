@@ -112,7 +112,8 @@ public static class LinkPages
     /// <summary>Review I6: «سحورة» (his name), «الأدوات» (his servers' links and programs, which may hold tokens or his
     /// user name) and «الصلاة» (his city) too.</summary>
     /// <summary>0.26: «دفتري» too — her diary is hers (owner 30/11); Claude neither opens nor photographs it.</summary>
-    public static IReadOnlyList<string> Private { get; } = ["you", "today", "sahar", "tools", "prayer", "journal"];
+    /// <summary>0.27: «شغلي» too — it lists his research questions.</summary>
+    public static IReadOnlyList<string> Private { get; } = ["you", "today", "sahar", "tools", "prayer", "journal", "jobs"];
     public static IReadOnlyList<string> Allowed { get; } = SettingsBridge.Pages.Where(p => !Private.Contains(p)).ToList();
     public static bool IsAllowed(string? page) => page is not null && Allowed.Contains(page, StringComparer.Ordinal);
 }

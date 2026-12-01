@@ -171,7 +171,14 @@ internal sealed class MindHost : ITurnIO
             case "eyes": if (m.Op is "look" or "on") _lastUse = DateTimeOffset.UtcNow; _eyes.Handle(m); break;
             case "bench": _ = Bench(m.Model == "quick"); break;
             case "life": StartLife(m); break;   // 0.26 «دفتري»: her diary and notes, local brain only
-            case "job-op": _lastUse = DateTimeOffset.UtcNow; _research.Handle(m); break;   // 0.27 Jarvis: start | stop | finish | decide | list | resume
+            case "job-op":
+                // 0.27 Jarvis: start | stop | finish | decide | deeper | shown | list | resume; Task 19: key | status | refresh (the «هيرمز» page —
+                // its polling never keeps her brain loaded). A new key or a changed switch tells the engine her tools again (research.start
+                // is announced only while a key exists and the switch is on).
+                if (m.Op is not ("status" or "refresh" or "key")) _lastUse = DateTimeOffset.UtcNow;
+                _research.Handle(m);
+                if (m.Op is "key" or "refresh") _tools.SendStatus();
+                break;
             case "model": Model(m); break;
         }
     }

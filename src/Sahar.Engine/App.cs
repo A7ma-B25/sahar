@@ -894,6 +894,7 @@ internal sealed unsafe class App
                     case "mind": mind?.RaiseSettings(next); break;
                     case "voice": mind?.RaiseSettings(next); break;   // 0.23 «صوتها»: the wake word, the hotkey, the mic
                     case "eyes": mind?.RaiseSettings(next); break;    // 0.24 «عيوني»: on/off, how often, the blocklist, pause, online model
+                    case "hermes": mind?.HermesChanged(); break;      // 0.27 «هيرمز»: the switch, the daily budget — her Mind announces her tools again
                     case "capture": Win.AllowCapture(next.AllowCapture); tray.AllowCapture = next.AllowCapture; surfaces.Capture(); break;
                     case "link": linkDoor?.Apply(Sahar.Core.Link.LinkLevels.Effective(next, DateTimeOffset.Now)); break;
                 }

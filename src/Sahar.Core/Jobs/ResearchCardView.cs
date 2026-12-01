@@ -33,9 +33,12 @@ public sealed record ResearchCardData(string JobId, VerifiedReport? Report, stri
 
     /// <summary>Ruling 3: the result card of this job is already in his chat (a re-sent result is then ignored). A «بكرا؟» card
     /// is not the result.</summary>
-    public static bool InChat(Sahar.Core.Chat.ChatStore store, string jobId) =>
-        store.List().Any(c => store.Load(c.Id).Any(m => m.Kind == Sahar.Core.Chat.ChatLine.Research
-            && JobWire.CardFrom(m.Data) is { Ask: null } d && d.JobId == jobId && (d.Report is not null || d.Raw is not null)));
+    public static bool InChat(Sahar.Core.Chat.ChatStore store, string jobId) => ConversationOf(store, jobId) is not null;
+
+    /// <summary>Task 19 («افتح النتيجة»): the conversation holding this job's result card, or null.</summary>
+    public static string? ConversationOf(Sahar.Core.Chat.ChatStore store, string jobId) =>
+        store.List().FirstOrDefault(c => store.Load(c.Id).Any(m => m.Kind == Sahar.Core.Chat.ChatLine.Research
+            && JobWire.CardFrom(m.Data) is { Ask: null } d && d.JobId == jobId && (d.Report is not null || d.Raw is not null)))?.Id;
 }
 
 /// <summary>

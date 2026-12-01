@@ -180,7 +180,7 @@ public sealed class SeamContractTests
     public void Bridge_TableHasNoDuplicates_AndUnknownMindTypeIsRefused()
     {
         var table = MindBridges.Table(new MindBridgeContext("x", new NoEngine(), () => DateTimeOffset.UnixEpoch));
-        Assert.All(table.Keys, k => Assert.StartsWith("mind-", k));
+        Assert.All(table.Keys, k => Assert.True(k.StartsWith("mind-", StringComparison.Ordinal) || k.StartsWith("jobs.", StringComparison.Ordinal) || k.StartsWith("hermes.", StringComparison.Ordinal), k));   // 0.27 Task 19: «شغلي» and «هيرمز» ops are named jobs.* / hermes.*
         var reply = new SettingsBridge(Path.Combine(Path.GetTempPath(), "none.json"), new NoEngine(), new NoLocator(), () => DateTimeOffset.UnixEpoch, Path.GetTempPath())
             .HandleAsync("{\"id\":3,\"type\":\"mind-nothing\"}").Result;
         Assert.Contains("bad-type", reply);

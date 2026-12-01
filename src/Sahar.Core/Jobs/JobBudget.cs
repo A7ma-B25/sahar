@@ -38,6 +38,16 @@ public sealed class JobBudget(ISecretBox box, Func<DateTimeOffset> now, Func<int
         }
     }
 
+    /// <summary>What today's requests used so far (reservations count until settled); null while the box cannot be read, so the page
+    /// says nothing rather than a wrong number. A corrupt record counts as the day spent, never more than the limit.</summary>
+    public int? UsedToday
+    {
+        get
+        {
+            lock (_gate) return Sync(out var s) ? Math.Min(s.Used, Math.Max(0, dailyLimit())) : null;
+        }
+    }
+
     /// <summary>True after a 429 today. Also true while the box cannot be read (fail closed) or while a 429 is waiting to be written.</summary>
     public bool QuotaHitToday
     {

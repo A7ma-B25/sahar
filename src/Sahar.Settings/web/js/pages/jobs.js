@@ -1,0 +1,183 @@
+// «شغلي» and «هيرمز» (0.27 spec §10, §11): the research jobs (his question, state, steps, requests, time; «وقّف», «اكتب يلي عندك»,
+// «افتح النتيجة», each its own op by job id) and Hermes' settings — the kill switch (its own op, never «set»), the two profile keys
+// (sealed by her Mind, cleared from the field once sent, only «في مفتاح» / «ما في مفتاح» shown back), today's budget and the last
+// fixed check as a code with fixed words. Western digits; text via textContent only; nothing Hermes wrote is ever shown.
+import { h, title, sub, section, group, note, ghost, switchRow } from '../controls.js';
+import { card, chip, meta } from '../mind-ui.js';
+import { getLang } from '../i18n.js';
+import { shown } from '../digits.js';
+import { startPoll, stopPoll } from '../poll.js';
+import '../strings/jobs.js';
+
+let gen = 0;
+export function leave() {
+  gen++;
+  stopPoll('jobs');
+}
+
+const num = (n) => (getLang() === 'ar' ? shown(String(n)) : String(n));
+const STOPPABLE = new Set(['queued', 'running', 'verifying', 'paused-quota']);
+const OPENABLE = new Set(['ready', 'decided', 'failed', 'paused-quota']);
+const CHECKS = new Set(['ok', 'key-bad', 'missing-profile', 'tools-extra', 'tools-empty', 'no-runs', 'down']);
+const ERRORS = new Set(['loop', 'velocity', 'approval', 'killed', 'interrupted', 'bad-report', 'bad-output', 'timeout', 'local-failed', 'quota']);
+
+export async function render({ S, tx, ask }) {
+  leave();
+  const myGen = gen;
+  const first = await Promise.all([ask('jobs.list', { refresh: 'true' }), ask('hermes.status')]);   // once: her Mind sends every job again
+  let jobs = first[0], st = first[1];
+  const budgetNow = () => (st.ok && st.budget ? st.budget : S.value.hermesDailyBudget || 25);
+
+  // ---- the jobs ----
+  const list = h('div', { class: 'jb-list', id: 'jb-list' });
+  const jobNote = h('p', { class: 'jb-note', id: 'jb-note', role: 'status', 'aria-live': 'polite' });
+
+  const act = (op, id) => async () => {
+    jobNote.textContent = '';
+    const r = await ask(`jobs.${op}`, { job: id });   // «id» is the request's own: the job travels as «job»
+    if (!r.ok) jobNote.textContent = r.error === 'no-card' ? tx('jbOpenFailed') : tx('jbActFailed');
+    await refresh();
+  };
+
+  function whyText(code) {
+    if (CHECKS.has(code)) return tx(`hmCheck_${code}`);
+    return ERRORS.has(code) ? tx(`jbErr_${code}`) : tx('jbErr_other', { code });
+  }
+
+  function jobRow(j) {
+    const id = j.id;
+    const buttons = [];
+    if (STOPPABLE.has(j.state)) buttons.push(ghost(tx('jbStop'), act('stop', id), { id: `jb-stop-${id}` }));
+    if (j.state === 'running') buttons.push(ghost(tx('jbFinish'), act('finish', id), { id: `jb-finish-${id}` }));
+    if (OPENABLE.has(j.state)) buttons.push(ghost(tx('jbOpen'), act('open', id), { id: `jb-open-${id}` }));
+    const stateKey = `jbState_${j.state}`;
+    const facts = h('div', { class: 'jb-facts' },
+      meta(tx('jbSteps', { n: num(j.steps ?? 0) }), { id: `jb-steps-${id}` }),
+      meta(tx('jbReq', { n: num(j.used ?? 0) }), { id: `jb-req-${id}` }),
+      meta(tx('jbTime', { n: num(j.minutes ?? 0) }), { id: `jb-time-${id}` }));
+    const stateChip = chip(tx(stateKey) === stateKey ? j.state : tx(stateKey), j.state === 'failed' ? 'warn' : j.state === 'ready' || j.state === 'decided' ? 'accent' : null);
+    stateChip.id = `jb-state-${id}`;
+    const head = h('div', { class: 'jb-head' },
+      h('p', { class: 'jb-q', id: `jb-q-${id}`, dir: 'auto', text: shown(j.question || '') }),
+      h('span', { class: 'm-chips' }, stateChip, j.brain ? chip(tx(`jbBrain_${j.brain}`)) : null));
+    const row = card(head, facts,
+      j.state === 'failed' && j.error ? h('p', { class: 'jb-why', id: `jb-why-${id}`, text: whyText(j.error) }) : null,
+      buttons.length ? h('div', { class: 'jb-actions' }, ...buttons) : null);
+    row.classList.add('jb-row');
+    row.id = `jb-row-${id}`;
+    return row;
+  }
+
+  function drawJobs() {
+    const rows = jobs.ok && Array.isArray(jobs.jobs) ? jobs.jobs : [];
+    const kids = rows.map(jobRow);
+    if (!rows.length) kids.push(h('p', { class: 'note', id: 'jb-empty', text: jobs.ok && jobs.engine === false ? tx('jbEngineOff') : tx('jbEmpty') }));
+    list.replaceChildren(...kids);
+  }
+  drawJobs();
+
+  // ---- Hermes ----
+  const stateText = h('span', { class: 'hm-state', id: 'hm-state' });
+  const enabledNow = () => (st.ok ? st.enabled !== false : S.value.hermesEnabled !== false);
+  const drawState = () => { stateText.textContent = enabledNow() ? tx('hmOn') : tx('hmOff'); };
+  const sw = switchRow(tx('hmSwitch'), tx('hmSwitchHint'), enabledNow(), async (on) => {
+    const r = await ask('hermes.enabled', { value: on });   // its own op: nothing else writes the switch
+    if (!r.ok) sw.set(!on);
+    else st = { ...st, enabled: on };
+    drawState();
+  }, 'hermesEnabled');
+  sw.id = 'hm-switch';
+  drawState();
+  const engineOff = h('p', { class: 'note', id: 'hm-engine-off', text: tx('hmEngineOff') });
+  engineOff.hidden = !st.ok || st.engine !== false ? true : false;
+
+  const keyState = {}, keyResult = {}, keyBox = {};
+  function keyRow(profile, labelKey) {
+    const box = h('input', { class: 'input', id: `hm-key-${profile}`, type: 'password', placeholder: tx('hmKeyPlaceholder'), 'aria-label': tx(labelKey),
+      autocomplete: 'off', spellcheck: 'false', dir: 'ltr' });
+    const state = chip(tx('hmKeyNone'));
+    state.id = `hm-keystate-${profile}`;
+    const result = h('span', { class: 'hm-note', id: `hm-result-${profile}`, role: 'status', 'aria-live': 'polite' });
+    const save = ghost(tx('hmKeySave'), async () => {
+      const key = box.value.trim();
+      box.value = '';   // never kept in the page once sent
+      if (!key) return;
+      result.textContent = '';
+      const r = await ask('hermes.key.set', { profile, key });
+      result.textContent = r.ok ? tx('hmKeySent') : r.error === 'engine-off' ? tx('hmEngineOff') : tx('hmKeyBad');
+      if (r.ok) setTimeout(() => { if (myGen === gen) refresh(); }, 600);
+    }, { id: `hm-save-${profile}` });
+    keyState[profile] = state;
+    keyResult[profile] = result;
+    keyBox[profile] = box;
+    const el = card(
+      h('div', { class: 'hm-line' }, h('span', { class: 'label', text: tx(labelKey) }), state),
+      h('div', { class: 'hm-keyline' }, box, save),
+      result);
+    el.classList.add('hm-key');
+    return el;
+  }
+  const keyOnline = keyRow('online', 'hmKeyOnline');
+  const keyLocal = keyRow('local', 'hmKeyLocal');
+  const drawKeys = () => {
+    for (const p of ['online', 'local']) {
+      const has = !!(st.ok && st.keys && st.keys[p]);
+      keyState[p].textContent = has ? tx('hmKeySaved') : tx('hmKeyNone');
+      keyState[p].classList.toggle('accent', has);
+    }
+  };
+  drawKeys();
+
+  const today = h('span', { class: 'label', id: 'hm-today' });
+  const check = h('span', { class: 'label', id: 'hm-check' });
+  const budgetNote = h('p', { class: 'hm-note', id: 'hm-budget-note', role: 'status', 'aria-live': 'polite' });
+  const budget = h('input', { class: 'input hm-budget', id: 'hm-budget', type: 'number', min: '5', max: '50', step: '1', value: String(budgetNow()),
+    'aria-label': tx('hmBudget'), dir: 'ltr' });
+  budget.addEventListener('change', async () => {
+    const n = Number(budget.value);
+    budgetNote.textContent = '';
+    const r = Number.isInteger(n) ? await ask('hermes.budget.set', { value: n }) : { ok: false };
+    if (!r.ok) { budget.value = String(budgetNow()); budgetNote.textContent = tx('hmBudgetBad'); return; }
+    st = { ...st, budget: n };
+    drawToday();
+  });
+  function drawToday() {
+    today.textContent = tx('hmToday', { used: num(st.ok ? st.used ?? 0 : 0), total: num(budgetNow()) });
+    const code = st.ok && st.check ? (CHECKS.has(st.check) ? st.check : 'other') : 'none';
+    check.textContent = tx(`hmCheck_${code}`);
+  }
+  drawToday();
+  const budgetCard = card(
+    h('div', { class: 'hm-line' }, h('span', { class: 'label', text: tx('hmBudget') }), budget),
+    h('p', { class: 'desc', text: tx('hmBudgetHint') }),
+    budgetNote);
+  budgetCard.classList.add('hm-stat');
+  const statCard = card(
+    h('div', { class: 'hm-line' }, today),
+    h('div', { class: 'hm-line' }, h('span', { class: 'desc', text: tx('hmCheckLabel') }), check));
+  statCard.classList.add('hm-stat');
+
+  // ---- the poll: the jobs and Hermes' facts (the typed key and budget fields are never touched) ----
+  async function refresh() {
+    if (myGen !== gen) return;
+    const next = await Promise.all([ask('jobs.list'), ask('hermes.status')]);
+    if (myGen !== gen) return;
+    jobs = next[0];
+    if (next[1].ok) st = next[1];
+    drawJobs();
+    sw.set(enabledNow());
+    drawState();
+    drawKeys();
+    drawToday();
+    engineOff.hidden = st.engine !== false;
+    if (document.activeElement !== budget) budget.value = String(budgetNow());
+  }
+  if (myGen === gen) startPoll('jobs', refresh);
+
+  return [title(tx('pageJobs')), sub(tx('jbSub')),
+    section(tx('jbList')), list, jobNote,
+    section(tx('hmTitle')), note(tx('hmSub')),
+    group(sw), stateText, engineOff,
+    section(tx('hmGroupKeys')), keyOnline, keyLocal, note(tx('hmKeyNote')),
+    section(tx('hmGroupToday')), statCard, budgetCard];
+}

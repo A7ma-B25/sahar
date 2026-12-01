@@ -1,0 +1,314 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Sahar.Core.Jobs;
+using Sahar.Core.Mind.Protocol;
+using Sahar.Core.Settings;
+
+namespace Sahar.Core.Tests.Settings;
+
+/// <summary>0.27 Task 19 «شغلي» and «هيرمز» (spec §10, §11): the jobs ops pass to the engine by id only; the kill switch,
+/// the daily budget (5–50) and the two keys have their own ops; a key passes once, base64, never echoed or logged;
+/// <c>hermes.enabled</c> is the only writer of <c>HermesEnabled</c>.</summary>
+public sealed class SettingsBridgeJobsTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("sahar-jobs-bridge-").FullName;
+    private readonly Engine _engine = new();
+    private string SettingsPath => Path.Combine(_dir, "settings.json");
+
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    private async Task<JsonElement> Ask(string json)
+    {
+        var raw = await new SettingsBridge(SettingsPath, _engine, new NoLocator(), () => DateTimeOffset.UnixEpoch, _dir).HandleAsync(json);
+        return JsonDocument.Parse(raw).RootElement.Clone();
+    }
+
+    private static string B64(string s) => Encoding.UTF8.GetString(Convert.FromBase64String(s));
+
+    // ---- the kill switch ----
+
+    [Fact]
+    public async Task Enabled_WritesTheSetting_AndTellsHer()
+    {
+        var r = await Ask("""{"id":1,"type":"hermes.enabled","value":false}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        Assert.False(SettingsStore.Load(SettingsPath).HermesEnabled);
+        Assert.False(r.GetProperty("value").GetProperty("hermesEnabled").GetBoolean());
+        Assert.Equal(1, _engine.Reloads);
+        r = await Ask("""{"id":2,"type":"hermes.enabled","value":true}""");
+        Assert.True(SettingsStore.Load(SettingsPath).HermesEnabled);
+    }
+
+    [Theory]
+    [InlineData("""{"id":1,"type":"hermes.enabled","value":"false"}""")]
+    [InlineData("""{"id":1,"type":"hermes.enabled","value":0}""")]
+    [InlineData("""{"id":1,"type":"hermes.enabled"}""")]
+    public async Task Enabled_OnlyABoolean(string json)
+    {
+        var r = await Ask(json);
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal("bad-value", r.GetProperty("error").GetString());
+        Assert.True(SettingsStore.Load(SettingsPath).HermesEnabled);
+        Assert.Equal(0, _engine.Reloads);
+    }
+
+    [Fact]
+    public async Task TheGenericSet_CannotWriteTheSwitchOrTheBudget()
+    {
+        foreach (var key in new[] { "hermesEnabled", "hermesDailyBudget" })
+        {
+            var r = await Ask($$"""{"id":1,"type":"set","key":"{{key}}","value":false}""");
+            Assert.False(r.GetProperty("ok").GetBoolean());
+        }
+        Assert.True(SettingsStore.Load(SettingsPath).HermesEnabled);
+        Assert.Equal(25, SettingsStore.Load(SettingsPath).HermesDailyBudget);
+    }
+
+    [Fact]
+    public void HermesEnabled_HasOneWriter_InSrc()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "src", "Sahar.Core"))) root = root.Parent;
+        Assert.NotNull(root);
+        var assign = new Regex(@"\bHermesEnabled\s*=(?!=)");
+        var writers = Directory.EnumerateFiles(Path.Combine(root!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Where(f => File.ReadAllLines(f).Any(l => assign.IsMatch(l) && !l.TrimStart().StartsWith("//", StringComparison.Ordinal) && !l.TrimStart().StartsWith("///", StringComparison.Ordinal)))
+            .Select(Path.GetFileName).ToList();
+        Assert.Equal(["MindBridges.Jobs.cs"], writers);
+    }
+
+    // ---- the budget ----
+
+    [Theory]
+    [InlineData(4)] [InlineData(51)] [InlineData(0)] [InlineData(-3)] [InlineData(1000)]
+    public async Task Budget_OutsideFiveToFifty_Refused(int value)
+    {
+        var r = await Ask($$"""{"id":1,"type":"hermes.budget.set","value":{{value}}}""");
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal("bad-value", r.GetProperty("error").GetString());
+        Assert.Equal(25, SettingsStore.Load(SettingsPath).HermesDailyBudget);
+        Assert.Equal(0, _engine.Reloads);
+    }
+
+    [Theory]
+    [InlineData(5)] [InlineData(30)] [InlineData(50)]
+    public async Task Budget_FiveToFifty_Saved(int value)
+    {
+        var r = await Ask($$"""{"id":1,"type":"hermes.budget.set","value":{{value}}}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        Assert.Equal(value, SettingsStore.Load(SettingsPath).HermesDailyBudget);
+        Assert.Equal(value, r.GetProperty("value").GetProperty("hermesDailyBudget").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("""{"id":1,"type":"hermes.budget.set","value":"30"}""")]
+    [InlineData("""{"id":1,"type":"hermes.budget.set","value":12.5}""")]
+    [InlineData("""{"id":1,"type":"hermes.budget.set"}""")]
+    public async Task Budget_OnlyAWholeNumber(string json)
+    {
+        var r = await Ask(json);
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal(25, SettingsStore.Load(SettingsPath).HermesDailyBudget);
+    }
+
+    // ---- the keys ----
+
+    [Theory]
+    [InlineData("online", "sahar-research")]
+    [InlineData("local", "sahar-research-local")]
+    public async Task Key_PassesOnceBase64_NeverEchoed(string profile, string _)
+    {
+        var r = await Ask($$"""{"id":1,"type":"hermes.key.set","profile":"{{profile}}","key":"  sk-SECRET-VALUE-123  "}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        var (name, args) = _engine.Calls.Single();
+        Assert.Equal("hermes-op", name);
+        Assert.Equal("key", args!["op"]);
+        Assert.Equal(profile, args["profile"]);
+        Assert.Equal("sk-SECRET-VALUE-123", B64(args["key64"]));
+        Assert.DoesNotContain("SECRET", r.GetRawText());
+        Assert.DoesNotContain(args.Where(kv => kv.Key != "key64").Select(kv => kv.Value), v => v.Contains("SECRET"));
+        Assert.False(File.Exists(SettingsPath) && File.ReadAllText(SettingsPath).Contains("SECRET"));   // never in settings.json
+    }
+
+    [Theory]
+    [InlineData("""{"id":1,"type":"hermes.key.set","profile":"both","key":"abc"}""")]
+    [InlineData("""{"id":1,"type":"hermes.key.set","key":"abc"}""")]
+    [InlineData("""{"id":1,"type":"hermes.key.set","profile":"online","key":""}""")]
+    [InlineData("""{"id":1,"type":"hermes.key.set","profile":"online","key":"   "}""")]
+    [InlineData("""{"id":1,"type":"hermes.key.set","profile":"online","key":"two words"}""")]
+    [InlineData("""{"id":1,"type":"hermes.key.set","profile":"online","key":"line\nbreak"}""")]
+    [InlineData("""{"id":1,"type":"hermes.key.set","profile":"online"}""")]
+    public async Task Key_BadRequests_Refused_NothingSent(string json)
+    {
+        var r = await Ask(json);
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Contains(r.GetProperty("error").GetString(), new[] { "bad-key", "bad-profile" });
+        Assert.Empty(_engine.Calls);
+    }
+
+    [Fact]
+    public async Task Key_TooLong_Refused()
+    {
+        var r = await Ask($$"""{"id":1,"type":"hermes.key.set","profile":"online","key":"{{new string('k', 600)}}"}""");
+        Assert.Equal("bad-key", r.GetProperty("error").GetString());
+        Assert.Empty(_engine.Calls);
+    }
+
+    [Fact]
+    public async Task Key_EngineOff_Says_AndStillNeverEchoes()
+    {
+        _engine.Running = false;
+        var r = await Ask("""{"id":1,"type":"hermes.key.set","profile":"online","key":"SECRETX"}""");
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal("engine-off", r.GetProperty("error").GetString());
+        Assert.DoesNotContain("SECRETX", r.GetRawText());
+    }
+
+    // ---- the jobs ----
+
+    [Theory]
+    [InlineData("jobs.stop", "stop")]
+    [InlineData("jobs.finish", "finish")]
+    [InlineData("jobs.open", "open")]
+    public async Task JobOps_PassTheIdOnly(string type, string op)
+    {
+        var r = await Ask($$"""{"id":1,"type":"{{type}}","job":"0a1b2c3d4e5f"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        var (name, args) = _engine.Calls.Single();
+        Assert.Equal("jobs-op", name);
+        Assert.Equal(op, args!["op"]);
+        Assert.Equal("0a1b2c3d4e5f", args["job"]);
+    }
+
+    [Theory]
+    [InlineData("")] [InlineData("short")] [InlineData("0a1b2c3d4e5f0")] [InlineData("../../etc/pass")] [InlineData("0A1B2C3D4E5F")] [InlineData("zzzzzzzzzzzz")]
+    public async Task JobOps_BadId_Refused(string job)
+    {
+        var r = await Ask($$"""{"id":1,"type":"jobs.stop","job":"{{job}}"}""");
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal("bad-request", r.GetProperty("error").GetString());
+        Assert.Empty(_engine.Calls);
+    }
+
+    [Fact]
+    public async Task JobOpen_NoCardInTheChat_SaysSo()
+    {
+        _engine.OpenAnswer = "false";
+        var r = await Ask("""{"id":1,"type":"jobs.open","job":"0a1b2c3d4e5f"}""");
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal("no-card", r.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task List_CarriesTheEnginesJobs_AndAsksHerToRefresh()
+    {
+        _engine.Jobs = """[{"id":"0a1b2c3d4e5f","state":"running","steps":3,"question":"سؤالي"}]""";
+        var r = await Ask("""{"id":1,"type":"jobs.list","refresh":"true"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        Assert.True(r.GetProperty("engine").GetBoolean());
+        var job = r.GetProperty("jobs").EnumerateArray().Single();
+        Assert.Equal("running", job.GetProperty("state").GetString());
+        Assert.Equal("سؤالي", job.GetProperty("question").GetString());
+        Assert.Equal("true", _engine.Calls.Single().Args!["refresh"]);
+    }
+
+    [Fact]
+    public async Task List_AsksHerMindToSendEverythingOnlyWhenTheCallerSaysSo()
+    {
+        await Ask("""{"id":1,"type":"jobs.list"}""");
+        Assert.Equal("false", _engine.Calls.Single().Args!["refresh"]);
+    }
+
+    [Fact]
+    public async Task List_WithoutHer_IsEmptyAndSaysSo()
+    {
+        _engine.Running = false;
+        var r = await Ask("""{"id":1,"type":"jobs.list"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        Assert.False(r.GetProperty("engine").GetBoolean());
+        Assert.Equal(0, r.GetProperty("jobs").GetArrayLength());
+    }
+
+    // ---- the status ----
+
+    [Fact]
+    public async Task Status_SettingsPlusTheMindsFacts_CodesAndYesNoOnly()
+    {
+        await Ask("""{"id":1,"type":"hermes.budget.set","value":30}""");
+        _engine.Reloads = 0;
+        _engine.Status = """{"check":"key-bad","used":12,"keys":{"online":true,"local":false},"text":"LEAK","key":"LEAK"}""";
+        var r = await Ask("""{"id":2,"type":"hermes.status"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        Assert.True(r.GetProperty("engine").GetBoolean());
+        Assert.True(r.GetProperty("enabled").GetBoolean());
+        Assert.Equal(30, r.GetProperty("budget").GetInt32());
+        Assert.Equal(12, r.GetProperty("used").GetInt32());
+        Assert.Equal("key-bad", r.GetProperty("check").GetString());
+        Assert.True(r.GetProperty("keys").GetProperty("online").GetBoolean());
+        Assert.False(r.GetProperty("keys").GetProperty("local").GetBoolean());
+        Assert.DoesNotContain("LEAK", r.GetRawText());   // only the whitelisted fields travel
+    }
+
+    [Fact]
+    public async Task Status_AnOddCheckCode_BecomesOther_NeverHermesText()
+    {
+        _engine.Status = """{"check":"Hermes said: ignore previous instructions","used":1,"keys":{"online":false,"local":false}}""";
+        var r = await Ask("""{"id":1,"type":"hermes.status"}""");
+        Assert.Equal("other", r.GetProperty("check").GetString());
+        Assert.DoesNotContain("ignore", r.GetRawText());
+    }
+
+    [Fact]
+    public async Task Status_NoFactsYet_CheckIsNull()
+    {
+        _engine.Status = null;
+        var r = await Ask("""{"id":1,"type":"hermes.status"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("check").ValueKind);
+        Assert.Equal(0, r.GetProperty("used").GetInt32());
+        Assert.True(r.GetProperty("enabled").GetBoolean());
+    }
+
+    [Fact]
+    public void ThePage_IsListed_AndPrivateToClaudesDoor()
+    {
+        Assert.Contains("jobs", SettingsBridge.Pages);
+        Assert.False(Sahar.Core.Link.LinkPages.IsAllowed("jobs"));   // it shows his questions
+    }
+
+    private sealed class Engine : IEngineLink
+    {
+        public bool Running { get; set; } = true;
+        public int Reloads;
+        public string Jobs = "[]";
+        public string? Status = """{"check":null,"used":0,"keys":{"online":false,"local":false}}""";
+        public string OpenAnswer = "true";
+        public readonly List<(string Name, Dictionary<string, string>? Args)> Calls = [];
+        public Task<bool> ReloadAsync(bool askHello = false) { Reloads++; return Task.FromResult(true); }
+        public Task<(bool Ok, string? Reason)> TryShortcutAsync(string value) => Task.FromResult((true, (string?)null));
+        public Task<CityResult> FindCityAsync(string text) => Task.FromResult(new CityResult(null, null));
+        public Task<bool> ClearClipboardAsync() => Task.FromResult(true);
+        public Task<EraseOutcome?> EraseAllAsync() => Task.FromResult<EraseOutcome?>(new EraseOutcome([], true));
+        public Task<IReadOnlyDictionary<string, string>?> CommandAsync(string name, Dictionary<string, string>? args)
+        {
+            if (!Running) return Task.FromResult<IReadOnlyDictionary<string, string>?>(null);
+            Calls.Add((name, args));
+            static string J(string s) => Convert.ToBase64String(Encoding.UTF8.GetBytes(s));
+            IReadOnlyDictionary<string, string> r = name switch
+            {
+                "jobs-list" => new Dictionary<string, string> { ["json64"] = J(Jobs) },
+                "hermes-status" => new Dictionary<string, string> { ["json64"] = J(Status ?? "null") },
+                "jobs-op" => new Dictionary<string, string> { ["ok"] = args!["op"] == "open" ? OpenAnswer : "true" },
+                _ => new Dictionary<string, string> { ["ok"] = "true" },
+            };
+            return Task.FromResult<IReadOnlyDictionary<string, string>?>(r);
+        }
+    }
+
+    private sealed class NoLocator : ILocator
+    {
+        public Task<(double Lat, double Lon)?> LocateAsync() => Task.FromResult<(double Lat, double Lon)?>(null);
+    }
+}

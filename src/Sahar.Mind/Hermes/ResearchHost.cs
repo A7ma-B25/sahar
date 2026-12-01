@@ -139,7 +139,49 @@ internal sealed class ResearchHost : IDisposable
             case "shown" when m.Id is { } shown: Shown(shown); break;
             case "list": List(); break;
             case "resume": Kick(); break;
+            case "key": SaveKey(m.Id, m.Text); break;   // 0.27 Task 19: the «هيرمز» page's key (the switch and budget are settings)
+            case "status" or "refresh": SendHermesStatus(); break;
         }
+    }
+
+    /// <summary>Task 19: a profile's key from the «هيرمز» page, sealed in her mind's box under <see cref="HermesProfiles.KeyName"/>
+    /// (the box the runner reads it from). Never logged: the line names the profile only. A refused or unwritable key says nothing
+    /// to the page but the next status (no key).</summary>
+    private void SaveKey(string? profile, string? key)
+    {
+        JobBrain? brain = profile switch { "online" => JobBrain.Online, "local" => JobBrain.Local, _ => null };
+        if (brain is not { } b || key is not { Length: > 0 and <= MaxKey } || key.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)))
+        {
+            MindLog.Write("jobs: hermes key refused");
+            return;
+        }
+        try
+        {
+            MindParts.SecretBox(MindPaths.Personal).Write(HermesProfiles.KeyName(b), Encoding.UTF8.GetBytes(key));
+            MindLog.Write($"jobs: hermes key saved {profile}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: hermes key not saved ({e.GetType().Name})"); }
+        SendHermesStatus();
+    }
+
+    private const int MaxKey = 512;
+
+    /// <summary>Task 19 (spec §11): the last fixed check, today's used requests and whether each profile has a key — codes, numbers,
+    /// yes/no. The settings page reads it through the engine.</summary>
+    public void SendHermesStatus()
+    {
+        bool online = false, local = false;
+        try
+        {
+            var names = MindParts.SecretBox(MindPaths.Personal).Names();
+            online = names.Contains(HermesProfiles.KeyName(JobBrain.Online));
+            local = names.Contains(HermesProfiles.KeyName(JobBrain.Local));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        int used;
+        try { used = _budget.UsedToday ?? 0; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { used = 0; }
+        _send(new MindMsg { T = "hermes-status", Data = HermesStatus.Json(_runner.LastCheck, used, online, local) });
     }
 
     /// <summary>«ابحثي أعمق بهاد» (spec §5.5): a new job in the parent's session, its goal the chosen option.

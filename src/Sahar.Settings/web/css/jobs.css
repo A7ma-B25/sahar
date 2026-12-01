@@ -1,0 +1,16 @@
+/* 0.27 «شغلي» and «هيرمز»: a list of job cards and the Hermes settings — on the Porcelain tokens only (light and dark follow by themselves). */
+.jb-list { display: flex; flex-direction: column; gap: 10px; }
+.jb-row { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; }
+.jb-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.jb-q { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.7; color: var(--ink); overflow-wrap: anywhere; }
+.jb-facts { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--text-2); }
+.jb-why { margin: 0; font-size: 13px; color: var(--warn); }
+.jb-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.jb-note, .hm-note { margin: 0; font-size: 13px; color: var(--text-2); min-block-size: 1.2em; }
+.hm-state { font-size: 13px; color: var(--text-2); }
+.hm-key { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; }
+.hm-keyline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hm-keyline .input { flex: 1 1 16em; min-inline-size: 0; direction: ltr; text-align: left; }
+.hm-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.hm-budget { inline-size: 6em; direction: ltr; }
+.hm-stat { padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }

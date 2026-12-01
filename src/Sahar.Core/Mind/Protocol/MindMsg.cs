@@ -135,6 +135,8 @@ public static class MindTypes
         // option id) | deeper (Data = the option id: «ابحثي أعمق بهاد», a new job in that job's Hermes session; acked with a "job"
         // Op deeper) | shown (its result card is in his chat: never re-sent) | list (every job
         // comes back as a "job") | resume (the network or Hermes is back); Id = the job id.
+        // Task 19 (the «هيرمز» page): key (Id = online | local, Text = the key: sealed by the Mind, never logged) | status (answered by
+        // "hermes-status") | refresh (the switch or budget changed: tools-status and hermes-status again).
         "job-op",
     };
     public static readonly IReadOnlySet<string> ToEngine = new HashSet<string>
@@ -154,6 +156,8 @@ public static class MindTypes
         // Text = Hermes' raw text when the report was unreadable (shown marked «ما قدرت اتأكد»); Op resend = a Ready result never
         // shown, sent again at the Mind's start or «list» (Text = his question; shown quietly).
         "job", "job-result",
+        // 0.27 Task 19: Data = {check, used, keys:{online, local}} (HermesStatus.Json: a code, a number, yes/no — never a key or Hermes' text).
+        "hermes-status",
     };
 }
 

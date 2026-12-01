@@ -20,6 +20,19 @@ public sealed class JobBudgetTests : IDisposable
     private JobBudget Budget() => new(Box(), () => _now, () => _limit);
 
     [Fact]
+    public void UsedToday_FollowsTheReservations_AndSettles()
+    {
+        var b = Budget();
+        Assert.Equal(0, b.UsedToday);
+        Assert.True(b.TryReserve("a"));
+        Assert.Equal(12, b.UsedToday);
+        b.Settle("a", 2);
+        Assert.Equal(3, b.UsedToday);
+        _now = _now.AddDays(1);
+        Assert.Equal(0, b.UsedToday);
+    }
+
+    [Fact]
     public void Reserve_Refused_WhenLeftBelow12()
     {
         _limit = 25;

@@ -5,6 +5,7 @@ using Sahar.Core.Mind.Autonomy;
 using Sahar.Core.Mind.Log;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Tools;
+using Sahar.Core.Protocol;
 using Sahar.Core.Settings;
 using Sahar.Engine.Diagnostics;
 using Windows.System;
@@ -30,8 +31,51 @@ internal sealed partial class MindEngine
     private DateTimeOffset? _doneUnsaid;   // «خلصت البحث» waits for her moment
     private static readonly TimeSpan DoneKept = TimeSpan.FromHours(6);
 
+    private readonly JobBoard _board = new();   // Task 19: the jobs as the Mind last said them, for the «شغلي» page
+    private string? _hermes;                   // Task 19: the Mind's last hermes-status (a code, a number, yes/no)
+
+    /// <summary>Task 19: the settings app's «شغلي» and «هيرمز» commands. Replies are key=value data; a job passes by its id only.</summary>
+    private void RegisterJobPipes()
+    {
+        static string B64(string s) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s));
+        Pipe.Register("jobs-list", r =>
+        {
+            if (Arg(r, "refresh") == "true") SendIfRunning(new MindMsg { T = "job-op", Op = "list" });   // opening the page never starts her brain
+            return new PipeReply(true, "json64=" + B64(_board.Json()));
+        });
+        Pipe.Register("jobs-op", r =>
+        {
+            var op = Arg(r, "op");
+            if (op is not ("stop" or "finish" or "open") || Arg(r, "job") is not { Length: > 0 and <= 32 } id) return new PipeReply(false, "bad jobs op");
+            Log.Write($"mind: research {op} asked {id}");
+            if (op == "open") return new PipeReply(true, Chat?.OpenResearch(id) == true ? "ok=true" : "ok=false");
+            return new PipeReply(true, Send(new MindMsg { T = "job-op", Op = op, Id = id }) ? "ok=true" : "ok=false");
+        });
+        Pipe.Register("hermes-status", r =>
+        {
+            if (Arg(r, "refresh") == "true") SendIfRunning(new MindMsg { T = "job-op", Op = "status" });
+            return new PipeReply(true, "json64=" + B64(_hermes ?? "null"));
+        });
+        // the key goes once to her Mind, which seals it (never logged, never kept here)
+        Pipe.Register("hermes-op", r =>
+        {
+            var profile = Arg(r, "profile");
+            if (Arg(r, "op") != "key" || profile is not ("online" or "local")) return new PipeReply(false, "bad hermes op");
+            string key;
+            try { key = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(Arg(r, "key64") ?? "")); }
+            catch (FormatException) { return new PipeReply(false, "bad key"); }
+            bool sent = Send(new MindMsg { T = "job-op", Op = "key", Id = profile, Text = key });
+            Log.Write($"mind: hermes key sent {profile}");
+            return new PipeReply(sent, sent ? "ok=true" : "no mind");
+        });
+    }
+
+    /// <summary>Task 19: the switch or the budget changed on the «هيرمز» page — her Mind announces her tools again and says the status.</summary>
+    internal void HermesChanged() => SendIfRunning(new MindMsg { T = "job-op", Op = "refresh" });
+
     partial void AttachJobs()
     {
+        RegisterJobPipes();
         _jobTimer = Ui.CreateTimer();
         _jobTimer.Interval = TimeSpan.FromSeconds(30);
         _jobTimer.Tick += (_, _) => Safe(JobTick);
@@ -43,6 +87,7 @@ internal sealed partial class MindEngine
 
     partial void JobSeen(MindMsg m)
     {
+        _board.Seen(m);
         if (m.Op == "deeper")
         {
             // fix round 1: the Mind's ack of «ابحثي أعمق بهاد» — the new job (start line, job-start) or «ما زبطت»
@@ -62,6 +107,7 @@ internal sealed partial class MindEngine
 
     partial void JobEnded(MindMsg m)
     {
+        _board.Seen(m);
         if (m.JobInfo is not { } j) return;
         bool resend = m.Op == "resend";   // fix round 2: a result never shown, sent again after a restart: quietly
         // ruling 3: the card he already has is not shown twice (and the Mind hears it is shown)

@@ -41,6 +41,7 @@ public static class SettingsChanges
         if (a.VoiceWake != b.VoiceWake || a.VoiceHotkey != b.VoiceHotkey || a.VoiceMic != b.VoiceMic) list.Add("voice");   // 0.23 «صوتها»
         if (a.EyesOn != b.EyesOn || a.EyesEveryMinutes != b.EyesEveryMinutes || a.EyesPausedUntil != b.EyesPausedUntil
             || !SameItems(a.EyesBlockedApps, b.EyesBlockedApps) || a.EyesOnlineModel != b.EyesOnlineModel) list.Add("eyes");   // 0.24 «عيوني»
+        if (a.HermesEnabled != b.HermesEnabled || a.HermesDailyBudget != b.HermesDailyBudget) list.Add("hermes");   // 0.27 «هيرمز»
         return list;
     }
 
