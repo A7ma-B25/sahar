@@ -1,0 +1,29 @@
+namespace Sahar.Core.Jobs;
+
+/// <summary>Where a job is (spec §5.2). Legal moves: <see cref="JobLedger.IsLegal"/>.</summary>
+public enum JobState { Queued, Running, Verifying, Ready, Decided, Failed, Stopped, PausedQuota }
+
+/// <summary>Which brain does the research: Hermes online, or the local relay (spec §5.2).</summary>
+public enum JobBrain { Online, Local }
+
+/// <summary>
+/// Propose-then-commit (lesson 15-15): what the job will do, shown before he agrees. For research: reads from the web
+/// («قراية من الويب»), from his question («سؤاله»), touches nothing on his device («ولا شي على جهازه»), the worst case is a
+/// wrong report («تقرير غلط»), and nothing to roll back («ما في»).
+/// </summary>
+public sealed record JobProposal(string Intent, string Source, string Touches, string WorstCase, string Rollback)
+{
+    public static JobProposal Research { get; } = new("قراية من الويب", "سؤاله", "ولا شي على جهازه", "تقرير غلط", "ما في");
+}
+
+/// <summary>
+/// A delegated job as a contract (lesson 14-45): one goal, proof (<see cref="Report"/> then <see cref="Verified"/>),
+/// hand-off (<see cref="Choice"/>). <see cref="Reserved"/>/<see cref="Used"/> count Hermes budget units, <see cref="Steps"/> the tool steps seen.
+/// </summary>
+public sealed record Job(string Id, string Type, string Goal, int Minutes, int Attempt, JobState State, JobBrain? Brain,
+    string? RunId, string? SessionId, int Reserved, int Used, int Steps, DateTimeOffset Created, DateTimeOffset? Started,
+    string? Error, JobProposal Proposal, ResearchReport? Report, VerifiedReport? Verified, string? Choice)
+{
+    /// <summary>Sent as the <c>Idempotency-Key</c> header (lesson 15-16): a new attempt is a new key.</summary>
+    public string IdempotencyKey => $"sahar-{Id}-{Attempt}";
+}

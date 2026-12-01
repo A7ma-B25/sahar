@@ -16,6 +16,9 @@ public static class DataEraser
     /// <summary>The Mind's personal folder inside her data folder (spec 0.14 §7.8).</summary>
     public const string MindFolder = "mind";
 
+    /// <summary>0.27: the jobs' ledger folder (encrypted; «امسح كل شي عني» shreds it, key first).</summary>
+    public const string JobsFolder = "jobs";
+
     /// <summary>0.26: her inner life's folder (the diary's own box inside it, and her own things).</summary>
     public const string LifeFolder = "life";
 
@@ -108,6 +111,12 @@ public static class DataEraser
         if (Directory.Exists(entry) && string.Equals(Path.GetFileName(entry), MindFolder, StringComparison.OrdinalIgnoreCase))
         {
             // The key goes first: whatever stays behind (a file in use) can never be opened again.
+            Sahar.Core.Mind.Memory.SecretBox.Shred(entry, deleting);
+            if (!Directory.Exists(entry)) return;
+        }
+        if (Directory.Exists(entry) && string.Equals(Path.GetFileName(entry), JobsFolder, StringComparison.OrdinalIgnoreCase))
+        {
+            // 0.27: his questions live here: the key first, like the mind.
             Sahar.Core.Mind.Memory.SecretBox.Shred(entry, deleting);
             if (!Directory.Exists(entry)) return;
         }
