@@ -38,6 +38,8 @@ public sealed class LocalRelayTests : IDisposable
         private readonly HttpListener _l = new();
         public Uri Endpoint { get; }
         public string? LastAuth, LastBody, LastPath, LastMethod;
+        public SemaphoreSlim? GateBeforeSecond;   // when set, the second event waits for a release
+        public bool AbortAfterFirst;              // the upstream dies mid-stream
 
         public Upstream()
         {
@@ -60,6 +62,8 @@ public sealed class LocalRelayTests : IDisposable
                     var b1 = Encoding.UTF8.GetBytes("data: one\n\n");
                     await c.Response.OutputStream.WriteAsync(b1);
                     await c.Response.OutputStream.FlushAsync();
+                    if (AbortAfterFirst) { await Task.Delay(100); c.Response.Abort(); continue; }
+                    if (GateBeforeSecond is not null) await GateBeforeSecond.WaitAsync(TimeSpan.FromSeconds(10));
                     var b2 = Encoding.UTF8.GetBytes("data: two\n\n");
                     await c.Response.OutputStream.WriteAsync(b2);
                     c.Response.Close();
@@ -158,16 +162,121 @@ public sealed class LocalRelayTests : IDisposable
     [Fact]
     public void Binds_LoopbackOnly()
     {
-        var relay = new LocalRelay(8650, () => RelayKey, () => null, () => { });
-        Assert.Equal("http://127.0.0.1:8650/", relay.Prefix);
+        var port = FreePort();
+        var relay = new LocalRelay(port, () => RelayKey, () => null, () => { });
+        relay.Start();
+        _toDispose.Add(new StopOnDispose(relay));
+        Assert.Equal(new IPEndPoint(IPAddress.Loopback, port), relay.LocalEndpoint);
         Assert.Equal(8650, LocalRelay.ProductionPort);
+    }
+
+    private static async Task<string> Raw(int port, string request, int bodyBytes = 0)
+    {
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(IPAddress.Loopback, port);
+        var s = tcp.GetStream();
+        await s.WriteAsync(Encoding.ASCII.GetBytes(request));
+        if (bodyBytes > 0) await s.WriteAsync(new byte[bodyBytes]);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var sb = new StringBuilder();
+        var buf = new byte[1024];
+        try
+        {
+            int n;
+            while ((n = await s.ReadAsync(buf, cts.Token)) > 0) sb.Append(Encoding.ASCII.GetString(buf, 0, n));
+        }
+        catch (IOException) { }
+        return sb.ToString();
+    }
+
+    [Fact]
+    public async Task OversizeHeaders_431()
+    {
+        var (_, port, _) = Relay(() => null);
+        var r = await Raw(port, $"POST /v1/chat/completions HTTP/1.1\r\nX-Pad: {new string('a', 20000)}\r\n\r\n");
+        Assert.StartsWith("HTTP/1.1 431", r);
+    }
+
+    [Fact]
+    public async Task OversizeBody_413()
+    {
+        var (_, port, count) = Relay(() => null);
+        var r = await Raw(port, $"POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer {RelayKey}\r\nContent-Length: {9 * 1024 * 1024}\r\n\r\n");
+        Assert.StartsWith("HTTP/1.1 413", r);
+        Assert.Equal(0, count[0]);
+    }
+
+    [Fact]
+    public async Task TransferEncoding_Refused()
+    {
+        var (_, port, count) = Relay(() => null);
+        var r = await Raw(port, $"POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer {RelayKey}\r\ntransfer-encoding: chunked\r\n\r\n0\r\n\r\n");
+        Assert.StartsWith("HTTP/1.1 411", r);
+        Assert.Equal(0, count[0]);
+    }
+
+    [Fact]
+    public async Task Streams_FirstEvent_BeforeSecond()
+    {
+        using var up = new Upstream { GateBeforeSecond = new SemaphoreSlim(0) };
+        var (_, port, _) = Relay(() => (up.Endpoint, UpstreamKey));
+        var resp = await _http.SendAsync(Req(HttpMethod.Post, port, "/v1/chat/completions", body: "{}"), HttpCompletionOption.ResponseHeadersRead);
+        using var stream = await resp.Content.ReadAsStreamAsync();
+        var buf = new byte[64];
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var n = await stream.ReadAsync(buf, cts.Token);   // arrives while the upstream still holds the second event
+        Assert.Contains("data: one", Encoding.UTF8.GetString(buf, 0, n));
+        up.GateBeforeSecond.Release();
+        var rest = await new StreamReader(stream).ReadToEndAsync(cts.Token);
+        Assert.Contains("data: two", rest);
+    }
+
+    [Fact]
+    public async Task UpstreamDies_MidStream_ClientConnectionEnds()
+    {
+        using var up = new Upstream { AbortAfterFirst = true };
+        var (_, port, _) = Relay(() => (up.Endpoint, UpstreamKey));
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var r = await Raw(port, $"POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer {RelayKey}\r\nContent-Length: 2\r\n\r\n{{}}");
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(4));   // Raw gives up after 5 s: the end came from the relay
+        Assert.Contains("data: one", r);
+        Assert.DoesNotContain("data: two", r);
+    }
+
+    [Fact]
+    public async Task UpstreamDown_BeforeHeaders_502()
+    {
+        var dead = new Uri($"http://127.0.0.1:{FreePort()}/");
+        var (_, port, _) = Relay(() => (dead, UpstreamKey));
+        var r = await _http.SendAsync(Req(HttpMethod.Post, port, "/v1/chat/completions", body: "{}"));
+        Assert.Equal(HttpStatusCode.BadGateway, r.StatusCode);
+    }
+
+    private sealed class LockedBox(ISecretBox inner) : ISecretBox
+    {
+        public int Writes;
+        public byte[]? Read(string name) => inner.Read(name);
+        public void Write(string name, ReadOnlySpan<byte> data) { Writes++; inner.Write(name, data); }
+        public void Delete(string name) => inner.Delete(name);
+        public bool TryRead(string name, out byte[]? data) { data = null; return false; }
+    }
+
+    [Fact]
+    public void KeyFrom_LockedBox_DoesNotRegenerate()
+    {
+        var real = new SecretBox(Path.Combine(_dir, DataEraser.JobsFolder), new TestKeyWrap());
+        var first = LocalRelay.KeyFrom(real)!;
+        var locked = new LockedBox(real);
+        Assert.Null(LocalRelay.KeyFrom(locked));
+        Assert.Equal(0, locked.Writes);
+        Assert.Equal(first, LocalRelay.KeyFrom(real));
     }
 
     [Fact]
     public void Key_GeneratedOnce_Base64Url_AndReused()
     {
         var box = new SecretBox(Path.Combine(_dir, DataEraser.JobsFolder), new TestKeyWrap());
-        var a = LocalRelay.KeyFrom(box);
+        var a = LocalRelay.KeyFrom(box)!;
         var b = LocalRelay.KeyFrom(box);
         Assert.Equal(a, b);
         Assert.Equal(43, a.Length);   // 32 bytes, base64url, no padding
