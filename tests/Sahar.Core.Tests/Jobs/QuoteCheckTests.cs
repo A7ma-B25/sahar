@@ -14,6 +14,18 @@ public class QuoteCheckTests
     }
 
     [Fact]
+    public void Normalize_StripsInvisibleMarks()
+    {
+        Assert.Equal(SourceCheck.Verified,
+            QuoteCheck.Check("ان الاسعار\u200F ارتفعت هالسنة", "ان الاسعار ارتفعت هالسنة"));
+        Assert.Equal(SourceCheck.Verified,
+            QuoteCheck.Check("ان الاسعار ارتفعت هالسنة", "ان الاسع\u200Bار\uFEFF ارتفعت \u202Bهالسنة\u2069"));
+        Assert.Equal(SourceCheck.Verified,
+            QuoteCheck.Check("it\u2019s \u201Cvery\u201D clear and plain words", "it's \"very\" clear and plain words"));
+        Assert.Equal(QuoteCheck.Normalize("\u00ABنص\u00BB"), "\u00ABنص\u00BB");
+    }
+
+    [Fact]
     public void Check_OneLetterChanged_NotFound() =>
         Assert.Equal(SourceCheck.NotFound, QuoteCheck.Check("ان الاسعار ارتفعت", "ان الاسعار ارتفعو هالسنة"));
 

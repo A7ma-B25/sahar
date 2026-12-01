@@ -14,7 +14,7 @@ public sealed record VerifiedReport(IReadOnlyList<VerifiedOption> Options, strin
 /// <summary>The deterministic gate: a quote counts only if it is really on the page, Arabic-aware, no model judge (spec §9, lesson 14-38).</summary>
 public static class QuoteCheck
 {
-    /// <summary>NFKC, lower, no tashkeel/tatweel/dagger alef, alef and ya/ta-marbuta variants folded, whitespace collapsed.</summary>
+    /// <summary>NFKC, lower, no tashkeel/tatweel/dagger alef, no zero-width/bidi marks, curly quotes straightened («» kept), alef and ya/ta-marbuta variants folded, whitespace collapsed.</summary>
     public static string Normalize(string s)
     {
         var sb = new StringBuilder(s.Length);
@@ -22,8 +22,11 @@ public static class QuoteCheck
         foreach (var raw in s.Normalize(NormalizationForm.FormKC).ToLowerInvariant())
         {
             if (raw is >= 'ً' and <= 'ٟ' or 'ٰ' or 'ـ') continue;
+            if (raw is >= '\u200B' and <= '\u200F' or >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069' or '\uFEFF') continue;
             var c = raw switch
             {
+                '\u2018' or '\u2019' => '\'',
+                '\u201C' or '\u201D' => '"',
                 'أ' or 'إ' or 'آ' or 'ٱ' => 'ا',
                 'ى' => 'ي',
                 'ة' => 'ه',
