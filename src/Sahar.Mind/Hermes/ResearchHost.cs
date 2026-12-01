@@ -17,8 +17,8 @@ namespace Sahar.Mind.Hermes;
 /// failing closed), her big brain and the loopback relay to it (<see cref="LocalRelay"/>, big tier only). When her own brain is
 /// not on the big model, a research-only big runtime is loaded for a local job and unloaded once the job settled (spec §7.1;
 /// his chosen model and her chat runtime are never touched). All the loop's logic is the runner's.
-/// One pump runs jobs one at a time: on «hello», a new job, «resume» (the network is back) and every 2 minutes while a job
-/// waits (Hermes down, the switch off). Sends <c>job</c> on every change and <c>job-result</c> when a job ends. Logs job ids,
+/// One pump runs jobs one at a time: on «hello», a new job, «resume» (the network is back, or the engine woke her at boot for
+/// a pending job: <see cref="JobsPending"/>, kept here) and every 2 minutes while a job waits (Hermes down, the switch off). Sends <c>job</c> on every change and <c>job-result</c> when a job ends. Logs job ids,
 /// states, counts and codes only.
 /// </summary>
 internal sealed class ResearchHost : IDisposable
@@ -40,6 +40,8 @@ internal sealed class ResearchHost : IDisposable
     private readonly PageFetcher _pages;
     private readonly JobLedger _ledger;
     private readonly JobBudget _budget;
+    // Task 20 ruling 1: jobs\pending (the count only) while a job is unfinished — the engine wakes her at boot to resume it.
+    private readonly JobsPending _pending = new(MindPaths.Jobs);
     private readonly JobRunner _runner;
     /// <summary>Spec §11: her line above the card gets this long, a load of her brain included; then the fixed words.</summary>
     private static readonly TimeSpan LineLimit = TimeSpan.FromSeconds(60);
@@ -101,6 +103,8 @@ internal sealed class ResearchHost : IDisposable
             _begun = true;
         }
         if (_registry.Find(ModelCatalog.BigId) is { Installed: true }) EnsureRelay();
+        try { _pending.Seed(_ledger.All()); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: pending not read ({e.GetType().Name})"); }
         ResendReady();   // ruling 3: a result the engine may not have shown before the restart
         Kick();
         _ = WaitingLoopAsync();
@@ -118,7 +122,7 @@ internal sealed class ResearchHost : IDisposable
         try
         {
             var id = add();
-            if (id is not null) Kick();
+            if (id is not null) { _pending.Seen(id, JobState.Queued); Kick(); }
             return id;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -202,6 +206,7 @@ internal sealed class ResearchHost : IDisposable
             _send(new MindMsg { T = "job", Op = "deeper", Id = parent, Error = "not-queued" });
             return;
         }
+        _pending.Seen(id, JobState.Queued);
         // fix round 2: the ack goes before the pump starts it (its result can never come first); a read-back that fails still acks
         lock (_named) _named.Add(id);
         _send(Get(id) is { } job ? JobMsg(job, withQuestion: true) with { Op = "deeper" }
@@ -254,6 +259,7 @@ internal sealed class ResearchHost : IDisposable
 
     private void Changed(Job j)
     {
+        _pending.Seen(j.Id, j.State);
         // her brain stays up only while a run (or the check of its pages) is live, never for a job waiting on Hermes
         if (j.State == JobState.Verifying || j.State == JobState.Running && j.RunId is not null) _used();
         bool first;

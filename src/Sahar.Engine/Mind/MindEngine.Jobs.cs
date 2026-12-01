@@ -88,9 +88,25 @@ internal sealed partial class MindEngine
     /// <summary>Task 19: the switch or the budget changed on the «هيرمز» page — her Mind announces her tools again and says the status.</summary>
     internal void HermesChanged() => SendIfRunning(new MindMsg { T = "job-op", Op = "refresh" });
 
+    private DispatcherQueueTimer? _bootResume;   // held: a timer nobody holds may be collected before it fires
+
     partial void AttachJobs()
     {
         RegisterJobPipes();
+        // Task 20 ruling 1 (spec §1, §8 «لما تفتح سحر»): a research job left unfinished goes on when she opens — her Mind is woken
+        // (job-op resume) only with her mind on, «هيرمز» on and the text-free jobs\pending marker there; it leaves by its idle rule.
+        if (JobsPending.WakeAtBoot(Settings(), Sahar.Core.Mind.MindPaths.Jobs))
+        {
+            _bootResume = Ui.CreateTimer();
+            _bootResume.Interval = TimeSpan.FromSeconds(3);
+            _bootResume.IsRepeating = false;
+            _bootResume.Tick += (_, _) => Safe(() =>
+            {
+                bool sent = Send(new MindMsg { T = "job-op", Op = "resume" });
+                Log.Write($"mind: research pending at boot, {(sent ? "her mind woken" : "no mind")}");
+            });
+            _bootResume.Start();
+        }
         _jobTimer = Ui.CreateTimer();
         _jobTimer.Interval = TimeSpan.FromSeconds(30);
         _jobTimer.Tick += (_, _) => Safe(JobTick);

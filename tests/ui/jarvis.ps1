@@ -131,11 +131,10 @@ function Stage-Jarvis {
             $cert = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-10), [DateTimeOffset]::UtcNow.AddDays(1))
             Set-Content -Path $jvCertPem -Value $cert.ExportCertificatePem() -Encoding ascii
             Set-Content -Path $jvKeyPem -Value $rsa.ExportPkcs8PrivateKeyPem() -Encoding ascii
+            $script:jvThumb = $cert.Thumbprint   # set first: the stage's finally removes it whatever happens after
             $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
-            $store.Open('ReadWrite')
-            $store.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.Export('Cert')))
-            $store.Close()
-            $script:jvThumb = $cert.Thumbprint
+            try { $store.Open('ReadWrite'); $store.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.Export('Cert'))) }
+            finally { $store.Close() }
             $script:jvFake = Jv-StartFake
             Wait-Until { try { (Jv-Stats).scenario -eq 'ok' } catch { $false } } 15000 'fake_hermes.py did not start'
             # the page over TLS, checked by Windows as her Mind's fetch checks it (the machine's trust and the name; the name is
@@ -275,19 +274,19 @@ function Stage-Jarvis {
             Jv-ChatOpen
             $script:jvRe = Jv-Ask
             Wait-Until { Start-Sleep -Milliseconds 300; $j = Jv-Job $jvRe; $j.state -eq 'running' -and [int]$j.steps -eq 2 } 30000 'not running with 2 steps'
+            $marker = Join-Path $jvHome 'jobs\pending'
+            if (-not (Test-Path $marker) -or (Get-Content $marker -Raw) -notmatch '^\d+$') { throw "no text-free jobs\pending marker while a job runs: $(if (Test-Path $marker) { Get-Content $marker -Raw })" }
             Stop-Engine
             Wait-Until { (Jv-Mind).Count -eq 0 } 15000 'her Mind did not go with her'
             if ((Jv-Runs $jvRe)[0].status -ne 'running') { throw 'the Hermes run did not stay running' }
         }
         Step 'jarvis §1/§8 «وبيفتحها، فبتكمل من مكانها»: she opens again and the job goes on by itself (no word from him)' {
-            Start-Engine
             $streams = [int](Jv-Runs $jvRe)[0].streams
-            Wait-Until { [int](Jv-Runs $jvRe)[0].streams -gt $streams } 30000 "nothing started her Mind at boot (Sahar.Mind running: $((Jv-Mind).Count -gt 0)): the job waits for his first word in the chat row — spec §8 «لما تفتح سحر» (Task 20 report, concern 1)"
+            Start-Engine   # no chat line, no mind-warm: the pending marker wakes her Mind (ruling 1)
+            Wait-Until { (Jv-Log) -match 'mind: research pending at boot, her mind woken' } 20000 'the engine did not wake her Mind for the pending job'
+            Wait-Until { [int](Jv-Runs $jvRe)[0].streams -gt $streams } 30000 "the run was not listened to again (Sahar.Mind running: $((Jv-Mind).Count -gt 0))"
         }
-        Step 'jarvis §8: once her Mind starts, the same run goes on — no new run, charged once; its card comes once' {
-            Send '{"type":"cmd","name":"mind-warm"}' | Out-Null   # his first keystroke in the chat row warms her the same way
-            Wait-Until { (Jv-Mind).Count -ge 1 } 15000 'her Mind did not start'
-            Wait-Until { [int](Jv-Runs $jvRe)[0].streams -ge 2 } 30000 'the run was not listened to again'
+        Step 'jarvis §8: the same run goes on — no new run, charged once; its card comes once' {
             Jv-Hold $false
             Wait-Until { Start-Sleep -Milliseconds 300; (Jv-Job $jvRe).state -eq 'ready' } 60000 "not ready after the restart: $((Jv-Job $jvRe) | ConvertTo-Json -Compress)"
             $runs = Jv-Runs $jvRe
@@ -298,7 +297,8 @@ function Stage-Jarvis {
         }
         Step 'jarvis fix round 2 (Task 18): after one more restart the shown result is not sent again' {
             $starts = Jv-Count (Jv-MindLog) 'jobs: test hosts 1'
-            Jv-Restart
+            if (Test-Path (Join-Path $jvHome 'jobs\pending')) { throw 'the pending marker stayed with no job unfinished' }
+            Jv-Restart   # mind-warm here: no job is pending, so nothing else wakes her (the step needs her Mind up to prove it resends nothing)
             Wait-Until { (Jv-Count (Jv-MindLog) 'jobs: test hosts 1') -gt $starts } 20000 'her Mind did not start again'
             Start-Sleep -Seconds 8
             $log = Jv-Log
@@ -314,8 +314,7 @@ function Stage-Jarvis {
             Wait-Until { (Jv-Mind).Count -eq 0 } 15000 'her Mind did not go with her'
             Wait-Until { (Jv-Runs $id)[0].dropped } 10000 'the fake did not see her go'
             Jv-Scenario 'ok'
-            Start-Engine
-            Send '{"type":"cmd","name":"mind-warm"}' | Out-Null
+            Start-Engine   # the pending marker wakes her Mind (ruling 1)
             Wait-Until { Start-Sleep -Milliseconds 300; (Jv-Job $id).state -eq 'ready' } 60000 "not ready after «unknown»: $((Jv-Job $id) | ConvertTo-Json -Compress)"
             $keys = @(Jv-Runs $id | ForEach-Object key)
             if (($keys -join ',') -ne "sahar-$id-1,sahar-$id-2") { throw "attempts: $($keys -join ',')" }
@@ -396,7 +395,8 @@ function Stage-Jarvis {
             Wait-Until { try { (Jv-Stats).scenario -eq 'ok' } catch { $false } } 15000 'fake_hermes.py did not start again'
         }
         Step 'jarvis §11: her mind asleep — «شغلي» says so plainly (never «no jobs»), and opening it does not wake her' {
-            Jv-Restart -NoWake
+            if (Test-Path (Join-Path $jvHome 'jobs\pending')) { throw 'the pending marker stayed with every job finished' }
+            Jv-Restart -NoWake   # no marker: no Mind at boot
             Start-SettingsApp | Out-Null
             SNav 'jobs'
             Wait-Until { (Js "!!document.getElementById('jb-mind-off')") -eq 'true' } 10000 "no «mind off» line: $(SText '#jb-list')"
@@ -431,6 +431,7 @@ function Stage-Jarvis {
             if (@((Jv-Stats).runs).Count -ne $before) { throw 'a run was started with the quota spent' }
             if (@(Jv-Jobs | Where-Object { $_.brain -eq 'local' }).Count) { throw 'a job went to the local brain in CI' }
             if ((Jv-MindLog) -match 'research big brain loaded') { throw 'her big brain was loaded in CI' }
+            if ((Get-Content (Join-Path $jvHome 'jobs\pending') -Raw -ErrorAction SilentlyContinue) -ne '1') { throw 'the marker does not count the paused job («إي بكرا») alone' }
         }
         Step 'jarvis §10 logs: no log holds his question, the host, a title, a quote or the key; the ledger is sealed' {
             foreach ($f in @((Join-Path $jvHome 'mind.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\settings.log'))) {
@@ -452,8 +453,17 @@ function Stage-Jarvis {
         Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
         if ($script:jvFake -and -not $script:jvFake.HasExited) { $script:jvFake.Kill() }
         if ($script:jvThumb) {
+            # ruling 2: the run's own root certificate never outlives the stage (pass or fail)
             $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
-            try { $store.Open('ReadWrite'); $store.Certificates.Find('FindByThumbprint', $script:jvThumb, $false) | ForEach-Object { $store.Remove($_) } } catch { } finally { $store.Close() }
+            try {
+                $store.Open('ReadWrite')
+                $store.Certificates.Find('FindByThumbprint', $script:jvThumb, $false) | ForEach-Object { $store.Remove($_) }
+                $left = $store.Certificates.Find('FindByThumbprint', $script:jvThumb, $false).Count
+                Write-Host "    the stage's root certificate removed (left: $left)"
+            }
+            catch { Write-Host "    could not remove the stage's root certificate: $_" }
+            finally { $store.Close() }
+            $script:jvThumb = $null
         }
         Copy-Item (Join-Path $jvHome 'mind.log') (Join-Path $Out 'mind-jarvis.log') -ErrorAction SilentlyContinue
         Jv-Reports | Where-Object { $reportsBefore -notcontains $_.FullName } | Remove-Item -ErrorAction SilentlyContinue   # this run's own files
