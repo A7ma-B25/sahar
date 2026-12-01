@@ -26,6 +26,7 @@ public sealed class JobLedger(ISecretBox box, Func<DateTimeOffset> now)
 
     public static bool IsLegal(JobState from, JobState to) => Legal.TryGetValue(from, out var next) && next.Contains(to);
 
+    /// <summary>A store that cannot write throws <see cref="MindStoreException"/> (retryable), not <see cref="InvalidOperationException"/>.</summary>
     public Job Add(string type, string goal, int minutes)
     {
         var job = new Job(Guid.NewGuid().ToString("N")[..12], type, goal, minutes, 1, JobState.Queued, null, null, null,
@@ -36,7 +37,9 @@ public sealed class JobLedger(ISecretBox box, Func<DateTimeOffset> now)
 
     /// <summary>Moves a job to <paramref name="to"/> (after <paramref name="change"/> edits its fields; the id and the state
     /// are not the change's to set) and writes it before returning. An unknown job or a move not in the table throws
-    /// <see cref="InvalidOperationException"/> and writes nothing.</summary>
+    /// <see cref="InvalidOperationException"/> and writes nothing. A box that is busy or locked (read or write) throws
+    /// <see cref="MindStoreException"/> instead, never "unknown": the caller may retry; <see cref="Get"/> and <see cref="All"/>
+    /// throw it too rather than answer null or a short list.</summary>
     public Job Move(string id, JobState to, Func<Job, Job>? change = null)
     {
         lock (_gate)
@@ -77,7 +80,9 @@ public sealed class JobLedger(ISecretBox box, Func<DateTimeOffset> now)
     {
         try
         {
-            return box.Read(Prefix + id) is { } bytes ? JsonSerializer.Deserialize(bytes, JobsJson.Default.Job) : null;
+            // TryRead: "no such job" (true, null) is not "the box is busy or locked right now" (false).
+            if (!box.TryRead(Prefix + id, out var bytes)) throw new MindStoreException("locked");
+            return bytes is not null ? JsonSerializer.Deserialize(bytes, JobsJson.Default.Job) : null;
         }
         catch (JsonException) { return null; }
     }

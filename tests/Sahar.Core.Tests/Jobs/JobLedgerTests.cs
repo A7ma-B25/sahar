@@ -163,4 +163,35 @@ public sealed class JobLedgerTests : IDisposable
         var p = Ledger().Add("research", "goal", 10).Proposal;
         Assert.Equal(new JobProposal("قراية من الويب", "سؤاله", "ولا شي على جهازه", "تقرير غلط", "ما في"), p);
     }
+
+    private sealed class LockableBox(ISecretBox inner) : ISecretBox
+    {
+        public bool Locked { get; set; }
+        public byte[]? Read(string name) => Locked ? null : inner.Read(name);   // like SecretBox: busy reads as "nothing"
+        public bool TryRead(string name, out byte[]? data)
+        {
+            data = null;
+            if (Locked) return false;
+            return inner.TryRead(name, out data);
+        }
+        public void Write(string name, ReadOnlySpan<byte> data) => inner.Write(name, data);
+        public void Delete(string name) => inner.Delete(name);
+        public IReadOnlyList<string> Names() => inner.Names();
+    }
+
+    [Fact]
+    public void LockedBox_IsTransient_NotUnknownNorEmpty()
+    {
+        var box = new LockableBox(Box());
+        var l = new JobLedger(box, () => _now);
+        var job = l.Add("research", "goal", 10);
+        box.Locked = true;
+        Assert.Throws<MindStoreException>(() => l.Move(job.Id, JobState.Running));
+        Assert.Throws<MindStoreException>(() => l.Get(job.Id));
+        Assert.Throws<MindStoreException>(() => l.All());
+        box.Locked = false;
+        Assert.Equal(JobState.Queued, l.Get(job.Id)!.State);
+        Assert.Equal(JobState.Running, l.Move(job.Id, JobState.Running).State);
+        Assert.Throws<InvalidOperationException>(() => l.Move("nope", JobState.Running));   // genuinely unknown stays unknown
+    }
 }
