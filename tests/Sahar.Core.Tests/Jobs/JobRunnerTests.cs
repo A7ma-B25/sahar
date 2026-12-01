@@ -1,0 +1,455 @@
+using System.Runtime.CompilerServices;
+using Sahar.Core.Jobs;
+using Sahar.Core.Jobs.Hermes;
+using Sahar.Core.Mind.Memory;
+using Sahar.Core.Settings;
+
+namespace Sahar.Core.Tests.Jobs;
+
+/// <summary>0.27 Task 17 (spec §5–§10, §7.1): the job loop against a scripted Hermes, a fake clock and fake pages. No network, no real waits.</summary>
+public sealed class JobRunnerTests : IDisposable
+{
+    private const string GoodReport = """
+        { "options": [
+            { "id": "A", "title": "أ", "summary": "s", "pros": ["p"], "cons": ["c"],
+              "sources": [ { "url": "https://a.example/page", "quote": "the battery lasts for twelve hours easily" } ] },
+            { "id": "B", "title": "ب", "summary": "s", "pros": [], "cons": [],
+              "sources": [ { "url": "https://b.example/page", "quote": "this sentence is nowhere on that page" } ] } ],
+          "recommendation": { "option": "A", "why": "w" }, "gaps": [] }
+        """;
+
+    private readonly string _dir = Directory.CreateTempSubdirectory("sahar-runner-").FullName;
+    private DateTimeOffset _now = new(2026, 12, 2, 10, 0, 0, TimeSpan.Zero);
+    private readonly FakeHermes _online = new();
+    private readonly FakeHermes _local = new();
+    private readonly Dictionary<string, string> _pages = new()
+    {
+        ["https://a.example/page"] = "Review: the battery lasts for twelve hours easily, even under load.",
+        ["https://b.example/page"] = "Something else entirely.",
+    };
+    private bool _killed, _bigReady;
+    private bool _bigLoads = true;
+    private int _bigLoadCalls;
+    private readonly List<Job> _changes = [];
+    private readonly JobLedger _ledger;
+    private readonly JobBudget _budget;
+    private readonly JobRunner _runner;
+
+    public JobRunnerTests()
+    {
+        var box = new SecretBox(Path.Combine(_dir, DataEraser.JobsFolder), new TestKeyWrap());
+        _ledger = new JobLedger(box, () => _now);
+        _budget = new JobBudget(box, () => _now, () => 25);
+        _online.Clock = () => _now;
+        _local.Clock = () => _now;
+        _runner = new JobRunner(_ledger, _budget, b => b == JobBrain.Local ? _local : _online,
+            (url, _) => Task.FromResult(_pages.TryGetValue(url, out var p) ? p : null),
+            () => _killed, () => _bigReady, _ => { _bigLoadCalls++; return Task.FromResult(_bigLoads); },
+            j => { lock (_changes) _changes.Add(j); }, () => _now)
+        {
+            Delay = (_, ct) => Task.Delay(1, ct),
+        };
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch (DirectoryNotFoundException) { }
+    }
+
+    private static HermesEvent Started(string tool, string digest) => new("tool.started", tool, digest);
+    private static HermesEvent Completed(string tool) => new("tool.completed", tool, null);
+    private static readonly HermesEvent Done = new("run.completed", null, null);
+
+    private async Task<Job> RunNew(int minutes = 10)
+    {
+        var id = _runner.Start("أحسن لابتوب للبرمجة؟", minutes);
+        return await _runner.RunAsync(id, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Success_Ready_WithConfirmed()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [Started("web_search", "d1"), Completed("web_search"), Started("web_extract", "d2"), Completed("web_extract"), Done];
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal(JobBrain.Online, job.Brain);
+        Assert.Equal(2, job.Steps);
+        Assert.Equal(3, job.Used);                       // 2 tool.completed + 1
+        Assert.Equal(25 - 3, _budget.Left);              // the 12 reserved, 9 given back
+        Assert.Equal(0, job.Reserved);
+        var v = job.Verified!;
+        Assert.True(v.Options[0].Confirmed);
+        Assert.Equal([SourceCheck.Verified], v.Options[0].Checks);
+        Assert.False(v.Options[1].Confirmed);
+        Assert.Equal([SourceCheck.NotFound], v.Options[1].Checks);
+        Assert.Equal("A", v.RecommendOption);
+        var start = Assert.Single(_online.Starts);
+        Assert.Equal("أحسن لابتوب للبرمجة؟", start.Input);
+        Assert.Equal(ResearchReport.Instructions, start.Instructions);
+        Assert.Equal($"sahar-{job.Id}-1", start.Key);
+        Assert.NotNull(start.Session);
+        Assert.Equal(JobInfo.From(job), JobInfo.From(_ledger.Get(job.Id)!));   // persisted
+        Assert.Contains(_changes, c => c.State == JobState.Running);
+        Assert.Contains(_changes, c => c.State == JobState.Verifying);
+        Assert.Equal(JobState.Ready, _changes[^1].State);
+    }
+
+    [Fact]
+    public async Task ExtraTool_RefusedBeforeStart()
+    {
+        _online.Tools = ["web_search", "web_extract", "terminal"];
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Equal("tools-extra", job.Error);
+        Assert.Empty(_online.Starts);
+        Assert.Equal(25, _budget.Left);                  // nothing reserved
+    }
+
+    [Fact]
+    public async Task NotRunning_StaysQueued()
+    {
+        _online.Health = "down";
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Queued, job.State);
+        Assert.Equal("down", job.Error);
+        Assert.Equal(1, job.Attempt);
+        Assert.Equal(1, _online.HealthCalls);            // asked once: nothing loops
+        Assert.Empty(_online.Starts);
+        Assert.Equal(25, _budget.Left);
+        Assert.Equal(JobState.Queued, _ledger.Get(job.Id)!.State);
+    }
+
+    [Fact]
+    public async Task Loop_FifthIdentical_Stops()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [.. Enumerable.Repeat(Started("web_search", "same"), 6), Done];
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Equal("loop", job.Error);
+        Assert.Equal(["r1"], _online.Stopped);
+        Assert.Equal(5, _online.Consumed);               // the 5th identical start stops it
+        Assert.Equal(25 - 1, _budget.Left);              // no tool completed: 1 charged
+    }
+
+    [Fact]
+    public async Task Velocity_Stops()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [.. Enumerable.Range(0, 10).Select(i => Started("web_search", "q" + i)), Done];
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Equal("velocity", job.Error);
+        Assert.Equal(["r1"], _online.Stopped);
+        Assert.Equal(9, _online.Consumed);               // more than 8 in 60 s
+    }
+
+    [Fact]
+    public async Task PendingControl_Denied_Failed()
+    {
+        var control = new HermesControl("p-7", 3);
+        _online.Script = (_, _) => [Started("web_search", "d1")];   // the stream ends without run.completed
+        _online.StatusOf = _ => new HermesRun("running", null, null, [control], null);
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Equal("approval", job.Error);
+        Assert.Equal([("r1", control)], _online.Denied);
+        Assert.Equal(["r1"], _online.Stopped);
+    }
+
+    [Fact]
+    public async Task Timeout_FinishRun_ThenParse()
+    {
+        _online.Outputs.Add("");          // r1 (stopped)
+        _online.Outputs.Add(GoodReport);  // r2: the finish run
+        _online.Script = (run, _) => run == "r1"
+            ? [Started("web_search", "d1"), Completed("web_search"), FakeHermes.Jump(TimeSpan.FromMinutes(11)), FakeHermes.Hang]
+            : [Done];
+        _online.Advance = d => _now += d;
+
+        var job = await RunNew(minutes: 10);
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal(["r1"], _online.Stopped);
+        Assert.Equal(2, _online.Starts.Count);
+        var finish = _online.Starts[1];
+        Assert.Equal(ResearchReport.FinishPrompt, finish.Input);
+        Assert.Equal(_online.Starts[0].Session, finish.Session);   // the same session
+        Assert.NotEqual(_online.Starts[0].Key, finish.Key);
+        Assert.True(job.Verified!.Options[0].Confirmed);
+    }
+
+    [Fact]
+    public async Task BadJson_OneRepair_ThenFailedRaw()
+    {
+        _online.Outputs.Add("here is what I found: laptops are nice");
+        _online.Outputs.Add("still { not json");
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Equal("bad-report", job.Error);
+        Assert.False(string.IsNullOrEmpty(job.Raw));
+        Assert.Equal(2, _online.Starts.Count);           // exactly one repair turn
+        Assert.Equal(ResearchReport.RepairPrompt, _online.Starts[1].Input);
+        Assert.Equal(_online.Starts[0].Session, _online.Starts[1].Session);
+        Assert.Null(job.Verified);
+    }
+
+    [Fact]
+    public async Task Quota_SwitchesToLocal_WhenBigReady()
+    {
+        _bigReady = true;
+        _online.StartError = new HermesQuota();
+        _local.Outputs.Add(GoodReport);
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal(JobBrain.Local, job.Brain);
+        Assert.Equal(2, job.Attempt);                    // the next attempt went local (§7.1)
+        Assert.True(_budget.QuotaHitToday);
+        Assert.Equal(1, _bigLoadCalls);
+        var local = Assert.Single(_local.Starts);
+        Assert.Equal($"sahar-{job.Id}-2", local.Key);
+        Assert.Contains(_changes, c => c.Brain == JobBrain.Local && c.State == JobState.Running);
+    }
+
+    [Fact]
+    public async Task Quota_NoBig_PausedQuota()
+    {
+        _bigReady = false;
+        _online.StartError = new HermesQuota();
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.PausedQuota, job.State);
+        Assert.Equal("quota", job.Error);
+        Assert.True(_budget.QuotaHitToday);
+        Assert.Equal(0, _bigLoadCalls);
+        Assert.Empty(_local.Starts);
+        Assert.Single(_online.Starts);                   // never retried the online quota
+    }
+
+    [Fact]
+    public async Task KillDuringStart_StopsRun()
+    {
+        _online.OnStart = () => _killed = true;          // flipped between POST and the first event
+        _online.Script = (_, _) => [Started("web_search", "d1"), Completed("web_search"), Done];
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Stopped, job.State);
+        Assert.Equal("killed", job.Error);
+        Assert.Equal(["r1"], _online.Stopped);
+        Assert.Equal(0, _online.Consumed);
+        Assert.Equal(25 - 1, _budget.Left);
+    }
+
+    [Fact]
+    public async Task Resume_CompletedWhileAway_ChargesOnce()
+    {
+        var job = _ledger.Add("research", "سؤال", 10);
+        Assert.True(_budget.TryReserve(job.Id));
+        _ledger.Move(job.Id, JobState.Running, j => j with
+        {
+            Brain = JobBrain.Online, RunId = "r9", SessionId = "s9", Reserved = JobBudget.Reserve, Steps = 3, Started = _now,
+        });
+        _online.StatusOf = run => run == "r9" ? new HermesRun("completed", GoodReport, "s9", [], null) : null;
+
+        await _runner.ResumeAsync(CancellationToken.None);
+        await _runner.ResumeAsync(CancellationToken.None);   // a second restart charges nothing more
+
+        var after = _ledger.Get(job.Id)!;
+        Assert.Equal(JobState.Ready, after.State);
+        Assert.Empty(_online.Starts);                    // picked up, never re-run
+        Assert.Equal(25 - 4, _budget.Left);              // 3 steps + 1, once
+        Assert.Equal(4, after.Used);
+    }
+
+    [Fact]
+    public async Task ThreeInterruptions_Failed()
+    {
+        var job = _ledger.Add("research", "سؤال", 10);
+        _ledger.Move(job.Id, JobState.Running, j => j with { Brain = JobBrain.Online, RunId = "r0", SessionId = "s0", Started = _now });
+        _online.StatusOf = _ => new HermesRun("interrupted", null, null, [], null);
+        _online.Script = (_, _) => [];
+
+        await _runner.ResumeAsync(CancellationToken.None);
+
+        var after = _ledger.Get(job.Id)!;
+        Assert.Equal(JobState.Failed, after.State);
+        Assert.Equal("interrupted", after.Error);
+        Assert.Equal([$"sahar-{job.Id}-2", $"sahar-{job.Id}-3"], _online.Starts.Select(s => s.Key));   // a new key per attempt
+        Assert.Equal(25, _budget.Left + 2);              // each new attempt charged its one request
+    }
+
+    [Fact]
+    public async Task Offline_Queued_StartsWhenBack()
+    {
+        _online.Health = "down";
+        var job = await RunNew();
+        Assert.Equal(JobState.Queued, job.State);
+
+        _online.Health = "ok";                            // the network-back signal
+        _online.Outputs.Add(GoodReport);
+        await _runner.ResumeAsync(CancellationToken.None);
+
+        var after = _ledger.Get(job.Id)!;
+        Assert.Equal(JobState.Ready, after.State);
+        Assert.Null(after.Error);
+        Assert.Single(_online.Starts);
+    }
+
+    [Fact]
+    public async Task Decide_OnlyAnExistingOption()
+    {
+        _online.Outputs.Add(GoodReport);
+        var job = await RunNew();
+
+        _runner.Decide(job.Id, "Z");
+        Assert.Equal(JobState.Ready, _ledger.Get(job.Id)!.State);
+        _runner.Decide(job.Id, "A");
+        var after = _ledger.Get(job.Id)!;
+        Assert.Equal(JobState.Decided, after.State);
+        Assert.Equal("A", after.Choice);
+    }
+
+    [Fact]
+    public async Task Stop_AskedDuringRun_StopsTheRun()
+    {
+        var id = _runner.Start("سؤال", 10);
+        _online.OnStart = () => _runner.Stop(id);
+        _online.Script = (_, _) => [Started("web_search", "d1"), FakeHermes.Hang];
+
+        var job = await _runner.RunAsync(id, CancellationToken.None);
+
+        Assert.Equal(JobState.Stopped, job.State);
+        Assert.Null(job.Error);
+        Assert.Equal(["r1"], _online.Stopped);
+        Assert.False(_runner.Busy);
+    }
+
+    [Fact]
+    public async Task Finish_AskedDuringRun_WritesWhatItHas()
+    {
+        var id = _runner.Start("سؤال", 10);
+        _online.OnStart = () => _runner.Finish(id);
+        _online.Outputs.Add("");
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (run, _) => run == "r1" ? [Started("web_search", "d1"), FakeHermes.Hang] : [Done];
+
+        var job = await _runner.RunAsync(id, CancellationToken.None);
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal(["r1"], _online.Stopped);
+        Assert.Equal(ResearchReport.FinishPrompt, _online.Starts[1].Input);
+    }
+
+    [Fact]
+    public async Task JobInfo_And_Result_CarryNoTextButTheCard()
+    {
+        _online.Outputs.Add(GoodReport);
+        var job = await RunNew();
+
+        var info = JobInfo.From(job);
+        Assert.Equal(new JobInfo(job.Id, "ready", "online", 0, 1, 0, 10, 1, 2, null), info);
+        Assert.Equal("paused-quota", JobInfo.StateName(JobState.PausedQuota));
+        var line = Sahar.Core.Mind.Protocol.MindWire.Encode(new Sahar.Core.Mind.Protocol.MindMsg { T = "job", JobInfo = info });
+        Assert.DoesNotContain("لابتوب", line);
+        Assert.DoesNotContain("example", line);
+        Assert.Equal(info, Sahar.Core.Mind.Protocol.MindWire.Decode(line)!.JobInfo);
+        Assert.NotNull(Sahar.Core.Mind.Protocol.MindWire.Decode(Sahar.Core.Mind.Protocol.MindWire.Encode(new Sahar.Core.Mind.Protocol.MindMsg { T = "job-op", Op = "stop", Id = job.Id })));
+        Assert.NotNull(Sahar.Core.Mind.Protocol.MindWire.Decode(Sahar.Core.Mind.Protocol.MindWire.Encode(new Sahar.Core.Mind.Protocol.MindMsg { T = "job-result", Id = job.Id })));
+
+        var back = JobWire.ResultFrom(JobWire.Result(job.Verified!))!;
+        Assert.Equal([SourceCheck.Verified], back.Options[0].Checks);
+        Assert.Equal("the battery lasts for twelve hours easily", back.Options[0].Option.Sources[0].Quote);
+        Assert.Equal("A", back.RecommendOption);
+    }
+
+    /// <summary>A scripted Hermes: run ids r1, r2… in start order; each run's events come from <see cref="Script"/> and its
+    /// status from <see cref="StatusOf"/> (default: completed with the next of <see cref="Outputs"/>).</summary>
+    private sealed class FakeHermes : IHermes
+    {
+        public static readonly HermesEvent Hang = new("test.hang", null, null);
+        public static HermesEvent Jump(TimeSpan d) => new("test.advance", d.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture), null);
+
+        public string Health = "ok";
+        public IReadOnlyList<string> Tools = ["web_search", "web_extract"];
+        public Exception? StartError;
+        public Action? OnStart;
+        public Action<TimeSpan>? Advance;
+        public Func<DateTimeOffset> Clock = () => DateTimeOffset.UtcNow;
+        public Func<string, int, IReadOnlyList<HermesEvent>> Script = (_, _) => [Done];
+        public Func<string, HermesRun?> StatusOf = _ => null;
+        public readonly List<string> Outputs = [];
+        public readonly List<(string Input, string Instructions, string? Session, string Key)> Starts = [];
+        public readonly List<string> Stopped = [];
+        public readonly List<(string, HermesControl)> Denied = [];
+        public int HealthCalls, Consumed;
+        private readonly Dictionary<string, int> _runIndex = [];
+        private readonly Dictionary<string, int> _listens = [];
+
+        public Task<string> HealthAsync(CancellationToken ct) { HealthCalls++; return Task.FromResult(Health); }
+        public Task<IReadOnlyList<string>> ToolsAsync(CancellationToken ct) => Task.FromResult(Tools);
+        public Task<bool> RunsSupportedAsync(CancellationToken ct) => Task.FromResult(true);
+
+        public Task<string> StartAsync(string input, string instructions, string? sessionId, string idempotencyKey, CancellationToken ct)
+        {
+            lock (Starts)
+            {
+                Starts.Add((input, instructions, sessionId, idempotencyKey));
+                if (StartError is { } e) throw e;
+                OnStart?.Invoke();
+                var id = "r" + Starts.Count;
+                _runIndex[id] = Starts.Count - 1;
+                return Task.FromResult(id);
+            }
+        }
+
+        public Task<HermesRun> StatusAsync(string runId, CancellationToken ct)
+        {
+            if (StatusOf(runId) is { } s) return Task.FromResult(s);
+            lock (Starts)
+            {
+                if (Stopped.Contains(runId)) return Task.FromResult(new HermesRun("cancelled", null, null, [], null));
+                var i = _runIndex.TryGetValue(runId, out var n) ? n : -1;
+                var output = i >= 0 && i < Outputs.Count ? Outputs[i] : null;
+                return Task.FromResult(new HermesRun("completed", output, null, [], null));
+            }
+        }
+
+        public async IAsyncEnumerable<HermesEvent> EventsAsync(string runId, [EnumeratorCancellation] CancellationToken ct)
+        {
+            int listen;
+            lock (_listens) { _listens[runId] = listen = _listens.GetValueOrDefault(runId) + 1; }
+            if (listen > 1) yield break;   // a re-listen after the run ended: nothing new
+            foreach (var ev in Script(runId, listen))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (ev.Type == "test.advance") { Advance?.Invoke(TimeSpan.FromSeconds(double.Parse(ev.Tool!, System.Globalization.CultureInfo.InvariantCulture))); continue; }
+                if (ev.Type == "test.hang") { await Task.Delay(Timeout.Infinite, ct); yield break; }
+                Interlocked.Increment(ref Consumed);
+                yield return ev;
+                await Task.Yield();
+            }
+        }
+
+        public Task StopAsync(string runId, CancellationToken ct) { lock (Starts) Stopped.Add(runId); return Task.CompletedTask; }
+        public Task DenyAsync(string runId, HermesControl control, CancellationToken ct) { lock (Starts) Denied.Add((runId, control)); return Task.CompletedTask; }
+    }
+}

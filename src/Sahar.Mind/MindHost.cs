@@ -44,6 +44,7 @@ internal sealed class MindHost : ITurnIO
     private readonly Voice.VoiceHost _voice;   // 0.23: her voice out (Groq Orpheus, sentence by sentence)
     private readonly Voice.EarHost _ear;       // 0.23: her ear («سحر» locally, his words to Groq)
     private readonly Eyes.EyesHost _eyes;      // 0.24: her eyes (a window the engine checked, seen by her local brain)
+    private readonly Hermes.ResearchHost _research;   // 0.27 Jarvis: research handed to Hermes, verified here
 
     public MindHost(NamedPipeClientStream pipe, string? script, bool testMode = false)
     {
@@ -56,6 +57,7 @@ internal sealed class MindHost : ITurnIO
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
         _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => _turn is not null, () => _hello, testMode);
         if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
+        _research = new Hermes.ResearchHost(Settings, Send, _runtime, _registry, () => _lastUse = DateTimeOffset.UtcNow);
     }
 
     private (bool Ready, bool On) EyesNow() => (_eyes.ProjectorReady && _eyes.Fits, _eyes.On);
@@ -82,6 +84,7 @@ internal sealed class MindHost : ITurnIO
             if (checkedSay.Kind != SayGuard.Kept) MindLog.Write($"say: {checkedSay.Kind}");
             msg = checkedSay.Msg;
         }
+        if (msg.T == "online-back") _research?.Resume();   // 0.27 §13: research waiting for the network starts again
         var line = MindWire.Encode(msg);
         lock (_write)
         {
@@ -122,6 +125,7 @@ internal sealed class MindHost : ITurnIO
         _voice.Stop();
         await _ear.DisposeAsync();      // 0.23: the mic closes, local whisper stops
         _eyes.Dispose();
+        _research.Dispose();            // 0.27: a running job stays in the ledger; the next start resumes it (spec §8)
         MindLog.Write("mind: exit");
         return 0;
     }
@@ -142,6 +146,7 @@ internal sealed class MindHost : ITurnIO
                     _big.Start();
                 }
                 _ = Task.Run(async () => { try { await _online.HandleAsync(new MindMsg { T = "online", Op = "status" }, _quit.Token); } catch (Exception e) when (e is not OperationCanceledException) { MindLog.Write($"online: status failed ({e.GetType().Name})"); } catch (OperationCanceledException) { } });
+                _research.Begin();   // 0.27: the relay to her big brain, and the jobs left from before (spec §8)
                 break;
             case "online": Online(m); break;
             case "tools": Tools(m); break;
@@ -163,6 +168,7 @@ internal sealed class MindHost : ITurnIO
             case "eyes": if (m.Op is "look" or "on") _lastUse = DateTimeOffset.UtcNow; _eyes.Handle(m); break;
             case "bench": _ = Bench(m.Model == "quick"); break;
             case "life": StartLife(m); break;   // 0.26 «دفتري»: her diary and notes, local brain only
+            case "job-op": _lastUse = DateTimeOffset.UtcNow; _research.Handle(m); break;   // 0.27 Jarvis: start | stop | finish | decide | list | resume
             case "model": Model(m); break;
         }
     }
@@ -562,7 +568,7 @@ internal sealed class MindHost : ITurnIO
         {
             try { await Task.Delay(TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("SAHAR_MIND_FAST_IDLE") == "1" ? 2 : 15), _quit.Token); }
             catch (OperationCanceledException) { return; }
-            if (_turn is not null || _download is not null || Volatile.Read(ref _busy) > 0) continue;
+            if (_turn is not null || _download is not null || Volatile.Read(ref _busy) > 0 || _research.Busy) continue;   // 0.27: never unloaded or gone under a job
             var s = Settings();
             bool battery = Native.OnBattery();
             var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, battery, s.MindUnloadMinutes);

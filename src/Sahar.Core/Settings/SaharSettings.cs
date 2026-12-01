@@ -168,4 +168,9 @@ public sealed record SaharSettings
     public IReadOnlyList<string> EyesBlockedApps { get; set; } = [];
     /// <summary>0.24: the OpenRouter model with vision used only when he asks «شو عالشاشة؟ أونلاين» (null = none set).</summary>
     public string? EyesOnlineModel { get; set; }
+    /// <summary>0.27 «هيرمز: شغّال / موقّف» (spec §10, lesson 15-14): the kill switch. Off: no research run starts and a running
+    /// one is stopped within 2 s. Written only by the «هيرمز» page's own op — never her brain, the chat or the door.</summary>
+    public bool HermesEnabled { get; set; } = true;
+    /// <summary>0.27 «حصة هيرمز باليوم» (spec §7): the Hermes requests a UTC day may use (5–50).</summary>
+    public int HermesDailyBudget { get; set; } = 25;
 }

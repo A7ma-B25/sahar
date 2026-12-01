@@ -18,11 +18,13 @@ public sealed record JobProposal(string Intent, string Source, string Touches, s
 
 /// <summary>
 /// A delegated job as a contract (lesson 14-45): one goal, proof (<see cref="Report"/> then <see cref="Verified"/>),
-/// hand-off (<see cref="Choice"/>). <see cref="Reserved"/>/<see cref="Used"/> count Hermes budget units, <see cref="Steps"/> the tool steps seen.
+/// hand-off (<see cref="Choice"/>). <see cref="Reserved"/>/<see cref="Used"/> count Hermes budget units, <see cref="Steps"/> the tool steps seen
+/// in the current attempt. <see cref="Raw"/> (0.27 Task 17): Hermes' own text when no valid report came even after the one repair turn
+/// (spec §5.3: shown marked «ما قدرت اتأكد»); his words and Hermes' text are never logged.
 /// </summary>
 public sealed record Job(string Id, string Type, string Goal, int Minutes, int Attempt, JobState State, JobBrain? Brain,
     string? RunId, string? SessionId, int Reserved, int Used, int Steps, DateTimeOffset Created, DateTimeOffset? Started,
-    string? Error, JobProposal Proposal, ResearchReport? Report, VerifiedReport? Verified, string? Choice)
+    string? Error, JobProposal Proposal, ResearchReport? Report, VerifiedReport? Verified, string? Choice, string? Raw = null)
 {
     /// <summary>Sent as the <c>Idempotency-Key</c> header (lesson 15-16): a new attempt is a new key.</summary>
     public string IdempotencyKey => $"sahar-{Id}-{Attempt}";

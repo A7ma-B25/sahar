@@ -18,7 +18,8 @@ public sealed class JobLedger(ISecretBox box, Func<DateTimeOffset> now)
     private static readonly IReadOnlyDictionary<JobState, JobState[]> Legal = new Dictionary<JobState, JobState[]>
     {
         [JobState.Queued] = [JobState.Running, JobState.Stopped],
-        [JobState.Running] = [JobState.Verifying, JobState.Failed, JobState.Stopped, JobState.PausedQuota, JobState.Queued],
+        // Running → Running: a running job records its run id and its steps as they happen (Task 17, lesson 15-12).
+        [JobState.Running] = [JobState.Running, JobState.Verifying, JobState.Failed, JobState.Stopped, JobState.PausedQuota, JobState.Queued],
         [JobState.Verifying] = [JobState.Ready, JobState.Failed],
         [JobState.Ready] = [JobState.Decided],
         [JobState.PausedQuota] = [JobState.Queued, JobState.Stopped],

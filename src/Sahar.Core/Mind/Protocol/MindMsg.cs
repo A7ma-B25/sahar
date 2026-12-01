@@ -82,6 +82,10 @@ public sealed record MindMsg
     // ---- 0.19: tools and MCP ----
     /// <summary>tools-status: her servers, their tools (full descriptions, states) and what is announced. Never a secret.</summary>
     public ToolsInfo? Toolbox { get; init; }
+
+    // ---- 0.27: Jarvis jobs ----
+    /// <summary>job / job-result: a research job's numbers, states and codes (no text: may be logged and shown anywhere).</summary>
+    public Sahar.Core.Jobs.JobInfo? JobInfo { get; init; }
 }
 
 /// <summary>0.19 tools-status (mind → engine → page). <see cref="Result"/>: the last op's code for <see cref="ResultServer"/>.</summary>
@@ -127,6 +131,9 @@ public static class MindTypes
         "eyes",
         // 0.26 «دفتري»: a life job on her local brain — Op journal | note; Data {day, catchUp, heart:[{at,f,v,ev}], note:{f,ev}}.
         "life",
+        // 0.27 Jarvis: a research job op — Op start (Text = his question, Data = minutes) | stop | finish | decide (Data = the
+        // option id) | list (every job comes back as a "job") | resume (the network or Hermes is back); Id = the job id.
+        "job-op",
     };
     public static readonly IReadOnlySet<string> ToEngine = new HashSet<string>
     {
@@ -140,6 +147,10 @@ public static class MindTypes
         "life-done",
         // 0.26 (spec §4.7): a probe reached a provider after an outage — «رجع النت ✨», once per outage.
         "online-back",
+        // 0.27 Jarvis: a job changed — JobInfo, Text = his question (for «شغلي»; never logged); a job ended — JobInfo, and
+        // Data = the verified report (JobWire.Result, for the card) when ready, or Text = Hermes' raw text when the report was
+        // unreadable (shown marked «ما قدرت اتأكد»).
+        "job", "job-result",
     };
 }
 

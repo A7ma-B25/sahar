@@ -21,6 +21,14 @@ public static class MindPaths
     /// own things beside it (%AppData%\Sahar\life).</summary>
     public static string Life => Home is { } h ? Path.Combine(h, "life")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sahar", "life");
+    /// <summary>0.27 the jobs' ledger and the Hermes budget (personal: his questions, encrypted; «امسح كل شي عني» shreds it,
+    /// key first): %AppData%\Sahar\jobs.</summary>
+    public static string Jobs => Home is { } h ? Path.Combine(h, Settings.DataEraser.JobsFolder)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sahar", Settings.DataEraser.JobsFolder);
+    /// <summary>0.27 the loopback relay's key box (spec §7.1): a machine key, not about him, so no erase flow touches it (the
+    /// local Hermes profile holds a copy): %LocalAppData%\Sahar\relay, beside the models.</summary>
+    public static string Relay => Home is { } h ? Path.Combine(h, "relay")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sahar", "relay");
     /// <summary>0.23 her ear's model files (not personal; downloaded on first use): %LocalAppData%\Sahar\ear.</summary>
     public static string Ear => Home is { } h ? Path.Combine(h, "ear")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sahar", "ear");
