@@ -28,11 +28,13 @@ public sealed class JobRunnerTests : IDisposable
         ["https://b.example/page"] = "Something else entirely.",
     };
     private bool _killed, _bigReady, _switchUnreadable;
+    private int _missesLeft;   // the next n switch reads fail (then it reads fine again)
     private readonly List<JobState> _releasedAt = [];
     private bool _bigLoads = true;
     private int _bigLoadCalls;
     private readonly List<Job> _changes = [];
     private readonly CountingBox _box;
+    private Action<Job>? _onChange;
     private readonly JobLedger _ledger;
     private readonly JobBudget _budget;
     private readonly JobRunner _runner;
@@ -46,8 +48,8 @@ public sealed class JobRunnerTests : IDisposable
         _local.Clock = () => _now;
         _runner = new JobRunner(_ledger, _budget, b => b == JobBrain.Local ? _local : _online,
             (url, _) => Task.FromResult(_pages.TryGetValue(url, out var p) ? p : null),
-            () => _switchUnreadable ? throw new IOException("settings locked") : _killed, () => _bigReady, _ => { _bigLoadCalls++; return Task.FromResult(_bigLoads); },
-            j => { lock (_changes) _changes.Add(j); }, () => _now)
+            () => _switchUnreadable || Interlocked.Decrement(ref _missesLeft) >= 0 ? throw new IOException("settings locked") : _killed, () => _bigReady, _ => { _bigLoadCalls++; return Task.FromResult(_bigLoads); },
+            j => { lock (_changes) _changes.Add(j); _onChange?.Invoke(j); }, () => _now)
         {
             Delay = (_, ct) => Task.Delay(1, ct),
             ReleaseBigModel = () => { lock (_changes) _releasedAt.Add(_changes[^1].State); return Task.CompletedTask; },
@@ -371,6 +373,11 @@ public sealed class JobRunnerTests : IDisposable
         Assert.True(KillSwitch.Off(path));
         File.WriteAllText(path, "{\"hermesEnabled\": true}");
         Assert.False(KillSwitch.Off(path));
+        Assert.False(KillSwitch.Killed(path));
+        File.WriteAllText(path, "{ not json");
+        Assert.Null(KillSwitch.Enabled(path));
+        Assert.Throws<IOException>(() => KillSwitch.Killed(path));   // unreadable: the loop applies its own rule
+        Assert.True(File.Exists(path));                 // read without side effects (no ".bad" move)
     }
 
     [Fact]
@@ -422,6 +429,101 @@ public sealed class JobRunnerTests : IDisposable
         lock (_changes) Assert.Equal(changes, _changes.Count);   // no job message per kick
         Assert.Equal(3, _online.HealthCalls);           // one cheap probe per kick
         Assert.Equal(JobState.Queued, _ledger.Get(job.Id)!.State);
+    }
+
+    [Fact(Timeout = 20_000)]   // a status call that hangs must never hold the kill switch off
+    public async Task KillSwitch_StatusHangsAfterDrop_StillStops()
+    {
+        _online.Script = (_, _) => [Started("web_search", "d1"), FakeHermes.Drop];
+        _online.StatusBehaviour = (_, _, ct) => { _killed = true; return FakeHermes.HangStatus(ct); };   // he turns it off while Hermes hangs
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Stopped, job.State);
+        Assert.Equal("killed", job.Error);
+        Assert.Equal(["r1"], _online.Stopped);
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task KillSwitch_OneUnreadableReadMidRun_KeepsRunning()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [Started("web_search", "d1"), FakeHermes.HookEv, Completed("web_search"), Done];
+        _online.Hook = () => Volatile.Write(ref _missesLeft, 1);   // one busy moment of the settings file mid-run
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);         // mid-run, one miss is not off (ruling: two in a row)
+        Assert.Empty(_online.Stopped);
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task KillSwitch_DuringAwayLoop_Stops()
+    {
+        _online.Script = (_, _) => [Started("web_search", "d1"), FakeHermes.Drop];
+        _online.StatusBehaviour = (_, n, ct) =>
+        {
+            if (n < 3) throw new HermesException("down");    // Hermes away for a while…
+            _killed = true;                                  // …he turns it off, and the next status call hangs
+            return FakeHermes.HangStatus(ct);
+        };
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Stopped, job.State);
+        Assert.Equal("killed", job.Error);
+    }
+
+    [Fact]
+    public async Task KillSwitch_AfterReservation_BeforeStart_NothingStarts()
+    {
+        _onChange = j => { if (j is { State: JobState.Running, Reserved: > 0, RunId: null }) _killed = true; };
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Queued, job.State);
+        Assert.Equal("killed", job.Error);
+        Assert.Empty(_online.Starts);
+        Assert.Equal(0, job.Reserved);
+        Assert.Equal(25 - 1, _budget.Left);              // the reservation closed, not left open
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task FollowUpGate_Killed_EndsStopped()
+    {
+        _online.Script = (run, _) => run == "r1"
+            ? [Started("web_search", "d1"), FakeHermes.Jump(TimeSpan.FromMinutes(11)), FakeHermes.Hang]
+            : [Done];
+        _online.Advance = d => _now += d;
+        _online.OnStop = () => _killed = true;           // turned off while the time limit stops the run
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Stopped, job.State);       // not queued for a later attempt
+        Assert.Equal("killed", job.Error);
+        Assert.Single(_online.Starts);                   // no finish run
+        Assert.Equal(0, job.Reserved);
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task Resume_AtTwelveSteps_Capped()
+    {
+        var job = _ledger.Add("research", "سؤال", 10);
+        Assert.True(_budget.TryReserve(job.Id));
+        _ledger.Move(job.Id, JobState.Running, j => j with
+        {
+            Brain = JobBrain.Online, RunId = "r9", SessionId = "s9", Reserved = JobBudget.Reserve, Steps = 12, Started = _now,
+        });
+        _online.StatusOf = run => run == "r9" ? new HermesRun("running", null, "s9", [], null) : null;
+        _online.Outputs.Add(GoodReport);
+
+        await _runner.ResumeAsync(CancellationToken.None);
+
+        var after = _ledger.Get(job.Id)!;
+        Assert.Equal(JobState.Ready, after.State);
+        Assert.Contains("r9", _online.Stopped);
+        Assert.Equal(0, _online.Listens("r9"));          // no 13th step listened to
+        Assert.Equal(ResearchReport.FinishPrompt, Assert.Single(_online.Starts).Input);
     }
 
     [Fact]
@@ -601,6 +703,7 @@ public sealed class JobRunnerTests : IDisposable
         public int HealthCalls, Consumed;
         private readonly Dictionary<string, int> _runIndex = [];
         private readonly Dictionary<string, int> _listens = [];
+        public int Listens(string runId) { lock (_listens) return _listens.GetValueOrDefault(runId); }
 
         public Task<string> HealthAsync(CancellationToken ct) { HealthCalls++; return Task.FromResult(Health); }
         public Action? OnTools, Hook;
@@ -620,8 +723,14 @@ public sealed class JobRunnerTests : IDisposable
             }
         }
 
+        /// <summary>When set, answers every status call (n = 1, 2, …): may throw or hang.</summary>
+        public Func<string, int, CancellationToken, Task<HermesRun>>? StatusBehaviour;
+        private int _statusCalls;
+        public static async Task<HermesRun> HangStatus(CancellationToken ct) { await Task.Delay(Timeout.Infinite, ct); throw new OperationCanceledException(ct); }
+
         public Task<HermesRun> StatusAsync(string runId, CancellationToken ct)
         {
+            if (StatusBehaviour is { } b) return b(runId, Interlocked.Increment(ref _statusCalls), ct);
             if (StatusOf(runId) is { } s) return Task.FromResult(s);
             lock (Starts)
             {
@@ -650,7 +759,8 @@ public sealed class JobRunnerTests : IDisposable
             }
         }
 
-        public Task StopAsync(string runId, CancellationToken ct) { lock (Starts) Stopped.Add(runId); return Task.CompletedTask; }
+        public Action? OnStop;
+        public Task StopAsync(string runId, CancellationToken ct) { lock (Starts) Stopped.Add(runId); OnStop?.Invoke(); return Task.CompletedTask; }
         public Task DenyAsync(string runId, HermesControl control, CancellationToken ct) { lock (Starts) Denied.Add((runId, control)); return Task.CompletedTask; }
     }
 

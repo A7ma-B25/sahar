@@ -125,21 +125,26 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     /// it held is settled, never left open.</summary>
     public void Stop(string id)
     {
+        Job? stopped = null;
+        // the gate is held through the ledger move: the pump can never become active on this job in between
         lock (_gate)
-            if (_active == id) { _ask = (id, Kind.Stop); return; }
-        try
         {
-            var j = ledger.Get(id);
-            if (j is null) return;
-            if (j.State is JobState.Queued or JobState.PausedQuota) Notify(ledger.Move(id, JobState.Stopped, x => Settled(x, 0) with { Error = null }));
-            else if (j.State == JobState.Running)
+            if (_active == id) { _ask = (id, Kind.Stop); return; }
+            try
             {
-                // left running while Hermes was down: stop it there when it answers, settle what it may have used
-                if (j.RunId is { } run) _ = BestEffort(h => h.StopAsync(run, CancellationToken.None), j.Brain ?? JobBrain.Online);
-                Notify(ledger.Move(id, JobState.Stopped, x => Settled(x, 0) with { Error = null }));
+                var j = ledger.Get(id);
+                if (j is null) return;
+                if (j.State is JobState.Queued or JobState.PausedQuota) stopped = ledger.Move(id, JobState.Stopped, x => Settled(x, 0) with { Error = null });
+                else if (j.State == JobState.Running)
+                {
+                    // left running while Hermes was down: stop it there when it answers, settle what it may have used
+                    if (j.RunId is { } run) _ = BestEffort(h => h.StopAsync(run, CancellationToken.None), j.Brain ?? JobBrain.Online);
+                    stopped = ledger.Move(id, JobState.Stopped, x => Settled(x, 0) with { Error = null });
+                }
             }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { Log?.Invoke($"job: {id} stop not written ({e.GetType().Name})"); }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { Log?.Invoke($"job: {id} stop not written ({e.GetType().Name})"); }
+        if (stopped is not null) Notify(stopped);
     }
 
     /// <summary>«اكتب يلي عندك»: the running job's run is stopped and one run in the same session writes the report from what it found.</summary>
@@ -175,7 +180,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                 {
                     case JobState.Queued:
                         if (Asked(jobId) == Kind.Stop) return await ParkAsync(job, JobState.Stopped, null);
-                        if (Killed()) return job;   // the switch is off: nothing new starts
+                        if (Killed(strict: true)) return job;   // the switch is off: nothing new starts
                         if (job.Error == "down" && !await HermesUpAsync(ct)) return job;   // still down: nothing written, nothing sent
                         job = await MoveAsync(job, JobState.Running, j => j with { Error = null });
                         break;
@@ -215,7 +220,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     /// else the job as parked: the switch keeps it queued, his stop stops it; any attempt it held is settled.</summary>
     private async Task<Job?> GateAsync(Job job)
     {
-        if (Killed()) return await MoveAsync(job, JobState.Queued, j => Settled(j, 0) with { Error = "killed" });
+        if (Killed(strict: true)) return await MoveAsync(job, JobState.Queued, j => Settled(j, 0, job.Steps) with { Error = "killed" });
         if (Asked(job.Id) == Kind.Stop) return await ParkAsync(job, JobState.Stopped, null);
         return null;
     }
@@ -265,7 +270,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         catch (HermesException) { return await RetryAsync(await SettleAsync(job), "interrupted"); }
         job = await MoveAsync(job, JobState.Running, j => j with { RunId = run, Started = now() });
 
-        if (Killed()) { await StopRunAsync(h, run, ct); return await ParkAsync(job, JobState.Stopped, "killed"); }
+        if (Killed(strict: true)) { await StopRunAsync(h, run, ct); return await ParkAsync(job, JobState.Stopped, "killed"); }
         return await WatchMainAsync(job, h, run, ct);
     }
 
@@ -273,10 +278,15 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     private async Task<Job> ContinueAsync(Job job, string run, CancellationToken ct)
     {
         var h = hermes(job.Brain ?? JobBrain.Online);
-        if (Killed()) { await StopRunAsync(h, run, ct); return await ParkAsync(job, JobState.Stopped, "killed"); }
-        if (Asked(job.Id) == Kind.Stop) { await StopRunAsync(h, run, ct); return await ParkAsync(job, JobState.Stopped, null); }
+        if (Check(job.Id, DateTimeOffset.MaxValue, main: true) is { Kind: Kind.Kill or Kind.Stop } early) return await EndAsync(job, h, run, early, ct);
         HermesRun st;
-        try { st = await Call(c => h.StatusAsync(run, c), ct); }
+        try
+        {
+            var (answer, stop) = await RaceAsync(c => h.StatusAsync(run, c), job.Id, DateTimeOffset.MaxValue, main: true, ct);
+            if (stop is { Kind: Kind.Kill or Kind.Stop }) return await EndAsync(job, h, run, stop, ct);
+            if (stop is not null) return await WatchMainAsync(job, h, run, ct);   // «اكتب يلي عندك» pressed meanwhile: the watch takes it
+            st = answer!;
+        }
         catch (HermesQuota) { budget.MarkQuotaHit(); return await RetryAsync(await SettleAsync(job), "quota", quota: true); }
         catch (HermesException e) when (e.Code == "down") { return job; }   // Hermes is still away: the waiting loop asks again
         catch (HermesException e) when (e.Code is "key-bad" or "missing-profile") { return await FailAsync(job, e.Code); }
@@ -306,7 +316,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         lock (_gate)
             if (_ask is { Ask: Kind.Finish } a && a.Id == job.Id) _ask = null;   // used: a second press does not cut the finish run
         await StopRunAsync(h, run, ct);
-        await WaitStoppedAsync(h, run, ct);
+        await WaitStoppedAsync(job.Id, h, run, ct);
         var (f, output, ok) = await FollowUpAsync(job, h, ResearchReport.FinishPrompt, "finish", ct);
         return ok ? await ReportAsync(f, h, output, 1, ct) : f;
     }
@@ -326,10 +336,10 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             {
                 var raw = !string.IsNullOrWhiteSpace(repaired) ? repaired : output;
                 if (raw is { Length: > RawMax }) raw = raw[..RawMax];
-                return await MoveAsync(job, JobState.Failed, j => Settled(j, extraRuns) with { Error = "bad-report", Raw = raw });
+                return await MoveAsync(job, JobState.Failed, j => Settled(j, extraRuns, job.Steps) with { Error = "bad-report", Raw = raw });
             }
         }
-        job = await MoveAsync(job, JobState.Verifying, j => Settled(j, extraRuns) with { Report = report, Raw = null });
+        job = await MoveAsync(job, JobState.Verifying, j => Settled(j, extraRuns, job.Steps) with { Report = report, Raw = null });
         await ReleaseBigAsync();   // the run is settled: checking pages needs no brain
         return await VerifyAsync(job, ct);
     }
@@ -365,20 +375,22 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     /// the output is the run's; else the job was already moved (stopped, failed, a new attempt).</summary>
     private async Task<(Job Job, string? Output, bool Ok)> FollowUpAsync(Job job, IHermes h, string prompt, string tag, CancellationToken ct)
     {
-        if (await GateAsync(job) is { } gated) return (gated, null, false);
+        // the main run is already over: a kill or his stop here ends the job (no later attempt, nothing queued)
+        if (Killed(strict: true)) return (await ParkAsync(job, JobState.Stopped, "killed"), null, false);
+        if (Asked(job.Id) == Kind.Stop) return (await ParkAsync(job, JobState.Stopped, null), null, false);
         if (job.Brain == JobBrain.Local && !_bigHeld) await LoadBigAsync(ct);   // a resumed local job: only now it needs the brain
         string run;
         try { run = await Call(c => h.StartAsync(prompt, ResearchReport.Instructions, job.SessionId, job.IdempotencyKey + "-" + tag, c), ct); }
         catch (HermesQuota) { budget.MarkQuotaHit(); return (await RetryAsync(await SettleAsync(job), "quota", quota: true), null, false); }
         catch (HermesException e) when (e.Code is "key-bad" or "missing-profile") { return (await FailAsync(job, e.Code), null, false); }
         catch (HermesException) { return (await RetryAsync(await SettleAsync(job), "interrupted"), null, false); }   // down too: settled, never left unwatched
-        if (Killed()) { await StopRunAsync(h, run, ct); return (await MoveAsync(job, JobState.Stopped, j => Settled(j, 1) with { Error = "killed" }), null, false); }
+        if (Killed(strict: true)) { await StopRunAsync(h, run, ct); return (await MoveAsync(job, JobState.Stopped, j => Settled(j, 1, job.Steps) with { Error = "killed" }), null, false); }
         var (o, watched) = await WatchAsync(job, h, run, now() + FollowUpLimit, main: false, ct);
         if (o.Kind == Kind.Completed) return (watched, o.Output, true);
         if (o.Kind is Kind.Finish or Kind.Timeout)
         {
             await StopRunAsync(h, run, ct);
-            return (await MoveAsync(watched, JobState.Failed, j => Settled(j, 1) with { Error = "timeout" }), null, false);
+            return (await MoveAsync(watched, JobState.Failed, j => Settled(j, 1, watched.Steps) with { Error = "timeout" }), null, false);
         }
         return (await EndAsync(watched, h, run, o, ct), null, false);
     }
@@ -434,6 +446,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         while (true)
         {
             if (Check(job.Id, deadline, main) is { } early) return (early, job);
+            if (main && steps >= MaxSteps) return (new(Kind.Cap), job);   // a resumed run already at 12: never a 13th
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             Outcome? fired = null;
             var dog = WatchdogAsync(job.Id, h, run, deadline, main, o => { Interlocked.CompareExchange(ref fired, o, null); cts.Cancel(); }, cts.Token);
@@ -473,7 +486,13 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             ct.ThrowIfCancellationRequested();
 
             HermesRun st;
-            try { st = await Call(c => h.StatusAsync(run, c), ct); }
+            try
+            {
+                // raced against the 1 s check: a hanging Hermes never holds the switch or his stop off
+                var (answer, stop) = await RaceAsync(c => h.StatusAsync(run, c), job.Id, deadline, main, ct);
+                if (stop is not null) return (stop, job);
+                st = answer!;
+            }
             catch (HermesQuota) { return (new(Kind.Quota), job); }
             catch (HermesException e) when (e.Code is "key-bad" or "missing-profile") { return (new(Kind.Denied, Code: e.Code), job); }
             catch (HermesException e) when (e.Code == "down")
@@ -542,26 +561,75 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         lock (_gate) return _ask is { } a && a.Id == id ? a.Ask : null;
     }
 
-    /// <summary>Spec §10: the switch is a safety control — a switch that cannot be read counts as off (fails closed).</summary>
-    private bool Killed()
+    private int _switchMisses;
+
+    /// <summary>Spec §10: the switch is a safety control — a switch that cannot be read counts as off (fails closed). Review
+    /// ruling: before a start one failed read is enough (<paramref name="strict"/>); mid-run, 2 failed reads in a row (still
+    /// inside the 2 s window), so one busy moment of the settings file does not end a run for good.</summary>
+    private bool Killed(bool strict = false)
     {
-        try { return killed(); }
-        catch (Exception) { return true; }
+        try
+        {
+            var off = killed();
+            Interlocked.Exchange(ref _switchMisses, 0);
+            return off;
+        }
+        catch (Exception)
+        {
+            return Interlocked.Increment(ref _switchMisses) >= 2 || strict;
+        }
     }
 
-    private async Task StopRunAsync(IHermes h, string run, CancellationToken ct) => await BestEffortAsync(c => h.StopAsync(run, c), ct);
+    /// <summary>Stops a run (best effort, its own short timeout: a hanging Hermes never holds the job's settling up long).</summary>
+    private async Task StopRunAsync(IHermes h, string run, CancellationToken ct)
+    {
+        using var t = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        t.CancelAfter(StatusTimeout);
+        try { await BestEffortAsync(c => h.StopAsync(run, c), t.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { Log?.Invoke("job: hermes stop not done (timeout)"); }
+    }
 
-    /// <summary>After a stop, the session is free once the run is no longer running (≤ 10 looks).</summary>
-    private async Task WaitStoppedAsync(IHermes h, string run, CancellationToken ct)
+    /// <summary>After a stop, the session is free once the run is no longer running (≤ 10 looks); a kill or his stop meanwhile
+    /// ends the wait at once (the follow-up's gate then settles the job).</summary>
+    private async Task WaitStoppedAsync(string id, IHermes h, string run, CancellationToken ct)
     {
         for (var i = 0; i < 10; i++)
         {
             try
             {
-                if (await Call(c => h.StatusAsync(run, c), ct) is not { Status: "running" or "stopping" }) return;
+                var (answer, stop) = await RaceAsync(c => h.StatusAsync(run, c), id, DateTimeOffset.MaxValue, main: false, ct);
+                if (stop is not null || answer is not { Status: "running" or "stopping" }) return;
             }
             catch (HermesException) { return; }
             await Delay(Tick, ct);
+        }
+    }
+
+    /// <summary>A Hermes call made while a run is live, raced against the 1 s check (the switch, his stop, the time): the first
+    /// to come wins. A check that fires cancels the call (its late failure is observed and dropped) and is returned instead.</summary>
+    private async Task<(T? Answer, Outcome? Stop)> RaceAsync<T>(Func<CancellationToken, Task<T>> f, string id, DateTimeOffset deadline, bool main, CancellationToken ct)
+    {
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var call = Call(f, cts.Token);
+        try
+        {
+            while (true)
+            {
+                var tick = Delay(Tick, ct);
+                if (await Task.WhenAny(call, tick) == call) return (await call, null);
+                await tick;
+                if (Check(id, deadline, main) is { } o)
+                {
+                    cts.Cancel();
+                    _ = call.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                    return (default, o);
+                }
+            }
+        }
+        finally
+        {
+            if (call.IsCompleted) cts.Dispose();
+            else _ = call.ContinueWith(_ => cts.Dispose(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
         }
     }
 
@@ -606,23 +674,25 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
 
     /// <summary>The attempt's held 12 closed once (only while <see cref="Job.Reserved"/> holds them): tool steps + 1 (+ the extra
     /// runs), capped at 12, added to <see cref="Job.Used"/>; online, the budget gives the rest back.</summary>
-    private Job Settled(Job j, int extraRuns)
+    /// <param name="seen">the steps counted in memory (a soft step write may have failed): the higher count is charged.</param>
+    private Job Settled(Job j, int extraRuns, int seen = 0)
     {
         if (j.Reserved <= 0) return j;
+        var steps = Math.Max(j.Steps, seen);
         if (j.Brain == JobBrain.Online)
         {
-            try { budget.Settle(j.Id, j.Steps + extraRuns); }
+            try { budget.Settle(j.Id, steps + extraRuns); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // the budget keeps it pending itself
         }
-        return j with { Used = j.Used + Math.Clamp(j.Steps + extraRuns + 1, 1, JobBudget.Reserve), Reserved = 0 };
+        return j with { Steps = steps, Used = j.Used + Math.Clamp(steps + extraRuns + 1, 1, JobBudget.Reserve), Reserved = 0 };
     }
 
-    private async Task<Job> SettleAsync(Job job) => job.Reserved > 0 ? await MoveAsync(job, JobState.Running, j => Settled(j, 0)) : job;
+    private async Task<Job> SettleAsync(Job job) => job.Reserved > 0 ? await MoveAsync(job, JobState.Running, j => Settled(j, 0, job.Steps)) : job;
 
     private Task<Job> FailAsync(Job job, string code) => ParkAsync(job, JobState.Failed, code);
 
     /// <summary>Ends the attempt in <paramref name="to"/> with a code (an attempt it held is settled).</summary>
-    private Task<Job> ParkAsync(Job job, JobState to, string? code) => MoveAsync(job, to, j => Settled(j, 0) with { Error = code });
+    private Task<Job> ParkAsync(Job job, JobState to, string? code) => MoveAsync(job, to, j => Settled(j, 0, job.Steps) with { Error = code });
 
     /// <summary>A new attempt with a new key (spec §8). A spent quota moving on (<paramref name="quota"/>) is not one of the 3
     /// tries; a 4th real try is never made: the job fails.</summary>

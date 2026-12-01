@@ -58,7 +58,7 @@ internal sealed class ResearchHost : IDisposable
         var box = MindParts.SecretBox(MindPaths.Jobs);
         _ledger = new JobLedger(box, () => DateTimeOffset.UtcNow);
         var budget = new JobBudget(box, () => DateTimeOffset.UtcNow, () => Math.Clamp(settings().HermesDailyBudget, 5, 50));
-        _runner = new JobRunner(_ledger, budget, Client, _pages.TextAsync, Killed, BigReady, LoadBigAsync, Changed, () => DateTimeOffset.UtcNow)
+        _runner = new JobRunner(_ledger, budget, Client, _pages.TextAsync, () => KillSwitch.Killed(SettingsStore.DefaultPath), BigReady, LoadBigAsync, Changed, () => DateTimeOffset.UtcNow)
         {
             Log = MindLog.Write,
             ReleaseBigModel = ReleaseBigAsync,
@@ -192,8 +192,10 @@ internal sealed class ResearchHost : IDisposable
         {
             if (HerBrainIsBig && _runtime is RuntimeHost mine)
             {
+                // her own brain is (meant to be) the big one: use it, never a second big copy beside it. Not verifiably big
+                // after the warm (a delayed switch) = not ready now: «بكرا» (PausedQuota local-failed).
                 await mine.WarmAsync(ct);
-                if (ServesBig(mine)) return true;   // what the running server really loaded, not only the registry's choice
+                return ServesBig(mine);
             }
             _research ??= new RuntimeHost(_registry, _settings) { Model = () => _registry.Find(ModelCatalog.BigId) };
             await _research.WarmAsync(ct);
@@ -289,8 +291,9 @@ internal sealed class ResearchHost : IDisposable
             try
             {
                 var jobs = _ledger.All();
-                // the switch off: only a run left running (Hermes was away) is kicked — the flow then stops it there
-                if (Killed() ? jobs.Any(j => j.State == JobState.Running && j.RunId is not null)
+                // the switch off: only a job left running (Hermes was away) is kicked — the flow stops its run there, or
+                // settles the attempt it held before a run id came
+                if (Killed() ? jobs.Any(j => j.State == JobState.Running)
                     : jobs.Any(j => j.State is JobState.Queued or JobState.Running or JobState.Verifying or JobState.PausedQuota)) Kick();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
