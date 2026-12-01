@@ -748,7 +748,9 @@ internal sealed partial class MindEngine
         var kind = m.Kind ?? "none";
         if (kind == "text" && m.Text is { Length: > 0 }) _tainted.Add(id);
         Log.Write($"mind: tool-out {LogName(tool)} {kind} {(m.Ok == true ? "ok" : m.Error ?? "failed")}");
-        Feel(m.Ok == true ? "task.done" : "task.failed");   // 0.22 heart
+        // 0.22 heart; 0.27: research only started (curiosity) — its end has its own events (MindEngine.Jobs.cs)
+        if (tool == ResearchTool.Name) { if (m.Ok == true) Feel(Sahar.Core.Jobs.JobWatch.Start); }
+        else Feel(m.Ok == true ? "task.done" : "task.failed");
         if (Chat is not { } chat) return;
         if (kind == "text" && m.Text is { Length: > 0 } text) chat.Card(Sahar.Core.Chat.ChatLine.Tool, tool, text);
         else if (m.Ok == true && m.Data is { } file && MediaTools.IsMediaFile(file))

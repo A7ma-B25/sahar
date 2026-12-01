@@ -88,6 +88,52 @@ public static class ToolTemplates
     /// <summary>0.25 bug 24: Pollinations stayed busy (a 5xx twice, a short wait between).</summary>
     public const string ImageBusy = "خدمة الرسم مشغولة هلق، جرّب بعد شوي.";
 
+    // ---- 0.27 Jarvis: research (spec §1, §7, §7.1, §10 «ما بتقول خلصت إلا إذا خلصت», §12, §13). Fixed words by state, never the model's. ----
+
+    /// <summary>Her line right after <c>research.start</c> queued it (spec §1.2): the minutes and the 12 requests reserved.</summary>
+    public static string ResearchStarted(int minutes) =>
+        $"بعتتها لهيرمز 🔎، بتاخد لحد {Num(minutes)} دقايق وحوالي {Num(Sahar.Core.Jobs.JobBudget.Reserve)} طلب من حصة اليوم. بخبرك لما تخلص";
+
+    /// <summary>Spec §7.1 «بتقلّه دايماً، ما بتبدّل بالسر»: the first time a job's brain turns local.</summary>
+    public const string ResearchLocal = "خلصت حصة اليوم، عم كمّل البحث بعقلي الكبير. رح يطوّل أكتر 🐢";
+    /// <summary>The card's head when at least one option has a verified source.</summary>
+    public const string ResearchConfirmed = "خلصت وتأكدت";
+    /// <summary>The card's head when no source could be verified.</summary>
+    public const string ResearchUnverified = "خلصت بس ما قدرت اتأكد";
+    /// <summary>Spec §12: said aloud (through the initiative gate) when a report is ready.</summary>
+    public const string ResearchDone = "خلصت البحث";
+    /// <summary>Spec §7: the online quota ran out inside the job and the local brain could not take it.</summary>
+    public const string ResearchPaused = "خلصت حصة اليوم المجانية، بكمّل بكرا إذا بدك";
+    /// <summary>Spec §7.1: the big brain could not load for a local job — «منرجع لـ بكرا، وبتقلّه ليش».</summary>
+    public const string ResearchLocalFailed = "ما قدرت شغّل عقلي الكبير للبحث، بكمّل بكرا إذا بدك";
+    /// <summary>Spec §5.1 / §10: «هيرمز» is off in the settings (only he turns it on): nothing was sent.</summary>
+    public const string ResearchOff = "هيرمز موقّف من الإعدادات، فما بعتت البحث.";
+    /// <summary>Spec §5.1 / §13: Hermes does not answer; the job waits in the queue.</summary>
+    public const string ResearchDown = "هيرمز مو شغّال هلق، حطّيت البحث بالدور وببلش أول ما يرجع.";
+    public const string ResearchStopped = "وقّفت البحث.";
+    /// <summary>«احفظ التقرير»: the folder only, never the file's name.</summary>
+    public const string ResearchSaved = "حفظت التقرير بمجلد «بحث» بالمستندات 📄";
+
+    /// <summary>«فشلت لأنو…» with the reason in her words (job error codes only; Hermes' own words never).</summary>
+    public static string ResearchFailed(string? code) => "فشلت لأنو " + (code switch
+    {
+        "loop" or "velocity" => "علقت بحلقة",
+        "quota" => "خلصت حصة اليوم",
+        "down" => "هيرمز مو شغّال",
+        "key-bad" => "مفتاح هيرمز مو مزبوط",
+        "missing-profile" => "ملف البحث مو موجود عند هيرمز",
+        "tools-extra" or "tools-empty" => "أدوات ملف البحث مو مزبوطة",
+        "no-runs" => "هيرمز ما بيدعم المهام",
+        "approval" => "هيرمز طلب إذن لشي برّا البحث",
+        "bad-report" or "bad-output" => "التقرير مو مرتّب",
+        "killed" => "انطفى هيرمز من الإعدادات",
+        "local-failed" => "ما قدرت شغّل عقلي الكبير",
+        _ => "هيرمز ما زبط معه بعد كم محاولة",
+    }) + ".";
+
+    /// <summary>«اختار هاد» in «شو عملت اليوم»: ids only (the job and the option), never a title or his question.</summary>
+    public static string ResearchDecided(string jobId, string option) => $"سجّلت قرارك بالبحث {Iso(jobId)}: الخيار {Iso(option)}";
+
     /// <summary>0.20: an MCP tool that answered with an error (its words are on the card above her line).</summary>
     public static string ToolErrored(string tool) => $"{Iso(McpParts(tool).Tool)} رجّعت غلط، شوف الكرت فوق";
 
@@ -200,6 +246,7 @@ public static class ToolTemplates
             "app.list" or "file.find" or "clipboard.read" or "system.battery" or "system.network" => data is null ? "شفت" : Digits.Shown(data),
             "image.make" => "رسمتلك صورة",
             "voice.make" => "عملتلك ملف صوتي",
+            ResearchTool.Name => "بعتت سؤال بحث لهيرمز 🔎",
             _ when call.Tool.StartsWith("mcp.", StringComparison.Ordinal) => $"شغّلت {Iso(McpParts(call.Tool).Tool)}",
             _ => "عملتها",
         };

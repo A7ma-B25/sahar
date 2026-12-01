@@ -15,7 +15,38 @@ function header(m, emit) {
     h('button', { cls: 'ib hv', 'aria-label': m.labels.close, title: m.labels.close, 'data-id': 'close', on: { click: () => emit('close') } }, icon('x', 20)));
 }
 
+// 0.27 Jarvis: the research result card (spec §1.4, §5.5) in her tool-card style. Web text is plain text (never markdown,
+// never a link): «افتح المصدر» asks her by the source's ref, and she opens it with the web.open rule.
+function researchCard(x, emit) {
+  const r = x.research, L = r.labels;
+  const go = (action, arg) => () => emit('research', `${x.id}:${action}:${arg}`);
+  const list = (label, items) => (items && items.length ? h('div', { cls: 'rlist' }, h('span', { cls: 'rl' }, label), h('ul', null, items.map((t) => h('li', null, t)))) : null);
+  const option = (o) => h('div', { cls: `ropt${o.recommended ? ' rec' : ''}${o.chosen ? ' chosen' : ''}`, 'data-opt': o.id },
+    h('b', { cls: 'rtitle' }, o.title, o.recommended ? h('span', { cls: 'rbadge rec' }, icon('star', 12), L.why) : null),
+    o.summary ? h('p', null, o.summary) : null,
+    list(L.pros, o.pros), list(L.cons, o.cons),
+    h('div', { cls: 'rsrcs' }, h('span', { cls: 'rl' }, L.sources), o.sources.map((src) => h('div', { cls: 'rsrc' },
+      h('span', { cls: `rbadge ${src.badge}` }, src.badgeText),
+      h('span', { cls: 'rhost' }, src.host),
+      h('button', { cls: 'sec', 'data-id': `open-${x.id}-${src.ref}`, on: { click: go('open', src.ref) } }, L.open),
+      h('q', null, src.quote)))),
+    h('div', { cls: 'row2' },
+      o.chosen ? h('span', { cls: 'rbadge ok' }, icon('check', 14), L.chosen)
+        : r.choice ? null : h('button', { cls: 'pri', 'data-id': `pick-${x.id}-${o.id}`, on: { click: go('pick', o.id) } }, icon('check', 15), L.pick),
+      h('button', { cls: 'sec', 'data-id': `deeper-${x.id}-${o.id}`, on: { click: go('deeper', o.id) } }, icon('search', 15), L.deeper)));
+  return h('div', { cls: 'toolcard research', 'data-msg': x.id, role: 'group', 'aria-label': L.label },
+    h('span', { cls: 'lab' }, icon('search', 14), L.label),
+    h('p', { cls: 'rhead' }, x.text),
+    r.raw ? [h('span', { cls: 'rbadge warn' }, r.rawBadge), h('p', null, r.raw)] : null,
+    (r.options || []).map(option),
+    r.why ? h('p', { cls: 'rwhy' }, h('b', null, L.why + ': '), r.why) : null,
+    list(L.gaps, r.gaps),
+    r.options && r.options.length ? h('div', { cls: 'row2' },
+      h('button', { cls: 'sec', 'data-id': `save-${x.id}`, disabled: r.saved ? true : null, on: { click: go('save', '-') } }, icon(r.saved ? 'check' : 'note', 15), r.saved ? L.saved : L.save)) : null);
+}
+
 function message(x, first, emit) {
+  if (x.kind === 'research' && x.research) return researchCard(x, emit);
   if (x.kind === 'draft') {
     return h('div', { cls: 'draft', 'aria-label': x.draft.label, 'data-msg': x.id },
       h('span', { cls: 'lab' }, icon('pen', 14), x.draft.label),

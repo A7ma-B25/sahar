@@ -1,0 +1,181 @@
+using System.Text.Json;
+using Sahar.Core.Expressions;
+using Sahar.Core.Jobs;
+using Sahar.Core.Mind.Autonomy;
+using Sahar.Core.Mind.Log;
+using Sahar.Core.Mind.Protocol;
+using Sahar.Core.Mind.Tools;
+using Sahar.Core.Settings;
+using Sahar.Engine.Diagnostics;
+using Windows.System;
+
+namespace Sahar.Engine.Mind;
+
+/// <summary>
+/// 0.27 Jarvis, her side of research (spec §1, §5.5, §7.1, §10–§12): what she does as the Mind reports a job (<c>job</c>,
+/// <c>job-result</c>; the decisions are <see cref="JobWatch"/>'s). Her searching face while it runs (long after 3 minutes), her
+/// fixed lines in his latest conversation (the local brain, Hermes down, «بكرا», «فشلت لأنو…»), the result card, the heart's
+/// job events, and «خلصت البحث» in her bubble and aloud when the initiative gate's moment allows — kept until it does (or he
+/// opens the chat). The card's buttons: «اختار هاد» (the decide op, the action log with ids only, relief), «ابحثي أعمق بهاد»
+/// (the deeper op), «احفظ التقرير» (<see cref="Surfaces.ResearchCard.Save"/>), «افتح المصدر» (the web.open rule: https only).
+/// Logs: job ids, states, counts and codes — never his question, a title, a URL or a file name.
+/// </summary>
+internal sealed partial class MindEngine
+{
+    private readonly JobWatch _jobWatch = new();
+    private DispatcherQueueTimer? _jobTimer;
+    private bool _researchFace;            // her face is the research face (not a chat turn's)
+    private WorkState? _researchState;     // which one (a step of the same job does not show it again)
+    private DateTimeOffset? _doneUnsaid;   // «خلصت البحث» waits for her moment
+    private DateTimeOffset? _deeperAt;     // «ابحثي أعمق بهاد» was sent: the new job's first message gets the start line
+    private static readonly TimeSpan DoneKept = TimeSpan.FromHours(6), DeeperWait = TimeSpan.FromSeconds(30);
+
+    partial void AttachJobs()
+    {
+        _jobTimer = Ui.CreateTimer();
+        _jobTimer.Interval = TimeSpan.FromSeconds(30);
+        _jobTimer.Tick += (_, _) => Safe(JobTick);
+        if (Chat is not { } hub) return;
+        hub.ResearchAction = c => Safe(() => ResearchClicked(c));
+        var opened = hub.Opened;
+        hub.Opened = () => { _doneUnsaid = null; opened?.Invoke(); };   // he opened the chat: the card is in front of him
+    }
+
+    partial void JobSeen(MindMsg m)
+    {
+        if (m.JobInfo is not { } j) return;
+        Log.Write($"mind: job {j.Id} {j.State}{(j.Brain is { } b ? " " + b : "")} steps {j.Steps} used {j.Used}{(j.Error is { } e ? $" ({e})" : "")}");
+        bool fresh = !_jobWatch.Tracks(j.Id);
+        var r = _jobWatch.Seen(j, DateTimeOffset.Now, m.Text);
+        if (fresh && j.State == "queued" && _deeperAt is { } at && DateTimeOffset.Now - at < DeeperWait)
+        {
+            _deeperAt = null;
+            Feel(JobWatch.Start);
+            JobSay(ToolTemplates.ResearchStarted(j.Minutes));
+        }
+        if (r.Line is { } line) JobSay(line);
+        ResearchFace(r.Face);
+        if (_jobWatch.Active) _jobTimer?.Start();
+    }
+
+    partial void JobEnded(MindMsg m)
+    {
+        if (m.JobInfo is not { } j) return;
+        var report = j.State == "ready" ? JobWire.ResultFrom(m.Data) : null;
+        var raw = j.State == "failed" && m.Text is { Length: > 0 } t ? t : null;
+        Log.Write($"mind: job {j.Id} ended {j.State} confirmed {j.Confirmed}/{j.Options}{(j.Error is { } e ? $" ({e})" : "")}");
+        var r = _jobWatch.Ended(j, report is not null, raw is not null);
+        if (r.Heart is { } heart) Feel(heart);
+        if (r.Card)
+        {
+            var card = new ResearchCardData(j.Id, report, report is null ? raw : null, null, false, _jobWatch.Question(j.Id));
+            Chat?.ResearchCard(report is null ? r.Line ?? ToolTemplates.ResearchFailed(j.Error) : ResearchCardView.Head(card), card);
+        }
+        if (r.Line is { } line) JobSay(line, chat: !r.Card);   // a raw card already carries «فشلت لأنو…» as its head
+        if (r.Face is { } face) ResearchFace(face, end: true);
+        if (r.Speak) { _doneUnsaid = DateTimeOffset.Now; SayDone(); }
+        JobTimer();
+    }
+
+    /// <summary>Her fixed line about a job: always in the chat (never silently, spec §7.1), in her bubble when her moment allows.</summary>
+    private void JobSay(string line, bool chat = true)
+    {
+        if (chat) Chat?.JobLine(line);
+        var gate = _gate.Check(JobGate());
+        if (!gate.Open) { Log.Write($"mind: job line in the chat only ({gate.ClosedBy ?? "closed"})"); return; }
+        Speech.Say(Address.For(Address.You, line), comment: true);
+    }
+
+    /// <summary>Spec §12: «خلصت البحث» aloud with the initiative rules of the moment (not while hushed, in a video, fullscreen,
+    /// a call…). It is a line he asked for, so the initiative's own spacing and daily cap do not hold it back.</summary>
+    private void SayDone()
+    {
+        if (_doneUnsaid is not { } since) return;
+        if (DateTimeOffset.Now - since > DoneKept) { _doneUnsaid = null; return; }
+        var gate = _gate.Check(JobGate());
+        if (!gate.Open) { Log.Write($"mind: research done, waits ({gate.ClosedBy ?? "closed"})"); return; }
+        _doneUnsaid = null;
+        var line = Address.For(Address.You, ToolTemplates.ResearchDone);
+        Speech.Say(line, comment: true);
+        SpeakOwn(line);
+        Log.Write("mind: research done, said");
+    }
+
+    private Sahar.Core.Mind.Initiative.InitiativeInputs JobGate() => GateInputs() with { LastLine = null, LinesToday = 0, DismissedInARow = 0 };
+
+    private void JobTick()
+    {
+        ResearchFace(_jobWatch.Face(DateTimeOffset.Now));
+        SayDone();
+        JobTimer();
+    }
+
+    private void JobTimer()
+    {
+        if (_jobWatch.Active || _doneUnsaid is not null) _jobTimer?.Start();
+        else _jobTimer?.Stop();
+    }
+
+    /// <summary>Searching / long while a job runs, done or stopped for a moment at its end — never over a chat turn's own face.</summary>
+    private void ResearchFace(WorkState? state, bool end = false)
+    {
+        if (_chatTurn is not null) return;
+        if (state is not { } s)
+        {
+            if (!_researchFace) return;
+            _researchFace = false;
+            _researchState = null;
+            WorkFace(null);
+            return;
+        }
+        if (!end && _researchFace && _workShown && _researchState == s) return;
+        _researchFace = !end;
+        _researchState = end ? null : s;
+        WorkFace(s, end);
+    }
+
+    private void ResearchClicked(Surfaces.ResearchClick c)
+    {
+        var card = c.Card;
+        switch (c.Action)
+        {
+            case "pick" when card.Has(c.Arg) && card.Choice is null:
+                // spec §5.5: his decision is recorded (the runner's ledger and «شو عملت اليوم», ids only); relief
+                Send(new MindMsg { T = "job-op", Op = "decide", Id = card.JobId, Data = c.Arg });
+                _log.Append("research.decide", ToolTemplates.ResearchDecided(card.JobId, c.Arg), ActSource.User, null, ActionOutcome.Done, null);
+                Feel(JobWatch.Decided);
+                c.Update(d => d with { Choice = c.Arg });
+                Log.Write($"mind: research decided {card.JobId}");
+                break;
+            case "deeper" when card.Has(c.Arg):
+                if (Send(new MindMsg { T = "job-op", Op = "deeper", Id = card.JobId, Data = c.Arg })) _deeperAt = DateTimeOffset.Now;
+                Log.Write($"mind: research deeper {card.JobId}");
+                break;
+            case "save" when card.Report is not null:
+                if (Surfaces.ResearchCard.Save(card, _jobWatch.Question(card.JobId), DateTime.Now))
+                {
+                    c.Update(d => d with { Saved = true });
+                    Chat?.JobLine(ToolTemplates.ResearchSaved);
+                }
+                else Chat?.JobLine(ToolTemplates.Failed);
+                break;
+            case "open" when card.SourceUrl(c.Arg) is { } url:
+                OpenSource(url);
+                break;
+        }
+    }
+
+    /// <summary>«افتح المصدر» (spec §5.5): the same rule as web.open — https only; his own tap, so no question.</summary>
+    private void OpenSource(string url)
+    {
+        if (Sahar.Core.Mind.Hands.HandsRules.HttpsUrl(url) is not { } safe || _tools.Get("web.open") is not { } open)
+        {
+            Log.Write("mind: research source not opened");
+            return;
+        }
+        using var doc = JsonDocument.Parse("{\"url\":\"" + JsonEncodedText.Encode(safe) + "\"}");
+        _tools.Source = ActSource.User;
+        open.RunAsync(new ToolCall("web.open", doc.RootElement.Clone()))
+            .ContinueWith(t => Log.Write($"mind: research source {(t.IsCompletedSuccessfully && t.Result.Ok ? "opened" : "not opened")}"), TaskScheduler.Default);
+    }
+}

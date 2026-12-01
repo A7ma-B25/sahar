@@ -228,3 +228,57 @@ test('voice card has a play button', () => {
   assert.equal(find(t, (n) => n.tag === 'audio').attrs.src, '../pictures/sahar-voice-20261128-090507.wav');
   assert.ok(find(t, (n) => n.attrs['data-id'] === 'folder-m3'));
 });
+
+// 0.27 Jarvis: the research result card (spec §1.4, §5.5) — badges, the advice, the buttons, plain text, no links.
+const researchMsg = (over = {}) => ({
+  id: 'm4', kind: 'research', text: 'خلصت وتأكدت',
+  research: {
+    job: 'j1', msg: 'm4', head: 'خلصت وتأكدت',
+    labels: { label: 'بحث هيرمز', pick: 'اختار هاد', deeper: 'ابحثي أعمق بهاد', save: 'احفظ التقرير', saved: 'حفظته', open: 'افتح المصدر', chosen: 'اخترته', why: 'نصيحتي', pros: 'مزايا', cons: 'عيوب', sources: 'المصادر', gaps: 'شو ناقص' },
+    options: [
+      { id: 'A', title: 'Blue Yeti Nano', summary: 'مايك [x](https://evil.example) **قوي**', confirmed: true, recommended: true, pros: ['صوت واضح'], cons: ['تقيل'],
+        sources: [{ ref: '0:0', host: 'a.example', badge: 'ok', badgeText: '✔ تأكدت', quote: 'the Yeti Nano sounds clear' },
+          { ref: '0:1', host: 'b.example', badge: 'warn', badgeText: '⚠ ما قدرت اتأكد', quote: 'unreachable quote' }] },
+      { id: 'B', title: 'Fifine', summary: '', pros: [], cons: [], sources: [{ ref: '1:0', host: 'c.example', badge: 'bad', badgeText: '✖ الاقتباس مو بالصفحة', quote: 'not there' }] },
+    ],
+    recommend: 'A', why: 'أوضح صوت', gaps: ['ما لقيت تجارب عربية'],
+    ...over,
+  },
+});
+
+test('research card: options, badges ✔ ⚠ ✖, the advice and its buttons; web text stays plain', () => {
+  const events = [];
+  const t = chatView(toolThread([researchMsg()]), {}, (k, v) => events.push([k, v]));
+  const card = find(t, (n) => has(n, 'research'));
+  assert.ok(card);
+  const s = text(card);
+  for (const w of ['خلصت وتأكدت', 'Blue Yeti Nano', 'Fifine', '✔ تأكدت', '⚠ ما قدرت اتأكد', '✖ الاقتباس مو بالصفحة', 'a.example', 'نصيحتي', 'أوضح صوت', 'صوت واضح', 'تقيل', 'ما لقيت تجارب عربية'])
+    assert.match(s, new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), w);
+  assert.match(s, /\[x\]\(https:\/\/evil\.example\) \*\*قوي\*\*/);           // never markdown
+  assert.equal(find(card, (n) => n.tag === 'a' || n.tag === 'strong'), null);   // no link anywhere: sources open through her
+  assert.ok(!JSON.stringify(t).includes('https://a.example'));
+  find(t, (n) => n.attrs['data-id'] === 'pick-m4-A').attrs.on.click();
+  find(t, (n) => n.attrs['data-id'] === 'deeper-m4-B').attrs.on.click();
+  find(t, (n) => n.attrs['data-id'] === 'save-m4').attrs.on.click();
+  find(t, (n) => n.attrs['data-id'] === 'open-m4-0:1').attrs.on.click();
+  assert.deepEqual(events, [['research', 'm4:pick:A'], ['research', 'm4:deeper:B'], ['research', 'm4:save:-'], ['research', 'm4:open:0:1']]);
+  for (const label of ['اختار هاد', 'ابحثي أعمق بهاد', 'احفظ التقرير', 'افتح المصدر']) assert.match(s, new RegExp(label));
+});
+
+test('research card: after his choice no more «اختار هاد», the choice is marked; saved shows so; raw text is marked ⚠', () => {
+  const m = researchMsg({ choice: 'B', saved: true });
+  m.research.options[1].chosen = true;
+  const t = chatView(toolThread([m]), {}, noop);
+  assert.equal(find(t, (n) => String(n.attrs['data-id'] || '').startsWith('pick-')), null);
+  assert.match(text(find(t, (n) => n.attrs['data-opt'] === 'B')), /اخترته/);
+  const save = find(t, (n) => n.attrs['data-id'] === 'save-m4');
+  assert.equal(save.attrs.disabled, true);
+  assert.match(text(save), /حفظته/);
+
+  const raw = chatView(toolThread([{ id: 'm5', kind: 'research', text: 'فشلت لأنو التقرير مو مرتّب.',
+    research: { ...researchMsg().research, options: [], why: undefined, gaps: [], raw: 'Hermes said **this**', rawBadge: '⚠ ما قدرت اتأكد' } }]), {}, noop);
+  const rs = text(raw);
+  assert.match(rs, /⚠ ما قدرت اتأكد/);
+  assert.match(rs, /Hermes said \*\*this\*\*/);
+  assert.equal(find(raw, (n) => n.attrs['data-id'] === 'save-m5'), null);
+});

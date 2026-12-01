@@ -26,8 +26,9 @@ public sealed record ToolSpec(string Name, string DescriptionAr, IReadOnlyList<A
 }
 
 /// <summary>0.19 spec §5: where a tool comes from. Builtin = her engine abilities; Mcp = a server he added; Media =
-/// image.make / voice.make (online providers, run by the Mind).</summary>
-public enum ToolSource { Builtin, Mcp, Media }
+/// image.make / voice.make (online providers, run by the Mind); Hermes (0.27 Jarvis) = research.start, handed to Hermes by
+/// the Mind's job loop.</summary>
+public enum ToolSource { Builtin, Mcp, Media, Hermes }
 
 /// <summary>0.19 spec §5 ToolGrants, per tool, set by him on «الأدوات»: ask every time, always allowed, or read-only
 /// («بس بتقرا», never asks). Sensitive tools are always <see cref="Ask"/> (D4).</summary>

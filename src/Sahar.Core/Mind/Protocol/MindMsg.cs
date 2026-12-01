@@ -132,7 +132,8 @@ public static class MindTypes
         // 0.26 «دفتري»: a life job on her local brain — Op journal | note; Data {day, catchUp, heart:[{at,f,v,ev}], note:{f,ev}}.
         "life",
         // 0.27 Jarvis: a research job op — Op start (Text = his question, Data = minutes) | stop | finish | decide (Data = the
-        // option id) | list (every job comes back as a "job") | resume (the network or Hermes is back); Id = the job id.
+        // option id) | deeper (Data = the option id: «ابحثي أعمق بهاد», a new job in that job's Hermes session) | list (every job
+        // comes back as a "job") | resume (the network or Hermes is back); Id = the job id.
         "job-op",
     };
     public static readonly IReadOnlySet<string> ToEngine = new HashSet<string>

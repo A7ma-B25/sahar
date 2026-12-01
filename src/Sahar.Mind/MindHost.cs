@@ -51,13 +51,13 @@ internal sealed class MindHost : ITurnIO
         _pipe = pipe;
         _out = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
         _runtime = script is null ? new RuntimeHost(_registry, Settings) { FellBack = () => _runner = null } : new ScriptRuntime(script);
+        _research = new Hermes.ResearchHost(Settings, Send, _runtime, _registry, () => _lastUse = DateTimeOffset.UtcNow);
         _online = new OnlineHost(Settings, Send);
-        _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey);
+        _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m) => _research.Start(q, m));   // 0.27: research.start
         _voice = new Voice.VoiceHost(() => _online.GroqKey, Send, testMode);
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
         _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => _turn is not null, () => _hello, testMode);
         if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
-        _research = new Hermes.ResearchHost(Settings, Send, _runtime, _registry, () => _lastUse = DateTimeOffset.UtcNow);
     }
 
     private (bool Ready, bool On) EyesNow() => (_eyes.ProjectorReady && _eyes.Fits, _eyes.On);

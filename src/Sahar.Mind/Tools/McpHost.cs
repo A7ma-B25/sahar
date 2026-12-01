@@ -19,7 +19,10 @@ namespace Sahar.Mind.Tools;
 /// read again and merged (rug-pull guard): a tool that changed is not run. Calls 30 s, media 90 s. The page's ops come
 /// as <c>tools</c> messages and always end with a <c>tools-status</c>. Logs: op codes, server index, tool name, ms.
 /// </summary>
-internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindMsg> send, Func<string?> groqKey) : IMindTools, IAsyncDisposable
+/// <param name="research">0.27 Jarvis: <c>research.start</c> is announced here too (not under «محلي فقط»: his question goes to the
+/// web) and handed to this queue (question, minutes → the job id, or null when it cannot be queued now).</param>
+internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindMsg> send, Func<string?> groqKey,
+    Func<string, int, string?>? research = null) : IMindTools, IAsyncDisposable
 {
     public static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(30), ConnectLimit = TimeSpan.FromSeconds(20);
 
@@ -85,7 +88,8 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             var f = Live(File);
             if (s.MindLocalOnly) f = f with { Servers = f.Servers.Where(Local).ToList(), Media = f.Media with { ImageChecked = false, VoiceChecked = false } };
             var list = McpCatalog.Announced(f, groqKey() is not null);
-            return _media.VoiceOutToday ? list.Where(t => t.Name != MediaTools.Voice.Name).ToList() : list;
+            if (_media.VoiceOutToday) list = list.Where(t => t.Name != MediaTools.Voice.Name).ToList();
+            return research is not null && !s.MindLocalOnly ? [.. list, ResearchTool.Spec] : list;
         }
     }
 
@@ -472,6 +476,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
 
     public async Task<MindToolResult> RunAsync(ToolCall call, Action<string> progress, CancellationToken ct)
     {
+        if (call.Tool == ResearchTool.Name) return Research(call);
         if (call.Tool == MediaTools.Image.Name)
             return Learn("image", await _media.ImageAsync(Str(call, "prompt_en") ?? "", save: true, progress, ct));
         if (call.Tool == MediaTools.Voice.Name)
@@ -518,6 +523,29 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             }
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>0.27 Jarvis (spec §1.2, §5.1, §10): queues his question for Hermes and answers at once with her fixed line. The
+    /// switch off (or unreadable: a safety control fails closed) sends nothing and says so. Logs the job id only.</summary>
+    private MindToolResult Research(ToolCall call)
+    {
+        if (research is null || settings().MindLocalOnly) return new(false, "none", ToolTemplates.ToolChanged, Error: "changed");
+        if (Sahar.Core.Jobs.KillSwitch.Off(SettingsStore.DefaultPath))
+        {
+            MindLog.Write("tool: research off");
+            return new(false, "none", ToolTemplates.ResearchOff, Error: "hermes-off");
+        }
+        var question = Str(call, "question")?.Trim();
+        if (string.IsNullOrEmpty(question)) return new(false, "none", ToolTemplates.BadOutput, Error: "invalid");
+        int minutes = call.Args.ValueKind == JsonValueKind.Object && call.Args.TryGetProperty("minutes", out var m) && m.ValueKind == JsonValueKind.Number && m.TryGetInt32(out var n)
+            ? Math.Clamp(n, ResearchTool.MinMinutes, ResearchTool.MaxMinutes) : Sahar.Core.Jobs.JobRunner.DefaultMinutes;
+        if (research(question, minutes) is not { } id)
+        {
+            MindLog.Write("tool: research not queued");
+            return new(false, "none", ToolTemplates.ToolFailed, Error: "busy");
+        }
+        MindLog.Write($"tool: research queued {id}");
+        return new(true, "none", ToolTemplates.ResearchStarted(minutes));
     }
 
     /// <summary>0.20: a real run tells the same as a check: terms, a bad key or no network hide the tool and plan a check.</summary>

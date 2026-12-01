@@ -319,9 +319,11 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         io.Send(new MindMsg { T = "tool-out", Id = id, Call = n, Tool = call.Tool, Ok = res.Ok, Kind = res.Kind, Text = res.Text, Data = res.File, Error = res.Ok ? null : res.Error ?? "failed" });
         if (!link) ToolEvents?.Add(call.Tool, res.Ok, res.Ok ? null : res.Error ?? "failed");   // 0.21 review M2: Claude's are not his events
         bool media = res.Ok && res.Kind is "image" or "voice";
+        // 0.27 spec §10: research's line is her fixed words («بعتتها لهيرمز…»), never the model's «تم» before anything was found.
+        bool research = call.Tool == ResearchTool.Name;
         // 0.20: after a picture or a clip her line is the past-tense template, never the model's words from before it ran.
         var summary = media ? ToolTemplates.MindDone(spec) : res.Say.Length > 0 ? res.Say : res.Ok ? ToolTemplates.MindDone(spec) : ToolTemplates.ToolFailed;
-        return new(call.Tool, res.Ok, summary, null, false, res.Ok && res.Kind == "text" && res.Text is { Length: > 0 } ? res.Text : null, Stop: !res.Ok, Fixed: media);
+        return new(call.Tool, res.Ok, summary, null, false, res.Ok && res.Kind == "text" && res.Text is { Length: > 0 } ? res.Text : null, Stop: !res.Ok, Fixed: media || research);
     }
 
     private static void TimedOut(ITurnIO io, string id)

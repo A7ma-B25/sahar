@@ -115,6 +115,10 @@ addStrings({
     "heartE_quran": "القرآن",
     "heartE_adhan": "الأذان",
     "heartE_occasion": "يوم إلنا (عيد، عيد ميلادك، رمضان…)",
+    "heartE_job_start": "بلّشت بحث لهيرمز",
+    "heartE_job_confirmed": "خلص البحث وتأكدت منه",
+    "heartE_job_failed": "ما زبط البحث",
+    "heartE_job_decided": "اخترت من البحث",
     "heartE_calm": "روّقت"
   },
   "en": {
@@ -230,6 +234,10 @@ addStrings({
     "heartE_quran": "The Quran",
     "heartE_adhan": "The adhan",
     "heartE_occasion": "A day of ours (Eid, your birthday, Ramadan…)",
+    "heartE_job_start": "I started a research job with Hermes",
+    "heartE_job_confirmed": "The research finished, checked",
+    "heartE_job_failed": "The research did not work",
+    "heartE_job_decided": "You picked from the research",
     "heartE_calm": "I calmed down"
   }
 });

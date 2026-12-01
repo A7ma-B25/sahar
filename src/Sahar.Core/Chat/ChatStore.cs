@@ -7,7 +7,8 @@ namespace Sahar.Core.Chat;
 public enum ChatWho { Me, Her }
 /// <summary>0.19: Tool = a tool's own (sanitized) words, shown as the tool's, not hers; Image / Voice = her picture or
 /// voice clip (the file name in Pictures\Sahar).</summary>
-public enum ChatLine { Text, Draft, Ask, Receipt, Tool, Image, Voice }
+/// <summary>0.27: <see cref="Research"/> = a research result card (its data in <see cref="ChatEntry.Data"/>).</summary>
+public enum ChatLine { Text, Draft, Ask, Receipt, Tool, Image, Voice, Research }
 
 /// <summary>One line in a conversation. <see cref="Answer"/> (yes | no | timeout) only for an ask.</summary>
 public sealed record ChatEntry(DateTimeOffset At, ChatWho Who, ChatLine Kind, string Text)
@@ -17,6 +18,9 @@ public sealed record ChatEntry(DateTimeOffset At, ChatWho Who, ChatLine Kind, st
     public string? Brain { get; init; }
     /// <summary>0.19: the tool a Tool / Image / Voice card came from (mcp.&lt;server&gt;.&lt;tool&gt;, image.make, voice.make).</summary>
     public string? Tool { get; init; }
+    /// <summary>0.27: a research card's data (<c>JobWire.Card</c>: the job id, the verified report, his choice). Kept encrypted
+    /// with the rest of the conversation; <see cref="ChatEntry.Text"/> holds her fixed head line («خلصت وتأكدت»).</summary>
+    public string? Data { get; init; }
 }
 
 /// <summary>A conversation in the list: its title and last line are content too (encrypted like the rest).</summary>
@@ -134,7 +138,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         c.Messages.Add(m);
         if (!c.Named && m.Who == ChatWho.Me && m.Kind == ChatLine.Text && c.Messages.Count(x => x.Who == ChatWho.Me) == 1)
             c.Title = Title(m.Text);
-        if (c.Title.Length == 0 && m.Kind == ChatLine.Text) c.Title = Title(m.Text);
+        if (c.Title.Length == 0 && m.Kind is ChatLine.Text or ChatLine.Research) c.Title = Title(m.Text);   // 0.27: a card alone still names it
         if (fresh) WriteIndex();   // review I5: the index first, so a crash before the file leaves no orphan (a row with no file is pruned)
         Save(c, writeIndex: !fresh);
         return id;

@@ -1,0 +1,87 @@
+using Sahar.Core.Mind.Tools;
+using Sahar.Core.Surfaces;
+
+namespace Sahar.Core.Jobs;
+
+/// <summary>
+/// 0.27 the research result card as the chat keeps it (encrypted with the rest of the chat): the job id, the verified report
+/// (or Hermes' raw text when the report was unreadable, spec §5.3), his decision and whether it was saved. <see cref="Goal"/>
+/// is his question when the engine still has it (for the saved file only).
+/// </summary>
+public sealed record ResearchCardData(string JobId, VerifiedReport? Report, string? Raw, string? Choice, bool Saved, string? Goal = null)
+{
+    /// <summary>The link behind a card's «افتح المصدر» (<c>option:source</c> indices): the page never hands a URL back.</summary>
+    public string? SourceUrl(string? reference)
+    {
+        if (Report is null || reference?.Split(':') is not [var o, var s]
+            || !int.TryParse(o, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var oi)
+            || !int.TryParse(s, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var si)) return null;
+        if (oi >= Report.Options.Count || si >= Report.Options[oi].Option.Sources.Count) return null;
+        return Report.Options[oi].Option.Sources[si].Url;
+    }
+
+    /// <summary>The option exists in this report (a decision or «أعمق» names one it really has).</summary>
+    public bool Has(string? option) => option is not null && Report?.Options.Any(o => o.Option.Id == option) == true;
+}
+
+/// <summary>
+/// 0.27 the result card in the chat window (spec §1.4, §5.5, §11): up to 3 options, each with its summary, pros, cons and
+/// sources; every source with its badge (✔ verified / ⚠ could not check / ✖ the quote is not on the page) and its host, never
+/// its URL (the engine opens it by <c>ref</c> with the web.open rule); her recommendation and why; the buttons «اختار هاد»,
+/// «ابحثي أعمق بهاد», «احفظ التقرير», «افتح المصدر». The head is the fixed word for the state (spec §10). Web text is plain text
+/// on the page (never markdown), one line per field, Western digits; quotes word for word. Pure.
+/// </summary>
+public static class ResearchCardView
+{
+    public const string Pick = "اختار هاد", Deeper = "ابحثي أعمق بهاد", Save = "احفظ التقرير", Open = "افتح المصدر";
+    public const string Saved = "حفظته", Chosen = "اخترته", Why = "نصيحتي", Pros = "مزايا", Cons = "عيوب", Sources = "المصادر", Gaps = "شو ناقص",
+        Label = "بحث هيرمز";
+
+    /// <summary>Every fixed word the card shows.</summary>
+    public static IEnumerable<string> Labels => [Pick, Deeper, Save, Open, Saved, Chosen, Why, Pros, Cons, Sources, Gaps, Label,
+        ToolTemplates.ResearchConfirmed, ToolTemplates.ResearchUnverified, .. Enum.GetValues<SourceCheck>().Select(ReportMarkdown.Badge)];
+
+    public static string Head(ResearchCardData d) =>
+        d.Report is { } r && r.Options.Any(o => o.Confirmed) ? ToolTemplates.ResearchConfirmed : ToolTemplates.ResearchUnverified;
+
+    /// <summary>Writes <c>research: {…}</c> into the message <paramref name="j"/> (<paramref name="msgId"/> names its buttons).</summary>
+    public static JModel Write(JModel j, ResearchCardData d, string msgId)
+    {
+        j.O("research").S("job", d.JobId).S("msg", msgId).S("head", Head(d)).T("saved", d.Saved).S("choice", d.Choice);
+        j.O("labels").S("label", Label).S("pick", Pick).S("deeper", Deeper).S("save", Save).S("saved", Saved).S("open", Open)
+            .S("chosen", Chosen).S("why", Why).S("pros", Pros).S("cons", Cons).S("sources", Sources).S("gaps", Gaps).End();
+        if (d.Raw is { Length: > 0 } raw && d.Report is null) j.S("raw", raw).S("rawBadge", ReportMarkdown.Badge(SourceCheck.Unreachable));
+        j.A("options");
+        var r = d.Report;
+        for (var i = 0; r is not null && i < r.Options.Count; i++)
+        {
+            var o = r.Options[i];
+            var opt = o.Option;
+            j.Item().S("id", ReportMarkdown.Line(opt.Id)).S("title", ReportMarkdown.Line(opt.Title)).S("summary", ReportMarkdown.Line(opt.Summary))
+                .T("confirmed", o.Confirmed).T("recommended", r.RecommendOption == opt.Id).T("chosen", d.Choice == opt.Id);
+            j.A("pros");
+            foreach (var p in opt.Pros) j.V(ReportMarkdown.Line(p));
+            j.End().A("cons");
+            foreach (var c in opt.Cons) j.V(ReportMarkdown.Line(c));
+            j.End().A("sources");
+            for (var s = 0; s < opt.Sources.Count; s++)
+            {
+                var check = s < o.Checks.Count ? o.Checks[s] : SourceCheck.Unreachable;
+                j.Item().S("ref", $"{i}:{s}").S("host", Host(opt.Sources[s].Url)).S("badge", BadgeKind(check)).S("badgeText", ReportMarkdown.Badge(check))
+                    .S("quote", opt.Sources[s].Quote).End();
+            }
+            j.End().End();
+        }
+        j.End();
+        if (r?.RecommendOption is { } rec) j.S("recommend", ReportMarkdown.Line(rec)).S("why", ReportMarkdown.Line(r.RecommendWhy));
+        j.A("gaps");
+        foreach (var g in r?.Gaps ?? []) j.V(ReportMarkdown.Line(g));
+        j.End();
+        return j.End();
+    }
+
+    /// <summary>ok | warn | bad (the page picks the badge's colour by it).</summary>
+    public static string BadgeKind(SourceCheck c) => c switch { SourceCheck.Verified => "ok", SourceCheck.Unreachable => "warn", _ => "bad" };
+
+    private static string Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.IdnHost : "";
+}

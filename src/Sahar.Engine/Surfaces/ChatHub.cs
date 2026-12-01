@@ -152,6 +152,7 @@ internal sealed class ChatHub
                 case "copy" when e.Value is { } mid && int.TryParse(mid.TrimStart('m'), out int i): CopyDraft(i); break;
                 case "ask" when e.Value is { } a: AnswerAsk(a); break;
                 case "open-folder": OpenFolder?.Invoke(); break;
+                case "research" when e.Value is { } rv: ResearchEvent(rv); break;
                 case "brain" when e.Value is "online" or "local":
                     SetBrain?.Invoke(e.Value);
                     Log.Write($"chat: brain {e.Value}");
@@ -276,6 +277,44 @@ internal sealed class ChatHub
         if (_open) Push();
         else if (_target == ChatStore.LinkId) OpenLink();
         else Open();
+    }
+
+    // ---- 0.27 Jarvis: research lines and the result card ----
+
+    /// <summary>A button on a research card («اختار هاد», «ابحثي أعمق بهاد», «احفظ التقرير», «افتح المصدر»).</summary>
+    public Action<ResearchClick>? ResearchAction { get; set; }
+
+    /// <summary>The result card (spec §1.4) in his latest conversation of his own. The window does not open for it: she says
+    /// «خلصت البحث» instead (spec §12), and the card is there when he opens it.</summary>
+    public void ResearchCard(string head, Sahar.Core.Jobs.ResearchCardData card)
+    {
+        WriteOwn(new ChatEntry(_now(), ChatWho.Her, ChatLine.Research, head) { Tool = Sahar.Core.Mind.Tools.ResearchTool.Name, Data = Sahar.Core.Jobs.JobWire.Card(card) });
+        if (_open) Push();
+    }
+
+    /// <summary>Her fixed line about a job (the local brain, «بكرا», «فشلت لأنو…») in his latest conversation; no window, no
+    /// «ردّيت عليك» bubble (the engine decides what she says out loud).</summary>
+    public void JobLine(string text)
+    {
+        WriteOwn(new ChatEntry(_now(), ChatWho.Her, ChatLine.Text, text));
+        if (_open) Push();
+    }
+
+    /// <summary>His conversation the job lines go to: the one shown (never «تجربة Claude 🔗»), else his latest.</summary>
+    private void WriteOwn(ChatEntry m) => _store.Append(_conv is { } c && c != ChatStore.LinkId ? c : _store.LastOwn()?.Id, m);
+
+    private void ResearchEvent(string value)
+    {
+        // m<index>:<action>:<arg> — only a card in the conversation shown; the URL and the job come from the stored card, never the page
+        if (_conv is not { } conv || value.Split(':', 3) is not [var mid, var action, var arg]
+            || !int.TryParse(mid.TrimStart('m'), NumberStyles.None, CultureInfo.InvariantCulture, out int index)) return;
+        var msgs = _store.Load(conv);
+        if (index >= msgs.Count || msgs[index].Kind != ChatLine.Research || Sahar.Core.Jobs.JobWire.CardFrom(msgs[index].Data) is not { } card) return;
+        ResearchAction?.Invoke(new ResearchClick(action, arg, card, change =>
+        {
+            _store.ReplaceAt(conv, index, x => x with { Data = Sahar.Core.Jobs.JobWire.Card(change(Sahar.Core.Jobs.JobWire.CardFrom(x.Data) ?? card)) });
+            if (_open) Push();
+        }));
     }
 
     /// <summary>«بصوتك»: her draft card in the thread (the window opens for it). She never sends it.</summary>
@@ -527,6 +566,10 @@ internal sealed class ChatHub
                 break;
             case ChatLine.Voice:
                 j.S("kind", "voice").S("src", "https://sahar-pictures.example/" + Uri.EscapeDataString(m.Text)).S("label", "ملف صوتي").S("play", "شغّل").S("open", "افتح المجلد");
+                break;
+            case ChatLine.Research when Sahar.Core.Jobs.JobWire.CardFrom(m.Data) is { } card:
+                j.S("kind", "research").S("text", m.Text);
+                Sahar.Core.Jobs.ResearchCardView.Write(j, card, id);
                 break;
             case ChatLine.Receipt:
                 var parts = m.Text.Split('\n', 2);

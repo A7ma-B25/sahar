@@ -1,0 +1,83 @@
+using Sahar.Core.Expressions;
+using Sahar.Core.Mind.Tools;
+
+namespace Sahar.Core.Jobs;
+
+/// <summary>What the engine does for a job message: her line in the chat (<see cref="Line"/>, fixed words), a heart event
+/// (<see cref="Heart"/>), her work face (<see cref="Face"/>), the result card (<see cref="Card"/>), and «خلصت البحث» through
+/// the initiative gate (<see cref="Speak"/>).</summary>
+public sealed record JobReaction(string? Line = null, string? Heart = null, WorkState? Face = null, bool Card = false, bool Speak = false)
+{
+    public static readonly JobReaction None = new();
+}
+
+/// <summary>
+/// 0.27 her side of a research job as the Mind reports it (<c>job</c> / <c>job-result</c>; spec §7.1, §10, §12): searching while it
+/// runs, the long face after <see cref="LongAfter"/>, the local-brain line the first time a job turns local («بتقلّه دايماً، ما
+/// بتبدّل بالسر»), the «Hermes is down» line once, and at the end the fixed words and the heart event for the state: ready →
+/// the card and «خلصت البحث» (pride when verified), failed → «فشلت لأنو…» (a small disappointment; the raw text as a card when
+/// the report was unreadable), paused-quota → «بكرا», stopped → «وقّفت البحث». Keeps his question (from the job's first message)
+/// in memory only, for «احفظ التقرير». Heart events: <see cref="Start"/>, <see cref="Confirmed"/>, <see cref="Failed"/>,
+/// <see cref="Decided"/>. Pure (the caller passes the clock).
+/// </summary>
+public sealed class JobWatch
+{
+    public const string Start = "job-start", Confirmed = "job-confirmed", Failed = "job-failed", Decided = "job-decided";
+    public static readonly TimeSpan LongAfter = TimeSpan.FromMinutes(3);
+
+    private sealed class Seen1
+    {
+        public DateTimeOffset? Since;
+        public bool ToldLocal, ToldDown;
+    }
+
+    private readonly Dictionary<string, Seen1> _jobs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _questions = new(StringComparer.Ordinal);
+
+    /// <summary>A job is running or being checked now.</summary>
+    public bool Active => _jobs.Values.Any(j => j.Since is not null);
+
+    /// <summary>The job is one she follows now (seen, not ended).</summary>
+    public bool Tracks(string id) => _jobs.ContainsKey(id);
+
+    /// <summary>His question for a job, while she still has it (the Mind sends it on a job's first message).</summary>
+    public string? Question(string id) => _questions.GetValueOrDefault(id);
+
+    /// <summary>A <c>job</c> message.</summary>
+    public JobReaction Seen(JobInfo j, DateTimeOffset now, string? question = null)
+    {
+        if (question is { Length: > 0 }) _questions[j.Id] = question;
+        if (!_jobs.TryGetValue(j.Id, out var s)) _jobs[j.Id] = s = new Seen1();
+        string? line = null;
+        bool live = j.State is "queued" or "running" or "verifying";
+        if (live && j.Brain == "local" && !s.ToldLocal) { s.ToldLocal = true; line = ToolTemplates.ResearchLocal; }
+        else if (j.State == "queued" && j.Error == "down" && !s.ToldDown) { s.ToldDown = true; line = ToolTemplates.ResearchDown; }
+        if (j.State is "running" or "verifying") s.Since ??= now;
+        else s.Since = null;
+        if (!live) _jobs.Remove(j.Id);
+        return new JobReaction(line, Face: s.Since is { } since ? FaceFor(since, now) : null);
+    }
+
+    /// <summary>A <c>job-result</c> message (ready | failed | stopped | paused-quota). <paramref name="report"/>: a verified report
+    /// came with it; <paramref name="raw"/>: Hermes' raw text came instead.</summary>
+    public JobReaction Ended(JobInfo j, bool report, bool raw)
+    {
+        _jobs.Remove(j.Id);
+        return j.State switch
+        {
+            // a report that did not arrive readable: she still says it ended, never silently
+            "ready" => new JobReaction(report ? null : ToolTemplates.ResearchUnverified, j.Confirmed > 0 ? Confirmed : null, WorkState.Done, Card: report, Speak: report),
+            "failed" => new JobReaction(ToolTemplates.ResearchFailed(j.Error), Failed, WorkState.Stopped, Card: raw),
+            "paused-quota" => new JobReaction(j.Error == "local-failed" ? ToolTemplates.ResearchLocalFailed : ToolTemplates.ResearchPaused, Face: WorkState.Stopped),
+            "stopped" => new JobReaction(ToolTemplates.ResearchStopped, Face: WorkState.Stopped),
+            _ => JobReaction.None,
+        };
+    }
+
+    /// <summary>The face for the job running longest now (the engine asks on its timer); null when none runs.</summary>
+    public WorkState? Face(DateTimeOffset now) =>
+        _jobs.Values.Where(j => j.Since is not null).Select(j => j.Since!.Value).DefaultIfEmpty(DateTimeOffset.MaxValue).Min() is var first && first != DateTimeOffset.MaxValue
+            ? FaceFor(first, now) : null;
+
+    private static WorkState FaceFor(DateTimeOffset since, DateTimeOffset now) => now - since > LongAfter ? WorkState.Long : WorkState.Searching;
+}

@@ -87,13 +87,21 @@ internal sealed class ResearchHost : IDisposable
     /// <summary>The network or Hermes may be back: the waiting jobs are tried again.</summary>
     public void Resume() => Kick();
 
-    /// <summary>Queues his question (the chat's research.start and the «start» op); null when the ledger cannot write now.</summary>
-    public string? Start(string goal, int minutes)
+    /// <summary>Queues his question (the chat's research.start and the «start» op); null when the ledger cannot write now.
+    /// <paramref name="parentId"/>: a follow-up in that job's Hermes session (Task 17 review ruling 10).</summary>
+    public string? Start(string goal, int minutes, string? parentId = null) => Queue(() => _runner.Start(goal, minutes, parentId));
+
+    /// <summary>«ابحثي أعمق بهاد» (spec §5.5): a new job in the parent's session, its goal the chosen option; null when the parent
+    /// has no such option or the ledger cannot write now.</summary>
+    public string? Deeper(string parentId, string optionId) => Queue(() => _runner.StartDeeper(parentId, optionId, JobRunner.DefaultMinutes));
+
+    private string? Queue(Func<string?> add)
     {
         try
         {
-            var id = _runner.Start(goal, minutes);
-            Kick();
+            var id = add();
+            if (id is not null) Kick();
+            else MindLog.Write("jobs: not queued (no such option)");
             return id;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -114,6 +122,7 @@ internal sealed class ResearchHost : IDisposable
             case "stop" when m.Id is { } id: _runner.Stop(id); break;
             case "finish" when m.Id is { } id: _runner.Finish(id); break;
             case "decide" when m.Id is { } id && m.Data is { Length: > 0 } option: _runner.Decide(id, option); break;
+            case "deeper" when m.Id is { } parent && m.Data is { Length: > 0 } chosen: Deeper(parent, chosen); break;
             case "list": List(); break;
             case "resume": Kick(); break;
         }

@@ -72,9 +72,29 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
 
     /// <summary>Queues a research job (minutes: default 10, at most 20) and returns its id. The caller runs it
     /// (<see cref="RunAsync"/> / <see cref="ResumeAsync"/>); a short quota ends it <c>PausedQuota</c>, which the caller tells him.
-    /// A ledger that cannot write throws (<see cref="IOException"/>).</summary>
-    public string Start(string goal, int minutes) =>
-        ledger.Add(Type, goal, minutes <= 0 ? DefaultMinutes : Math.Min(minutes, OnlineMaxMinutes)).Id;
+    /// A ledger that cannot write throws (<see cref="IOException"/>).
+    /// <para><paramref name="parentId"/> (Task 17 review ruling 10, spec §5.5): the new job runs in the parent's Hermes session (its
+    /// <see cref="Job.SessionId"/>, or the one it would get); an unknown parent is ignored (a fresh session).</para></summary>
+    public string Start(string goal, int minutes, string? parentId = null)
+    {
+        string? session = null;
+        if (parentId is not null && ledger.Get(parentId) is { } parent) session = parent.SessionId ?? "sahar-" + parent.Id;
+        return ledger.Add(Type, goal, minutes <= 0 ? DefaultMinutes : Math.Min(minutes, OnlineMaxMinutes), session).Id;
+    }
+
+    /// <summary>«ابحثي أعمق بهاد» (spec §5.5): a new job in the same Hermes session whose goal is the chosen option of a ready (or
+    /// decided) job, with his question for context. Null when the parent is unknown or has no such verified option. A ledger
+    /// that cannot write throws, as <see cref="Start"/>.</summary>
+    public string? StartDeeper(string parentId, string optionId, int minutes)
+    {
+        if (ledger.Get(parentId) is not { State: JobState.Ready or JobState.Decided, Verified: { } v } parent) return null;
+        if (v.Options.FirstOrDefault(o => o.Option.Id == optionId)?.Option is not { } option) return null;
+        return Start(DeeperGoal(parent.Goal, option), minutes, parentId);
+    }
+
+    /// <summary>The follow-up's goal: the chosen option (its title and summary) and his first question. Plain words, no URL.</summary>
+    public static string DeeperGoal(string question, ReportOption option) =>
+        $"ابحث أعمق عن هالخيار بس: «{option.Title}»{(option.Summary.Length > 0 ? " — " + option.Summary : "")}. السؤال الأصلي كان: «{question}». بدي تفاصيل أكتر، ومقارنة أدق، ومصادر جديدة.";
 
     /// <summary>The whole flow for one job (spec §5–§9), from whatever state it is in; returns it as it was left.</summary>
     public async Task<Job> RunAsync(string jobId, CancellationToken ct)

@@ -229,6 +229,8 @@ internal sealed partial class MindEngine
                 _activeAt = 0;   // read again on the next ask
                 break;
             case "progress" when m.Progress is { } p: Progress(p); break;
+            case "job": JobSeen(m); break;           // 0.27 Jarvis: a research job changed (MindEngine.Jobs.cs)
+            case "job-result": JobEnded(m); break;   // 0.27: a job ended (ready → the card)
             case "bench-result" when m.Bench is { } b:
                 Log.Write($"mind: bench {b.TokPerSec:0.#} tok/s, tools {b.ToolPass}/{b.ToolTotal}");
                 break;
@@ -307,6 +309,8 @@ internal sealed partial class MindEngine
     private ToolsInfo? _toolbox;
     private int _toolsSeq;
     partial void ToolsSeen(ToolsInfo info);
+    partial void JobSeen(MindMsg m);
+    partial void JobEnded(MindMsg m);
 
     private OnlineInfo? _online;
     private int _onlineSeq;

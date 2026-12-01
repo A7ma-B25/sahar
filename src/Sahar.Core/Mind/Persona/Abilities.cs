@@ -38,6 +38,7 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
         ("app.open", "أفتح برامج"), ("web.search", "أبحث بالويب"), ("web.open", "أفتح روابط"), ("file.find", "ألاقي ملفات وأفتحها"),
         ("system.volume", "الصوت"), ("system.brightness", "السطوع"), ("window.switch", "الشبابيك"), ("clipboard.read", "الحافظة"),
         ("note.file", "ملف بمجلدي"), ("system.battery", "البطارية والنت"),
+        (ResearchTool.Name, "بحث موثّق بهيرمز"),   // 0.27 Jarvis: a job she hands over; the result comes later as a card
     ];
 
     private static readonly (string Tool, string Words)[] AskHands =

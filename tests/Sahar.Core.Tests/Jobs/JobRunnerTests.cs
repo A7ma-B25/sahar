@@ -657,6 +657,52 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(ResearchReport.FinishPrompt, _online.Starts[1].Input);
     }
 
+    /// <summary>Task 17 review ruling 10 (spec §5.5): «ابحثي أعمق بهاد» is a new job in the parent's Hermes session, its goal the chosen option.</summary>
+    [Fact]
+    public async Task Deeper_NewJobInTheParentsSession_GoalFromTheOption()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Outputs.Add(GoodReport);
+        var parent = await RunNew();
+        Assert.Equal(JobState.Ready, parent.State);
+
+        var id = _runner.StartDeeper(parent.Id, "A", 0);
+        Assert.NotNull(id);
+        var child = _ledger.Get(id!)!;
+        Assert.Equal(JobState.Queued, child.State);
+        Assert.Equal(JobRunner.DefaultMinutes, child.Minutes);
+        Assert.Equal(parent.SessionId, child.SessionId);
+        Assert.Contains("أ", child.Goal);                     // the option's title
+        Assert.Contains("أحسن لابتوب للبرمجة؟", child.Goal);   // his question, for context
+        Assert.Equal(JobState.Ready, _ledger.Get(parent.Id)!.State);   // the parent is not decided by it
+
+        var done = await _runner.RunAsync(id!, CancellationToken.None);
+        Assert.Equal(JobState.Ready, done.State);
+        Assert.Equal(2, _online.Starts.Count);
+        Assert.Equal(_online.Starts[0].Session, _online.Starts[1].Session);   // same Hermes session
+        Assert.Equal(child.Goal, _online.Starts[1].Input);
+
+        // an option it does not have, an unknown or unready parent: nothing is queued
+        Assert.Null(_runner.StartDeeper(parent.Id, "Z", 10));
+        Assert.Null(_runner.StartDeeper("nope", "A", 10));
+        var queued = _runner.Start("سؤال تاني", 10);
+        Assert.Null(_runner.StartDeeper(queued, "A", 10));
+        Assert.Equal(2 + 1, _ledger.All().Count);
+    }
+
+    [Fact]
+    public void Start_WithParent_ReusesTheParentSession()
+    {
+        var parent = _ledger.Add(JobRunner.Type, "q", 10);
+        _ledger.Move(parent.Id, JobState.Running, j => j with { SessionId = "sahar-p0" });
+        var child = _ledger.Get(_runner.Start("deeper", 10, parent.Id))!;
+        Assert.Equal("sahar-p0", child.SessionId);
+        var fresh = _ledger.Get(_runner.Start("fresh", 10))!;
+        Assert.Null(fresh.SessionId);   // its own session is named when it starts
+        var orphan = _ledger.Get(_runner.Start("orphan", 10, "gone"))!;
+        Assert.Null(orphan.SessionId);
+    }
+
     [Fact]
     public async Task JobInfo_And_Result_CarryNoTextButTheCard()
     {

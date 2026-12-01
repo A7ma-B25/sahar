@@ -31,8 +31,19 @@ public static class JobWire
         try { return JsonSerializer.Deserialize(json, JobWireJson.Default.VerifiedReport); }
         catch (JsonException) { return null; }
     }
+
+    /// <summary>0.27 the result card as the chat keeps it (<see cref="ResearchCardData"/>; encrypted with the chat, never logged).</summary>
+    public static string Card(ResearchCardData d) => JsonSerializer.Serialize(d, JobWireJson.Default.ResearchCardData);
+
+    public static ResearchCardData? CardFrom(string? json)
+    {
+        if (string.IsNullOrEmpty(json)) return null;
+        try { return JsonSerializer.Deserialize(json, JobWireJson.Default.ResearchCardData); }
+        catch (JsonException) { return null; }
+    }
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, WriteIndented = false)]
 [JsonSerializable(typeof(VerifiedReport))]
+[JsonSerializable(typeof(ResearchCardData))]
 internal sealed partial class JobWireJson : JsonSerializerContext;

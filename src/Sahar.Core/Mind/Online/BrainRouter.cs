@@ -31,6 +31,8 @@ public static class BrainRouter
         if (!r.Window) return (BrainChoice.Local, "card");
         if (r.Toggle == "local") return (BrainChoice.Local, "toggle");
         if (Intents.Action(r.Line)) return (BrainChoice.Local, "action");
+        // 0.27 Jarvis (spec §5.1): «ابحثيلي…» is research.start, a decision only her local brain can make.
+        if (Intents.Research(r.Line)) return (BrainChoice.Local, "research");
         // 0.19 review: a picture, a voice clip or one of his tools is a tool call: online replies never run tools.
         if (Intents.Media(r.Line) || Intents.Names(r.Line, r.ToolWords)) return (BrainChoice.Local, "tool");
         // 0.26.1 (#10): «شو شايفة على شاشة الجهاز؟» is her local eyes (the projector lives there), never the online brain.
@@ -137,6 +139,19 @@ public static class Intents
     {
         var f = Phrases.Fold(line);
         return f.Length > 0 && Phrases.Any(f, ScreenWords);
+    }
+
+    // 0.27 Jarvis (spec §1, §5.1): asking her to research something (research.start, handed to Hermes).
+    private static readonly string[] ResearchWords = Phrases.FoldAll([
+        "ابحثيلي*", "ابحثيلنا*", "ابحثي عن", "ابحثي على", "دوريلي*", "دوريلنا*", "فتشيلي*", "فتشيلنا*", "ابحثلي*",
+        "research", "look into", "find me the best", "find the best",
+    ]);
+
+    /// <summary>0.27: does he ask her to research something (a job for Hermes)? Routed to her local decision brain.</summary>
+    public static bool Research(string? line)
+    {
+        var f = Phrases.Fold(line);
+        return f.Length > 0 && Phrases.Any(f, ResearchWords);
     }
 
     public static bool Action(string? line)
