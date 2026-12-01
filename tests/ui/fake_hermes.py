@@ -1,0 +1,400 @@
+"""A fake Hermes Agent gateway for the 'jarvis' stage (0.27 «جارفيس»): 127.0.0.1 only, never the internet.
+
+It speaks the Runs API as src/Sahar.Core/Jobs/Hermes/HermesClient.cs reads it (spec §3), and serves the page its report cites.
+
+Hermes (http://127.0.0.1:<port>; every /p/... request needs "Authorization: Bearer <key>", else 401):
+  GET  /health                               200 (the gateway is up)
+  GET  /p/<profile>/v1/toolsets              {"toolsets":[{"name":"web","tools":["web_search","web_extract"]}]} (+ "terminal": extra-tool)
+  GET  /p/<profile>/v1/capabilities          {"features":{"runs":true}}
+  POST /p/<profile>/v1/runs                  {"run_id"}; Idempotency-Key: the same key and body = the same run, another body = 409
+  GET  /p/<profile>/v1/runs/<id>             {"run_id","status","output","session_id","pending_controls":[...]}
+  GET  /p/<profile>/v1/runs/<id>/events      SSE: "event: <type>" + "data: {json}" per event, ": keepalive" while it waits
+  POST /p/<profile>/v1/runs/<id>/stop        the run is cancelled (its stream ends)
+  POST /p/<profile>/v1/runs/<id>/approval    {"request_id","execution_generation","choice"}: a deny clears the control
+  Profiles: sahar-research and sahar-research-local; any other is 404 (missing-profile).
+The page (https://<page-host>:<page-port>/usb-mics with --cert/--key; plain http without them, for the unit tests): the stage
+maps <page-host> to 127.0.0.1 with SAHAR_TEST_RESOLVE (test mode only). Options A and B quote it word for word; option C's
+quote is not on it (her card shows it «✖», so the option stays «⚠»).
+Control (no key; for the stage and the tests):
+  GET  /_stats                  {"scenario","hold","runs":[...],"counts":{...},"denied":n,"unauthorized":n}
+  POST /_scenario?name=<s>      switch the scenario (FAKE_HERMES sets the first one)
+  POST /_hold?on=1|0            while on, an ok run keeps its stream open after its steps and does not complete
+Scenarios (env FAKE_HERMES=ok|loop|quota|unknown|extra-tool|approval, default ok):
+  ok          two tool steps, then a valid report (spec §5.3)
+  loop        the same web_search call, 5 times in a row (her 5th identical start must stop the run)
+  quota       POST runs is 429 (today's free quota is spent)
+  unknown     attempt 1 (Idempotency-Key ending «-1») never ends; once its stream drops (she restarted) its status is «unknown»;
+              a later attempt runs as ok
+  extra-tool  the profile also has «terminal» (her fixed check refuses before any run)
+  approval    the run asks an approval and waits; a deny ends it
+Nothing is written to disk. A run keeps its input only to compare an Idempotency-Key's body; /_stats never returns a body,
+an input or a key — ids, keys' job parts, counts and times (ms since the epoch) only.
+"""
+import argparse
+import json
+import os
+import ssl
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+SCENARIOS = ("ok", "loop", "quota", "unknown", "extra-tool", "approval")
+PROFILES = ("sahar-research", "sahar-research-local")
+STEP_GAP = 0.3       # seconds between two events
+KEEPALIVE = 0.5      # seconds between keepalives while a run waits
+
+LOCK = threading.Lock()
+STATE = {"scenario": "ok", "hold": False}
+RUNS = {}            # run id -> run (dict)
+BY_KEY = {}          # Idempotency-Key -> run id
+COUNTS = {}
+TALLY = {"unauthorized": 0, "denied": 0, "conflicts": 0}
+CONFIG = {"key": "", "page_host": "mic-reviews.example.com", "page_port": 0}
+CHANGED = threading.Condition(LOCK)
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def count(route):
+    with LOCK:
+        COUNTS[route] = COUNTS.get(route, 0) + 1
+
+
+def page_url():
+    return f"https://{CONFIG['page_host']}:{CONFIG['page_port']}/usb-mics"
+
+
+# The cited page. Each option's quote is a sentence of it (A in English, B in Arabic); option C's quote is not on it.
+QUOTE_A = "The SquirrelMic A1 gives clear cardioid sound for streaming and costs 79 dollars"
+QUOTE_B = "ميكروفون سنجاب بي تو بيعطي صوت نضيف وواضح للبودكاست وسعره 95 دولار"
+QUOTE_C = "The SquirrelMic C3 won every studio award this year without exception"
+PAGE = (
+    "<!doctype html><html><head><meta charset=\"utf-8\"><title>USB mics</title>"
+    "<script>var tracking = 1;</script></head><body>"
+    f"<h1>Best USB microphones</h1><p>{QUOTE_A}.</p><p>{QUOTE_B}.</p>"
+    "<p>The SquirrelMic C3 is new this year.</p></body></html>"
+)
+
+
+def report():
+    """A valid report (spec §5.3): 3 options, the recommendation names A."""
+    src = lambda q: [{"url": page_url(), "quote": q}]  # noqa: E731
+    return json.dumps({
+        "options": [
+            {"id": "A", "title": "ميكسنجاب A1", "summary": "صوت واضح وسعر منيح", "pros": ["نضيف"], "cons": ["بلا ذراع"], "sources": src(QUOTE_A)},
+            {"id": "B", "title": "ميكسنجاب B2", "summary": "للبودكاست", "pros": ["واضح"], "cons": ["أغلى شوي"], "sources": src(QUOTE_B)},
+            {"id": "C", "title": "ميكسنجاب C3", "summary": "جديد", "pros": ["جوائز"], "cons": ["ما في تجارب"], "sources": src(QUOTE_C)},
+        ],
+        "recommendation": {"option": "A", "why": "أرخص وواضح"},
+        "gaps": ["ما جربنا الصوت بإيدنا"],
+    }, ensure_ascii=False)
+
+
+def new_run(profile, key, session, body):
+    """The run's script is fixed when it starts (a later /_scenario does not change a run already going)."""
+    scenario = STATE["scenario"]
+    if scenario == "unknown" and not key.endswith("-1"):
+        scenario = "ok"
+    if scenario == "loop":
+        events = [("tool.started", {"tool": "web_search", "args": {"query": "same"}}) for _ in range(5)]
+    elif scenario == "approval":
+        events = [("tool.started", {"tool": "web_search", "args": {"query": "a"}}),
+                  ("approval.requested", {"prompt_id": "prompt-1", "execution_generation": 1})]
+    elif scenario == "unknown":
+        events = [("tool.started", {"tool": "web_search", "args": {"query": "a"}}), ("tool.completed", {"tool": "web_search"})]
+    else:
+        events = [("tool.started", {"tool": "web_search", "args": {"query": "a"}}), ("tool.completed", {"tool": "web_search"}),
+                  ("tool.started", {"tool": "web_extract", "args": {"url": "page"}}), ("tool.completed", {"tool": "web_extract"})]
+    rid = "run-%04d" % (len(RUNS) + 1)
+    run = {
+        "id": rid, "profile": profile, "key": key, "session": session, "body": body, "scenario": scenario,
+        "status": "running", "events": events, "delivered": 0, "started": now_ms(), "stops": [], "streams": 0,
+        "dropped": False, "pending": [], "denied": [], "output": None,
+    }
+    RUNS[rid] = run
+    BY_KEY[key] = rid
+    return run
+
+
+def public(run):
+    """What /_stats tells about a run: ids, the key (sahar-<job>-<attempt>[-tag]), the session, counts, times. Never the input."""
+    return {k: run[k] for k in ("id", "profile", "key", "session", "scenario", "status", "delivered", "started", "stops", "streams", "dropped", "denied")}
+
+
+def status_of(run):
+    if run["scenario"] == "unknown" and run["dropped"] and run["status"] == "running":
+        return "unknown"
+    return run["status"]
+
+
+class Hermes(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):  # quiet: no request lines
+        pass
+
+    def _send(self, code, obj=None, headers=None):
+        body = b"" if obj is None else json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return self.rfile.read(n) if n else b""
+
+    def _authorized(self):
+        if self.headers.get("Authorization", "") == "Bearer " + CONFIG["key"]:
+            return True
+        with LOCK:
+            TALLY["unauthorized"] += 1
+        self._send(401, {"error": {"message": "unauthorized"}})
+        return False
+
+    def _route(self):
+        """(profile, rest) for /p/<profile>/v1/<rest>, else None."""
+        parts = urlparse(self.path).path.strip("/").split("/")
+        if len(parts) >= 3 and parts[0] == "p" and parts[2] == "v1":
+            return parts[1], parts[3:]
+        return None
+
+    # ---- GET ----
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        if u.path == "/_stats":
+            with LOCK:
+                return self._send(200, {"scenario": STATE["scenario"], "hold": STATE["hold"], "runs": [public(r) for r in RUNS.values()],
+                                        "counts": dict(COUNTS), **TALLY})
+        if u.path == "/health":
+            count("health")
+            return self._send(200, {"status": "ok"})
+        r = self._route()
+        if r is None:
+            return self._send(404, {"error": "not found"})
+        profile, rest = r
+        count("GET " + "/".join(x if not x.startswith("run-") else "<id>" for x in rest))
+        if not self._authorized():
+            return
+        if profile not in PROFILES:
+            return self._send(404, {"error": "no such profile"})
+        if rest == ["toolsets"]:
+            tools = ["web_search", "web_extract"] + (["terminal"] if STATE["scenario"] == "extra-tool" else [])
+            return self._send(200, {"toolsets": [{"name": "web", "tools": tools}]})
+        if rest == ["capabilities"]:
+            return self._send(200, {"features": {"runs": True, "sessions": True}})
+        if len(rest) >= 2 and rest[0] == "runs":
+            with LOCK:
+                run = RUNS.get(rest[1])
+            if run is None or run["profile"] != profile:
+                return self._send(404, {"error": "no such run"})
+            if len(rest) == 2:
+                with LOCK:
+                    st = status_of(run)
+                    return self._send(200, {"run_id": run["id"], "status": st, "output": run["output"] if st == "completed" else None,
+                                            "session_id": run["session"],
+                                            "pending_controls": [dict(p) for p in run["pending"]]})
+            if len(rest) == 3 and rest[2] == "events":
+                return self._events(run)
+        self._send(404, {"error": "not found"})
+
+    def _events(self, run):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        with LOCK:
+            run["streams"] += 1
+        try:
+            while True:
+                with LOCK:
+                    status = run["status"]
+                    pending = run["delivered"] < len(run["events"])
+                    ev = run["events"][run["delivered"]] if pending else None
+                    if pending:
+                        run["delivered"] += 1
+                        if ev[0].startswith("approval"):
+                            run["pending"] = [{"prompt_id": ev[1]["prompt_id"], "execution_generation": ev[1]["execution_generation"]}]
+                    finish = (not pending and status == "running" and run["scenario"] in ("ok",) and not STATE["hold"])
+                    if finish:
+                        run["status"] = "completed"
+                        run["output"] = report()
+                if status != "running":   # ended meanwhile (another stream completed it, a stop, a deny)
+                    end = "run.completed" if status == "completed" else "run.interrupted"
+                    self._write(f"event: {end}\ndata: {{\"type\": \"{end}\"}}\n\n")
+                    return
+                if ev is not None:
+                    self._write(f"event: {ev[0]}\ndata: {json.dumps({'type': ev[0], **ev[1]}, ensure_ascii=False)}\n\n")
+                    time.sleep(STEP_GAP)
+                    continue
+                if finish:
+                    self._write("event: run.completed\ndata: {\"type\": \"run.completed\"}\n\n")
+                    return
+                self._write(": keepalive\n\n")
+                with CHANGED:
+                    CHANGED.wait(KEEPALIVE)
+        except OSError:
+            with LOCK:
+                run["dropped"] = True   # she went away mid-stream (a restart): «unknown» for that scenario
+
+    def _write(self, text):
+        self.wfile.write(text.encode("utf-8"))
+        self.wfile.flush()
+
+    # ---- POST ----
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        body = self._body()
+        q = parse_qs(u.query)
+        if u.path == "/_scenario":
+            name = q.get("name", [""])[0]
+            if name not in SCENARIOS:
+                return self._send(400, {"error": "unknown scenario"})
+            with CHANGED:
+                STATE["scenario"] = name
+                CHANGED.notify_all()
+            return self._send(200, {"scenario": name})
+        if u.path == "/_hold":
+            with CHANGED:
+                STATE["hold"] = q.get("on", ["0"])[0] in ("1", "true")
+                CHANGED.notify_all()
+            return self._send(200, {"hold": STATE["hold"]})
+        r = self._route()
+        if r is None:
+            return self._send(404, {"error": "not found"})
+        profile, rest = r
+        count("POST " + "/".join(x if not x.startswith("run-") else "<id>" for x in rest))
+        if not self._authorized():
+            return
+        if profile not in PROFILES:
+            return self._send(404, {"error": "no such profile"})
+        if rest == ["runs"]:
+            return self._start(profile, body)
+        if len(rest) == 3 and rest[0] == "runs":
+            with LOCK:
+                run = RUNS.get(rest[1])
+            if run is None or run["profile"] != profile:
+                return self._send(404, {"error": "no such run"})
+            if rest[2] == "stop":
+                with CHANGED:
+                    run["stops"].append(now_ms())
+                    if run["status"] == "running":
+                        run["status"] = "cancelled"
+                    CHANGED.notify_all()
+                return self._send(200, {"run_id": run["id"], "status": run["status"]})
+            if rest[2] == "approval":
+                try:
+                    a = json.loads(body or b"{}")
+                except ValueError:
+                    return self._send(400, {"error": "bad json"})
+                with CHANGED:
+                    match = [p for p in run["pending"] if p["prompt_id"] == a.get("request_id")
+                             and p["execution_generation"] == a.get("execution_generation")]
+                    if not match:
+                        return self._send(409, {"error": "no such control"})
+                    run["denied"].append(a.get("choice"))
+                    run["pending"] = []
+                    if a.get("choice") == "deny":
+                        TALLY["denied"] += 1
+                        run["status"] = "failed"
+                    CHANGED.notify_all()
+                return self._send(200, {"ok": True})
+        self._send(404, {"error": "not found"})
+
+    def _start(self, profile, body):
+        try:
+            req = json.loads(body or b"{}")
+        except ValueError:
+            return self._send(400, {"error": "bad json"})
+        if not isinstance(req, dict) or not isinstance(req.get("input"), str) or not req.get("input"):
+            return self._send(400, {"error": "input required"})
+        if STATE["scenario"] == "quota":
+            return self._send(429, {"error": {"message": "rate limit: free quota exhausted"}})
+        key = self.headers.get("Idempotency-Key", "")
+        with CHANGED:
+            if key and key in BY_KEY:
+                old = RUNS[BY_KEY[key]]
+                if old["body"] != body:
+                    TALLY["conflicts"] += 1
+                    return self._send(409, {"error": {"code": "idempotency_key_conflict"}})
+                return self._send(200, {"run_id": old["id"], "status": status_of(old)})
+            run = new_run(profile, key or "none", req.get("session_id"), body)
+            CHANGED.notify_all()
+        self._send(202, {"run_id": run["id"], "status": "running"})
+
+
+class Page(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        count("page")
+        if urlparse(self.path).path != "/usb-mics":
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        b = PAGE.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+
+def reset(scenario="ok"):
+    """Forgets every run and count (the unit tests start each case clean)."""
+    with CHANGED:
+        RUNS.clear()
+        BY_KEY.clear()
+        COUNTS.clear()
+        for k in TALLY:
+            TALLY[k] = 0
+        STATE.update(scenario=scenario, hold=False)
+        CHANGED.notify_all()
+
+
+def serve(port, key, page_port, page_host, cert=None, keyfile=None, scenario=None):
+    """Starts both servers (daemon threads) and returns them: (hermes, page)."""
+    CONFIG.update(key=key, page_host=page_host)
+    STATE["scenario"] = scenario if scenario in SCENARIOS else "ok"
+    hermes = ThreadingHTTPServer(("127.0.0.1", port), Hermes)
+    hermes.daemon_threads = True
+    page = ThreadingHTTPServer(("127.0.0.1", page_port), Page)
+    page.daemon_threads = True
+    if cert:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(cert, keyfile)
+        page.socket = ctx.wrap_socket(page.socket, server_side=True)
+    CONFIG["page_port"] = page.server_address[1]
+    for s in (hermes, page):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    return hermes, page
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8642)
+    ap.add_argument("--key", required=True)
+    ap.add_argument("--page-port", type=int, default=8643)
+    ap.add_argument("--page-host", default="mic-reviews.example.com")
+    ap.add_argument("--cert")
+    ap.add_argument("--keyfile")
+    a = ap.parse_args()
+    serve(a.port, a.key, a.page_port, a.page_host, a.cert, a.keyfile, os.environ.get("FAKE_HERMES", "ok"))
+    while True:
+        time.sleep(3600)
+
+
+if __name__ == "__main__":
+    main()

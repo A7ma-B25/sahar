@@ -62,7 +62,16 @@ class UiStagesTests(unittest.TestCase):
         self.assertIn("function Stage-Voice", read("tests", "ui", "voice.ps1"))
         self.assertIn("function Stage-Eyes", read("tests", "ui", "eyes.ps1"))   # 0.24
         self.assertIn("function Stage-Journal", read("tests", "ui", "journal.ps1"))   # 0.26
-        self.assertEqual(set(ALL) - {"look", "voice", "eyes", "journal"}, names)
+        self.assertIn("function Stage-Jarvis", read("tests", "ui", "jarvis.ps1"))     # 0.27
+        self.assertEqual(set(ALL) - {"look", "voice", "eyes", "journal", "jarvis"}, names)
+
+    def test_jarvis_owns_the_job_loop_its_stage_and_its_fake(self):
+        # 0.27 «جارفيس»: the research flow on Windows against the fake Hermes
+        self.assertEqual(["smoke", "jarvis"], select({"tests/ui/jarvis.ps1": None}))
+        self.assertEqual(["smoke", "jarvis"], select({"tests/ui/fake_hermes.py": None}))
+        self.assertEqual(["smoke", "jarvis"], select({"src/Sahar.Core/Jobs/JobRunner.cs": None}))
+        self.assertEqual(["smoke", "jarvis"], select({"src/Sahar.Core/Jobs/Hermes/HermesClient.cs": None}))
+        self.assertEqual(ALL, select({"src/Sahar.Core/Link/LinkContract.cs": None}))   # the rest of Core: every stage
 
     def test_order_is_the_groups_order_and_smoke_first(self):
         stages = select({"tests/ui/look.ps1": None, "packaging/installer/build.ps1": None, "tools/mind/pins.json": None})

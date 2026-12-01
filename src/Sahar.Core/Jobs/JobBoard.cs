@@ -44,6 +44,12 @@ public sealed class JobBoard
         }
     }
 
+    /// <summary>0.27 Task 20 (the door's <c>sahar_jobs</c>): the jobs' numbers and codes alone, newest first — no question.</summary>
+    public IReadOnlyList<JobInfo> Infos()
+    {
+        lock (_gate) return [.. Enumerable.Range(0, _order.Count).Select(i => _jobs[_order[_order.Count - 1 - i]].Info)];
+    }
+
     /// <summary>[{id, state, brain, steps, used, reserved, minutes, confirmed, options, error, question}], newest first.</summary>
     public string Json()
     {

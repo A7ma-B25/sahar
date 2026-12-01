@@ -9,7 +9,8 @@ Groups are balanced from the stage times of run 42868496323 (seconds): motion 28
 | bubble (0.16, new: her speech bubble in light and dark, ~60 s; its own job)
 | voice (0.23, new: the wake word, voice turns and her hands, with a WAV for the mic and fake Groq; its own job)
 | eyes (0.24, new: her glances at real windows, the forbidden ones, «شو عالشاشة؟», with the fake brain; its own job)
-| journal (0.26, new: «دفتري» — her diary by the fake brain, the page in light and dark, offline said plainly; its own job).
+| journal (0.26, new: «دفتري» — her diary by the fake brain, the page in light and dark, offline said plainly; its own job)
+| jarvis (0.27, new: «جارفيس» — research handed to a fake Hermes end to end, restarts, the kill switch; its own job).
 0.16: persona («شخصية سحر» page) joins settings; quranbar (the native Quran bar, light and dark) joins activities.
 """
 import json
@@ -28,6 +29,7 @@ GROUPS = [
     ("voice", ["voice"]),   # 0.23 Mark I-a: her ear, her voice and her hands (its own job: whisper on the CPU)
     ("eyes", ["eyes"]),     # 0.24 Mark I-b: her eyes (real windows and pictures, the fake brain; its own job)
     ("journal", ["journal"]),   # 0.26 «دفتري»: her diary, the page, offline (the fake brain and fake Groq; its own job)
+    ("jarvis", ["jarvis"]),     # 0.27 «جارفيس»: research through a fake Hermes (scene §1, restarts, kill switch; its own job)
 ]
 ALL = [s for _, stages in GROUPS for s in stages]
 # 0.14.1: stages run.ps1 knows but "ui-test all" never runs (mind-eval.yml runs the real 5 GB model by hand).

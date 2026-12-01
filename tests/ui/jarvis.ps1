@@ -1,0 +1,464 @@
+# 0.27 stage 'jarvis' («جارفيس», spec §1 and §15; dot-sourced by run.ps1 after journal.ps1, uses run.ps1's, mind-online.ps1's
+# and mind-link.ps1's helpers). Research handed to Hermes, end to end on a real Windows desktop, with nothing real behind it:
+# tests/ui/fake_hermes.py on 127.0.0.1:8642 (the gateway her Mind dials, HermesProfiles.Gateway) speaks the Runs API and serves
+# the page its report cites over TLS at a public-looking name; SAHAR_TEST_RESOLVE (read by her Mind in test mode only) maps that
+# name to 127.0.0.1, and a certificate made here is trusted for this run (LocalMachine\Root; removed at the end) — the verify
+# path is the production one, TLS checks included. Her brain is the scripted fake (SAHAR_MIND_SCRIPT): every line is his
+# research.start and also carries her line above a card ({"line"}): the same line serves a chat turn and her card line.
+# Proves (spec §1, §5, §7, §8, §10–§13, §15): the start line in < 3 s, the searching face, «شغلي» with the job and its steps,
+# the card with ✔ / ✖ under «خلصت وتأكدت», «اختار هاد» → decided, «احفظ التقرير» → Documents\Sahar\بحث\<date time>.md,
+# «ابحثي أعمق بهاد» → one start line and a job in the same Hermes session; the door's sahar_jobs (codes and numbers only);
+# a restart mid-run resumes the same run, charged once, and a shown result is not sent again; «unknown» after a restart is a
+# new attempt; the kill switch stops a run within 2 s; a loop (5th identical call), an approval (denied) and an extra tool
+# (refused before any run) fail; Hermes down while queued stays quiet and «وقّف» stops it; with her mind asleep «شغلي» says
+# so; a spent quota pauses with «إي بكرا» / «لأ» (no big model in CI: never local); no log holds his question, the host, a
+# title, a quote or the key.
+
+$script:jvHost = 'mic-reviews.example.com'
+$script:jvKey = 'hermes-ci-KEY-7f3a9b'
+$script:jvQuestion = 'ابحثيلي عن أحسن 3 مايكات USB تحت 100 دولار سنجابميك'
+$script:jvLeaks = 'سنجاب|مايكات|SquirrelMic|mic-reviews|usb-mics|hermes-ci-KEY|بنصحك بالخيار'
+$script:jvLine = 'خلصت، وبنصحك بالخيار الأول لأنو أوضح وأرخص'   # her line above the card (no number, no link: ResearchLine's rules)
+
+function Jv-Fake([string]$path, [string]$method = 'GET') {
+    Invoke-RestMethod -Method $method -Uri "http://127.0.0.1:8642$path" -NoProxy -TimeoutSec 5
+}
+function Jv-Stats { Jv-Fake '/_stats' }
+function Jv-Scenario([string]$name) { Jv-Fake "/_scenario?name=$name" 'POST' | Out-Null }
+function Jv-Hold([bool]$on) { Jv-Fake ('/_hold?on=' + $(if ($on) { '1' } else { '0' })) 'POST' | Out-Null }
+# The fake's runs of one job (their Idempotency-Keys are sahar-<job>-<attempt>[-tag]).
+function Jv-Runs([string]$job) { @((Jv-Stats).runs | Where-Object { $_.key -like "sahar-$job-*" }) }
+function Jv-StartFake {
+    $env:FAKE_HERMES = 'ok'
+    Start-Process -FilePath python -PassThru -WindowStyle Hidden -ArgumentList '-I', "`"$PSScriptRoot\fake_hermes.py`"", '--port', '8642',
+        '--key', $script:jvKey, '--page-port', $script:jvPagePort, '--page-host', $script:jvHost,
+        '--cert', "`"$($script:jvCertPem)`"", '--keyfile', "`"$($script:jvKeyPem)`""
+}
+function Jv-MindLog { $p = Join-Path $script:jvHome 'mind.log'; if (Test-Path $p) { Get-Content $p -Raw -Encoding utf8 } else { '' } }
+function Jv-Log { Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Raw -Encoding utf8 }
+function Jv-Count([string]$text, [string]$pattern) { ([regex]::Matches($text, $pattern)).Count }
+# The jobs as the engine holds them (the «شغلي» page's board: JobInfo + his question), newest first.
+function Jv-Jobs {
+    $k = Kva 'jobs-list' '{"refresh":"false"}'
+    @([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($k.json64)) | ConvertFrom-Json)
+}
+function Jv-Job([string]$id) { Jv-Jobs | Where-Object { $_.id -eq $id } | Select-Object -First 1 }
+function Jv-WaitState([string]$id, [string]$state, [int]$ms, [string]$what) {
+    try { Wait-Until { Start-Sleep -Milliseconds 300; (Jv-Job $id).state -eq $state } $ms $what }
+    catch { throw "$_ — job ${id} now: $((Jv-Job $id) | ConvertTo-Json -Compress)" }
+}
+function Jv-Queued { @([regex]::Matches((Jv-MindLog), 'tool: research queued ([0-9a-f]{12})') | ForEach-Object { $_.Groups[1].Value }) }
+function Jv-ChatOpen {
+    Send '{"type":"cmd","name":"chat-open","args":{"fresh":"true"}}' | Out-Null
+    Wait-Surface 'chat' | Out-Null
+}
+# His line in the chat window; returns the job research.start queued.
+function Jv-Ask {
+    $before = (Jv-Queued).Count
+    Window-Line $script:jvQuestion
+    Wait-Until { (Jv-Queued).Count -gt $before } 20000 "research.start queued nothing: $(([regex]::Matches((Jv-MindLog), '(turn|tool): [^\r\n]*') | Select-Object -Last 4 | ForEach-Object Value) -join '; ')"
+    (Jv-Queued)[-1]
+}
+# A value the chat page computes (JSON.stringify(...) in, the value out).
+function Jv-ChatJs([string]$code) {
+    $r = Send ('{"type":"cmd","name":"surface-eval","args":{"surface":"chat","script64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($code)) + '"}}')
+    if (-not $r.ok) { throw "surface-eval: $($r.error)" }
+    $h = @{}; foreach ($pair in ($r.error -split ' ')) { $k, $v = $pair -split '=', 2; $h[$k] = $v }
+    ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($h.result64)) | ConvertFrom-Json) | ConvertFrom-Json
+}
+# The research cards in the open conversation: message id, head, the «بكرا؟» buttons / receipt, each option's badges.
+function Jv-Cards {
+    @(Jv-ChatJs @'
+JSON.stringify([...document.querySelectorAll('.toolcard.research')].map(c => ({
+  msg: c.dataset.msg,
+  head: (c.querySelector('.rhead') || {}).textContent || '',
+  ask: !!c.querySelector('[data-id^=tomorrow-]'),
+  receipt: (c.querySelector('.receipt') || {}).textContent || '',
+  saved: !!((c.querySelector('[data-id^=save-]') || {}).disabled),
+  opts: [...c.querySelectorAll('.ropt')].map(o => ({ id: o.dataset.opt, chosen: o.classList.contains('chosen'),
+    badges: [...o.querySelectorAll('.rsrc .rbadge')].map(b => b.className.replace('rbadge', '').trim() + ':' + b.textContent) }))
+})))
+'@)
+}
+function Jv-Click([string]$dataId) {
+    $r = Send ('{"type":"cmd","name":"panel-click","args":{"surface":"chat","id":"' + $dataId + '"}}')
+    if (-not $r.ok -or ($r.error -split ' ' | Where-Object { $_ -like 'result64=*' } | ForEach-Object { Text64 ($_ -replace '^result64=', '') }) -notmatch 'ok') { throw "no button $dataId on the card" }
+}
+function Jv-Her { @(Chat-Her) }
+function Jv-HerCount([string]$pattern) { @(Jv-Her | Where-Object { $_ -match $pattern }).Count }
+function Jv-Mind { @(Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue) }
+function Jv-Restart([switch]$NoWake) {
+    Stop-Engine
+    Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue | ForEach-Object { if (-not $_.WaitForExit(10000)) { $_.Kill() } }
+    Start-Engine
+    if (-not $NoWake) { Send '{"type":"cmd","name":"mind-warm"}' | Out-Null }   # his first keystroke in the chat row warms her the same way
+}
+function Jv-Reports { @(Get-ChildItem -Path (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Sahar\بحث') -Filter '*.md' -ErrorAction SilentlyContinue) }
+
+function Stage-Jarvis {
+    Stop-Engine
+    Stop-SettingsApp
+    $kept = Settings-Json
+    $script:jvHome = Join-Path $env:TEMP ("sahar-jarvis-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path (Join-Path $jvHome 'models') | Out-Null
+    $script:lkHome = $jvHome   # mind-link.ps1's Lk-Calls keeps its call files here
+    $script:jvPagePort = Get-Random -Minimum 20000 -Maximum 40000
+    $script:jvCertPem = Join-Path $jvHome 'page-cert.pem'
+    $script:jvKeyPem = Join-Path $jvHome 'page-key.pem'
+    $script:jvFake = $null
+    $script:jvThumb = $null
+    $reportsBefore = @(Jv-Reports | ForEach-Object FullName)
+    # Every line is his research.start (a chat turn reads actions) and her line above a card (ResearchLine reads «line»):
+    # each request takes the next line, whichever it is (ScriptRuntime), so both always find theirs.
+    $ask = '{"actions":[{"tool":"research.start","args":{"question":"' + $jvQuestion + '","minutes":10},"why":"طلب"}],"next":"done","say":"","mood":null,"remember":[],"line":"' + $jvLine + '"}'
+    $script_ = Join-Path $jvHome 'script.txt'
+    (1..80 | ForEach-Object { $ask }) | Set-Content -Path $script_ -Encoding UTF8
+    $env:SAHAR_MIND_HOME = $jvHome
+    $env:SAHAR_MIND_SCRIPT = $script_
+    $env:SAHAR_TEST_RESOLVE = $jvHost
+    try {
+        Step 'jarvis: a certificate for the page''s name, trusted for this run; the fake Hermes is up on 127.0.0.1:8642' {
+            $rsa = [Security.Cryptography.RSA]::Create(2048)
+            $req = [Security.Cryptography.X509Certificates.CertificateRequest]::new("CN=$jvHost", $rsa,
+                [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+            $san = [Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new()
+            $san.AddDnsName($jvHost)
+            $req.CertificateExtensions.Add($san.Build())
+            $eku = [Security.Cryptography.OidCollection]::new()
+            $eku.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.1')) | Out-Null   # server authentication
+            $req.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($eku, $false))
+            $req.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false, $false, 0, $true))
+            $cert = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-10), [DateTimeOffset]::UtcNow.AddDays(1))
+            Set-Content -Path $jvCertPem -Value $cert.ExportCertificatePem() -Encoding ascii
+            Set-Content -Path $jvKeyPem -Value $rsa.ExportPkcs8PrivateKeyPem() -Encoding ascii
+            $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+            $store.Open('ReadWrite')
+            $store.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.Export('Cert')))
+            $store.Close()
+            $script:jvThumb = $cert.Thumbprint
+            $script:jvFake = Jv-StartFake
+            Wait-Until { try { (Jv-Stats).scenario -eq 'ok' } catch { $false } } 15000 'fake_hermes.py did not start'
+            # the page over TLS, checked by Windows as her Mind's fetch checks it (the machine's trust and the name; the name is
+            # mapped to 127.0.0.1 for her Mind only, so the socket is dialled here by hand)
+            $tcp = [Net.Sockets.TcpClient]::new('127.0.0.1', [int]$jvPagePort)
+            try {
+                $ssl = [Net.Security.SslStream]::new($tcp.GetStream(), $false)
+                $ssl.AuthenticateAsClient($jvHost)
+                $get = [Text.Encoding]::ASCII.GetBytes("GET /usb-mics HTTP/1.0`r`nHost: ${jvHost}`r`n`r`n")
+                $ssl.Write($get, 0, $get.Length)
+                $ssl.Flush()
+                $buf = [byte[]]::new(65536)
+                $ms = [IO.MemoryStream]::new()
+                try { while (($n = $ssl.Read($buf, 0, $buf.Length)) -gt 0) { $ms.Write($buf, 0, $n) } }
+                catch [IO.IOException] { }   # the server may close without a TLS close_notify: what came is enough
+                $page = [Text.Encoding]::UTF8.GetString($ms.ToArray())
+            }
+            finally { $tcp.Dispose() }
+            if ($page -notmatch 'SquirrelMic A1') { throw 'the page did not come over TLS with the trusted certificate' }
+        }
+        Step 'jarvis: «شغلي / هيرمز» — his key sealed by her Mind (never in settings.json), today''s budget 50' {
+            Write-Settings '{ "helloDone": true, "mindEnabled": true, "mindChatBrain": "local", "mindInitiative": "Off", "hermesEnabled": true }'
+            Start-Engine
+            Start-SettingsApp | Out-Null
+            SNav 'jobs'
+            Wait-Until { (Js "!!document.getElementById('hm-key-online')") -eq 'true' } 10000 'no key field on «شغلي»'
+            SType '#hm-key-online' $jvKey
+            SClick '#hm-save-online'
+            Wait-Until { (SText '#hm-keystate-online') -eq 'في مفتاح' } 20000 "the key was not sealed: $(SText '#hm-keystate-online') / $(SText '#hm-result-online')"
+            if ((Js "document.getElementById('hm-key-online').value") -ne '') { throw 'the key stayed in the page field' }
+            if ((Settings-Json) -match [regex]::Escape($jvKey)) { throw 'the key is in settings.json' }
+            Js "(() => { const b = document.getElementById('hm-budget'); b.value = '50'; b.dispatchEvent(new Event('change')); return true; })()" | Out-Null
+            Wait-Settings '"hermesDailyBudget"\s*:\s*50' 5000 'the budget was not saved'
+            if ((Jv-MindLog) -notmatch 'jobs: test hosts 1') { throw "her Mind did not take the test name (test mode): $(([regex]::Matches((Jv-MindLog), 'jobs: [^\r\n]*') | ForEach-Object Value) -join '; ')" }
+            if ((Jv-Stats).unauthorized -ne 0) { throw 'a request reached the fake without his key' }
+            Stop-SettingsApp
+        }
+        $script:jvMain = $null
+        Step 'jarvis §1.1–1.3: «ابحثيلي…» — her start line in < 3 s, the searching face, «شغلي» shows it running with its steps' {
+            Jv-Hold $true
+            Jv-ChatOpen
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $script:jvMain = Jv-Ask
+            Wait-Until { (Jv-HerCount 'بعتتها لهيرمز 🔎، بتاخد لحد 10 دقايق وحوالي 12 طلب') -ge 1 } 10000 "no start line: $((Jv-Her) -join ' | ')"
+            $wall = $sw.ElapsedMilliseconds
+            $m = [regex]::Matches((Jv-MindLog), 'turn: chat (\d+)ms') | Select-Object -Last 1
+            if (-not $m) { throw 'no «turn: chat Nms» line in mind.log' }
+            $turn = [int]$m.Groups[1].Value
+            Write-Host "    start line: the turn took $turn ms; in the window after $wall ms"
+            if ($turn -ge 3000) { throw "the start line took $turn ms (spec §1.2: < 3 s)" }
+            Wait-Until { Start-Sleep -Milliseconds 300; $j = Jv-Job $jvMain; $j.state -eq 'running' -and [int]$j.steps -eq 2 } 30000 "not running with 2 steps: $((Jv-Job $jvMain) | ConvertTo-Json -Compress)"
+            Wait-Until { (State).expression -eq 'work-searching' } 45000 "no searching face: $((State).expression)"
+            $r = Jv-Runs $jvMain
+            if ($r.Count -ne 1 -or $r[0].key -ne "sahar-$jvMain-1" -or $r[0].session -ne "sahar-$jvMain" -or $r[0].profile -ne 'sahar-research') { throw "the run: $($r | ConvertTo-Json -Compress)" }
+            Start-SettingsApp | Out-Null
+            SNav 'jobs'
+            Wait-Until { (Js "!!document.getElementById('jb-row-$jvMain')") -eq 'true' } 10000 "«شغلي» does not list the job: $(SText '#jb-list')"
+            if ((SText "#jb-state-$jvMain") -ne 'عم تشتغل') { throw "state on «شغلي»: $(SText "#jb-state-$jvMain")" }
+            if ((SText "#jb-steps-$jvMain") -ne 'خطوات: 2') { throw "steps on «شغلي»: $(SText "#jb-steps-$jvMain")" }
+            if ((SText "#jb-q-$jvMain") -notmatch 'سنجابميك') { throw 'his question is not on his page' }
+            foreach ($b in "jb-stop-$jvMain", "jb-finish-$jvMain") { if ((Js "!!document.getElementById('$b')") -ne 'true') { throw "no $b" } }
+            foreach ($theme in 'light', 'dark') {
+                SOk 'emulate' ('{"theme":"' + $theme + '"}')
+                Start-Sleep -Milliseconds 600
+                Capture "app-jobs-running-$theme"
+            }
+            SOk 'emulate' '{"theme":""}'
+            Stop-SettingsApp
+        }
+        Step 'jarvis §1.4: it ends — the card «خلصت وتأكدت» with ✔ on A and B, ✖ on C; «خلصت البحث» (said or waiting her moment)' {
+            Jv-Hold $false
+            Jv-WaitState $jvMain 'ready' 60000 'the job did not end ready'
+            $j = Jv-Job $jvMain
+            if ([int]$j.confirmed -ne 2 -or [int]$j.options -ne 3 -or [int]$j.used -ne 3) { throw "numbers: $($j | ConvertTo-Json -Compress)" }
+            if ([int](Jv-Stats).counts.page -lt 1) { throw 'her Mind never fetched the cited page' }
+            Wait-Until { @(Jv-Cards).Count -ge 1 } 20000 'no card in the chat'
+            $c = @(Jv-Cards)[-1]
+            Write-Host "    card: $($c | ConvertTo-Json -Compress -Depth 5)"
+            if ($c.head -ne $jvLine) { throw "her line above the card: $($c.head)" }   # spec §11: written by her local brain
+            if ((Jv-MindLog) -notmatch "jobs: $jvMain line hers \d+ms") { throw "her line was not hers: $(([regex]::Matches((Jv-MindLog), 'jobs: \w+ line [^\r\n]*') | ForEach-Object Value) -join '; ')" }
+            if ((($c.opts | ForEach-Object id) -join ',') -ne 'A,B,C') { throw "options: $(($c.opts | ForEach-Object id) -join ',')" }
+            if ($c.opts[0].badges[0] -ne 'ok:✔ تأكدت' -or $c.opts[1].badges[0] -ne 'ok:✔ تأكدت') { throw "A/B badges: $($c.opts[0].badges) / $($c.opts[1].badges)" }
+            if ($c.opts[2].badges[0] -notlike 'bad:✖*') { throw "C badge: $($c.opts[2].badges)" }
+            Wait-Until { (Jv-Log) -match "mind: job $jvMain ended ready confirmed 2/3" } 10000 'the engine did not log the end'
+            Wait-Until { (Jv-Log) -match 'mind: research done, (said|waits)' } 40000 '«خلصت البحث» was neither said nor kept for her moment'
+            Write-Host "    $(([regex]::Matches((Jv-Log), 'mind: research done[^\r\n]*') | Select-Object -Last 1).Value)"
+        }
+        Step 'jarvis §1.5: «اختار هاد» → decided; «احفظ التقرير» → Documents\Sahar\بحث\<date time>.md' {
+            $c = @(Jv-Cards)[-1]
+            Jv-Click "pick-$($c.msg)-0"
+            Jv-WaitState $jvMain 'decided' 15000 '«اختار هاد» did not record his decision'
+            Wait-Until { (@(Jv-Cards)[-1].opts | Where-Object chosen | ForEach-Object id) -eq 'A' } 5000 'the card does not show his choice'
+            if ((Jv-Log) -notmatch "mind: research decided $jvMain") { throw 'no decided line' }
+            Jv-Click "save-$($c.msg)"
+            Wait-Until { @(Jv-Reports | Where-Object { $reportsBefore -notcontains $_.FullName }).Count -eq 1 } 10000 'no report file'
+            $f = @(Jv-Reports | Where-Object { $reportsBefore -notcontains $_.FullName })[0]
+            if ($f.Name -notmatch '^\d{4}-\d{2}-\d{2} \d{4}( \(\d+\))?\.md$') { throw "the file's name is not the date and time: $($f.Name)" }
+            $md = Get-Content $f.FullName -Raw -Encoding utf8
+            if ($md -notmatch 'ميكسنجاب A1' -or $md -notmatch 'SquirrelMic A1') { throw 'the report file lacks the options' }
+            Wait-Until { @(Jv-Cards)[-1].saved } 5000 'the card does not show it saved'
+            Wait-Until { (Jv-HerCount 'حفظت التقرير بمجلد «بحث» بالمستندات') -eq 1 } 5000 'no «حفظت التقرير» line'
+        }
+        $script:jvDeeper = $null
+        Step 'jarvis §5.5: «ابحثي أعمق بهاد» — one start line, a job in the same Hermes session, its own card' {
+            $starts = Jv-HerCount 'بعتتها لهيرمز'
+            $c = @(Jv-Cards)[-1]
+            $known = @(Jv-Jobs | ForEach-Object id)
+            Jv-Click "deeper-$($c.msg)-1"
+            Wait-Until { Start-Sleep -Milliseconds 300; @(Jv-Jobs | Where-Object { $known -notcontains $_.id }).Count -ge 1 } 15000 'no deeper job'
+            $script:jvDeeper = @(Jv-Jobs | Where-Object { $known -notcontains $_.id })[0].id
+            Wait-Until { (Jv-HerCount 'بعتتها لهيرمز') -eq $starts + 1 } 10000 'no start line for the deeper job'
+            Jv-WaitState $jvDeeper 'ready' 60000 'the deeper job did not end ready'
+            Start-Sleep -Seconds 2
+            if ((Jv-HerCount 'بعتتها لهيرمز') -ne $starts + 1) { throw "the start line came $((Jv-HerCount 'بعتتها لهيرمز') - $starts) times" }
+            if ((Jv-Log) -notmatch "mind: research deeper queued $jvDeeper") { throw 'the deeper ack was not logged' }
+            $d = Jv-Runs $jvDeeper
+            if ($d.Count -ne 1 -or $d[0].session -ne "sahar-$jvMain") { throw "the deeper run is not in his first job's session: $($d | ConvertTo-Json -Compress)" }
+            Wait-Until { @(Jv-Cards).Count -ge 2 } 15000 'no card for the deeper job'
+        }
+        Step 'jarvis §15 door: sahar_jobs gives Claude the jobs as codes and numbers — never his question, the host or a title' {
+            Lk-Level 'See'
+            Wait-Until { Lk-PipeThere } 10000 'the link pipe did not appear'
+            $r = Lk-Call 'sahar_jobs'
+            Start-Sleep -Milliseconds 800
+            $r = Lk-Call 'sahar_jobs'   # the first call asked her Mind for its list; this one reads it
+            Write-Host ("    sahar_jobs:`n      " + ($r.text -replace "`n", "`n      "))
+            if ($r.isError -or $r.text -notmatch '^jobs: \d+ \(mind=up listed=(true|false)\)') { throw "sahar_jobs: $($r.text)" }
+            if ($r.text -notmatch "$jvMain state=decided brain=online steps=2 used=3 reserved=0 minutes=10 confirmed=2/3 error=-") { throw "the main job's line: $($r.text)" }
+            if ($r.text -notmatch "$jvDeeper state=ready brain=online") { throw "the deeper job's line: $($r.text)" }
+            if ($r.text -match $jvLeaks) { throw 'sahar_jobs leaks his question, the host, a title or a quote' }
+            if ((Jv-Log) -notmatch 'link: sahar_jobs ok \d+ms') { throw 'no link log line for sahar_jobs' }
+            Lk-Level 'Off'
+        }
+        $script:jvRe = $null
+        Step 'jarvis §1 «بيسكّر سحر والمهمة شغّالة»: she quits mid-run; the run is kept (its id, its 2 steps)' {
+            Jv-Hold $true
+            Jv-ChatOpen
+            $script:jvRe = Jv-Ask
+            Wait-Until { Start-Sleep -Milliseconds 300; $j = Jv-Job $jvRe; $j.state -eq 'running' -and [int]$j.steps -eq 2 } 30000 'not running with 2 steps'
+            Stop-Engine
+            Wait-Until { (Jv-Mind).Count -eq 0 } 15000 'her Mind did not go with her'
+            if ((Jv-Runs $jvRe)[0].status -ne 'running') { throw 'the Hermes run did not stay running' }
+        }
+        Step 'jarvis §1/§8 «وبيفتحها، فبتكمل من مكانها»: she opens again and the job goes on by itself (no word from him)' {
+            Start-Engine
+            $streams = [int](Jv-Runs $jvRe)[0].streams
+            Wait-Until { [int](Jv-Runs $jvRe)[0].streams -gt $streams } 30000 "nothing started her Mind at boot (Sahar.Mind running: $((Jv-Mind).Count -gt 0)): the job waits for his first word in the chat row — spec §8 «لما تفتح سحر» (Task 20 report, concern 1)"
+        }
+        Step 'jarvis §8: once her Mind starts, the same run goes on — no new run, charged once; its card comes once' {
+            Send '{"type":"cmd","name":"mind-warm"}' | Out-Null   # his first keystroke in the chat row warms her the same way
+            Wait-Until { (Jv-Mind).Count -ge 1 } 15000 'her Mind did not start'
+            Wait-Until { [int](Jv-Runs $jvRe)[0].streams -ge 2 } 30000 'the run was not listened to again'
+            Jv-Hold $false
+            Wait-Until { Start-Sleep -Milliseconds 300; (Jv-Job $jvRe).state -eq 'ready' } 60000 "not ready after the restart: $((Jv-Job $jvRe) | ConvertTo-Json -Compress)"
+            $runs = Jv-Runs $jvRe
+            if ($runs.Count -ne 1 -or $runs[0].key -ne "sahar-$jvRe-1") { throw "a new run was started: $(($runs | ForEach-Object key) -join ',')" }
+            $j = Jv-Job $jvRe
+            if ([int]$j.used -ne 3 -or [int]$j.steps -ne 2) { throw "charged more than once: $($j | ConvertTo-Json -Compress)" }
+            Wait-Until { (Jv-Log) -match "mind: job $jvRe ended ready" } 15000 'no card after the restart'
+        }
+        Step 'jarvis fix round 2 (Task 18): after one more restart the shown result is not sent again' {
+            $starts = Jv-Count (Jv-MindLog) 'jobs: test hosts 1'
+            Jv-Restart
+            Wait-Until { (Jv-Count (Jv-MindLog) 'jobs: test hosts 1') -gt $starts } 20000 'her Mind did not start again'
+            Start-Sleep -Seconds 8
+            $log = Jv-Log
+            if ((Jv-Count $log "mind: job $jvRe ended ready") -ne 1) { throw "the result came $((Jv-Count $log "mind: job $jvRe ended ready")) times" }
+            if ($log -match "mind: job $jvRe result already shown") { throw 'her Mind sent a shown result again' }
+        }
+        Step 'jarvis §8 «unknown» after a restart: a new attempt with a new key, then ready' {
+            Jv-Scenario 'unknown'
+            Jv-ChatOpen
+            $id = Jv-Ask
+            Wait-Until { Start-Sleep -Milliseconds 300; $j = Jv-Job $id; $j.state -eq 'running' -and [int]$j.steps -eq 1 } 30000 'attempt 1 is not running'
+            Stop-Engine
+            Wait-Until { (Jv-Mind).Count -eq 0 } 15000 'her Mind did not go with her'
+            Wait-Until { (Jv-Runs $id)[0].dropped } 10000 'the fake did not see her go'
+            Jv-Scenario 'ok'
+            Start-Engine
+            Send '{"type":"cmd","name":"mind-warm"}' | Out-Null
+            Wait-Until { Start-Sleep -Milliseconds 300; (Jv-Job $id).state -eq 'ready' } 60000 "not ready after «unknown»: $((Jv-Job $id) | ConvertTo-Json -Compress)"
+            $keys = @(Jv-Runs $id | ForEach-Object key)
+            if (($keys -join ',') -ne "sahar-$id-1,sahar-$id-2") { throw "attempts: $($keys -join ',')" }
+        }
+        Step 'jarvis §10: «هيرمز» off in the settings mid-run — the run is stopped within 2 s; nothing new starts' {
+            Jv-Hold $true
+            Jv-ChatOpen
+            $id = Jv-Ask
+            Wait-Until { Start-Sleep -Milliseconds 300; $j = Jv-Job $id; $j.state -eq 'running' -and [int]$j.steps -eq 2 } 30000 'not running'
+            Start-SettingsApp | Out-Null
+            SNav 'jobs'
+            Wait-Until { (SText '#hm-state') -eq 'شغّال' } 5000 "the switch: $(SText '#hm-state')"
+            $click = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            SClick '#hm-switch'
+            Wait-Settings '"hermesEnabled"\s*:\s*false' 5000 'the switch was not saved'
+            $written = ([DateTimeOffset](Get-Item $script:SettingsFile).LastWriteTimeUtc).ToUnixTimeMilliseconds()
+            Wait-Until { @((Jv-Runs $id)[0].stops).Count -ge 1 } 5000 'the run was never stopped'
+            $stop = [long](@((Jv-Runs $id)[0].stops)[0])
+            Write-Host "    switch written → run stopped: $($stop - $written) ms (click → stopped: $($stop - $click) ms)"
+            if ($stop - $written -gt 2000) { throw "stopped $($stop - $written) ms after the switch went off (spec §10: ≤ 2 s)" }
+            if ($stop - $click -gt 3000) { throw "stopped $($stop - $click) ms after his click" }
+            Jv-WaitState $id 'stopped' 10000 'the job is not stopped'
+            if ((Jv-Job $id).error -ne 'killed') { throw "error: $((Jv-Job $id).error)" }
+            Wait-Until { (Jv-HerCount 'وقّفت البحث\.') -ge 1 } 5000 'no «وقّفت البحث.» line'
+            SClick '#hm-switch'
+            Wait-Settings '"hermesEnabled"\s*:\s*true' 5000 'the switch did not come back on'
+            Stop-SettingsApp
+            Jv-Hold $false
+        }
+        foreach ($case in @(
+                @{ scenario = 'loop'; error = 'loop'; what = '§10 a loop: the 5th identical call stops the run (failed «loop»)' },
+                @{ scenario = 'approval'; error = 'approval'; what = '§6 an approval asked: denied, the run stopped (failed «approval»)' },
+                @{ scenario = 'extra-tool'; error = 'tools-extra'; what = '§6 an extra tool on the profile: refused before any run (failed «tools-extra»)' })) {
+            Step "jarvis $($case.what)" {
+                Jv-Scenario $case.scenario
+                Jv-ChatOpen
+                $id = Jv-Ask
+                Jv-WaitState $id 'failed' 30000 "no failure for $($case.scenario)"
+                if ((Jv-Job $id).error -ne $case.error) { throw "error: $((Jv-Job $id).error)" }
+                Wait-Until { (Jv-HerCount 'فشلت لأنو') -ge 1 } 10000 "no «فشلت لأنو…» line: $((Jv-Her) -join ' | ')"
+                $runs = Jv-Runs $id
+                switch ($case.scenario) {
+                    'loop' { if ($runs.Count -ne 1 -or [int]$runs[0].delivered -ne 5 -or @($runs[0].stops).Count -lt 1) { throw "the run: $($runs | ConvertTo-Json -Compress)" } }
+                    'approval' { if ($runs.Count -ne 1 -or @($runs[0].denied) -notcontains 'deny' -or @($runs[0].stops).Count -lt 1) { throw "the run: $($runs | ConvertTo-Json -Compress)" } }
+                    'extra-tool' {
+                        if ($runs.Count -ne 0) { throw 'a run was started with an extra tool on the profile' }
+                        Kva 'hermes-status' '{"refresh":"true"}' | Out-Null
+                        Wait-Until { Start-Sleep -Milliseconds 300; ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((Kva 'hermes-status' '{"refresh":"false"}').json64)) | ConvertFrom-Json).check -eq 'tools-extra' } 10000 'the last check does not say tools-extra'
+                    }
+                }
+            }
+        }
+        Step 'jarvis §13: Hermes down while queued — told once, then quiet (no job messages for 2+ minutes); «شغلي»''s «وقّف» stops it' {
+            Jv-Scenario 'ok'
+            $script:jvFake.Kill(); $script:jvFake.WaitForExit(5000) | Out-Null
+            Jv-ChatOpen
+            $id = Jv-Ask
+            Wait-Until { Start-Sleep -Milliseconds 300; $j = Jv-Job $id; $j.state -eq 'queued' -and $j.error -eq 'down' } 30000 "not queued as down: $((Jv-Job $id) | ConvertTo-Json -Compress)"
+            Wait-Until { (Jv-HerCount 'هيرمز مو شغّال هلق') -eq 1 } 10000 'no «هيرمز مو شغّال هلق» line'
+            $engineLines = Jv-Count (Jv-Log) "mind: job $id "
+            $mindLines = Jv-Count (Jv-MindLog) "job: $id "
+            $mind = (Jv-Mind)[0].Id
+            Write-Host '    waiting 130 s (her waiting loop asks every 2 minutes)…'
+            Start-Sleep -Seconds 130
+            if ((Jv-Mind).Count -eq 0 -or (Jv-Mind)[0].Id -ne $mind) { throw 'her Mind went away while the job waited (the quiet would prove nothing)' }
+            if ((Jv-Count (Jv-Log) "mind: job $id ") -ne $engineLines) { throw 'the engine heard about the waiting job again' }
+            if ((Jv-Count (Jv-MindLog) "job: $id ") -ne $mindLines) { throw 'her Mind wrote the waiting job again' }
+            if ((Jv-HerCount 'هيرمز مو شغّال هلق') -ne 1) { throw 'told more than once' }
+            Start-SettingsApp | Out-Null
+            SNav 'jobs'
+            Wait-Until { (Js "!!document.getElementById('jb-stop-$id')") -eq 'true' } 10000 '«شغلي» has no «وقّف» for the waiting job'
+            if ((SText "#jb-state-$id") -ne 'بالدور') { throw "state on «شغلي»: $(SText "#jb-state-$id")" }
+            SClick "#jb-stop-$id"
+            Jv-WaitState $id 'stopped' 10000 '«وقّف» did not stop it'
+            Wait-Until { (SText "#jb-state-$id") -eq 'وقّفتها' } 15000 "«شغلي» does not show it stopped: $(SText "#jb-state-$id")"
+            Stop-SettingsApp
+            $script:jvFake = Jv-StartFake
+            Wait-Until { try { (Jv-Stats).scenario -eq 'ok' } catch { $false } } 15000 'fake_hermes.py did not start again'
+        }
+        Step 'jarvis §11: her mind asleep — «شغلي» says so plainly (never «no jobs»), and opening it does not wake her' {
+            Jv-Restart -NoWake
+            Start-SettingsApp | Out-Null
+            SNav 'jobs'
+            Wait-Until { (Js "!!document.getElementById('jb-mind-off')") -eq 'true' } 10000 "no «mind off» line: $(SText '#jb-list')"
+            if ((SText '#jb-mind-off') -notmatch 'عقلي مو شغّال هلق') { throw "the line: $(SText '#jb-mind-off')" }
+            if ((Js "!!document.getElementById('jb-empty')") -eq 'true') { throw '«no jobs» shown while her mind sleeps' }
+            Start-Sleep -Seconds 3
+            if ((Jv-Mind).Count -ne 0) { throw 'opening «شغلي» started her Mind' }
+            Capture 'app-jobs-mind-off'
+            Stop-SettingsApp
+        }
+        Step 'jarvis §7: a spent quota — paused, «إي بكرا» keeps it, «لأ» stops the next; never her big brain in CI' {
+            Jv-Scenario 'quota'
+            Jv-ChatOpen
+            $before = @((Jv-Stats).runs).Count
+            $a = Jv-Ask
+            Jv-WaitState $a 'paused-quota' 30000 'not paused by the quota'
+            if ((Jv-Job $a).error -ne 'quota') { throw "code: $((Jv-Job $a).error)" }
+            Wait-Until { @(Jv-Cards | Where-Object ask).Count -ge 1 } 10000 'no «بكرا؟» card'
+            $c = @(Jv-Cards | Where-Object ask)[-1]
+            if ($c.head -ne 'خلصت حصة اليوم المجانية، بكمّل بكرا إذا بدك') { throw "the question: $($c.head)" }
+            Jv-Click "tomorrow-$($c.msg)"
+            Wait-Until { (@(Jv-Cards | Where-Object { $_.msg -eq $c.msg })[0].receipt) -match 'تمام، ببلّش فيها بكرا الصبح' } 5000 'no receipt for «إي بكرا»'
+            Start-Sleep -Seconds 2
+            if ((Jv-Job $a).state -ne 'paused-quota') { throw "«إي بكرا» moved it: $((Jv-Job $a).state)" }
+            $b = Jv-Ask
+            Wait-Until { (Jv-HerCount 'حطّيت سؤالك بالدور 🔎') -ge 1 } 10000 "her line when the quota is already short: $((Jv-Her) -join ' | ')"
+            Jv-WaitState $b 'paused-quota' 30000 'the second job is not paused'
+            Wait-Until { @(Jv-Cards | Where-Object { $_.ask -and $_.msg -ne $c.msg }).Count -ge 1 } 10000 'no second «بكرا؟» card'
+            $c2 = @(Jv-Cards | Where-Object { $_.ask -and $_.msg -ne $c.msg })[-1]
+            Jv-Click "no-$($c2.msg)"
+            Jv-WaitState $b 'stopped' 10000 '«لأ» did not stop it'
+            if (@((Jv-Stats).runs).Count -ne $before) { throw 'a run was started with the quota spent' }
+            if (@(Jv-Jobs | Where-Object { $_.brain -eq 'local' }).Count) { throw 'a job went to the local brain in CI' }
+            if ((Jv-MindLog) -match 'research big brain loaded') { throw 'her big brain was loaded in CI' }
+        }
+        Step 'jarvis §10 logs: no log holds his question, the host, a title, a quote or the key; the ledger is sealed' {
+            foreach ($f in @((Join-Path $jvHome 'mind.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\settings.log'))) {
+                if (-not (Test-Path $f)) { continue }
+                $bad = @(Get-Content $f -Encoding utf8 | Where-Object { $_ -match $jvLeaks })
+                if ($bad.Count) { throw "$(Split-Path $f -Leaf): $($bad[0].Substring(0, [Math]::Min(100, $bad[0].Length)))" }
+            }
+            if ((Settings-Json) -match $jvLeaks) { throw 'settings.json holds his words or the key' }
+            $sealed = @(Get-ChildItem (Join-Path $jvHome 'jobs') -Recurse -File -ErrorAction SilentlyContinue)
+            if ($sealed.Count -lt 2) { throw "the jobs' ledger is not where her Mind keeps it: $($sealed.Count) files" }
+            foreach ($f in $sealed) {
+                if ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($f.FullName)) -match 'سنجاب|SquirrelMic|mic-reviews') { throw "the ledger is readable: $($f.Name)" }
+            }
+        }
+    }
+    finally {
+        Stop-SettingsApp
+        Stop-Engine
+        Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        if ($script:jvFake -and -not $script:jvFake.HasExited) { $script:jvFake.Kill() }
+        if ($script:jvThumb) {
+            $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+            try { $store.Open('ReadWrite'); $store.Certificates.Find('FindByThumbprint', $script:jvThumb, $false) | ForEach-Object { $store.Remove($_) } } catch { } finally { $store.Close() }
+        }
+        Copy-Item (Join-Path $jvHome 'mind.log') (Join-Path $Out 'mind-jarvis.log') -ErrorAction SilentlyContinue
+        Jv-Reports | Where-Object { $reportsBefore -notcontains $_.FullName } | Remove-Item -ErrorAction SilentlyContinue   # this run's own files
+        Remove-Item Env:SAHAR_MIND_HOME, Env:SAHAR_MIND_SCRIPT, Env:SAHAR_TEST_RESOLVE, Env:FAKE_HERMES -ErrorAction SilentlyContinue
+        if ($kept) { Set-Content -Path $script:SettingsFile -Value $kept -Encoding UTF8 } else { Remove-Item $script:SettingsFile -ErrorAction SilentlyContinue }
+        Remove-Item -Recurse -Force $jvHome -ErrorAction SilentlyContinue
+    }
+}

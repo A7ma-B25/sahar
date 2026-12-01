@@ -51,7 +51,7 @@ internal sealed class MindHost : ITurnIO
         _pipe = pipe;
         _out = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
         _runtime = script is null ? new RuntimeHost(_registry, Settings) { FellBack = () => _runner = null } : new ScriptRuntime(script);
-        _research = new Hermes.ResearchHost(Settings, Send, _runtime, _registry, () => _lastUse = DateTimeOffset.UtcNow)
+        _research = new Hermes.ResearchHost(Settings, Send, _runtime, _registry, () => _lastUse = DateTimeOffset.UtcNow, testMode)
         {
             Voice = () => (_hello.Address ?? new MindAddress(Gender.Unknown, null), _hello.Lang == "en"),   // her line above the card
         };

@@ -73,6 +73,15 @@ internal sealed partial class MindEngine
         });
     }
 
+    /// <summary>Task 20, the door's <c>sahar_jobs</c>: the jobs as she holds them now (JobInfo only); then a running Mind is asked
+    /// for its list again, as the «شغلي» page does on open (the next call reads the fresh answer). A sleeping one is never started.</summary>
+    internal string LinkJobs()
+    {
+        var text = Sahar.Core.Link.LinkJobs.Text(_board.Infos(), MindUp, _board.Listed);
+        if (SendIfRunning(new MindMsg { T = "job-op", Op = "list" })) _board.ListRequested();
+        return text;
+    }
+
     /// <summary>Task 19: her Mind (re)started — what it said before is stale (the page asks again and shows «unknown» until it answers).</summary>
     internal void MindStarted() { _hermes = null; _board.ListRequested(); }
 

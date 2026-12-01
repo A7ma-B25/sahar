@@ -35,8 +35,9 @@ internal sealed class ResearchHost : IDisposable
     {
         UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10),
     }) { Timeout = Timeout.InfiniteTimeSpan };
-    // Task 15 ruling: the production handler dials only vetted public addresses (DNS-rebinding safe).
-    private readonly PageFetcher _pages = new(PageFetcher.CreateHandler(PageFetcher.SystemResolve), PageFetcher.SystemResolve);
+    // Task 15 ruling: the production handler dials only vetted public addresses (DNS-rebinding safe). Task 20: under the UI tests
+    // only (--test-mode), the fake Hermes' page names dial loopback (TestHosts; null in production, so the wiring is the same).
+    private readonly PageFetcher _pages;
     private readonly JobLedger _ledger;
     private readonly JobBudget _budget;
     private readonly JobRunner _runner;
@@ -51,8 +52,11 @@ internal sealed class ResearchHost : IDisposable
     private readonly SemaphoreSlim _bigGate = new(1, 1);
     private RuntimeHost? _research;   // the research-only big runtime (null until a local job needs it)
 
-    public ResearchHost(Func<SaharSettings> settings, Action<MindMsg> send, IMindRuntime runtime, ModelRegistry registry, Action used)
+    public ResearchHost(Func<SaharSettings> settings, Action<MindMsg> send, IMindRuntime runtime, ModelRegistry registry, Action used, bool testMode = false)
     {
+        var test = TestHosts.FromEnvironment(testMode);
+        _pages = new PageFetcher(PageFetcher.CreateHandler(PageFetcher.SystemResolve, test), PageFetcher.SystemResolve, test);
+        if (test is not null) MindLog.Write($"jobs: test hosts {test.Count}");   // a count only, never a name
         _settings = settings;
         _send = send;
         _runtime = runtime;

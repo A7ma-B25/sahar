@@ -42,6 +42,10 @@ public static class LinkCatalog
         new("sahar_heart", LinkKind.Read,
             "Her heart (0.22): the dominant feeling and the face it suggests, mood (valence/energy), bond, the body tint and motion tempo, all 21 feelings, the four needs, the initiative topic, the sensitivities, and «why» — the last 20 events by name only (never titles, texts, file names or paths).",
             NoArgs),
+        // 0.27 Jarvis (spec §15 «الباب»): the research jobs for the laptop trial — JobInfo only (LinkJobs), never his question.
+        new("sahar_jobs", LinkKind.Read,
+            "Her research jobs (0.27 Jarvis), newest first, as she last heard them from her mind: each job's id, state, brain, tool steps, requests used and reserved, minutes, confirmed/total options and an error code. Numbers and codes only — never the question, a URL, a title or a quote.",
+            NoArgs),
         new("sahar_chat", LinkKind.Try,
             "Say something to her in the «تجربة Claude 🔗» conversation (he sees it). Returns her reply, its route (local/online/tool) and timing. A tool ask is answered by him on screen: then use sahar_chat_wait.",
             """{"type":"object","properties":{"text":{"type":"string","minLength":1,"maxLength":500}},"required":["text"],"additionalProperties":false}"""),

@@ -10,9 +10,10 @@ namespace Sahar.Core.Jobs;
 /// https only; redirects are followed by hand (≤ 3) and every hop is re-vetted: scheme, DNS, every resolved address.
 /// Production wiring is <see cref="CreateHandler"/>, which dials only a vetted address (so a DNS change between the check
 /// and the connect cannot reach a private one) while TLS still validates the original host. null = unreachable, never "not found".
-/// Nothing here logs a URL, host or body.
+/// Nothing here logs a URL, host or body. <paramref name="test"/> (0.27 Task 20, CI only — never in production): the names the
+/// jarvis stage's fake serves on loopback (<see cref="TestHosts"/>); pass the same one to <see cref="CreateHandler"/>.
 /// </summary>
-public sealed class PageFetcher(HttpMessageHandler inner, Func<string, CancellationToken, Task<IPAddress[]>> resolve)
+public sealed class PageFetcher(HttpMessageHandler inner, Func<string, CancellationToken, Task<IPAddress[]>> resolve, TestHosts? test = null)
 {
     public const int MaxRedirects = 3;
     public const int MaxBytes = 2 * 1024 * 1024;
@@ -34,7 +35,7 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
         for (var hop = 0; ; hop++)
         {
-            if (!await VettedAsync(uri, resolve, ct).ConfigureAwait(false)) return null;
+            if (!await VettedAsync(uri, resolve, ct, test).ConfigureAwait(false)) return null;
             using var req = new HttpRequestMessage(HttpMethod.Get, uri);
             req.Headers.UserAgent.ParseAdd("Mozilla/5.0 (compatible; SaharQuoteCheck)");
             req.Headers.Accept.ParseAdd("text/html,text/plain;q=0.9");
@@ -83,10 +84,12 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
         return enc.GetString(body);
     }
 
-    /// <summary>Scheme ok, and the host (a literal, or every address DNS gives) is non-empty and all public.</summary>
-    internal static async Task<bool> VettedAsync(Uri uri, Func<string, CancellationToken, Task<IPAddress[]>> resolve, CancellationToken ct)
+    /// <summary>Scheme ok, and the host (a literal, or every address DNS gives) is non-empty and all public — or, under the
+    /// tests only, one of <paramref name="test"/>'s names (https still required).</summary>
+    internal static async Task<bool> VettedAsync(Uri uri, Func<string, CancellationToken, Task<IPAddress[]>> resolve, CancellationToken ct, TestHosts? test = null)
     {
         if (!UrlGuard.SchemeOk(uri)) return false;
+        if (test?.Maps(uri.Host) == true) return true;
         var addrs = await AddressesAsync(uri.Host, resolve, ct).ConfigureAwait(false);
         return addrs.Length > 0 && addrs.All(UrlGuard.AddressOk);
     }
@@ -103,8 +106,9 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
     /// <summary>
     /// Production handler: no proxy, no cookies, no automatic redirects, and a ConnectCallback that resolves again and
     /// dials only when every address is public — the socket goes to a vetted IP, TLS (SNI + certificate) still uses the request host.
+    /// <paramref name="test"/> (CI only, <see cref="TestHosts"/>): its names dial 127.0.0.1; TLS is still validated as always.
     /// </summary>
-    public static SocketsHttpHandler CreateHandler(Func<string, CancellationToken, Task<IPAddress[]>> resolve) => new()
+    public static SocketsHttpHandler CreateHandler(Func<string, CancellationToken, Task<IPAddress[]>> resolve, TestHosts? test = null) => new()
     {
         AllowAutoRedirect = false,
         UseProxy = false,
@@ -113,8 +117,9 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
         ConnectTimeout = Timeout,
         ConnectCallback = async (ctx, ct) =>
         {
-            var addrs = await AddressesAsync(ctx.DnsEndPoint.Host, resolve, ct).ConfigureAwait(false);
-            if (addrs.Length == 0 || !addrs.All(UrlGuard.AddressOk)) throw new HttpRequestException("address refused");
+            var mapped = test?.Maps(ctx.DnsEndPoint.Host) == true;
+            var addrs = mapped ? [IPAddress.Loopback] : await AddressesAsync(ctx.DnsEndPoint.Host, resolve, ct).ConfigureAwait(false);
+            if (!mapped && (addrs.Length == 0 || !addrs.All(UrlGuard.AddressOk))) throw new HttpRequestException("address refused");
             Exception? last = null;
             foreach (var a in addrs)
             {

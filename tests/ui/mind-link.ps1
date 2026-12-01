@@ -73,7 +73,7 @@ function Stage-MindLink {
             $r = Lk-Calls @(@{ tool = '*list*' }, @{ tool = 'sahar_status'; args = @{} })
             $names = @($r[0].tools)
             Write-Host "    tools: $($names -join ', ')"
-            if ($names.Count -ne 15 -or $names -notcontains 'sahar_heart' -or $names -notcontains 'sahar_chat' -or $names -notcontains 'sahar_screenshot' -or $names -notcontains 'sahar_windows') { throw "tools: $($names -join ', ')" }
+            if ($names.Count -ne 16 -or $names -notcontains 'sahar_jobs' -or $names -notcontains 'sahar_heart' -or $names -notcontains 'sahar_chat' -or $names -notcontains 'sahar_screenshot' -or $names -notcontains 'sahar_windows') { throw "tools: $($names -join ', ')" }
             if (-not $r[1].isError -or $r[1].text -notmatch 'الباب مسكّر') { throw "closed door: $($r[1].text)" }
         }
         Step 'link: «بس يشوف» — every read tool answers, a PNG of her window only; a try tool and a never-name are refused' {
