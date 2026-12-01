@@ -34,5 +34,45 @@ class ReadmeTests(unittest.TestCase):
             self.assertIn("دوّر على تحديث", read("packaging", "README-test-build.txt"))
 
 
+class Release027Tests(unittest.TestCase):
+    """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
+
+    def test_the_version_is_0_27_0_everywhere(self):
+        self.assertIn("<Version>0.27.0</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.27.0"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.27.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_27_0(self):
+        text = read("packaging", "README-test-build.txt")
+        self.assertIn("شو الجديد بـ 0.27.0", text)
+        self.assertIn("What's new in 0.27.0", text)
+        self.assertIn("test build 0.27.0", text)
+        self.assertIn("«sahar_jobs»", text)
+
+    def test_the_runbook_has_the_exact_settings_and_the_checks(self):
+        text = read("docs", "hermes", "sahar-research-profiles.md")
+        for needle in ("sahar-research-local", "platform_toolsets.api_server", "memory.memory_enabled",
+                       "memory.user_profile_enabled", "agent.max_turns", "web.search_backend", "ddgs",
+                       "http://127.0.0.1:8650/v1", "/p/sahar-research/v1/toolsets", "/p/sahar-research-local/v1/toolsets",
+                       "/health", "✔ كل شي تمام", "آخر فحص"):
+            self.assertIn(needle, text)
+
+    def test_the_runbook_never_asks_for_a_key_in_chat(self):
+        text = read("docs", "hermes", "sahar-research-profiles.md")
+        self.assertIn("بالشات", text)
+        self.assertIn("«هيرمز»", text)
+
+    def test_learning_moved_to_0_28(self):
+        plans = os.path.join(ROOT, "docs", "superpowers", "plans")
+        self.assertFalse(os.path.exists(os.path.join(plans, "2026-11-30-sahar-0.27-learning.md")))
+        text = read("docs", "superpowers", "plans", "2026-11-30-sahar-0.28-learning.md")
+        self.assertIn("# Sahar 0.28 «بتعلّم»", text)
+        self.assertIn("«شو الجديد بـ 0.28.0»", text)
+        self.assertNotIn("0.27.0", text.replace("once 0.27.0 is published", ""))
+
+    def test_the_roadmap_names_0_27_0(self):
+        self.assertIn("0.27.0", read("docs", "roadmap", "2026-11-30-sahar-jarvis-roadmap.md"))
+
+
 if __name__ == "__main__":
     unittest.main()
