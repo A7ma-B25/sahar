@@ -25,13 +25,10 @@ public static partial class MindBridges
 
     private static (bool, bool)? ReadKeyNames()
     {
-        try
-        {
-            var names = Sahar.Core.Mind.MindParts.SecretBox(Sahar.Core.Mind.MindPaths.Personal).Names();
-            return (names.Contains(Sahar.Core.Jobs.Hermes.HermesProfiles.KeyName(JobBrain.Online)), names.Contains(Sahar.Core.Jobs.Hermes.HermesProfiles.KeyName(JobBrain.Local)));
-        }
+        try { return Sahar.Core.Jobs.Hermes.HermesProfiles.KeyPresence(Sahar.Core.Mind.MindPaths.Personal); }
         catch (Exception) { return null; }
     }
+
     public const int MinBudget = 5, MaxBudget = 50, MaxKey = 512;
 
     static partial void AddJobs(Dictionary<string, Handler> t, MindBridgeContext ctx)
@@ -46,6 +43,7 @@ public static partial class MindBridges
             {
                 w.WriteBoolean("engine", kv is not null);
                 w.WriteBoolean("mind", kv?.GetValueOrDefault("mind") == "true");   // false: her Mind sleeps — an empty list is then «unknown»
+                w.WriteBoolean("listed", kv?.GetValueOrDefault("listed") == "true");   // true: her Mind's list answer arrived (an empty list is then «none»)
                 w.WritePropertyName("jobs");
                 w.WriteRawValue(json);
             });
@@ -69,6 +67,7 @@ public static partial class MindBridges
             bool mind = kv?.GetValueOrDefault("mind") == "true";
             string? check = null;
             int? used = null;
+            bool facts = false;   // her Mind's status has arrived since it started (before that «not checked» would be a guess)
             if (mind && Json64(kv) is { } json)
                 try
                 {
@@ -76,6 +75,7 @@ public static partial class MindBridges
                     var r = d.RootElement;
                     if (r.ValueKind == JsonValueKind.Object)
                     {
+                        facts = true;
                         if (r.TryGetProperty("check", out var c) && c.ValueKind == JsonValueKind.String) check = HermesStatus.CheckCode(c.GetString());
                         if (r.TryGetProperty("used", out var u) && u.ValueKind == JsonValueKind.Number && u.TryGetInt32(out var n)) used = Math.Max(0, n);
                     }
@@ -86,6 +86,7 @@ public static partial class MindBridges
             {
                 w.WriteBoolean("engine", kv is not null);
                 w.WriteBoolean("mind", mind);
+                w.WriteBoolean("facts", facts);
                 w.WriteBoolean("enabled", enabledNow);
                 w.WriteNumber("budget", s.HermesDailyBudget);
                 if (used is { } u2) w.WriteNumber("used", u2); else w.WriteNull("used");

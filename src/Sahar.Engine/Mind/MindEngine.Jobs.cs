@@ -43,8 +43,8 @@ internal sealed partial class MindEngine
         static string B64(string s) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s));
         Pipe.Register("jobs-list", r =>
         {
-            if (Arg(r, "refresh") == "true") SendIfRunning(new MindMsg { T = "job-op", Op = "list" });   // opening the page never starts her brain
-            return new PipeReply(true, $"json64={B64(_board.Json())} mind={MindUp.ToString().ToLowerInvariant()}");
+            if (Arg(r, "refresh") == "true" && SendIfRunning(new MindMsg { T = "job-op", Op = "list" })) _board.ListRequested();   // opening the page never starts her brain
+            return new PipeReply(true, $"json64={B64(_board.Json())} mind={MindUp.ToString().ToLowerInvariant()} listed={_board.Listed.ToString().ToLowerInvariant()}");
         });
         Pipe.Register("jobs-op", r =>
         {
@@ -72,6 +72,9 @@ internal sealed partial class MindEngine
             return new PipeReply(sent, sent ? "ok=true" : "no mind");
         });
     }
+
+    /// <summary>Task 19: her Mind (re)started — what it said before is stale (the page asks again and shows «unknown» until it answers).</summary>
+    internal void MindStarted() { _hermes = null; _board.ListRequested(); }
 
     /// <summary>Task 19: the switch or the budget changed on the «هيرمز» page — her Mind announces her tools again and says the status.</summary>
     internal void HermesChanged() => SendIfRunning(new MindMsg { T = "job-op", Op = "refresh" });

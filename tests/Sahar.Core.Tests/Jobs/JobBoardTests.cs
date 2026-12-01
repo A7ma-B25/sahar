@@ -95,6 +95,38 @@ public sealed class JobBoardTests
     }
 
     [Fact]
+    public void Listed_OnlyAfterTheMindsListAnswerMarker_AndReset_ByANewRequest()
+    {
+        var b = new JobBoard();
+        Assert.False(b.Listed);
+        b.Seen(new MindMsg { T = "job", Op = "list", Id = "aaaaaaaaaaaa", JobInfo = Info("aaaaaaaaaaaa"), Text = "q" });
+        Assert.False(b.Listed);   // one job of the answer is not the whole answer
+        b.Seen(new MindMsg { T = "job", Op = "list" });   // the marker: the Mind has sent them all
+        Assert.True(b.Listed);
+        Assert.Single(Jobs(b));
+        b.ListRequested();
+        Assert.False(b.Listed);
+        Assert.Single(Jobs(b));   // what it knows stays
+    }
+
+    [Fact]
+    public void KeyPresence_ReadOk_NoSuchName_IsNo_ButUnreadableIsUnknown()
+    {
+        var dir = Directory.CreateTempSubdirectory("sahar-keys-").FullName;
+        try
+        {
+            Assert.Equal((false, false), Sahar.Core.Jobs.Hermes.HermesProfiles.KeyPresence(Path.Combine(dir, "nothing-yet")));   // no folder: read fine, nothing saved
+            File.WriteAllBytes(Path.Combine(dir, "hermes-key-local.enc"), [1]);
+            File.WriteAllBytes(Path.Combine(dir, "tools.enc"), [1]);
+            Assert.Equal((false, true), Sahar.Core.Jobs.Hermes.HermesProfiles.KeyPresence(dir));
+            var asFile = Path.Combine(dir, "afile");
+            File.WriteAllBytes(asFile, [1]);
+            Assert.Null(Sahar.Core.Jobs.Hermes.HermesProfiles.KeyPresence(Path.Combine(asFile, "sub")));   // cannot be read: unknown, not «no»
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void Empty_IsAnEmptyArray() => Assert.Equal("[]", new JobBoard().Json());
 
     [Fact]

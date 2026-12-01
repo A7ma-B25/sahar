@@ -1,6 +1,6 @@
 // 0.27 «شغلي» and «هيرمز» (spec §10, §11): the jobs list with its buttons (each its own op), the kill switch (its own op,
 // never «set»), the two key fields (cleared once sent, never shown back), today's budget and the last fixed check — on a tiny DOM.
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 
 class El {
@@ -35,7 +35,7 @@ const INDIC = /[٠-٩۰-۹]/;
 const sleep = () => new Promise((r) => setTimeout(r, 0));
 
 const job = (id, state, extra = {}) => ({ id, state, brain: 'online', steps: 7, used: 9, reserved: 12, minutes: 10, confirmed: 0, options: 0, error: null, question: 'أحسن لابتوب للبرمجة؟', ...extra });
-const STATUS = { ok: true, engine: true, mind: true, enabled: true, budget: 25, used: 12, check: 'ok', keys: { online: true, local: false } };
+const STATUS = { ok: true, engine: true, mind: true, facts: true, enabled: true, budget: 25, used: 12, check: 'ok', keys: { online: true, local: false } };
 
 async function draw({ jobs = [], status = STATUS, value = { hermesEnabled: true, hermesDailyBudget: 25 }, reply = {} } = {}) {
   const asks = [];
@@ -43,7 +43,7 @@ async function draw({ jobs = [], status = STATUS, value = { hermesEnabled: true,
   const ask = async (type, body) => {
     asks.push([type, body]);
     if (reply[type]) return reply[type](body, S);
-    if (type === 'jobs.list') return { ok: true, engine: true, mind: true, jobs };
+    if (type === 'jobs.list') return { ok: true, engine: true, mind: true, listed: true, jobs };
     if (type === 'hermes.status') return status;
     if (type === 'hermes.enabled') { S.value = { ...S.value, hermesEnabled: body.value }; return { ok: true, value: S.value }; }
     if (type === 'hermes.budget.set') { S.value = { ...S.value, hermesDailyBudget: body.value }; return { ok: true, value: S.value }; }
@@ -247,4 +247,61 @@ test('hermes: the status is asked once on open (not by every poll); jobs.list as
   const { asks } = await draw();
   assert.equal(asks.filter((a) => a[0] === 'hermes.status').length, 1);
   assert.deepEqual(asks.filter((a) => a[0] === 'jobs.list'), [['jobs.list', { refresh: 'true' }]]);
+});
+
+const turn = () => new Promise((r) => setImmediate(r));
+
+async function live(script) {
+  // the page with its poll running on a fake clock (the window is «visible»)
+  document.visibilityState = 'visible';
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const asks = [];
+  const state = { jobs: { ok: true, engine: true, mind: false, listed: false, jobs: [] }, status: { ...STATUS, mind: false, facts: false, check: null, used: null } };
+  const ask = async (type, body) => { asks.push([type, body]); return type === 'jobs.list' ? state.jobs : type === 'hermes.status' ? state.status : { ok: true }; };
+  const S = { value: { hermesEnabled: true, hermesDailyBudget: 25 } };
+  const roots = await page.render({ S, tx, ask, set: async () => ({ ok: true }), render: () => {} });
+  try { await script({ roots, asks, state, tick: async (ms) => { mock.timers.tick(ms); for (let i = 0; i < 6; i++) await turn(); } }); }
+  finally { page.leave(); mock.timers.reset(); document.visibilityState = 'hidden'; }
+}
+
+test('mind wakes while the page is open: the list is asked again with refresh, and «loading» shows until the list answer arrives', () => live(async ({ roots, asks, state, tick }) => {
+  assert.ok(byId(roots, 'jb-mind-off'));
+  state.jobs = { ok: true, engine: true, mind: true, listed: false, jobs: [] };
+  await tick(3000);
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.list').at(-1), ['jobs.list', { refresh: 'true' }]);
+  assert.equal(byId(roots, 'jb-empty'), undefined);
+  assert.equal(text(byId(roots, 'jb-loading') ?? byId(page_list(roots), 'jb-loading')), tx('jbLoading'));
+  state.jobs = { ok: true, engine: true, mind: true, listed: true, jobs: [] };
+  await tick(3000);
+  assert.equal(text(byId(roots, 'jb-empty')), tx('jbEmpty'));
+}));
+
+function page_list(roots) { return byId(roots, 'jb-list'); }
+
+test('an empty board with her Mind up but no list answer yet is never «no research»', async () => {
+  const { roots } = await draw({ reply: { 'jobs.list': () => ({ ok: true, engine: true, mind: true, listed: false, jobs: [] }) } });
+  assert.equal(byId(roots, 'jb-empty'), undefined);
+  assert.equal(text(byId(roots, 'jb-loading')), tx('jbLoading'));
+});
+
+test('after the Mind wakes the status is asked again once more, not left on «not checked yet»', () => live(async ({ roots, asks, state, tick }) => {
+  const count = () => asks.filter((a) => a[0] === 'hermes.status').length;
+  const before = count();
+  state.jobs = { ok: true, engine: true, mind: true, listed: true, jobs: [] };
+  state.status = { ...STATUS, mind: true, facts: false, check: null };
+  await tick(3000);
+  const afterFlip = count();
+  assert.ok(afterFlip > before);
+  assert.equal(text(byId(roots, 'hm-check')), '');   // no facts yet: unknown, blank
+  state.status = { ...STATUS, facts: true, check: 'ok' };
+  await tick(1500);
+  assert.ok(count() > afterFlip);
+  assert.match(text(byId(roots, 'hm-check')), /✔/);
+}));
+
+test('hermes: no facts from her Mind yet is blank, «not checked yet» only once facts arrived', async () => {
+  const a = await draw({ status: { ...STATUS, facts: false, check: null } });
+  assert.equal(text(byId(a.roots, 'hm-check')), '');
+  const b = await draw({ status: { ...STATUS, facts: true, check: null } });
+  assert.equal(text(byId(b.roots, 'hm-check')), tx('hmCheck_none'));
 });

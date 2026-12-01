@@ -74,6 +74,7 @@ export async function render({ S, tx, ask }) {
     if (!rows.length) {
       // never «none» for «unknown»: with her Mind asleep an empty list says nothing about her jobs
       if (jobs.ok && jobs.engine !== false && jobs.mind === false) kids.push(h('p', { class: 'note', id: 'jb-mind-off', text: tx('jbMindOff') }));
+      else if (jobs.ok && jobs.engine !== false && jobs.mind === true && jobs.listed === false) kids.push(h('p', { class: 'note', id: 'jb-loading', text: tx('jbLoading') }));   // asked, not answered yet: never «none»
       else kids.push(h('p', { class: 'note', id: 'jb-empty', text: jobs.ok && jobs.engine === false ? tx('jbEngineOff') : tx('jbEmpty') }));
     }
     list.replaceChildren(...kids);
@@ -110,7 +111,7 @@ export async function render({ S, tx, ask }) {
       const r = await ask('hermes.key.set', { profile, key });
       result.textContent = r.ok ? tx('hmKeySent') : r.error === 'engine-off' ? tx('hmEngineOff') : tx('hmKeyBad');
       sent[profile] = r.ok;   // «انحفظ» only once the status shows the key (her Mind seals it a moment later)
-      if (r.ok) for (const ms of [600, 2500]) setTimeout(() => { if (myGen === gen) refreshStatus(); }, ms);
+      if (r.ok) for (const ms of [600, 2500, 5000, 9000]) setTimeout(() => { if (myGen === gen) refreshStatus(); }, ms);
     }, { id: `hm-save-${profile}` });
     keyState[profile] = state;
     keyResult[profile] = result;
@@ -155,7 +156,7 @@ export async function render({ S, tx, ask }) {
     // unknown is not «none» / 0: while her Mind sleeps, or the budget is unreadable, the numbers say nothing
     today.textContent = st.ok && !asleep && st.engine !== false && typeof st.used === 'number' ? tx('hmToday', { used: num(st.used), total: num(budgetNow()) }) : '';
     const code = st.ok && st.check ? (CHECKS.has(st.check) ? st.check : 'other') : 'none';
-    check.textContent = asleep || st.engine === false || !st.ok ? '' : tx(`hmCheck_${code}`);
+    check.textContent = asleep || st.engine === false || !st.ok || st.facts === false ? '' : tx(`hmCheck_${code}`);   // no facts yet: unknown, blank
   }
   drawToday();
   const budgetCard = card(
@@ -183,12 +184,22 @@ export async function render({ S, tx, ask }) {
   }
   async function refresh() {
     if (myGen !== gen) return;
-    const next = await ask('jobs.list');
+    let next = await ask('jobs.list');
     if (myGen !== gen) return;
+    const woke = next.ok && jobs.ok && next.mind === true && jobs.mind !== true;
     const flipped = next.ok && jobs.ok && next.mind !== jobs.mind;
+    if (woke) {
+      // her Mind woke while the page is open: its list must be asked for again (it had nothing to send before)
+      const again = await ask('jobs.list', { refresh: 'true' });
+      if (myGen !== gen) return;
+      if (again.ok) next = again;
+    }
     jobs = next;
     drawJobs();
-    if (flipped) await refreshStatus();
+    if (flipped) {
+      await refreshStatus();
+      setTimeout(() => { if (myGen === gen) refreshStatus(); }, 1500);   // she may not have answered yet
+    }
   }
   if (myGen === gen) startPoll('jobs', refresh, 3000);
 

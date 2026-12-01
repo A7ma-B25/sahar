@@ -17,10 +17,20 @@ public sealed class JobBoard
     private readonly List<string> _order = [];   // oldest first
     private readonly Dictionary<string, (JobInfo Info, string? Question)> _jobs = new(StringComparer.Ordinal);
 
+    private volatile bool _listed;
+
+    /// <summary>The Mind's answer to the last «list» arrived whole (its end marker came): an empty board is then «no jobs»;
+    /// before that it is «not told yet».</summary>
+    public bool Listed => _listed;
+
+    /// <summary>A «list» was asked: the answer is awaited. What the board knows stays.</summary>
+    public void ListRequested() => _listed = false;
+
     /// <summary>A <c>job</c> or <c>job-result</c> message. The question rides on a job's first message, on a «list», on the
     /// deeper ack and on a resent result; a plain result's text is her line above the card, never the question.</summary>
     public void Seen(MindMsg m)
     {
+        if (m is { T: "job", Op: "list", JobInfo: null }) { _listed = true; return; }   // the end marker of a list answer
         if (m.JobInfo is not { } info) return;
         bool carriesQuestion = m.T == "job" || m.Op == "resend";
         lock (_gate)

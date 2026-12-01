@@ -236,6 +236,7 @@ internal sealed class ResearchHost : IDisposable
         {
             // Op «list»: for the «شغلي» page's board only — the engine skips its live-job reactions (face, lines, JobWatch) for these
             foreach (var j in _ledger.All()) _send(JobMsg(j, withQuestion: true) with { Op = "list" });
+            _send(new MindMsg { T = "job", Op = "list" });   // the end marker: an empty board is «no jobs» only after this
             ResendReady();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: list waits ({e.GetType().Name})"); }

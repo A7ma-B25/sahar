@@ -149,6 +149,7 @@ internal sealed partial class MindEngine
     {
         _outbox?.Writer.TryComplete();
         _outbox = null;
+        MindStarted();
         var name = "sahar-mind-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
         var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 1 << 16, 1 << 16);
         var psi = new ProcessStartInfo(MindExe) { UseShellExecute = false, CreateNoWindow = true };

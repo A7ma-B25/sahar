@@ -20,4 +20,23 @@ public static class HermesProfiles
         var names = box.Names();
         return names.Contains(KeyName(JobBrain.Online)) || names.Contains(KeyName(JobBrain.Local));
     }
+
+    /// <summary>Task 19 (fix round 2): which profiles have a key, read from the box folder's file names alone (no decryption, no
+    /// Mind). Unlike <c>ISecretBox.Names()</c> it tells «read fine, none saved» (a folder that does not exist yet is that) from
+    /// «could not read» (null): the page shows the second as unknown, never as «no key».</summary>
+    public static (bool Online, bool Local)? KeyPresence(string folder)
+    {
+        try
+        {
+            if (!Directory.Exists(folder))
+            {
+                for (var up = Path.GetDirectoryName(folder); up is not null; up = Path.GetDirectoryName(up))
+                    if (File.Exists(up)) return null;
+                return File.Exists(folder) ? null : (false, false);
+            }
+            var names = Directory.EnumerateFiles(folder, "*.enc").Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.Ordinal);
+            return (names.Contains(KeyName(JobBrain.Online)), names.Contains(KeyName(JobBrain.Local)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
 }

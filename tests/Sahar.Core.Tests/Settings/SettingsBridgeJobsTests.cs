@@ -239,6 +239,24 @@ public sealed class SettingsBridgeJobsTests : IDisposable
     }
 
     [Fact]
+    public async Task List_SaysWhetherHerMindsListAnswerArrived()
+    {
+        _engine.Listed = false;
+        Assert.False((await Ask("""{"id":1,"type":"jobs.list"}""")).GetProperty("listed").GetBoolean());
+        _engine.Listed = true;
+        Assert.True((await Ask("""{"id":2,"type":"jobs.list"}""")).GetProperty("listed").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Status_FactsOnlyOnceTheMindsStatusArrived()
+    {
+        _engine.Status = null;
+        Assert.False((await Ask("""{"id":1,"type":"hermes.status"}""")).GetProperty("facts").GetBoolean());
+        _engine.Status = """{"check":null,"used":0,"keys":{"online":false,"local":false}}""";
+        Assert.True((await Ask("""{"id":2,"type":"hermes.status"}""")).GetProperty("facts").GetBoolean());
+    }
+
+    [Fact]
     public async Task List_MindAsleep_SaysSo_SoTheEmptyListIsNotTaughtAsNoJobs()
     {
         _engine.MindUp = false;
@@ -370,6 +388,7 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         public string? Status = """{"check":null,"used":0,"keys":{"online":false,"local":false}}""";
         public string OpenAnswer = "true";
         public bool MindUp = true;
+        public bool Listed = true;
         public readonly List<(string Name, Dictionary<string, string>? Args)> Calls = [];
         public Task<bool> ReloadAsync(bool askHello = false) { Reloads++; return Task.FromResult(true); }
         public Task<(bool Ok, string? Reason)> TryShortcutAsync(string value) => Task.FromResult((true, (string?)null));
@@ -383,7 +402,7 @@ public sealed class SettingsBridgeJobsTests : IDisposable
             static string J(string s) => Convert.ToBase64String(Encoding.UTF8.GetBytes(s));
             IReadOnlyDictionary<string, string> r = name switch
             {
-                "jobs-list" => new Dictionary<string, string> { ["json64"] = J(Jobs), ["mind"] = MindUp ? "true" : "false" },
+                "jobs-list" => new Dictionary<string, string> { ["json64"] = J(Jobs), ["mind"] = MindUp ? "true" : "false", ["listed"] = Listed ? "true" : "false" },
                 "hermes-status" => new Dictionary<string, string> { ["json64"] = J(Status ?? "null"), ["mind"] = MindUp ? "true" : "false" },
                 "jobs-op" => new Dictionary<string, string> { ["ok"] = args!["op"] == "open" ? OpenAnswer : "true" },
                 _ => new Dictionary<string, string> { ["ok"] = "true" },
