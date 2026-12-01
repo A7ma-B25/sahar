@@ -32,13 +32,14 @@ public sealed class JobRunnerTests : IDisposable
     private bool _bigLoads = true;
     private int _bigLoadCalls;
     private readonly List<Job> _changes = [];
+    private readonly CountingBox _box;
     private readonly JobLedger _ledger;
     private readonly JobBudget _budget;
     private readonly JobRunner _runner;
 
     public JobRunnerTests()
     {
-        var box = new SecretBox(Path.Combine(_dir, DataEraser.JobsFolder), new TestKeyWrap());
+        var box = _box = new CountingBox(new SecretBox(Path.Combine(_dir, DataEraser.JobsFolder), new TestKeyWrap()));
         _ledger = new JobLedger(box, () => _now);
         _budget = new JobBudget(box, () => _now, () => 25);
         _online.Clock = () => _now;
@@ -284,6 +285,145 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(["r1"], _online.Stopped);
     }
 
+    [Fact(Timeout = 20_000)]
+    public async Task KillSwitch_FlipsMidRun_StopsRun()
+    {
+        _online.Script = (_, _) => [Started("web_search", "d1"), FakeHermes.HookEv, FakeHermes.Hang];
+        _online.Hook = () => _killed = true;            // he turns Hermes off while it works
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Stopped, job.State);
+        Assert.Equal("killed", job.Error);
+        Assert.Equal(["r1"], _online.Stopped);
+        Assert.Equal(25 - 1, _budget.Left);
+    }
+
+    [Fact]
+    public async Task KillSwitch_OffBetweenCheckAndStart_NothingStarts()
+    {
+        _online.OnTools = () => _killed = true;          // after the fixed check began, before the reservation and the start
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Queued, job.State);
+        Assert.Equal("killed", job.Error);
+        Assert.Empty(_online.Starts);
+        Assert.Equal(25, _budget.Left);                  // no reservation left behind
+        Assert.Equal(0, job.Reserved);
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task StreamDrop_MidRun_StillWatched()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [Started("web_search", "d1"), Completed("web_search"), FakeHermes.Drop];
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);         // the status after the drop carried it on: never left Running unwatched
+        Assert.Equal(1, job.Steps);
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task TwelfthStep_Stops_ThenFinishRun()
+    {
+        _online.Outputs.Add("");
+        _online.Outputs.Add(GoodReport);
+        _online.Advance = d => _now += d;
+        _online.Script = (run, _) => run == "r1"
+            ? [.. Enumerable.Range(0, 13).SelectMany(i => new[] { Started("web_search", "q" + i), Completed("web_search"), FakeHermes.Jump(TimeSpan.FromSeconds(10)) }), FakeHermes.Hang]
+            : [Done];
+
+        var job = await RunNew(minutes: 20);
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal(12, job.Steps);                     // the 12-step cap in code, not only the profile's max_turns
+        Assert.Equal(["r1"], _online.Stopped);
+        Assert.Equal(ResearchReport.FinishPrompt, _online.Starts[1].Input);
+        Assert.Equal(12, job.Used);
+    }
+
+    [Fact]
+    public void Stop_QueuedHoldingAReservation_ReleasesIt()
+    {
+        var job = _ledger.Add("research", "سؤال", 10);
+        Assert.True(_budget.TryReserve(job.Id));
+        _ledger.Move(job.Id, JobState.Running, j => j with { Brain = JobBrain.Online, Reserved = JobBudget.Reserve, SessionId = "s" });
+        _ledger.Move(job.Id, JobState.Queued, j => j with { Error = "down" });   // Hermes went down before the run id came
+
+        _runner.Stop(job.Id);
+
+        var after = _ledger.Get(job.Id)!;
+        Assert.Equal(JobState.Stopped, after.State);
+        Assert.Equal(0, after.Reserved);
+        Assert.Equal(25 - 1, _budget.Left);              // settled (1, it may have started), not 12 kept open
+    }
+
+    [Fact]
+    public void KillSwitch_CorruptOrUnreadableSettings_Off()
+    {
+        var path = Path.Combine(_dir, "settings.json");
+        Assert.False(KillSwitch.Off(path));             // missing = a fresh install: on
+        File.WriteAllText(path, "{ not json");
+        Assert.True(KillSwitch.Off(path));              // bad JSON = unreadable = off
+        File.WriteAllText(path, "{\"hermesEnabled\": false}");
+        Assert.True(KillSwitch.Off(path));
+        File.WriteAllText(path, "{\"hermesEnabled\": true}");
+        Assert.False(KillSwitch.Off(path));
+    }
+
+    [Fact]
+    public async Task Quota_OnThirdAttempt_PausesNotFails()
+    {
+        var job = _ledger.Add("research", "سؤال", 10);
+        _ledger.Move(job.Id, JobState.Running, j => j with { Attempt = 3 });
+        _online.StartError = new HermesQuota();
+
+        var after = await _runner.RunAsync(job.Id, CancellationToken.None);
+
+        Assert.Equal(JobState.PausedQuota, after.State);   // a spent quota is not one of the 3 tries
+        Assert.Equal("quota", after.Error);
+    }
+
+    [Fact]
+    public async Task PausedQuota_Requeued_WhenTheDayTurns()
+    {
+        _online.StartError = new HermesQuota();
+        var job = await RunNew();
+        Assert.Equal(JobState.PausedQuota, job.State);
+
+        await _runner.ResumeAsync(CancellationToken.None);   // the same UTC day: it stays paused
+        Assert.Equal(JobState.PausedQuota, _ledger.Get(job.Id)!.State);
+
+        _now = _now.AddDays(1);                              // 00:00 UTC passed (03:00 Damascus)
+        _online.StartError = null;
+        _online.Outputs.Add("");
+        _online.Outputs.Add(GoodReport);
+        await _runner.ResumeAsync(CancellationToken.None);
+
+        Assert.Equal(JobState.Ready, _ledger.Get(job.Id)!.State);
+    }
+
+    [Fact]
+    public async Task HermesDown_WhileQueued_QuietPerKick()
+    {
+        _online.Health = "down";
+        var job = await RunNew();
+        Assert.Equal("down", job.Error);
+        var writes = _box.JobWrites;
+        int changes;
+        lock (_changes) changes = _changes.Count;
+
+        await _runner.ResumeAsync(CancellationToken.None);
+        await _runner.ResumeAsync(CancellationToken.None);
+
+        Assert.Equal(writes, _box.JobWrites);           // no ledger write per kick
+        lock (_changes) Assert.Equal(changes, _changes.Count);   // no job message per kick
+        Assert.Equal(3, _online.HealthCalls);           // one cheap probe per kick
+        Assert.Equal(JobState.Queued, _ledger.Get(job.Id)!.State);
+    }
+
     [Fact]
     public async Task Quota_NoBig_PausedQuota()
     {
@@ -442,6 +582,8 @@ public sealed class JobRunnerTests : IDisposable
     private sealed class FakeHermes : IHermes
     {
         public static readonly HermesEvent Hang = new("test.hang", null, null);
+        public static readonly HermesEvent HookEv = new("test.hook", null, null);
+        public static readonly HermesEvent Drop = new("test.drop", null, null);
         public static HermesEvent Jump(TimeSpan d) => new("test.advance", d.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture), null);
 
         public string Health = "ok";
@@ -461,7 +603,8 @@ public sealed class JobRunnerTests : IDisposable
         private readonly Dictionary<string, int> _listens = [];
 
         public Task<string> HealthAsync(CancellationToken ct) { HealthCalls++; return Task.FromResult(Health); }
-        public Task<IReadOnlyList<string>> ToolsAsync(CancellationToken ct) => Task.FromResult(Tools);
+        public Action? OnTools, Hook;
+        public Task<IReadOnlyList<string>> ToolsAsync(CancellationToken ct) { OnTools?.Invoke(); return Task.FromResult(Tools); }
         public Task<bool> RunsSupportedAsync(CancellationToken ct) => Task.FromResult(true);
 
         public Task<string> StartAsync(string input, string instructions, string? sessionId, string idempotencyKey, CancellationToken ct)
@@ -499,6 +642,8 @@ public sealed class JobRunnerTests : IDisposable
                 ct.ThrowIfCancellationRequested();
                 if (ev.Type == "test.advance") { Advance?.Invoke(TimeSpan.FromSeconds(double.Parse(ev.Tool!, System.Globalization.CultureInfo.InvariantCulture))); continue; }
                 if (ev.Type == "test.hang") { await Task.Delay(Timeout.Infinite, ct); yield break; }
+                if (ev.Type == "test.hook") { Hook?.Invoke(); continue; }
+                if (ev.Type == "test.drop") throw new IOException("the stream dropped");
                 Interlocked.Increment(ref Consumed);
                 yield return ev;
                 await Task.Yield();
@@ -507,5 +652,20 @@ public sealed class JobRunnerTests : IDisposable
 
         public Task StopAsync(string runId, CancellationToken ct) { lock (Starts) Stopped.Add(runId); return Task.CompletedTask; }
         public Task DenyAsync(string runId, HermesControl control, CancellationToken ct) { lock (Starts) Denied.Add((runId, control)); return Task.CompletedTask; }
+    }
+
+    /// <summary>Counts the job records written (a quiet wait writes none).</summary>
+    private sealed class CountingBox(ISecretBox inner) : ISecretBox
+    {
+        public int JobWrites;
+        public byte[]? Read(string name) => inner.Read(name);
+        public bool TryRead(string name, out byte[]? data) => inner.TryRead(name, out data);
+        public void Write(string name, ReadOnlySpan<byte> data)
+        {
+            if (name.StartsWith(JobLedger.Prefix, StringComparison.Ordinal)) Interlocked.Increment(ref JobWrites);
+            inner.Write(name, data);
+        }
+        public void Delete(string name) => inner.Delete(name);
+        public IReadOnlyList<string> Names() => inner.Names();
     }
 }

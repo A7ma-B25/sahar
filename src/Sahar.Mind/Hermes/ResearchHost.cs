@@ -123,17 +123,24 @@ internal sealed class ResearchHost : IDisposable
     {
         try
         {
-            foreach (var j in _ledger.All()) _send(JobMsg(j));
+            foreach (var j in _ledger.All()) _send(JobMsg(j, withQuestion: true));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: list waits ({e.GetType().Name})"); }
     }
 
-    private static MindMsg JobMsg(Job j) => new() { T = "job", Id = j.Id, JobInfo = JobInfo.From(j), Text = j.Goal };
+    /// <summary>Review ruling 9: his question rides along only on a job's first message and on «list», not on every step.</summary>
+    private static MindMsg JobMsg(Job j, bool withQuestion) =>
+        new() { T = "job", Id = j.Id, JobInfo = JobInfo.From(j), Text = withQuestion ? j.Goal : null };
+
+    private readonly HashSet<string> _named = [];
 
     private void Changed(Job j)
     {
-        _used();
-        _send(JobMsg(j));
+        // her brain stays up only while a run (or the check of its pages) is live, never for a job waiting on Hermes
+        if (j.State == JobState.Verifying || j.State == JobState.Running && j.RunId is not null) _used();
+        bool first;
+        lock (_named) first = _named.Add(j.Id);
+        _send(JobMsg(j, withQuestion: first));
         if (j.State is not (JobState.Ready or JobState.Failed or JobState.Stopped or JobState.PausedQuota)) return;
         _send(new MindMsg
         {
@@ -143,13 +150,9 @@ internal sealed class ResearchHost : IDisposable
         });
     }
 
-    /// <summary>The kill switch, read from the settings file each time; a file that cannot be read counts as off (spec §10:
-    /// a safety control fails closed). A missing file is a fresh install: on, the default.</summary>
-    private static bool Killed()
-    {
-        try { return !SettingsStore.Load(SettingsStore.DefaultPath).HermesEnabled; }
-        catch (Exception) { return true; }
-    }
+    /// <summary>The kill switch, read from the settings file each time; a file that cannot be read or holds bad JSON counts as
+    /// off (spec §10: a safety control fails closed). A missing file is a fresh install: on, the default.</summary>
+    private static bool Killed() => KillSwitch.Off(SettingsStore.DefaultPath);
 
     private IHermes Client(JobBrain brain) =>
         new HermesClient(_http, HermesProfiles.Gateway, HermesProfiles.Of(brain), Key(brain) ?? "");
@@ -187,15 +190,15 @@ internal sealed class ResearchHost : IDisposable
         await _bigGate.WaitAsync(ct);
         try
         {
-            if (HerBrainIsBig)
+            if (HerBrainIsBig && _runtime is RuntimeHost mine)
             {
-                await _runtime.WarmAsync(ct);
-                return _runtime.Loaded && HerBrainIsBig;
+                await mine.WarmAsync(ct);
+                if (ServesBig(mine)) return true;   // what the running server really loaded, not only the registry's choice
             }
             _research ??= new RuntimeHost(_registry, _settings) { Model = () => _registry.Find(ModelCatalog.BigId) };
             await _research.WarmAsync(ct);
             MindLog.Write("jobs: research big brain loaded");
-            return _research.Loaded;
+            return ServesBig(_research);
         }
         catch (MindRuntimeException e) { MindLog.Write($"jobs: big brain not loaded ({e.Code})"); return false; }
         finally { _bigGate.Release(); }
@@ -240,13 +243,15 @@ internal sealed class ResearchHost : IDisposable
         }
     }
 
-    /// <summary>The big tier only (Task 16 ruling): her own server while she runs the big model, else the research-only
-    /// big runtime while it runs; null = 503.</summary>
+    /// <summary>The big tier only (Task 16 ruling, review 2): the server whose loaded model is verifiably the big one — hers, else
+    /// the research-only runtime; during a switch or an unload, «not verifiably big» = null = 503.</summary>
     private (Uri Endpoint, string Key)? BigTarget(RuntimeHost mine)
     {
-        if (HerBrainIsBig && mine.CurrentEndpoint is { } e && mine.CurrentKey is { } k) return (e, k);
-        return _research is { CurrentEndpoint: { } re, CurrentKey: { } rk } ? (re, rk) : null;
+        if (mine.Serving is { ModelId: ModelCatalog.BigId } m) return (m.Endpoint, m.Key);
+        return _research?.Serving is { ModelId: ModelCatalog.BigId } r ? (r.Endpoint, r.Key) : null;
     }
+
+    private static bool ServesBig(RuntimeHost r) => r.Serving is { ModelId: ModelCatalog.BigId };
 
     // ---- the pump ----
 
@@ -272,18 +277,21 @@ internal sealed class ResearchHost : IDisposable
         }
     }
 
-    /// <summary>A job waiting on Hermes (down, the switch off, left running) is tried again every 2 minutes — one health
-    /// call, never a retry storm.</summary>
+    /// <summary>A job waiting on Hermes (down, left running) is tried again every 2 minutes — one health call, nothing written or
+    /// sent while it stays down; a paused one is requeued by the runner once the budget day turned (review ruling 8).</summary>
     private async Task WaitingLoopAsync()
     {
         while (!_quit.IsCancellationRequested)
         {
             try { await Task.Delay(WaitingEvery, _quit.Token); }
             catch (OperationCanceledException) { return; }
-            if (Busy || Killed()) continue;
+            if (Busy) continue;   // the running flow watches the switch itself (1 s)
             try
             {
-                if (_ledger.All().Any(j => j.State is JobState.Queued or JobState.Running or JobState.Verifying)) Kick();
+                var jobs = _ledger.All();
+                // the switch off: only a run left running (Hermes was away) is kicked — the flow then stops it there
+                if (Killed() ? jobs.Any(j => j.State == JobState.Running && j.RunId is not null)
+                    : jobs.Any(j => j.State is JobState.Queued or JobState.Running or JobState.Verifying or JobState.PausedQuota)) Kick();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }

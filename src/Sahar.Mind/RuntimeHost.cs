@@ -21,8 +21,10 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
 {
     private Process? _server;
     private OpenAiClient? _client;
-    private Uri? _endpoint;   // 0.27 the running llama-server's address and key, for the loopback relay (Task 16/17)
-    private string? _key;
+    // 0.27 the running llama-server's address, key and the model it really loaded, for the loopback relay (Task 16/17):
+    // one immutable record, written once ready and cleared first on unload, so a reader never mixes two servers.
+    private Seat? _seat;
+    private sealed record Seat(Uri Endpoint, string Key, string ModelId);
     private RuntimeReady? _ready;
     private int _vramMB;
     private int _bufferMB;   // llama.cpp's "buffer size" lines (hidden at b12207's default verbosity)
@@ -33,10 +35,16 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
     public bool Loaded => _server is { HasExited: false } && _ready is not null;
     public ILlm Llm => _client ?? throw new MindRuntimeException("model-missing");
     public RuntimeReady? Ready => Loaded ? _ready : null;
-    /// <summary>0.27 §7.1: where the running llama-server listens (loopback, random port); null while none runs. Never logged.</summary>
-    public Uri? CurrentEndpoint => Loaded ? _endpoint : null;
-    /// <summary>0.27 §7.1: the running llama-server's api key; null while none runs. Never logged.</summary>
-    public string? CurrentKey => Loaded ? _key : null;
+    /// <summary>0.27 review: the running server as one snapshot — its address, key and the id of the model it actually loaded
+    /// (not the registry's choice, which may already have moved on); null while none runs. Never logged.</summary>
+    public (Uri Endpoint, string Key, string ModelId)? Serving
+    {
+        get
+        {
+            var seat = Volatile.Read(ref _seat);
+            return seat is not null && Loaded ? (seat.Endpoint, seat.Key, seat.ModelId) : null;
+        }
+    }
     public int ServerPid => _server is { HasExited: false } s ? s.Id : 0;
     /// <summary>0.19 review: the big brain fell back to the small one (her runner is made again: the small budget).</summary>
     public Action? FellBack { get; set; }
@@ -162,8 +170,7 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
             await Task.Delay(250, ct);
         }
         _client = client;
-        _endpoint = new Uri($"http://127.0.0.1:{port}/");
-        _key = key;
+        Volatile.Write(ref _seat, new Seat(new Uri($"http://127.0.0.1:{port}/"), key, model.Id));
         Vision = projector is not null;
         int ram = 0;
         try { p.Refresh(); ram = (int)(p.WorkingSet64 / (1024 * 1024)); } catch (Exception) { }
@@ -249,8 +256,7 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
         var p = _server;
         _server = null;
         _client = null;
-        _endpoint = null;
-        _key = null;
+        Volatile.Write(ref _seat, null);
         _ready = null;
         Vision = false;
         if (p is null) return;
