@@ -38,7 +38,10 @@ internal sealed class ResearchHost : IDisposable
     // Task 15 ruling: the production handler dials only vetted public addresses (DNS-rebinding safe).
     private readonly PageFetcher _pages = new(PageFetcher.CreateHandler(PageFetcher.SystemResolve), PageFetcher.SystemResolve);
     private readonly JobLedger _ledger;
+    private readonly JobBudget _budget;
     private readonly JobRunner _runner;
+    /// <summary>Spec §11: her line above the card gets this long, a load of her brain included; then the fixed words.</summary>
+    private static readonly TimeSpan LineLimit = TimeSpan.FromSeconds(60);
     private readonly CancellationTokenSource _quit = new();
     private readonly object _gate = new();
     private Task _pump = Task.CompletedTask;
@@ -57,12 +60,26 @@ internal sealed class ResearchHost : IDisposable
         _used = used;
         var box = MindParts.SecretBox(MindPaths.Jobs);
         _ledger = new JobLedger(box, () => DateTimeOffset.UtcNow);
-        var budget = new JobBudget(box, () => DateTimeOffset.UtcNow, () => Math.Clamp(settings().HermesDailyBudget, 5, 50));
+        var budget = _budget = new JobBudget(box, () => DateTimeOffset.UtcNow, () => Math.Clamp(settings().HermesDailyBudget, 5, 50));
         _runner = new JobRunner(_ledger, budget, Client, _pages.TextAsync, () => KillSwitch.Killed(SettingsStore.DefaultPath), BigReady, LoadBigAsync, Changed, () => DateTimeOffset.UtcNow)
         {
             Log = MindLog.Write,
             ReleaseBigModel = ReleaseBigAsync,
         };
+    }
+
+    /// <summary>Who she talks to and in which language (from «hello»), for her line above the card.</summary>
+    public Func<(MindAddress Who, bool English)> Voice { get; init; } = () => (new MindAddress(Gender.Unknown, null), false);
+
+    /// <summary>Spec §7: a new job would not start today — too little online quota left (or a 429 today) and her big brain
+    /// cannot take it. research.start then says «حطّيت سؤالك بالدور» (she asks about tomorrow next), not «بخبرك لما تخلص».</summary>
+    public bool QuotaShort
+    {
+        get
+        {
+            try { return (_budget.Left < JobBudget.Reserve || _budget.QuotaHitToday) && !BigReady(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        }
     }
 
     /// <summary>A job is being worked on (her brain stays up and loaded under it).</summary>
@@ -151,12 +168,42 @@ internal sealed class ResearchHost : IDisposable
         lock (_named) first = _named.Add(j.Id);
         _send(JobMsg(j, withQuestion: first));
         if (j.State is not (JobState.Ready or JobState.Failed or JobState.Stopped or JobState.PausedQuota)) return;
+        if (j.State == JobState.Ready && j.Verified is { } verified) { _ = ReadyAsync(j, verified); return; }
         _send(new MindMsg
         {
             T = "job-result", Id = j.Id, JobInfo = JobInfo.From(j),
             Data = j.State == JobState.Ready && j.Verified is { } v ? JobWire.Result(v) : null,
             Text = j.State == JobState.Failed ? j.Raw : null,
         });
+    }
+
+    /// <summary>Ready: the card goes with her one line above it (spec §11, <see cref="ResearchLine"/>) in <c>Text</c> — written by
+    /// her local brain from the verified options, else the fixed words. Never logged (the log says hers / fixed and the ms).</summary>
+    private async Task ReadyAsync(Job j, VerifiedReport v)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        string line;
+        try { line = await HerLineAsync(v); }
+        catch (Exception) { line = ResearchLine.Fallback(v); }
+        MindLog.Write($"jobs: {j.Id} line {(line == ResearchLine.Fallback(v) ? "fixed" : "hers")} {sw.ElapsedMilliseconds}ms");
+        _send(new MindMsg { T = "job-result", Id = j.Id, JobInfo = JobInfo.From(j), Data = JobWire.Result(v), Text = line });
+    }
+
+    private async Task<string> HerLineAsync(VerifiedReport v)
+    {
+        if (!v.Options.Any(o => o.Confirmed) || !_settings().MindEnabled) return ResearchLine.Fallback(v);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_quit.Token);
+        cts.CancelAfter(LineLimit);
+        _used();
+        if (!_runtime.Loaded) await _runtime.WarmAsync(cts.Token);   // her own brain (the research-only big one is gone by now)
+        var (who, english) = Voice();
+        return await ResearchLine.WriteAsync(new HerLlm(_runtime), v, who, english, LineLimit, cts.Token);
+    }
+
+    /// <summary>Her runtime's model, looked up per call (its port changes after an unload).</summary>
+    private sealed class HerLlm(IMindRuntime runtime) : ILlm
+    {
+        public Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct) => runtime.Llm.CompleteAsync(request, partial, ct);
     }
 
     /// <summary>The kill switch, read from the settings file each time; a file that cannot be read or holds bad JSON counts as

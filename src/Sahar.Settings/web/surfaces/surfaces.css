@@ -216,6 +216,7 @@ header .brainchip.online{background:var(--soft);color:var(--softInk)}
 .research .row2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px}
 .research .row2 .pri,.research .row2 .sec{height:32px;padding:0 12px;border-radius:10px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500}
 .research .rwhy{font-size:13px}
+.research .receipt{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--t2)}
 .mediacard{align-self:flex-start;width:84%;box-sizing:border-box;padding:8px;border-radius:16px;background:var(--menu);display:flex;flex-direction:column;gap:8px;margin-bottom:2px}
 .mediacard .pic{display:block;width:100%;height:auto;max-height:300px;object-fit:contain;border-radius:10px;background:var(--bg)}
 .mediacard .row2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

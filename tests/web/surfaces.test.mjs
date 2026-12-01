@@ -282,3 +282,22 @@ test('research card: after his choice no more «اختار هاد», the choice 
   assert.match(rs, /Hermes said \*\*this\*\*/);
   assert.equal(find(raw, (n) => n.attrs['data-id'] === 'save-m5'), null);
 });
+
+// 0.27 pre-review 3a (spec §7): the «بكرا؟» question card — «إي بكرا» / «لأ», then his answer as a receipt.
+test('research card: the quota question has its two buttons, then shows his answer', () => {
+  const events = [];
+  const base = researchMsg().research;
+  const ask = { text: 'ما ضل حصة كافية اليوم. بدك ياها بكرا الصبح (بعد 03:00)؟', yes: 'إي بكرا', no: 'لأ' };
+  const m = { id: 'm6', kind: 'research', text: ask.text, research: { ...base, options: [], why: undefined, gaps: [], ask } };
+  const t = chatView(toolThread([m]), {}, (k, v) => events.push([k, v]));
+  assert.match(text(t), /بعد 03:00/);
+  find(t, (n) => n.attrs['data-id'] === 'tomorrow-m6').attrs.on.click();
+  find(t, (n) => n.attrs['data-id'] === 'no-m6').attrs.on.click();
+  assert.deepEqual(events, [['research', 'm6:tomorrow:-'], ['research', 'm6:no:-']]);
+  assert.match(text(find(t, (n) => n.attrs['data-id'] === 'tomorrow-m6')), /إي بكرا/);
+  assert.equal(find(t, (n) => n.attrs['data-id'] === 'save-m6'), null);
+
+  const done = chatView(toolThread([{ ...m, research: { ...m.research, ask: { ...ask, answer: 'tomorrow', answerText: 'تمام، ببلّش فيها بكرا الصبح.' } } }]), {}, noop);
+  assert.equal(find(done, (n) => n.attrs['data-id'] === 'tomorrow-m6'), null);
+  assert.match(text(done), /ببلّش فيها بكرا/);
+});

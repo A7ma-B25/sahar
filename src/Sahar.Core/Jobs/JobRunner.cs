@@ -253,7 +253,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         if (await GateAsync(job) is { } gated) return gated;
         var brain = job.Reserved > 0 && job.Brain is { } held ? held   // an attempt it already holds (Hermes went down before the run id came)
             : BrainChooser.Choose(budget.Left, budget.QuotaHitToday, bigModelReady(), ramGuardOk: true);
-        if (brain is not { } b) return await ParkAsync(job, JobState.PausedQuota, "quota");
+        // spec §7: a 429 today = «quota» (the §7 line); only too little left = «quota-short» (she asks «بكرا؟»)
+        if (brain is not { } b) return await ParkAsync(job, JobState.PausedQuota, budget.QuotaHitToday ? "quota" : "quota-short");
         var h = hermes(b);
 
         // the fixed check (spec §6), by code the agent cannot edit (lesson 15-08)
@@ -273,7 +274,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         // the 0.18 guard passed (chooser) but the load failed: «بكرا» like §7 case 3, with its own code so she can say why
         if (b == JobBrain.Local && !await LoadBigAsync(ct)) return await ParkAsync(job, JobState.PausedQuota, "local-failed");
         if (await GateAsync(job) is { } beforeReserve) return beforeReserve;
-        if (b == JobBrain.Online && !budget.TryReserve(job.Id)) return await ParkAsync(job, JobState.PausedQuota, "quota");
+        if (b == JobBrain.Online && !budget.TryReserve(job.Id)) return await ParkAsync(job, JobState.PausedQuota, budget.QuotaHitToday ? "quota" : "quota-short");
         // Reserved marks the attempt's 12 as held (online: in the budget; local: counted only, spec §7.1) until settled once
         job = await MoveAsync(job, JobState.Running, j => j with
         {

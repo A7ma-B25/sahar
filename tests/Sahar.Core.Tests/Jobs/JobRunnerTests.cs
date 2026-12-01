@@ -526,6 +526,25 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(ResearchReport.FinishPrompt, Assert.Single(_online.Starts).Input);
     }
 
+    /// <summary>Task 18 pre-review ruling 3a (spec §7): too little left at the start and no local brain = «quota-short» (she asks
+    /// «بكرا؟»), told apart from a 429 inside the run («quota», the §7 line).</summary>
+    [Fact]
+    public async Task ShortBudget_AtStart_PausedQuotaShort()
+    {
+        _bigReady = false;
+        Assert.True(_budget.TryReserve("other-1"));
+        _budget.Settle("other-1", 11);                    // 12 used: 13 left
+        Assert.True(_budget.TryReserve("other-2"));
+        _budget.Settle("other-2", 11);                    // 24 used: 1 left
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.PausedQuota, job.State);
+        Assert.Equal("quota-short", job.Error);
+        Assert.Empty(_online.Starts);
+        Assert.False(_budget.QuotaHitToday);
+    }
+
     [Fact]
     public async Task Quota_NoBig_PausedQuota()
     {

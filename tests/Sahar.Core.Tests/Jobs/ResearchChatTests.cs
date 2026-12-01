@@ -287,9 +287,9 @@ public sealed class ResearchChatTests
         Assert.True(rawFailed.Card);   // spec §5.3: the raw text, marked «ما قدرت اتأكد»
         Assert.Equal(ToolTemplates.ResearchFailed("bad-report"), rawFailed.Line);
 
-        var paused = w.Ended(Info("paused-quota", error: "quota"), report: false, raw: false);
-        Assert.Equal((ToolTemplates.ResearchPaused, (string?)null), (paused.Line, paused.Heart));
-        Assert.Equal(ToolTemplates.ResearchLocalFailed, w.Ended(Info("paused-quota", error: "local-failed"), false, false).Line);
+        var paused = w.Ended(Info("paused-quota", error: "quota"), report: false, raw: false);   // ruling 3a: asked as a card
+        Assert.Equal((ToolTemplates.ResearchPaused, (string?)null, true), (paused.Ask, paused.Heart, paused.Card));
+        Assert.Equal(ToolTemplates.ResearchLocalFailed, w.Ended(Info("paused-quota", error: "local-failed"), false, false).Ask);
 
         var stopped = w.Ended(Info("stopped"), report: false, raw: false);
         Assert.Equal((ToolTemplates.ResearchStopped, WorkState.Stopped, (string?)null), (stopped.Line, stopped.Face, stopped.Heart));

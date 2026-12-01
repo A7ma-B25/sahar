@@ -6,7 +6,8 @@ namespace Sahar.Core.Jobs;
 /// <summary>What the engine does for a job message: her line in the chat (<see cref="Line"/>, fixed words), a heart event
 /// (<see cref="Heart"/>), her work face (<see cref="Face"/>), the result card (<see cref="Card"/>), and «خلصت البحث» through
 /// the initiative gate (<see cref="Speak"/>).</summary>
-public sealed record JobReaction(string? Line = null, string? Heart = null, WorkState? Face = null, bool Card = false, bool Speak = false)
+/// <see cref="Ask"/>: the spec §7 «بكرا؟» question, shown as a card with «إي بكرا» / «لأ».
+public sealed record JobReaction(string? Line = null, string? Heart = null, WorkState? Face = null, bool Card = false, bool Speak = false, string? Ask = null)
 {
     public static readonly JobReaction None = new();
 }
@@ -16,7 +17,7 @@ public sealed record JobReaction(string? Line = null, string? Heart = null, Work
 /// runs, the long face after <see cref="LongAfter"/>, the local-brain line the first time a job turns local («بتقلّه دايماً، ما
 /// بتبدّل بالسر»), the «Hermes is down» line once, and at the end the fixed words and the heart event for the state: ready →
 /// the card and «خلصت البحث» (pride when verified), failed → «فشلت لأنو…» (a small disappointment; the raw text as a card when
-/// the report was unreadable), paused-quota → «بكرا», stopped → «وقّفت البحث». Keeps his question (from the job's first message)
+/// the report was unreadable), paused-quota → the «بكرا؟» question card, stopped → «وقّفت البحث». Keeps his question (from the job's first message)
 /// in memory only, for «احفظ التقرير». Heart events: <see cref="Start"/>, <see cref="Confirmed"/>, <see cref="Failed"/>,
 /// <see cref="Decided"/>. Pure (the caller passes the clock).
 /// </summary>
@@ -68,7 +69,10 @@ public sealed class JobWatch
             // a report that did not arrive readable: she still says it ended, never silently
             "ready" => new JobReaction(report ? null : ToolTemplates.ResearchUnverified, j.Confirmed > 0 ? Confirmed : null, WorkState.Done, Card: report, Speak: report),
             "failed" => new JobReaction(ToolTemplates.ResearchFailed(j.Error), Failed, WorkState.Stopped, Card: raw),
-            "paused-quota" => new JobReaction(j.Error == "local-failed" ? ToolTemplates.ResearchLocalFailed : ToolTemplates.ResearchPaused, Face: WorkState.Stopped),
+            // spec §7: she asks «بكرا؟» («إي بكرا» keeps it paused, «لأ» stops it); an unknown code still tells the §7 line
+            "paused-quota" => ToolTemplates.ResearchQuotaAsk(j.Error) is { } ask
+                ? new JobReaction(Face: WorkState.Stopped, Card: true, Ask: ask)
+                : new JobReaction(ToolTemplates.ResearchPaused, Face: WorkState.Stopped),
             "stopped" => new JobReaction(ToolTemplates.ResearchStopped, Face: WorkState.Stopped),
             _ => JobReaction.None,
         };

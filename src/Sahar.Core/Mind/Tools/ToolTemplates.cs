@@ -114,11 +114,28 @@ public static class ToolTemplates
     /// <summary>«احفظ التقرير»: the folder only, never the file's name.</summary>
     public const string ResearchSaved = "حفظت التقرير بمجلد «بحث» بالمستندات 📄";
 
+    /// <summary>Spec §7: too little of today's online quota left at the start, and her local brain cannot take it: she asks.</summary>
+    public const string ResearchQuotaShort = "ما ضل حصة كافية اليوم. بدك ياها بكرا الصبح (بعد 03:00)؟";
+    /// <summary>Spec §7's two answers. «إي بكرا» keeps the job paused (it starts again when the day turns); «لأ» stops it.</summary>
+    public const string ResearchTomorrow = "إي بكرا", ResearchNotTomorrow = "لأ";
+    public const string ResearchTomorrowOk = "تمام، ببلّش فيها بكرا الصبح.";
+    /// <summary>research.start when the quota is already short: no «بخبرك لما تخلص» (she asks about tomorrow next).</summary>
+    public const string ResearchQueued = "حطّيت سؤالك بالدور 🔎";
+
+    /// <summary>The «بكرا؟» question for a paused job's code (spec §7, §7.1); null for any other code.</summary>
+    public static string? ResearchQuotaAsk(string? code) => code switch
+    {
+        "quota-short" => ResearchQuotaShort,
+        "quota" => ResearchPaused,
+        "local-failed" => ResearchLocalFailed,
+        _ => null,
+    };
+
     /// <summary>«فشلت لأنو…» with the reason in her words (job error codes only; Hermes' own words never).</summary>
     public static string ResearchFailed(string? code) => "فشلت لأنو " + (code switch
     {
         "loop" or "velocity" => "علقت بحلقة",
-        "quota" => "خلصت حصة اليوم",
+        "quota" or "quota-short" => "خلصت حصة اليوم",
         "down" => "هيرمز مو شغّال",
         "key-bad" => "مفتاح هيرمز مو مزبوط",
         "missing-profile" => "ملف البحث مو موجود عند هيرمز",

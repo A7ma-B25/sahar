@@ -14,7 +14,8 @@ namespace Sahar.Engine.Mind;
 /// <summary>
 /// 0.27 Jarvis, her side of research (spec §1, §5.5, §7.1, §10–§12): what she does as the Mind reports a job (<c>job</c>,
 /// <c>job-result</c>; the decisions are <see cref="JobWatch"/>'s). Her searching face while it runs (long after 3 minutes), her
-/// fixed lines in his latest conversation (the local brain, Hermes down, «بكرا», «فشلت لأنو…»), the result card, the heart's
+/// fixed lines in his latest conversation (the local brain, Hermes down, «فشلت لأنو…»), the spec §7 «بكرا؟» card («إي بكرا» keeps
+/// the job paused, «لأ» stops it), the result card under her one line (spec §11, written in the Mind), the heart's
 /// job events, and «خلصت البحث» in her bubble and aloud when the initiative gate's moment allows — kept until it does (or he
 /// opens the chat). The card's buttons: «اختار هاد» (the decide op, the action log with ids only, relief), «ابحثي أعمق بهاد»
 /// (the deeper op), «احفظ التقرير» (<see cref="Surfaces.ResearchCard.Save"/>), «افتح المصدر» (the web.open rule: https only).
@@ -63,14 +64,19 @@ internal sealed partial class MindEngine
         if (m.JobInfo is not { } j) return;
         var report = j.State == "ready" ? JobWire.ResultFrom(m.Data) : null;
         var raw = j.State == "failed" && m.Text is { Length: > 0 } t ? t : null;
+        // spec §11: her one line above the card (her local brain's, or the fixed words — the Mind already chose)
+        var herLine = j.State == "ready" && m.Text is { Length: > 0 } said ? Sahar.Core.Text.Digits.Shown(said) : null;
         Log.Write($"mind: job {j.Id} ended {j.State} confirmed {j.Confirmed}/{j.Options}{(j.Error is { } e ? $" ({e})" : "")}");
         var r = _jobWatch.Ended(j, report is not null, raw is not null);
         if (r.Heart is { } heart) Feel(heart);
         if (r.Card)
         {
-            var card = new ResearchCardData(j.Id, report, report is null ? raw : null, null, false, _jobWatch.Question(j.Id));
-            Chat?.ResearchCard(report is null ? r.Line ?? ToolTemplates.ResearchFailed(j.Error) : ResearchCardView.Head(card), card);
+            var card = new ResearchCardData(j.Id, report, report is null ? raw : null, null, false, _jobWatch.Question(j.Id),
+                Ask: r.Ask is null ? null : j.Error);
+            var text = r.Ask ?? (report is null ? r.Line ?? ToolTemplates.ResearchFailed(j.Error) : herLine ?? ResearchCardView.Head(card));
+            Chat?.ResearchCard(text, card);
         }
+        if (r.Ask is { } question) JobSay(question, chat: false);   // spec §7: the question; its two buttons are on the card
         if (r.Line is { } line) JobSay(line, chat: !r.Card);   // a raw card already carries «فشلت لأنو…» as its head
         if (r.Face is { } face) ResearchFace(face, end: true);
         if (r.Speak) { _doneUnsaid = DateTimeOffset.Now; SayDone(); }
@@ -158,6 +164,16 @@ internal sealed partial class MindEngine
                     Chat?.JobLine(ToolTemplates.ResearchSaved);
                 }
                 else Chat?.JobLine(ToolTemplates.Failed);
+                break;
+            // spec §7: «إي بكرا» keeps the job paused (it starts again when the day turns); «لأ» stops it
+            case "tomorrow" when card.Ask is not null && card.Answer is null:
+                c.Update(d => d with { Answer = "tomorrow" });
+                Log.Write($"mind: research tomorrow {card.JobId}");
+                break;
+            case "no" when card.Ask is not null && card.Answer is null:
+                Send(new MindMsg { T = "job-op", Op = "stop", Id = card.JobId });
+                c.Update(d => d with { Answer = "no" });
+                Log.Write($"mind: research not tomorrow {card.JobId}");
                 break;
             case "open" when card.SourceUrl(c.Arg) is { } url:
                 OpenSource(url);

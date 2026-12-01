@@ -38,6 +38,12 @@ function researchCard(x, emit) {
     h('span', { cls: 'lab' }, icon('search', 14), L.label),
     h('p', { cls: 'rhead' }, x.text),
     r.raw ? [h('span', { cls: 'rbadge warn' }, r.rawBadge), h('p', null, r.raw)] : null,
+    // spec §7: «بكرا؟» — two buttons until he answers, then his answer as a receipt
+    r.ask ? (r.ask.answer
+      ? h('span', { cls: 'receipt' }, h('span', { style: 'display:flex' }, icon(r.ask.answer === 'tomorrow' ? 'check' : 'x', 15)), r.ask.answerText)
+      : h('div', { cls: 'row2' },
+        h('button', { cls: 'pri', 'data-id': `tomorrow-${x.id}`, on: { click: go('tomorrow', '-') } }, icon('clock', 15), r.ask.yes),
+        h('button', { cls: 'sec', 'data-id': `no-${x.id}`, on: { click: go('no', '-') } }, r.ask.no))) : null,
     (r.options || []).map(option),
     r.why ? h('p', { cls: 'rwhy' }, h('b', null, L.why + ': '), r.why) : null,
     list(L.gaps, r.gaps),

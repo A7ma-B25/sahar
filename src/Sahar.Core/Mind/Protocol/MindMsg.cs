@@ -149,8 +149,8 @@ public static class MindTypes
         // 0.26 (spec §4.7): a probe reached a provider after an outage — «رجع النت ✨», once per outage.
         "online-back",
         // 0.27 Jarvis: a job changed — JobInfo, Text = his question (for «شغلي»; never logged); a job ended — JobInfo, and
-        // Data = the verified report (JobWire.Result, for the card) when ready, or Text = Hermes' raw text when the report was
-        // unreadable (shown marked «ما قدرت اتأكد»).
+        // Data = the verified report (JobWire.Result, for the card) and Text = her one line above it (spec §11) when ready, or
+        // Text = Hermes' raw text when the report was unreadable (shown marked «ما قدرت اتأكد»).
         "job", "job-result",
     };
 }

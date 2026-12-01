@@ -6,9 +6,12 @@ namespace Sahar.Core.Jobs;
 /// <summary>
 /// 0.27 the research result card as the chat keeps it (encrypted with the rest of the chat): the job id, the verified report
 /// (or Hermes' raw text when the report was unreadable, spec §5.3), his decision and whether it was saved. <see cref="Goal"/>
-/// is his question when the engine still has it (for the saved file only).
+/// is his question when the engine still has it (for the saved file only). <see cref="Ask"/> (spec §7): a paused job's code
+/// (quota-short | quota | local-failed) — the card is then the «بكرا؟» question with «إي بكرا» / «لأ»; <see cref="Answer"/>:
+/// tomorrow | no once he tapped.
 /// </summary>
-public sealed record ResearchCardData(string JobId, VerifiedReport? Report, string? Raw, string? Choice, bool Saved, string? Goal = null)
+public sealed record ResearchCardData(string JobId, VerifiedReport? Report, string? Raw, string? Choice, bool Saved, string? Goal = null,
+    string? Ask = null, string? Answer = null)
 {
     /// <summary>The link behind a card's «افتح المصدر» (<c>option:source</c> indices): the page never hands a URL back.</summary>
     public string? SourceUrl(string? reference)
@@ -39,10 +42,12 @@ public static class ResearchCardView
 
     /// <summary>Every fixed word the card shows.</summary>
     public static IEnumerable<string> Labels => [Pick, Deeper, Save, Open, Saved, Chosen, Why, Pros, Cons, Sources, Gaps, Label,
-        ToolTemplates.ResearchConfirmed, ToolTemplates.ResearchUnverified, .. Enum.GetValues<SourceCheck>().Select(ReportMarkdown.Badge)];
+        ToolTemplates.ResearchConfirmed, ToolTemplates.ResearchUnverified, ToolTemplates.ResearchQuotaShort, ToolTemplates.ResearchTomorrow,
+        ToolTemplates.ResearchNotTomorrow, ToolTemplates.ResearchTomorrowOk, .. Enum.GetValues<SourceCheck>().Select(ReportMarkdown.Badge)];
 
     public static string Head(ResearchCardData d) =>
-        d.Report is { } r && r.Options.Any(o => o.Confirmed) ? ToolTemplates.ResearchConfirmed : ToolTemplates.ResearchUnverified;
+        ToolTemplates.ResearchQuotaAsk(d.Ask) is { } ask ? ask
+        : d.Report is { } r && r.Options.Any(o => o.Confirmed) ? ToolTemplates.ResearchConfirmed : ToolTemplates.ResearchUnverified;
 
     /// <summary>Writes <c>research: {…}</c> into the message <paramref name="j"/> (<paramref name="msgId"/> names its buttons).</summary>
     public static JModel Write(JModel j, ResearchCardData d, string msgId)
@@ -51,6 +56,13 @@ public static class ResearchCardView
         j.O("labels").S("label", Label).S("pick", Pick).S("deeper", Deeper).S("save", Save).S("saved", Saved).S("open", Open)
             .S("chosen", Chosen).S("why", Why).S("pros", Pros).S("cons", Cons).S("sources", Sources).S("gaps", Gaps).End();
         if (d.Raw is { Length: > 0 } raw && d.Report is null) j.S("raw", raw).S("rawBadge", ReportMarkdown.Badge(SourceCheck.Unreachable));
+        if (ToolTemplates.ResearchQuotaAsk(d.Ask) is { } question)
+        {
+            j.O("ask").S("text", question).S("yes", ToolTemplates.ResearchTomorrow).S("no", ToolTemplates.ResearchNotTomorrow);
+            if (d.Answer is "tomorrow" or "no")
+                j.S("answer", d.Answer).S("answerText", d.Answer == "tomorrow" ? ToolTemplates.ResearchTomorrowOk : ToolTemplates.ResearchNotTomorrow);   // «لأ»: «وقّفت البحث.» follows
+            j.End();
+        }
         j.A("options");
         var r = d.Report;
         for (var i = 0; r is not null && i < r.Options.Count; i++)
