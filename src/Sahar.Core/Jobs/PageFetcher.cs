@@ -1,0 +1,134 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Text;
+
+namespace Sahar.Core.Jobs;
+
+/// <summary>
+/// Fetches one cited page herself, SSRF-safe, and returns its plain text for <see cref="QuoteCheck"/> (spec §9).
+/// https only; redirects are followed by hand (≤ 3) and every hop is re-vetted: scheme, DNS, every resolved address.
+/// Production wiring is <see cref="CreateHandler"/>, which dials only a vetted address (so a DNS change between the check
+/// and the connect cannot reach a private one) while TLS still validates the original host. null = unreachable, never "not found".
+/// Nothing here logs a URL, host or body.
+/// </summary>
+public sealed class PageFetcher(HttpMessageHandler inner, Func<string, CancellationToken, Task<IPAddress[]>> resolve)
+{
+    public const int MaxRedirects = 3;
+    public const int MaxBytes = 2 * 1024 * 1024;
+    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+    public async Task<string?> TextAsync(string url, CancellationToken ct)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(Timeout);
+        try { return await FetchAsync(url, budget.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        catch (HttpRequestException) { return null; }
+        catch (IOException) { return null; }
+        catch (SocketException) { return null; }
+    }
+
+    private async Task<string?> FetchAsync(string url, CancellationToken ct)
+    {
+        using var http = new HttpClient(inner, disposeHandler: false) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
+        for (var hop = 0; ; hop++)
+        {
+            if (!await VettedAsync(uri, resolve, ct).ConfigureAwait(false)) return null;
+            using var req = new HttpRequestMessage(HttpMethod.Get, uri);
+            req.Headers.UserAgent.ParseAdd("Mozilla/5.0 (compatible; SaharQuoteCheck)");
+            req.Headers.Accept.ParseAdd("text/html,text/plain;q=0.9");
+            using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (res.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
+                or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
+            {
+                if (hop >= MaxRedirects || res.Headers.Location is not { } loc) return null;
+                uri = loc.IsAbsoluteUri ? loc : new Uri(uri, loc);
+                continue;
+            }
+            if (!res.IsSuccessStatusCode) return null;
+            var type = res.Content.Headers.ContentType?.MediaType;
+            if (!string.Equals(type, "text/html", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(type, "text/plain", StringComparison.OrdinalIgnoreCase)) return null;
+            if (res.Content.Headers.ContentLength > MaxBytes) return null;
+
+            var body = await ReadCappedAsync(res.Content, ct).ConfigureAwait(false);
+            if (body is null) return null;
+            var text = HtmlText.From(DecodeBody(body, res.Content.Headers.ContentType?.CharSet));
+            return string.IsNullOrWhiteSpace(text) ? null : text;
+        }
+    }
+
+    private static async Task<byte[]?> ReadCappedAsync(HttpContent content, CancellationToken ct)
+    {
+        await using var s = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var ms = new MemoryStream();
+        var buf = new byte[16 * 1024];
+        int n;
+        while ((n = await s.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
+        {
+            if (ms.Length + n > MaxBytes) return null;
+            ms.Write(buf, 0, n);
+        }
+        return ms.ToArray();
+    }
+
+    private static string DecodeBody(byte[] body, string? charset)
+    {
+        Encoding enc = Encoding.UTF8;
+        if (!string.IsNullOrWhiteSpace(charset))
+        {
+            try { enc = Encoding.GetEncoding(charset.Trim('"', '\'', ' ')); } catch (ArgumentException) { }
+        }
+        return enc.GetString(body);
+    }
+
+    /// <summary>Scheme ok, and the host (a literal, or every address DNS gives) is non-empty and all public.</summary>
+    internal static async Task<bool> VettedAsync(Uri uri, Func<string, CancellationToken, Task<IPAddress[]>> resolve, CancellationToken ct)
+    {
+        if (!UrlGuard.SchemeOk(uri)) return false;
+        var addrs = await AddressesAsync(uri.Host, resolve, ct).ConfigureAwait(false);
+        return addrs.Length > 0 && addrs.All(UrlGuard.AddressOk);
+    }
+
+    private static async Task<IPAddress[]> AddressesAsync(string host, Func<string, CancellationToken, Task<IPAddress[]>> resolve, CancellationToken ct)
+    {
+        if (IPAddress.TryParse(host.Trim('[', ']'), out var literal)) return [literal];
+        return await resolve(host, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The system DNS resolver, for production.</summary>
+    public static Task<IPAddress[]> SystemResolve(string host, CancellationToken ct) => Dns.GetHostAddressesAsync(host, ct);
+
+    /// <summary>
+    /// Production handler: no proxy, no cookies, no automatic redirects, and a ConnectCallback that resolves again and
+    /// dials only when every address is public — the socket goes to a vetted IP, TLS (SNI + certificate) still uses the request host.
+    /// </summary>
+    public static SocketsHttpHandler CreateHandler(Func<string, CancellationToken, Task<IPAddress[]>> resolve) => new()
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false,
+        UseCookies = false,
+        AutomaticDecompression = DecompressionMethods.All,
+        ConnectTimeout = Timeout,
+        ConnectCallback = async (ctx, ct) =>
+        {
+            var addrs = await AddressesAsync(ctx.DnsEndPoint.Host, resolve, ct).ConfigureAwait(false);
+            if (addrs.Length == 0 || !addrs.All(UrlGuard.AddressOk)) throw new HttpRequestException("address refused");
+            Exception? last = null;
+            foreach (var a in addrs)
+            {
+                var socket = new Socket(a.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                try
+                {
+                    await socket.ConnectAsync(new IPEndPoint(a, ctx.DnsEndPoint.Port), ct).ConfigureAwait(false);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch (Exception e) when (e is SocketException) { socket.Dispose(); last = e; }
+                catch { socket.Dispose(); throw; }
+            }
+            throw new HttpRequestException("connect failed", last);
+        },
+    };
+}

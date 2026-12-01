@@ -14,6 +14,9 @@ public class JobGuardsTests
         Assert.False(UrlGuard.SchemeOk(new Uri("file:///etc/passwd")));
     }
 
+    [Fact]
+    public void Relative_Uri_Refused() => Assert.False(UrlGuard.SchemeOk(new Uri("/a/b", UriKind.Relative)));
+
     [Theory]
     [InlineData("127.0.0.1")]
     [InlineData("127.9.9.9")]
@@ -38,6 +41,25 @@ public class JobGuardsTests
     [InlineData("::ffff:169.254.1.1")]
     [InlineData("::ffff:100.64.0.1")]
     [InlineData("::ffff:0.0.0.0")]
+    [InlineData("64:ff9b::a00:1")]
+    [InlineData("64:ff9b::7f00:1")]
+    [InlineData("64:ff9b::a9fe:a9fe")]
+    [InlineData("64:ff9b:1::1")]
+    [InlineData("2002:a00:1::")]
+    [InlineData("2002:7f00:1::1")]
+    [InlineData("2002:c0a8:101::")]
+    [InlineData("::10.0.0.1")]
+    [InlineData("::127.0.0.1")]
+    [InlineData("::192.168.1.1")]
+    [InlineData("224.0.0.1")]
+    [InlineData("239.255.255.250")]
+    [InlineData("240.0.0.1")]
+    [InlineData("255.255.255.255")]
+    [InlineData("::ffff:224.0.0.1")]
+    [InlineData("ff02::1")]
+    [InlineData("ff0e::1")]
+    [InlineData("fec0::1")]
+    [InlineData("feff::1")]
     public void Private_Rejected(string ip) => Assert.False(UrlGuard.AddressOk(IPAddress.Parse(ip)));
 
     [Theory]
@@ -49,6 +71,10 @@ public class JobGuardsTests
     [InlineData("100.128.0.1")]
     [InlineData("2606:4700:4700::1111")]
     [InlineData("::ffff:1.1.1.1")]
+    [InlineData("223.255.255.255")]
+    [InlineData("64:ff9b::808:808")]
+    [InlineData("2002:808:808::")]
+    [InlineData("::8.8.8.8")]
     public void Public_Allowed(string ip) => Assert.True(UrlGuard.AddressOk(IPAddress.Parse(ip)));
 
     [Fact]
