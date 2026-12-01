@@ -18,6 +18,8 @@ internal sealed partial class MindEngine
     private NamedPipeServerStream? _mindPipe;
     private System.Threading.Channels.Channel<string>? _outbox;
     private Process? _mindProc;
+    /// <summary>Task 19: her Mind is running now (the «شغلي» page says «unknown» rather than «none» while it sleeps).</summary>
+    internal bool MindUp { get { lock (_mindGate) return _mindProc is { HasExited: false }; } }
     private readonly object _mindGate = new();
     private string _phase = "none";
     private DownloadProgress? _lastProgress;

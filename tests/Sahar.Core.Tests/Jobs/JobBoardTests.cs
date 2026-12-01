@@ -107,6 +107,8 @@ public sealed class JobBoardTests
         Assert.False(d.RootElement.GetProperty("keys").GetProperty("local").GetBoolean());
         using var none = JsonDocument.Parse(HermesStatus.Json(null, 0, false, false));
         Assert.Equal(JsonValueKind.Null, none.RootElement.GetProperty("check").ValueKind);
+        using var unknown = JsonDocument.Parse(HermesStatus.Json("ok", null, true, true));
+        Assert.Equal(JsonValueKind.Null, unknown.RootElement.GetProperty("used").ValueKind);   // unknown is not 0
     }
 
     [Fact]

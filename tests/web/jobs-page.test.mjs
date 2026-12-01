@@ -35,7 +35,7 @@ const INDIC = /[٠-٩۰-۹]/;
 const sleep = () => new Promise((r) => setTimeout(r, 0));
 
 const job = (id, state, extra = {}) => ({ id, state, brain: 'online', steps: 7, used: 9, reserved: 12, minutes: 10, confirmed: 0, options: 0, error: null, question: 'أحسن لابتوب للبرمجة؟', ...extra });
-const STATUS = { ok: true, engine: true, enabled: true, budget: 25, used: 12, check: 'ok', keys: { online: true, local: false } };
+const STATUS = { ok: true, engine: true, mind: true, enabled: true, budget: 25, used: 12, check: 'ok', keys: { online: true, local: false } };
 
 async function draw({ jobs = [], status = STATUS, value = { hermesEnabled: true, hermesDailyBudget: 25 }, reply = {} } = {}) {
   const asks = [];
@@ -43,7 +43,7 @@ async function draw({ jobs = [], status = STATUS, value = { hermesEnabled: true,
   const ask = async (type, body) => {
     asks.push([type, body]);
     if (reply[type]) return reply[type](body, S);
-    if (type === 'jobs.list') return { ok: true, engine: true, jobs };
+    if (type === 'jobs.list') return { ok: true, engine: true, mind: true, jobs };
     if (type === 'hermes.status') return status;
     if (type === 'hermes.enabled') { S.value = { ...S.value, hermesEnabled: body.value }; return { ok: true, value: S.value }; }
     if (type === 'hermes.budget.set') { S.value = { ...S.value, hermesDailyBudget: body.value }; return { ok: true, value: S.value }; }
@@ -207,4 +207,44 @@ test('jobs strings: ar and en mirror each other, no Arabic-Indic digits', async 
   assert.ok(ar.length > 20);
   assert.deepEqual(ar, en);
   for (const k of ar) { assert.doesNotMatch(strings.ar[k], INDIC, k); assert.doesNotMatch(strings.en[k], INDIC, k); }
+});
+
+test('mind asleep: no list means «unknown», never «no jobs»', async () => {
+  const { roots } = await draw({ reply: { 'jobs.list': () => ({ ok: true, engine: true, mind: false, jobs: [] }) } });
+  assert.equal(text(byId(roots, 'jb-mind-off')), tx('jbMindOff'));
+  assert.equal(byId(roots, 'jb-empty'), undefined);
+});
+
+test('mind asleep: no check, no budget numbers — one neutral line — but the keys (read from the box) are still shown', async () => {
+  const { roots } = await draw({ status: { ok: true, engine: true, mind: false, enabled: true, budget: 25, used: null, check: null, keys: { online: true, local: false } } });
+  assert.equal(text(byId(roots, 'hm-mind-off')), tx('jbMindOff'));
+  assert.equal(text(byId(roots, 'hm-today')), '');
+  assert.equal(text(byId(roots, 'hm-check')), '');
+  assert.equal(text(byId(roots, 'hm-keystate-online')), tx('hmKeySaved'));
+  assert.equal(text(byId(roots, 'hm-keystate-local')), tx('hmKeyNone'));
+});
+
+test('hermes: a budget the Mind does not know is not shown as 0', async () => {
+  const { roots } = await draw({ status: { ...STATUS, used: null } });
+  assert.equal(text(byId(roots, 'hm-today')), '');
+  assert.match(text(byId(roots, 'hm-check')), /✔/);
+});
+
+test('hermes: unknown keys (the box unreadable) say nothing, not «no key»', async () => {
+  const { roots } = await draw({ status: { ...STATUS, keys: null } });
+  assert.equal(text(byId(roots, 'hm-keystate-online')), '');
+});
+
+test('hermes: a sent key says «انبعت», and «انحفظ» only once the status shows the key', async () => {
+  const { roots } = await draw({ status: { ...STATUS, keys: { online: false, local: false } } });
+  byId(roots, 'hm-key-online').value = 'KEY1';
+  await byId(roots, 'hm-save-online').click();
+  assert.equal(text(byId(roots, 'hm-result-online')), tx('hmKeySent'));
+  assert.notEqual(tx('hmKeySent'), tx('hmKeyStored'));
+});
+
+test('hermes: the status is asked once on open (not by every poll); jobs.list asks her Mind to resend once', async () => {
+  const { asks } = await draw();
+  assert.equal(asks.filter((a) => a[0] === 'hermes.status').length, 1);
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.list'), [['jobs.list', { refresh: 'true' }]]);
 });

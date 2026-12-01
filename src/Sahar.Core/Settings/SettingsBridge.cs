@@ -106,7 +106,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
                 "link-status" => await LinkStatus(id),
                 "link-mcpb" => LinkMcpb(id, req),
                 "page-shown" => await PageShown(id, req),
-                _ when type.StartsWith("mind-", StringComparison.Ordinal) || type.StartsWith("jobs.", StringComparison.Ordinal) || type.StartsWith("hermes.", StringComparison.Ordinal) => await Mind(id, type, req),
+                _ when MindBridges.Routes(type) => await Mind(id, type, req),
                 _ => Reply(id, "error", w => Fail(w, "bad-type")),
             };
         }

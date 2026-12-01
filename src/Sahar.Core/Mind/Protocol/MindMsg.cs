@@ -151,6 +151,7 @@ public static class MindTypes
         "life-done",
         // 0.26 (spec §4.7): a probe reached a provider after an outage — «رجع النت ✨», once per outage.
         "online-back",
+        // 0.27 Jarvis (Task 19): a "job" with Op list is a reply to «list» — for the «شغلي» board only, never a live change.
         // 0.27 Jarvis: a job changed — JobInfo, Text = his question (for «شغلي»; never logged); a job ended — JobInfo, and
         // Data = the verified report (JobWire.Result, for the card) and Text = her one line above it (spec §11) when ready, or
         // Text = Hermes' raw text when the report was unreadable (shown marked «ما قدرت اتأكد»); Op resend = a Ready result never

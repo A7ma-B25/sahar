@@ -31,6 +31,9 @@ internal sealed partial class MindEngine
     private DateTimeOffset? _doneUnsaid;   // «خلصت البحث» waits for her moment
     private static readonly TimeSpan DoneKept = TimeSpan.FromHours(6);
 
+    [System.Text.RegularExpressions.GeneratedRegex("^[0-9a-f]{12}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex JobIdShape();
+
     private readonly JobBoard _board = new();   // Task 19: the jobs as the Mind last said them, for the «شغلي» page
     private string? _hermes;                   // Task 19: the Mind's last hermes-status (a code, a number, yes/no)
 
@@ -41,12 +44,12 @@ internal sealed partial class MindEngine
         Pipe.Register("jobs-list", r =>
         {
             if (Arg(r, "refresh") == "true") SendIfRunning(new MindMsg { T = "job-op", Op = "list" });   // opening the page never starts her brain
-            return new PipeReply(true, "json64=" + B64(_board.Json()));
+            return new PipeReply(true, $"json64={B64(_board.Json())} mind={MindUp.ToString().ToLowerInvariant()}");
         });
         Pipe.Register("jobs-op", r =>
         {
             var op = Arg(r, "op");
-            if (op is not ("stop" or "finish" or "open") || Arg(r, "job") is not { Length: > 0 and <= 32 } id) return new PipeReply(false, "bad jobs op");
+            if (op is not ("stop" or "finish" or "open") || Arg(r, "job") is not { } id || !JobIdShape().IsMatch(id)) return new PipeReply(false, "bad jobs op");
             Log.Write($"mind: research {op} asked {id}");
             if (op == "open") return new PipeReply(true, Chat?.OpenResearch(id) == true ? "ok=true" : "ok=false");
             return new PipeReply(true, Send(new MindMsg { T = "job-op", Op = op, Id = id }) ? "ok=true" : "ok=false");
@@ -54,7 +57,7 @@ internal sealed partial class MindEngine
         Pipe.Register("hermes-status", r =>
         {
             if (Arg(r, "refresh") == "true") SendIfRunning(new MindMsg { T = "job-op", Op = "status" });
-            return new PipeReply(true, "json64=" + B64(_hermes ?? "null"));
+            return new PipeReply(true, $"json64={B64(_hermes ?? "null")} mind={MindUp.ToString().ToLowerInvariant()}");
         });
         // the key goes once to her Mind, which seals it (never logged, never kept here)
         Pipe.Register("hermes-op", r =>
@@ -88,6 +91,7 @@ internal sealed partial class MindEngine
     partial void JobSeen(MindMsg m)
     {
         _board.Seen(m);
+        if (m.Op == "list") return;   // a reply to «list»: the page's board only (no face, no lines, no JobWatch, no kept question)
         if (m.Op == "deeper")
         {
             // fix round 1: the Mind's ack of «ابحثي أعمق بهاد» — the new job (start line, job-start) or «ما زبطت»

@@ -160,7 +160,7 @@ internal sealed class ResearchHost : IDisposable
             MindParts.SecretBox(MindPaths.Personal).Write(HermesProfiles.KeyName(b), Encoding.UTF8.GetBytes(key));
             MindLog.Write($"jobs: hermes key saved {profile}");
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: hermes key not saved ({e.GetType().Name})"); }
+        catch (Exception e) { MindLog.Write($"jobs: hermes key not saved ({e.GetType().Name})"); }   // any failure: the kind only, never a crash with the key in memory
         SendHermesStatus();
     }
 
@@ -178,9 +178,9 @@ internal sealed class ResearchHost : IDisposable
             local = names.Contains(HermesProfiles.KeyName(JobBrain.Local));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        int used;
-        try { used = _budget.UsedToday ?? 0; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { used = 0; }
+        int? used;
+        try { used = _budget.UsedToday; }   // null = unknown (the page then says nothing about the budget)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { used = null; }
         _send(new MindMsg { T = "hermes-status", Data = HermesStatus.Json(_runner.LastCheck, used, online, local) });
     }
 
@@ -234,7 +234,8 @@ internal sealed class ResearchHost : IDisposable
     {
         try
         {
-            foreach (var j in _ledger.All()) _send(JobMsg(j, withQuestion: true));
+            // Op «list»: for the «شغلي» page's board only — the engine skips its live-job reactions (face, lines, JobWatch) for these
+            foreach (var j in _ledger.All()) _send(JobMsg(j, withQuestion: true) with { Op = "list" });
             ResendReady();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: list waits ({e.GetType().Name})"); }

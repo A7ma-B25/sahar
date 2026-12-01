@@ -11,7 +11,27 @@ namespace Sahar.Core.Settings;
 // base64, to the engine and on to her Mind, which seals it; this process never stores it, never echoes it and no log names it.
 public static partial class MindBridges
 {
-    private static readonly Regex JobId = new("^[0-9a-f]{12}$", RegexOptions.CultureInvariant);
+    [GeneratedRegex("^[0-9a-f]{12}$", RegexOptions.CultureInvariant)]
+    private static partial Regex JobIdRule();
+    private static bool JobId(string id) => JobIdRule().IsMatch(id);
+
+    /// <summary>Which request types the Mind-page table answers (one rule for the router and its test).</summary>
+    public static bool Routes(string type) =>
+        type.StartsWith("mind-", StringComparison.Ordinal) || type.StartsWith("jobs.", StringComparison.Ordinal) || type.StartsWith("hermes.", StringComparison.Ordinal);
+
+    /// <summary>Which profiles have a key, from the box's names alone (no decryption, no Mind needed); null = it cannot be read.
+    /// A seam so tests need no box.</summary>
+    public static Func<(bool Online, bool Local)?>? HermesKeys { get; set; } = ReadKeyNames;
+
+    private static (bool, bool)? ReadKeyNames()
+    {
+        try
+        {
+            var names = Sahar.Core.Mind.MindParts.SecretBox(Sahar.Core.Mind.MindPaths.Personal).Names();
+            return (names.Contains(Sahar.Core.Jobs.Hermes.HermesProfiles.KeyName(JobBrain.Online)), names.Contains(Sahar.Core.Jobs.Hermes.HermesProfiles.KeyName(JobBrain.Local)));
+        }
+        catch (Exception) { return null; }
+    }
     public const int MinBudget = 5, MaxBudget = 50, MaxKey = 512;
 
     static partial void AddJobs(Dictionary<string, Handler> t, MindBridgeContext ctx)
@@ -25,6 +45,7 @@ public static partial class MindBridges
             return new MindBridgeReply(true, w =>
             {
                 w.WriteBoolean("engine", kv is not null);
+                w.WriteBoolean("mind", kv?.GetValueOrDefault("mind") == "true");   // false: her Mind sleeps — an empty list is then «unknown»
                 w.WritePropertyName("jobs");
                 w.WriteRawValue(json);
             });
@@ -33,7 +54,7 @@ public static partial class MindBridges
         foreach (var op in new[] { "stop", "finish", "open" })
             t["jobs." + op] = async req =>
             {
-                if (Str(req, "job") is not { } id || !JobId.IsMatch(id)) return MindBridgeReply.Fail("bad-request");
+                if (Str(req, "job") is not { } id || !JobId(id)) return MindBridgeReply.Fail("bad-request");
                 var kv = await ctx.Engine.CommandAsync("jobs-op", new() { ["op"] = op, ["job"] = id });
                 if (kv is null) return MindBridgeReply.Fail(EngineOff);
                 return op == "open" && kv.GetValueOrDefault("ok") != "true" ? MindBridgeReply.Fail("no-card") : new MindBridgeReply(true, _ => { });
@@ -41,12 +62,14 @@ public static partial class MindBridges
         // {} → {engine, enabled, budget, used, check, keys:{online, local}}: the settings, and the Mind's last facts (codes, numbers, yes/no)
         t["hermes.status"] = async _ =>
         {
+            // fails closed like the runner's switch: a file that cannot be read shows «off»; a missing one is a fresh install (on)
+            var enabledNow = KillSwitch.Enabled(ctx.SettingsPath) == true;
             var s = SettingsStore.Readable(ctx.SettingsPath) ? SettingsStore.Load(ctx.SettingsPath) : new SaharSettings();
             var kv = await ctx.Engine.CommandAsync("hermes-status", new() { ["refresh"] = "true" });
+            bool mind = kv?.GetValueOrDefault("mind") == "true";
             string? check = null;
-            int used = 0;
-            bool online = false, local = false;
-            if (Json64(kv) is { } json)
+            int? used = null;
+            if (mind && Json64(kv) is { } json)
                 try
                 {
                     using var d = JsonDocument.Parse(json);
@@ -55,25 +78,26 @@ public static partial class MindBridges
                     {
                         if (r.TryGetProperty("check", out var c) && c.ValueKind == JsonValueKind.String) check = HermesStatus.CheckCode(c.GetString());
                         if (r.TryGetProperty("used", out var u) && u.ValueKind == JsonValueKind.Number && u.TryGetInt32(out var n)) used = Math.Max(0, n);
-                        if (r.TryGetProperty("keys", out var k) && k.ValueKind == JsonValueKind.Object)
-                        {
-                            online = k.TryGetProperty("online", out var o) && o.ValueKind == JsonValueKind.True;
-                            local = k.TryGetProperty("local", out var l) && l.ValueKind == JsonValueKind.True;
-                        }
                     }
                 }
                 catch (JsonException) { }
+            var keys = HermesKeys?.Invoke();   // from the box names here, never from the Mind: always true, even asleep
             return new MindBridgeReply(true, w =>
             {
                 w.WriteBoolean("engine", kv is not null);
-                w.WriteBoolean("enabled", s.HermesEnabled);
+                w.WriteBoolean("mind", mind);
+                w.WriteBoolean("enabled", enabledNow);
                 w.WriteNumber("budget", s.HermesDailyBudget);
-                w.WriteNumber("used", used);
+                if (used is { } u2) w.WriteNumber("used", u2); else w.WriteNull("used");
                 w.WriteString("check", check);
-                w.WriteStartObject("keys");
-                w.WriteBoolean("online", online);
-                w.WriteBoolean("local", local);
-                w.WriteEndObject();
+                if (keys is { } k)
+                {
+                    w.WriteStartObject("keys");
+                    w.WriteBoolean("online", k.Online);
+                    w.WriteBoolean("local", k.Local);
+                    w.WriteEndObject();
+                }
+                else w.WriteNull("keys");
             });
         };
         // {value: bool} → the kill switch. The only place HermesEnabled is written; her runner reads it every second.

@@ -43,7 +43,10 @@ public sealed class PageCallLogTests
     [InlineData("get", false)]
     [InlineData("prayer-today", false)]
     [InlineData("mind-status", false)]
+    [InlineData("jobs.list", false)]
+    [InlineData("hermes.status", false)]
     [InlineData("set", true)]
+    [InlineData("jobs.stop", true)]
     [InlineData("mind-download", true)]
     [InlineData(null, true)]
     public void RoutinePollsAreNotLogged(string? type, bool logged) => Assert.Equal(logged, LogRules.PageCallLogged(type));

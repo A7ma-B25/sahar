@@ -16,7 +16,12 @@ public sealed class SettingsBridgeJobsTests : IDisposable
     private readonly Engine _engine = new();
     private string SettingsPath => Path.Combine(_dir, "settings.json");
 
-    public void Dispose() => Directory.Delete(_dir, true);
+    private readonly Func<(bool Online, bool Local)?>? _oldKeys = MindBridges.HermesKeys;
+    private (bool Online, bool Local)? _boxKeys = (true, false);
+
+    public SettingsBridgeJobsTests() => MindBridges.HermesKeys = () => _boxKeys;
+
+    public void Dispose() { MindBridges.HermesKeys = _oldKeys; Directory.Delete(_dir, true); }
 
     private async Task<JsonElement> Ask(string json)
     {
@@ -27,6 +32,22 @@ public sealed class SettingsBridgeJobsTests : IDisposable
     private static string B64(string s) => Encoding.UTF8.GetString(Convert.FromBase64String(s));
 
     // ---- the kill switch ----
+
+    [Theory]
+    [InlineData("hermes.nothing")] [InlineData("jobs.nothing")] [InlineData("hermes.")] [InlineData("jobs")]
+    public async Task UnknownTypesInTheseFamilies_AreBadType(string type)
+    {
+        var r = await Ask($$"""{"id":1,"type":"{{type}}"}""");
+        Assert.Equal("bad-type", r.GetProperty("error").GetString());
+        Assert.Empty(_engine.Calls);
+    }
+
+    [Fact]
+    public void Routes_OnlyTheThreeFamilies()
+    {
+        Assert.True(MindBridges.Routes("mind-status")); Assert.True(MindBridges.Routes("jobs.list")); Assert.True(MindBridges.Routes("hermes.status"));
+        Assert.False(MindBridges.Routes("set")); Assert.False(MindBridges.Routes("get"));
+    }
 
     [Fact]
     public async Task Enabled_WritesTheSetting_AndTellsHer()
@@ -56,15 +77,17 @@ public sealed class SettingsBridgeJobsTests : IDisposable
     [Fact]
     public async Task TheGenericSet_CannotWriteTheSwitchOrTheBudget()
     {
-        foreach (var key in new[] { "hermesEnabled", "hermesDailyBudget" })
+        foreach (var (key, value) in new[] { ("hermesEnabled", "false"), ("hermesDailyBudget", "30") })
         {
-            var r = await Ask($$"""{"id":1,"type":"set","key":"{{key}}","value":false}""");
+            var r = await Ask($$"""{"id":1,"type":"set","key":"{{key}}","value":{{value}}}""");
             Assert.False(r.GetProperty("ok").GetBoolean());
         }
         Assert.True(SettingsStore.Load(SettingsPath).HermesEnabled);
         Assert.Equal(25, SettingsStore.Load(SettingsPath).HermesDailyBudget);
     }
 
+    // Recorded (fix round 1): SettingsStore.Reset (a broken file, he confirms) and «امسح كل شي عني» recreate the defaults, so
+    // HermesEnabled = true again — that is the spec default, a new object rather than an assignment this test would see.
     [Fact]
     public void HermesEnabled_HasOneWriter_InSrc()
     {
@@ -212,6 +235,15 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         Assert.Equal("running", job.GetProperty("state").GetString());
         Assert.Equal("سؤالي", job.GetProperty("question").GetString());
         Assert.Equal("true", _engine.Calls.Single().Args!["refresh"]);
+        Assert.True(r.GetProperty("mind").GetBoolean());
+    }
+
+    [Fact]
+    public async Task List_MindAsleep_SaysSo_SoTheEmptyListIsNotTaughtAsNoJobs()
+    {
+        _engine.MindUp = false;
+        var r = await Ask("""{"id":1,"type":"jobs.list"}""");
+        Assert.False(r.GetProperty("mind").GetBoolean());
     }
 
     [Fact]
@@ -228,6 +260,7 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         var r = await Ask("""{"id":1,"type":"jobs.list"}""");
         Assert.True(r.GetProperty("ok").GetBoolean());
         Assert.False(r.GetProperty("engine").GetBoolean());
+        Assert.False(r.GetProperty("mind").GetBoolean());
         Assert.Equal(0, r.GetProperty("jobs").GetArrayLength());
     }
 
@@ -238,17 +271,68 @@ public sealed class SettingsBridgeJobsTests : IDisposable
     {
         await Ask("""{"id":1,"type":"hermes.budget.set","value":30}""");
         _engine.Reloads = 0;
-        _engine.Status = """{"check":"key-bad","used":12,"keys":{"online":true,"local":false},"text":"LEAK","key":"LEAK"}""";
+        _boxKeys = (true, false);
+        _engine.Status = """{"check":"key-bad","used":12,"keys":{"online":false,"local":true},"text":"LEAK","key":"LEAK"}""";   // the Mind's keys are not the page's: the box names are
         var r = await Ask("""{"id":2,"type":"hermes.status"}""");
         Assert.True(r.GetProperty("ok").GetBoolean());
         Assert.True(r.GetProperty("engine").GetBoolean());
         Assert.True(r.GetProperty("enabled").GetBoolean());
         Assert.Equal(30, r.GetProperty("budget").GetInt32());
+        Assert.True(r.GetProperty("mind").GetBoolean());
         Assert.Equal(12, r.GetProperty("used").GetInt32());
         Assert.Equal("key-bad", r.GetProperty("check").GetString());
         Assert.True(r.GetProperty("keys").GetProperty("online").GetBoolean());
         Assert.False(r.GetProperty("keys").GetProperty("local").GetBoolean());
         Assert.DoesNotContain("LEAK", r.GetRawText());   // only the whitelisted fields travel
+    }
+
+    [Fact]
+    public async Task Status_MindAsleep_SaysUnknown_NotNo_AndKeysComeFromTheBox()
+    {
+        _engine.MindUp = false;
+        _boxKeys = (false, true);
+        var r = await Ask("""{"id":1,"type":"hermes.status"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        Assert.False(r.GetProperty("mind").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("check").ValueKind);
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("used").ValueKind);
+        Assert.False(r.GetProperty("keys").GetProperty("online").GetBoolean());
+        Assert.True(r.GetProperty("keys").GetProperty("local").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Status_EngineOff_KeysStillComeFromTheBox()
+    {
+        _engine.Running = false;
+        var r = await Ask("""{"id":1,"type":"hermes.status"}""");
+        Assert.False(r.GetProperty("engine").GetBoolean());
+        Assert.False(r.GetProperty("mind").GetBoolean());
+        Assert.True(r.GetProperty("keys").GetProperty("online").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Status_BoxUnreadable_KeysAreNull_NotNo()
+    {
+        _boxKeys = null;
+        var r = await Ask("""{"id":1,"type":"hermes.status"}""");
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("keys").ValueKind);
+    }
+
+    [Fact]
+    public async Task Status_BudgetUnknownToTheMind_UsedIsNull()
+    {
+        _engine.Status = """{"check":"ok","used":null,"keys":{"online":true,"local":false}}""";
+        var r = await Ask("""{"id":1,"type":"hermes.status"}""");
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("used").ValueKind);
+        Assert.Equal("ok", r.GetProperty("check").GetString());
+    }
+
+    [Fact]
+    public async Task Status_UnreadableSettings_ShowsTheSwitchOff()
+    {
+        File.WriteAllText(SettingsPath, "{ not json");
+        var r = await Ask("""{"id":1,"type":"hermes.status"}""");
+        Assert.False(r.GetProperty("enabled").GetBoolean());
     }
 
     [Fact]
@@ -267,7 +351,7 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         var r = await Ask("""{"id":1,"type":"hermes.status"}""");
         Assert.True(r.GetProperty("ok").GetBoolean());
         Assert.Equal(JsonValueKind.Null, r.GetProperty("check").ValueKind);
-        Assert.Equal(0, r.GetProperty("used").GetInt32());
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("used").ValueKind);   // the Mind sent nothing: unknown, not 0
         Assert.True(r.GetProperty("enabled").GetBoolean());
     }
 
@@ -285,6 +369,7 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         public string Jobs = "[]";
         public string? Status = """{"check":null,"used":0,"keys":{"online":false,"local":false}}""";
         public string OpenAnswer = "true";
+        public bool MindUp = true;
         public readonly List<(string Name, Dictionary<string, string>? Args)> Calls = [];
         public Task<bool> ReloadAsync(bool askHello = false) { Reloads++; return Task.FromResult(true); }
         public Task<(bool Ok, string? Reason)> TryShortcutAsync(string value) => Task.FromResult((true, (string?)null));
@@ -298,8 +383,8 @@ public sealed class SettingsBridgeJobsTests : IDisposable
             static string J(string s) => Convert.ToBase64String(Encoding.UTF8.GetBytes(s));
             IReadOnlyDictionary<string, string> r = name switch
             {
-                "jobs-list" => new Dictionary<string, string> { ["json64"] = J(Jobs) },
-                "hermes-status" => new Dictionary<string, string> { ["json64"] = J(Status ?? "null") },
+                "jobs-list" => new Dictionary<string, string> { ["json64"] = J(Jobs), ["mind"] = MindUp ? "true" : "false" },
+                "hermes-status" => new Dictionary<string, string> { ["json64"] = J(Status ?? "null"), ["mind"] = MindUp ? "true" : "false" },
                 "jobs-op" => new Dictionary<string, string> { ["ok"] = args!["op"] == "open" ? OpenAnswer : "true" },
                 _ => new Dictionary<string, string> { ["ok"] = "true" },
             };

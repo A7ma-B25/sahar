@@ -71,7 +71,11 @@ export async function render({ S, tx, ask }) {
   function drawJobs() {
     const rows = jobs.ok && Array.isArray(jobs.jobs) ? jobs.jobs : [];
     const kids = rows.map(jobRow);
-    if (!rows.length) kids.push(h('p', { class: 'note', id: 'jb-empty', text: jobs.ok && jobs.engine === false ? tx('jbEngineOff') : tx('jbEmpty') }));
+    if (!rows.length) {
+      // never «none» for «unknown»: with her Mind asleep an empty list says nothing about her jobs
+      if (jobs.ok && jobs.engine !== false && jobs.mind === false) kids.push(h('p', { class: 'note', id: 'jb-mind-off', text: tx('jbMindOff') }));
+      else kids.push(h('p', { class: 'note', id: 'jb-empty', text: jobs.ok && jobs.engine === false ? tx('jbEngineOff') : tx('jbEmpty') }));
+    }
     list.replaceChildren(...kids);
   }
   drawJobs();
@@ -91,7 +95,7 @@ export async function render({ S, tx, ask }) {
   const engineOff = h('p', { class: 'note', id: 'hm-engine-off', text: tx('hmEngineOff') });
   engineOff.hidden = !st.ok || st.engine !== false ? true : false;
 
-  const keyState = {}, keyResult = {}, keyBox = {};
+  const keyState = {}, keyResult = {}, keyBox = {}, sent = {};
   function keyRow(profile, labelKey) {
     const box = h('input', { class: 'input', id: `hm-key-${profile}`, type: 'password', placeholder: tx('hmKeyPlaceholder'), 'aria-label': tx(labelKey),
       autocomplete: 'off', spellcheck: 'false', dir: 'ltr' });
@@ -105,7 +109,8 @@ export async function render({ S, tx, ask }) {
       result.textContent = '';
       const r = await ask('hermes.key.set', { profile, key });
       result.textContent = r.ok ? tx('hmKeySent') : r.error === 'engine-off' ? tx('hmEngineOff') : tx('hmKeyBad');
-      if (r.ok) setTimeout(() => { if (myGen === gen) refresh(); }, 600);
+      sent[profile] = r.ok;   // «انحفظ» only once the status shows the key (her Mind seals it a moment later)
+      if (r.ok) for (const ms of [600, 2500]) setTimeout(() => { if (myGen === gen) refreshStatus(); }, ms);
     }, { id: `hm-save-${profile}` });
     keyState[profile] = state;
     keyResult[profile] = result;
@@ -121,13 +126,16 @@ export async function render({ S, tx, ask }) {
   const keyLocal = keyRow('local', 'hmKeyLocal');
   const drawKeys = () => {
     for (const p of ['online', 'local']) {
-      const has = !!(st.ok && st.keys && st.keys[p]);
-      keyState[p].textContent = has ? tx('hmKeySaved') : tx('hmKeyNone');
+      const known = st.ok && st.keys;   // from the box's names: yes or no; unknown says nothing
+      const has = !!(known && st.keys[p]);
+      keyState[p].textContent = !known ? '' : has ? tx('hmKeySaved') : tx('hmKeyNone');
       keyState[p].classList.toggle('accent', has);
+      if (has && sent[p]) { sent[p] = false; keyResult[p].textContent = tx('hmKeyStored'); }
     }
   };
   drawKeys();
 
+  const mindOff = h('p', { class: 'note', id: 'hm-mind-off', text: tx('jbMindOff') });
   const today = h('span', { class: 'label', id: 'hm-today' });
   const check = h('span', { class: 'label', id: 'hm-check' });
   const budgetNote = h('p', { class: 'hm-note', id: 'hm-budget-note', role: 'status', 'aria-live': 'polite' });
@@ -142,9 +150,12 @@ export async function render({ S, tx, ask }) {
     drawToday();
   });
   function drawToday() {
-    today.textContent = tx('hmToday', { used: num(st.ok ? st.used ?? 0 : 0), total: num(budgetNow()) });
+    const asleep = st.ok && st.engine !== false && st.mind === false;
+    mindOff.hidden = !asleep;
+    // unknown is not «none» / 0: while her Mind sleeps, or the budget is unreadable, the numbers say nothing
+    today.textContent = st.ok && !asleep && st.engine !== false && typeof st.used === 'number' ? tx('hmToday', { used: num(st.used), total: num(budgetNow()) }) : '';
     const code = st.ok && st.check ? (CHECKS.has(st.check) ? st.check : 'other') : 'none';
-    check.textContent = tx(`hmCheck_${code}`);
+    check.textContent = asleep || st.engine === false || !st.ok ? '' : tx(`hmCheck_${code}`);
   }
   drawToday();
   const budgetCard = card(
@@ -157,14 +168,12 @@ export async function render({ S, tx, ask }) {
     h('div', { class: 'hm-line' }, h('span', { class: 'desc', text: tx('hmCheckLabel') }), check));
   statCard.classList.add('hm-stat');
 
-  // ---- the poll: the jobs and Hermes' facts (the typed key and budget fields are never touched) ----
-  async function refresh() {
+  // ---- the poll: the jobs (slowly); Hermes' facts once on open, after a change, and when her Mind wakes or sleeps ----
+  async function refreshStatus() {
     if (myGen !== gen) return;
-    const next = await Promise.all([ask('jobs.list'), ask('hermes.status')]);
-    if (myGen !== gen) return;
-    jobs = next[0];
-    if (next[1].ok) st = next[1];
-    drawJobs();
+    const next = await ask('hermes.status');
+    if (myGen !== gen || !next.ok) return;
+    st = next;
     sw.set(enabledNow());
     drawState();
     drawKeys();
@@ -172,12 +181,21 @@ export async function render({ S, tx, ask }) {
     engineOff.hidden = st.engine !== false;
     if (document.activeElement !== budget) budget.value = String(budgetNow());
   }
-  if (myGen === gen) startPoll('jobs', refresh);
+  async function refresh() {
+    if (myGen !== gen) return;
+    const next = await ask('jobs.list');
+    if (myGen !== gen) return;
+    const flipped = next.ok && jobs.ok && next.mind !== jobs.mind;
+    jobs = next;
+    drawJobs();
+    if (flipped) await refreshStatus();
+  }
+  if (myGen === gen) startPoll('jobs', refresh, 3000);
 
   return [title(tx('pageJobs')), sub(tx('jbSub')),
     section(tx('jbList')), list, jobNote,
     section(tx('hmTitle')), note(tx('hmSub')),
     group(sw), stateText, engineOff,
     section(tx('hmGroupKeys')), keyOnline, keyLocal, note(tx('hmKeyNote')),
-    section(tx('hmGroupToday')), statCard, budgetCard];
+    section(tx('hmGroupToday')), mindOff, statCard, budgetCard];
 }
