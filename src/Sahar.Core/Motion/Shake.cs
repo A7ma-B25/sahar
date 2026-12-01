@@ -49,12 +49,16 @@ public sealed class ShakeDetector
 
 public enum ShakeReaction { None, Dizzy, Sick, Angry }
 
-/// <summary>What she does after a shake: mostly dizzy, sick after a hard one, angry when you do it again soon.</summary>
+/// <summary>What she does after a shake: mostly dizzy, sick after a hard one, angry when you do it again soon.
+/// Only a real shake (<see cref="ReactAt"/> reversals) makes her react, whatever happened a minute ago.</summary>
 public static class ShakeMood
 {
+    /// <summary>The weakest shake she reacts to. The detector still calls 4 reversals a shake; she only minds 7.</summary>
+    public const int ReactAt = 7;
+
     public static ShakeReaction Pick(int strength, int recentShakes, double roll)
     {
-        if (strength < ShakeDetector.Reversals) return ShakeReaction.None;
+        if (strength < ReactAt) return ShakeReaction.None;
         if (recentShakes >= 1) return roll < 0.7 ? ShakeReaction.Angry : ShakeReaction.Dizzy;
         if (strength >= 8) return roll < 0.6 ? ShakeReaction.Sick : ShakeReaction.Dizzy;
         return roll < 0.15 ? ShakeReaction.Angry : ShakeReaction.Dizzy;

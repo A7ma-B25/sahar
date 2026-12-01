@@ -56,14 +56,31 @@ public class ShakeTests
 
     [Theory]
     [InlineData(3, 0, 0.0, ShakeReaction.None)]
-    [InlineData(5, 1, 0.69, ShakeReaction.Angry)]    // shaken again soon: mostly angry
-    [InlineData(5, 1, 0.70, ShakeReaction.Dizzy)]
+    [InlineData(7, 1, 0.69, ShakeReaction.Angry)]    // shaken again soon: mostly angry
+    [InlineData(7, 1, 0.70, ShakeReaction.Dizzy)]
     [InlineData(8, 0, 0.59, ShakeReaction.Sick)]     // a hard shake: often sick
     [InlineData(8, 0, 0.60, ShakeReaction.Dizzy)]
-    [InlineData(5, 0, 0.14, ShakeReaction.Angry)]    // a first, normal shake: rarely angry
-    [InlineData(5, 0, 0.15, ShakeReaction.Dizzy)]
+    [InlineData(7, 0, 0.14, ShakeReaction.Angry)]    // a first, normal shake: rarely angry
+    [InlineData(7, 0, 0.15, ShakeReaction.Dizzy)]
     public void ShakeMood_Pick(int strength, int recent, double roll, ShakeReaction expected) =>
         Assert.Equal(expected, ShakeMood.Pick(strength, recent, roll));
+
+    [Theory]   // the owner's tremor: weak shakes never react, even right after a strong one (the angry path)
+    [InlineData(4, 0, 0.0)]
+    [InlineData(5, 0, 0.0)]
+    [InlineData(6, 0, 0.14)]
+    [InlineData(4, 1, 0.0)]
+    [InlineData(6, 2, 0.69)]
+    public void Strength4to6_NoReaction(int strength, int recent, double roll) =>
+        Assert.Equal(ShakeReaction.None, ShakeMood.Pick(strength, recent, roll));
+
+    [Fact]
+    public void Strength7_Reacts() =>
+        Assert.NotEqual(ShakeReaction.None, ShakeMood.Pick(ShakeMood.ReactAt, 0, 0.5));
+
+    [Fact]
+    public void Strength8_CanBeSick() =>
+        Assert.Equal(ShakeReaction.Sick, ShakeMood.Pick(8, 0, 0.0));
 
     [Fact]
     public void Faces_DizzySickAngry()
