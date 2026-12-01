@@ -1,0 +1,130 @@
+using Sahar.Core.Jobs;
+using Sahar.Core.Mind.Memory;
+using Sahar.Core.Settings;
+
+namespace Sahar.Core.Tests.Jobs;
+
+/// <summary>0.27 Task 11 (spec §7, §7.1; lesson 15-13): daily budget, velocity limit, brain chooser.</summary>
+public sealed class JobBudgetTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("sahar-budget-").FullName;
+    private DateTimeOffset _now = new(2026, 12, 2, 10, 0, 0, TimeSpan.Zero);
+    private int _limit = 25;
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch (DirectoryNotFoundException) { }
+    }
+
+    private SecretBox Box() => new(Path.Combine(_dir, DataEraser.JobsFolder), new TestKeyWrap());
+    private JobBudget Budget() => new(Box(), () => _now, () => _limit);
+
+    [Fact]
+    public void Reserve_Refused_WhenLeftBelow12()
+    {
+        _limit = 25;
+        var b = Budget();
+        Assert.True(b.TryReserve("a"));
+        Assert.True(b.TryReserve("b"));
+        Assert.Equal(1, b.Left);
+        Assert.False(b.TryReserve("c"));
+        Assert.Equal(1, b.Left);
+    }
+
+    [Fact]
+    public void Reserve_SameJobTwice_ChargesOnce()
+    {
+        var b = Budget();
+        Assert.True(b.TryReserve("a"));
+        Assert.True(b.TryReserve("a"));
+        Assert.Equal(13, b.Left);
+    }
+
+    [Fact]
+    public void Settle_ReturnsUnused()
+    {
+        var b = Budget();
+        b.TryReserve("a");
+        Assert.Equal(12 - 4, b.Settle("a", 3));   // actual = 3 + 1
+        Assert.Equal(25 - 4, b.Left);
+        b.TryReserve("b");
+        Assert.Equal(0, b.Settle("b", 40));        // capped at 12
+    }
+
+    [Fact]
+    public void Settle_Twice_ChargesOnce()
+    {
+        var b = Budget();
+        b.TryReserve("a");
+        Assert.Equal(8, b.Settle("a", 3));
+        Assert.Equal(0, b.Settle("a", 3));
+        Assert.Equal(0, b.Settle("a", 0));
+        Assert.Equal(21, b.Left);
+        Assert.Equal(0, b.Settle("never-reserved", 2));
+        Assert.Equal(21, b.Left);
+    }
+
+    [Fact]
+    public void NewUtcDay_Resets()
+    {
+        _now = new(2026, 12, 2, 23, 59, 0, TimeSpan.Zero);
+        var b = Budget();
+        b.TryReserve("a");
+        b.MarkQuotaHit();
+        Assert.True(b.QuotaHitToday);
+        Assert.Equal(13, b.Left);
+
+        _now = new(2026, 12, 3, 0, 1, 0, TimeSpan.Zero);
+        Assert.False(b.QuotaHitToday);
+        Assert.Equal(25, b.Left);
+        Assert.Equal(0, b.Settle("a", 0));          // yesterday's reservation never refunds into today
+        Assert.Equal(25, b.Left);
+    }
+
+    [Fact]
+    public void Day_IsUtc_NotLocalOffset()
+    {
+        _now = new(2026, 12, 2, 23, 30, 0, TimeSpan.FromHours(-5));   // 04:30Z on the 3rd
+        var b = Budget();
+        b.TryReserve("a");
+        _now = new(2026, 12, 3, 0, 30, 0, TimeSpan.FromHours(3));     // 21:30Z on the 2nd: a different UTC day
+        Assert.Equal(25, b.Left);
+    }
+
+    [Fact]
+    public void State_SurvivesRestart()
+    {
+        Budget().TryReserve("a");
+        Budget().MarkQuotaHit();
+        var again = Budget();
+        Assert.Equal(13, again.Left);
+        Assert.True(again.QuotaHitToday);
+        Assert.Equal(8, again.Settle("a", 3));
+    }
+
+    [Fact]
+    public void Left_FollowsTheSetting_AndNeverNegative()
+    {
+        var b = Budget();
+        b.TryReserve("a");
+        _limit = 5;
+        Assert.Equal(0, b.Left);
+    }
+
+    [Fact]
+    public void Velocity_NinthInMinute_Trips()
+    {
+        var v = new Velocity();
+        var t = new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero);
+        for (var i = 0; i < 8; i++) Assert.False(v.Add(t.AddSeconds(i * 5)));
+        Assert.True(v.Add(t.AddSeconds(45)));
+    }
+
+    [Fact]
+    public void Velocity_SpreadOut_NeverTrips()
+    {
+        var v = new Velocity();
+        var t = new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero);
+        for (var i = 0; i < 40; i++) Assert.False(v.Add(t.AddSeconds(i * 10)));
+    }
+}
