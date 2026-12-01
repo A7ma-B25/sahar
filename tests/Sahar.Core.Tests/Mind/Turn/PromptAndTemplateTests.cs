@@ -95,6 +95,16 @@ public sealed class PromptAndTemplateTests
 public sealed class SyrianExamplesTests
 {
     [Fact]
+    public void Prefix_EndsWithFeminineSelfExamples()
+    {
+        // 0.26.1 (#2): the local brain answers «كيفك؟» about herself in the feminine; the examples sit last (recency), two lines.
+        var lines = PromptBuilder.Prefix("P", ToolCatalog.Core).Split('\n');
+        Assert.Contains("أنا منيحة الحمدلله", lines[^2]);
+        Assert.Contains("منيحة وفرحانة", lines[^1]);
+        Assert.StartsWith("«كيفك؟»", lines[^2]);
+    }
+
+    [Fact]
     public void Prefix_HasSyrianExamples_ThatAreValidDecisions()
     {
         var prefix = PromptBuilder.Prefix("P", ToolCatalog.All);

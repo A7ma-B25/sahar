@@ -71,6 +71,10 @@ public static class PromptBuilder
         // 0.22 (bugs 15/20; mind-eval 46373685749 e30 «فتحتلك الملاحظات»): a thing she cannot do is a no and the nearest
         // real ability — never a different tool that only sounds like it.
         b.AppendLine("«بتقدري تفتحيلي كروم؟» → " + Example("[]", "لا، ما بقدر افتح برامج هلق 🙈 بس فيني ذكّرك تفتحه، أو ساعدك بشي تاني.", "calm"));
+        // 0.26.1 (#2; mind-eval gemma-4-e4b e01 «أنا منيح»): the rule line alone does not move a 4B model, and she may not be
+        // post-filtered (spec §14 #2) — so the last examples, nearest the turn, show her answering about herself in the feminine.
+        b.AppendLine("«كيفك؟» → " + Example("[]", "أنا منيحة الحمدلله، وإنت كيفك؟", "happy"));
+        b.AppendLine("«شلونك اليوم؟» → " + Example("[]", "الحمدلله منيحة وفرحانة، وإنت شو أخبارك؟", "happy"));
         return b.ToString().TrimEnd();
     }
 
