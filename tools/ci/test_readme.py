@@ -57,6 +57,17 @@ class Release027Tests(unittest.TestCase):
                        "/health", "✔ كل شي تمام", "آخر فحص"):
             self.assertIn(needle, text)
 
+    def test_the_runbook_uses_the_copy_button_for_the_relay_key(self):
+        text = read("docs", "hermes", "sahar-research-profiles.md")
+        self.assertIn("انسخ مفتاح الوصلة المحلية", text)
+        self.assertNotIn("ما في أي صفحة", text)
+
+    def test_the_news_names_the_copy_button_and_no_dropped_fix(self):
+        text = read("packaging", "README-test-build.txt")
+        self.assertIn("انسخ مفتاح الوصلة المحلية", text)
+        self.assertIn("Copy the local link key", text)
+        self.assertNotIn("560", text)   # fix 8 (the smaller vision file) was cancelled, so no news line may claim it
+
     def test_the_runbook_never_asks_for_a_key_in_chat(self):
         text = read("docs", "hermes", "sahar-research-profiles.md")
         self.assertIn("بالشات", text)

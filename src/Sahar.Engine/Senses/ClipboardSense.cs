@@ -169,19 +169,7 @@ internal sealed unsafe class ClipboardSense
                 format = CF_UNICODETEXT;
             }
             else return false;
-            if (!Open()) return false;
-            try
-            {
-                Native.EmptyClipboard();
-                nint mem = Native.GlobalAlloc(GMEM_MOVEABLE, (nuint)data.Length);
-                nint p = Native.GlobalLock(mem);
-                Marshal.Copy(data, 0, p, data.Length);
-                Native.GlobalUnlock(mem);
-                if (Native.SetClipboardData(format, mem) == 0) { Native.GlobalFree(mem); return false; }
-            }
-            finally { Native.CloseClipboard(); }
-            _ourSequence = Native.GetClipboardSequenceNumber();
-            return true;
+            return Write(data, format);
         }
         catch (Exception e)
         {
@@ -189,4 +177,68 @@ internal sealed unsafe class ClipboardSense
             return false;
         }
     }
+
+    private bool Write(byte[] data, uint format, bool secret = false)
+    {
+        if (!Open()) return false;
+        try
+        {
+            Native.EmptyClipboard();
+            nint mem = Native.GlobalAlloc(GMEM_MOVEABLE, (nuint)data.Length);
+            nint p = Native.GlobalLock(mem);
+            Marshal.Copy(data, 0, p, data.Length);
+            Native.GlobalUnlock(mem);
+            if (Native.SetClipboardData(format, mem) == 0) { Native.GlobalFree(mem); return false; }
+            if (secret) KeepOutOfHistory();
+        }
+        finally { Native.CloseClipboard(); }
+        _ourSequence = Native.GetClipboardSequenceNumber();
+        return true;
+    }
+
+    // Windows' own history (Win+V) and cloud clipboard skip content that says so (documented formats, a DWORD 0).
+    private void KeepOutOfHistory()
+    {
+        foreach (var name in new[] { "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard", "ExcludeClipboardContentFromMonitorProcessing" })
+        {
+            uint format;
+            fixed (char* n = name) format = Native.RegisterClipboardFormat(n);
+            if (format == 0) continue;
+            nint mem = Native.GlobalAlloc(GMEM_MOVEABLE, 4);
+            nint p = Native.GlobalLock(mem);
+            Marshal.WriteInt32(p, 0);
+            Native.GlobalUnlock(mem);
+            if (Native.SetClipboardData(format, mem) == 0) Native.GlobalFree(mem);
+        }
+    }
+
+    /// <summary>0.27 Task 21: a secret (the local link key) on the clipboard — never kept in her history, never in Windows' own;
+    /// <see cref="Changed"/> skips it as our own write.</summary>
+    public bool PutSecret(string text) { try { return Write(System.Text.Encoding.Unicode.GetBytes(text + "\0"), CF_UNICODETEXT, secret: true); } catch (Exception e) { Log.Write($"clipboard secret error: {e.GetType().Name}"); return false; } }
+
+    /// <summary>The text on the clipboard now (null: none or busy). Only for comparing, never kept or logged.</summary>
+    public string? CurrentText()
+    {
+        if (!Open()) return null;
+        try { return ReadText(); }
+        finally { Native.CloseClipboard(); }
+    }
+
+    /// <summary>Empties the clipboard; the change is ours, so it is not read as something he copied.</summary>
+    public bool ClearNow()
+    {
+        if (!Open()) return false;
+        try { Native.EmptyClipboard(); }
+        finally { Native.CloseClipboard(); }
+        _ourSequence = Native.GetClipboardSequenceNumber();
+        return true;
+    }
+}
+
+/// <summary>0.27 Task 21: the engine's clipboard for <see cref="Sahar.Core.Jobs.RelayKeyCopy"/>.</summary>
+internal sealed class SecretClipboard(ClipboardSense sense) : Sahar.Core.Jobs.IClipboardText
+{
+    public string? Get() => sense.CurrentText();
+    public bool Set(string text) => sense.PutSecret(text);
+    public bool Clear() => sense.ClearNow();
 }

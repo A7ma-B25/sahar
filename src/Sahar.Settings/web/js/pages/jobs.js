@@ -123,6 +123,16 @@ export async function render({ S, tx, ask }) {
     el.classList.add('hm-key');
     return el;
   }
+  // 0.27 Task 21: the local link key goes to the clipboard from her engine; this page sees only a code
+  const relayResult = h('span', { class: 'hm-note', id: 'hm-relay-result', role: 'status', 'aria-live': 'polite' });
+  const relayCopy = ghost(tx('hmRelayCopy'), async () => {
+    relayResult.textContent = '';
+    const r = await ask('hermes.relay.copy');
+    relayResult.textContent = r.ok ? tx('hmRelayCopied')
+      : r.error === 'engine-off' ? tx('hmEngineOff') : r.error === 'locked' ? tx('hmRelayLocked') : r.error === 'no-key' ? tx('hmRelayNoKey') : tx('hmRelayNoClip');
+  }, { id: 'hm-relay-copy' });
+  const relayCard = card(h('div', { class: 'hm-keyline' }, relayCopy), relayResult);
+  relayCard.classList.add('hm-key');
   const keyOnline = keyRow('online', 'hmKeyOnline');
   const keyLocal = keyRow('local', 'hmKeyLocal');
   const drawKeys = () => {
@@ -207,6 +217,6 @@ export async function render({ S, tx, ask }) {
     section(tx('jbList')), list, jobNote,
     section(tx('hmTitle')), note(tx('hmSub')),
     group(sw), stateText, engineOff,
-    section(tx('hmGroupKeys')), keyOnline, keyLocal, note(tx('hmKeyNote')),
+    section(tx('hmGroupKeys')), keyOnline, keyLocal, note(tx('hmKeyNote')), relayCard, note(tx('hmRelayNote')),
     section(tx('hmGroupToday')), mindOff, statCard, budgetCard];
 }

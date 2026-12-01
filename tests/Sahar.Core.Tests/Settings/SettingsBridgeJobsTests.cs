@@ -189,6 +189,47 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         Assert.DoesNotContain("SECRETX", r.GetRawText());
     }
 
+    // ---- 0.27 Task 21: «انسخ مفتاح الوصلة المحلية» ----
+
+    [Fact]
+    public async Task RelayCopy_AsksTheEngine_AndTheReplyIsACodeNeverAKey()
+    {
+        var r = await Ask("""{"id":1,"type":"hermes.relay.copy"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        var (name, args) = _engine.Calls.Single();
+        Assert.Equal("relay-copy", name);
+        Assert.True(args is null || args.Count == 0);
+        Assert.Equal("{\"id\":1,\"type\":\"hermes.relay.copy\",\"ok\":true}", r.GetRawText().Replace(" ", ""));
+    }
+
+    [Theory]
+    [InlineData("locked")] [InlineData("no-key")] [InlineData("no-clipboard")]
+    public async Task RelayCopy_TheEnginesCodeComesBackAsTheError(string code)
+    {
+        _engine.RelayCode = code;
+        var r = await Ask("""{"id":1,"type":"hermes.relay.copy"}""");
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal(code, r.GetProperty("error").GetString());
+    }
+
+    [Theory]
+    [InlineData("""{"id":1,"type":"hermes.relay.copy","key":"SECRET"}""")]
+    public async Task RelayCopy_NeverEchoesAnythingSent(string json)
+    {
+        var r = await Ask(json);
+        Assert.DoesNotContain("SECRET", r.GetRawText());
+        Assert.Empty(_engine.Calls.SelectMany(c => (c.Args?.Values ?? Enumerable.Empty<string>())).Where(v => v.Contains("SECRET")));
+    }
+
+    [Fact]
+    public async Task RelayCopy_EngineOff_Says()
+    {
+        _engine.Running = false;
+        var r = await Ask("""{"id":1,"type":"hermes.relay.copy"}""");
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal("engine-off", r.GetProperty("error").GetString());
+    }
+
     // ---- the jobs ----
 
     [Theory]
@@ -387,6 +428,7 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         public string Jobs = "[]";
         public string? Status = """{"check":null,"used":0,"keys":{"online":false,"local":false}}""";
         public string OpenAnswer = "true";
+        public string RelayCode = "ok";
         public bool MindUp = true;
         public bool Listed = true;
         public readonly List<(string Name, Dictionary<string, string>? Args)> Calls = [];
@@ -405,6 +447,7 @@ public sealed class SettingsBridgeJobsTests : IDisposable
                 "jobs-list" => new Dictionary<string, string> { ["json64"] = J(Jobs), ["mind"] = MindUp ? "true" : "false", ["listed"] = Listed ? "true" : "false" },
                 "hermes-status" => new Dictionary<string, string> { ["json64"] = J(Status ?? "null"), ["mind"] = MindUp ? "true" : "false" },
                 "jobs-op" => new Dictionary<string, string> { ["ok"] = args!["op"] == "open" ? OpenAnswer : "true" },
+                "relay-copy" => new Dictionary<string, string> { ["code"] = RelayCode },
                 _ => new Dictionary<string, string> { ["ok"] = "true" },
             };
             return Task.FromResult<IReadOnlyDictionary<string, string>?>(r);

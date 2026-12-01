@@ -932,6 +932,16 @@ internal sealed unsafe class App
             var result = TryShortcut(r.Args?.TryGetValue("value", out var v) == true ? v : null, out var reason);
             return new PipeReply(true, result == "ok" ? "ok=true" : $"ok=false reason64={B64(reason ?? Shortcuts.Taken)}");
         });
+        // 0.27 Task 21: «انسخ مفتاح الوصلة المحلية» — the relay key goes to the clipboard from here and is cleared after 60 s; the
+        // reply is a code, never the key (no log names it either).
+        var relayCopy = new Sahar.Core.Jobs.RelayKeyCopy(Sahar.Core.Mind.MindParts.SecretBox(Sahar.Core.Mind.MindPaths.Relay), new SecretClipboard(clipboard),
+            (after, run) => new System.Threading.Timer(_ => { try { run(); } catch (Exception e) { Log.Write($"relay copy: clear failed ({e.GetType().Name})"); } }, null, after, Timeout.InfiniteTimeSpan));
+        pipe.Register("relay-copy", _ =>
+        {
+            var code = relayCopy.Copy();
+            Log.Write($"relay copy: {code}");
+            return new PipeReply(true, $"code={code}");
+        });
         pipe.Register("clipboard-clear", _ => { clipboardTool.Clear(); return new PipeReply(true, "ok=true"); });
         // 0.15 T7 «ابعت سجلّي» (the tray, and the settings app's «عن سحر»): the zip on his Desktop; she says where.
         DiagExport.Made? SendLog()

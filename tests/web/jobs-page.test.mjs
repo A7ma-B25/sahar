@@ -305,3 +305,34 @@ test('hermes: no facts from her Mind yet is blank, «not checked yet» only once
   const b = await draw({ status: { ...STATUS, facts: true, check: null } });
   assert.equal(text(byId(b.roots, 'hm-check')), tx('hmCheck_none'));
 });
+
+// ---- 0.27 Task 21 (ruling 1): «انسخ مفتاح الوصلة المحلية» ----
+
+test('relay copy: the button asks hermes.relay.copy with no body, and says «انتسخ» on success', async () => {
+  const { roots, asks } = await draw();
+  await byId(roots, 'hm-relay-copy').click();
+  assert.deepEqual(asks.find((a) => a[0] === 'hermes.relay.copy'), ['hermes.relay.copy', undefined]);
+  assert.equal(text(byId(roots, 'hm-relay-result')), tx('hmRelayCopied'));
+  assert.match(tx('hmRelayCopied'), /خلال دقيقة/);
+});
+
+test('relay copy: a code is said plainly, and the page never holds a key', async () => {
+  for (const [error, key] of [['locked', 'hmRelayLocked'], ['no-key', 'hmRelayNoKey'], ['no-clipboard', 'hmRelayNoClip'], ['engine-off', 'hmEngineOff']]) {
+    const { roots } = await draw({ reply: { 'hermes.relay.copy': () => ({ ok: false, error }) } });
+    await byId(roots, 'hm-relay-copy').click();
+    assert.equal(text(byId(roots, 'hm-relay-result')), tx(key), error);
+  }
+  const { roots } = await draw({ reply: { 'hermes.relay.copy': () => ({ ok: true, key: 'LEAKED-KEY' }) } });
+  await byId(roots, 'hm-relay-copy').click();
+  assert.doesNotMatch(whole(roots), /LEAKED-KEY/);
+});
+
+test('relay copy: ar and en strings exist, Western digits', () => {
+  for (const k of ['hmRelayCopy', 'hmRelayCopied', 'hmRelayLocked', 'hmRelayNoKey', 'hmRelayNoClip', 'hmRelayNote']) {
+    assert.ok(strings.ar[k], k);
+    assert.ok(strings.en[k], k);
+    assert.doesNotMatch(strings.ar[k], INDIC);
+  }
+  assert.equal(strings.ar.hmRelayCopy, 'انسخ مفتاح الوصلة المحلية');
+  assert.equal(strings.en.hmRelayCopy, 'Copy the local link key');
+});

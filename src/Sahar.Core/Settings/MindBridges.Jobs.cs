@@ -125,6 +125,15 @@ public static partial class MindBridges
             var kv = await ctx.Engine.CommandAsync("hermes-op", new() { ["op"] = "key", ["profile"] = profile, ["key64"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(key)) });
             return kv is null ? MindBridgeReply.Fail(EngineOff) : new MindBridgeReply(true, _ => { });
         };
+        // {} → ok | error: locked | no-key | no-clipboard. The ENGINE (which owns the clipboard and reads the relay box) puts the local
+        // link key on the clipboard and clears it after 60 s; nothing but a code comes back — the key never reaches the page or this reply.
+        t["hermes.relay.copy"] = async _ =>
+        {
+            var kv = await ctx.Engine.CommandAsync("relay-copy", null);
+            if (kv is null) return MindBridgeReply.Fail(EngineOff);
+            var code = kv.GetValueOrDefault("code");
+            return code == "ok" ? new MindBridgeReply(true, _ => { }) : MindBridgeReply.Fail(code is "locked" or "no-key" or "no-clipboard" ? code : "failed");
+        };
     }
 
     /// <summary>Writes the change to settings.json and tells her; the reply carries the settings so the page follows.</summary>

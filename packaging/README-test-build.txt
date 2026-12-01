@@ -16,8 +16,12 @@
 - «امسح كل شي عني» بيمسح مهام البحث كمان.
 - أداة قراية جديدة بباب Claude: «sahar_jobs» (أرقام وحالات المهام بس، لا سؤالك ولا روابط ولا اقتباسات).
 - هيرمز بيتجهّز مرة وحدة عالابتوب بخطوات بموافقتك: docs/hermes/sahar-research-profiles.md.
-- ومعها تصليحات 0.26.1: الأرقام كلها غربية (0-9)، بتحكي عن حالها بالمؤنث، وما بتنكر دفترها، ووجهها بيضل ثابت دقيقة على الأقل قبل ما
-  يتغيّر، وملف الرؤية أصغر (560 ميغا)، وإذا Groq محجوب أو حصة OpenRouter خلصت بتفهم السبب وبتقلّك.
+- زر جديد بصفحة «هيرمز»: «انسخ مفتاح الوصلة المحلية». بينسخ المفتاح عالحافظة مباشرة (ما بيظهر ولا بالمحادثة) وبينمسح منها بعد دقيقة،
+  وإنت بتلصقو بإعدادات هيرمز المحلي.
+- ومعها تصليحات 0.26.1: أسماء صفحات القائمة الجانبية صارت عربية من أول لحظة؛ الأرقام كلها غربية (0-9)؛ ما عادت تحكي عن حالها
+  بالمذكّر؛ ما عادت تنكر دفترها (بتعرف كم ملاحظة كتبت اليوم، العدد بس)؛ رجفة الشاشة ما بتعمل رد فعل إلا وهي مسحوبة؛ وجهها بيضل
+  ثابت دقيقة على الأقل قبل ما يتغيّر؛ ملاحظات الدفتر بلا حد عدد (بس ما بتتكرر ملاحظتين متل بعض)؛ إذا العقل الأونلاين استراح
+  بتقلّك السبب مرة وحدة؛ وأسئلة الشاشة بتنجاوب عالجهاز وما بتقول «أنا برنامج».
 
 شو الجديد بـ 0.26.0 — دفترها، حياتها، وعيونها 📓🌅👀
 -------------------------------------------------
@@ -517,9 +521,13 @@ What's new in 0.27.0 — Jarvis: research with verified options 🔎
 - «Forget everything about me» erases the research jobs too.
 - A new read tool on the Claude door: «sahar_jobs» (numbers and states only: never your question, links or quotes).
 - Hermes is set up once on the laptop, step by step with your OK: docs/hermes/sahar-research-profiles.md.
-- Also the 0.26.1 fixes: Western digits (0-9) everywhere, she speaks of herself in the feminine, she no longer denies her diary,
-  her face holds a feeling for at least a minute before it changes, the vision file is smaller (560 MB), and when Groq is
-  blocked or the OpenRouter quota is spent she understands why and tells you.
+- A new button on the «هيرمز» page: «Copy the local link key». It puts the key straight on the clipboard (never shown, never in the
+  chat) and clears it after a minute; you paste it into the local Hermes settings.
+- Also the 0.26.1 fixes: the sidebar page names are in Arabic from the first moment; Western digits (0-9) everywhere; she no longer
+  speaks of herself in the masculine; she no longer denies her diary (she knows how many notes she wrote today, the count only);
+  the screen shake reacts only while she is dragged; her face holds a feeling for at least a minute before it changes; diary notes
+  have no daily cap (only two identical notes are refused); when the online brain rests she says why once; and questions about the
+  screen are answered on the PC and never say "I'm a program".
 
 What's new in 0.26.0 — her diary, her life, and her eyes 📓🌅👀
 -------------------------------------------------
