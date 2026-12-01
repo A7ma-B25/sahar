@@ -135,10 +135,11 @@ public sealed class JobBudgetLockTests
     private sealed class FlakyBox : ISecretBox
     {
         private readonly Dictionary<string, byte[]> _d = [];
-        public bool Locked, WriteFails;
+        public bool Locked, WriteFails, PlainIo;
         public byte[]? Read(string name) => _d.GetValueOrDefault(name);
         public void Write(string name, ReadOnlySpan<byte> data)
         {
+            if (PlainIo) throw new IOException("disk full");
             if (WriteFails) throw new MindStoreException("write");
             _d[name] = data.ToArray();
         }
@@ -146,6 +147,7 @@ public sealed class JobBudgetLockTests
         public IReadOnlyList<string> Names() => [.. _d.Keys];
         public bool TryRead(string name, out byte[]? data)
         {
+            if (PlainIo) throw new UnauthorizedAccessException();
             data = Locked ? null : Read(name);
             return !Locked;
         }
@@ -238,5 +240,46 @@ public sealed class JobBudgetLockTests
         b.TryReserve("a");
         _now = _now.AddHours(-30);   // the clock moved back a day
         Assert.Equal(13, b.Left);
+    }
+
+    [Fact]
+    public void PlainIoErrors_AreContained()
+    {
+        var b = Budget();
+        Assert.True(b.TryReserve("a"));
+        _box.PlainIo = true;
+        Assert.False(b.TryReserve("b"));
+        Assert.Equal(0, b.Left);
+        Assert.True(b.QuotaHitToday);
+        Assert.Equal(8, b.Settle("a", 3));
+        b.MarkQuotaHit();
+        _box.PlainIo = false;
+        Assert.Equal(21, b.Left);
+        Assert.True(b.QuotaHitToday);
+    }
+
+    [Fact]
+    public void ReusedJobId_IsNotSettledTwice()
+    {
+        var b = Budget();
+        b.TryReserve("a");
+        _box.WriteFails = true;
+        Assert.Equal(8, b.Settle("a", 3));      // pending, not written
+        _box.WriteFails = false;
+        Assert.True(b.TryReserve("a"));          // the pending settle is folded in and saved with the new reservation
+        Assert.Equal(9, b.Left);                 // 4 + 12 used, not settled again
+    }
+
+    [Fact]
+    public void ClockBack_PendingQuotaHit_LandsOnStoredDay()
+    {
+        var b = Budget();
+        b.TryReserve("a");
+        _now = _now.AddHours(-30);               // stored day is now later than today
+        _box.WriteFails = true;
+        b.MarkQuotaHit();
+        _box.WriteFails = false;
+        Assert.True(b.QuotaHitToday);
+        Assert.True(Budget().QuotaHitToday);
     }
 }

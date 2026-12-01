@@ -20,6 +20,7 @@ public sealed class JobBudget(ISecretBox box, Func<DateTimeOffset> now, Func<int
     // Intents that could not be written (box locked or unwritable) wait here and are applied on the next good read.
     private readonly Dictionary<string, int> _pendingSettles = [];
     private string? _pendingHitDay;
+    private readonly HashSet<string> _applied = [];   // the pending settles folded into the state Sync last returned
     private string? _corruptDay;   // the UTC day a corrupt record was first found (spent until the next day)
     private Dictionary<string, int> _lastOpen = [];   // the open reservations as last read or written (to answer Settle during a lock)
 
@@ -103,7 +104,7 @@ public sealed class JobBudget(ISecretBox box, Func<DateTimeOffset> now, Func<int
         {
             if (!box.TryRead(BoxName, out bytes)) return false;
         }
-        catch (MindStoreException) { return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
 
         if (bytes is not null)
         {
@@ -127,14 +128,17 @@ public sealed class JobBudget(ISecretBox box, Func<DateTimeOffset> now, Func<int
         }
 
         var changed = false;
+        _applied.Clear();
         foreach (var (id, done) in _pendingSettles)
         {
             if (!s.Open.TryGetValue(id, out var reserved)) continue;
             s.Used -= Math.Max(0, reserved - Math.Clamp(done + 1, 1, Reserve));
             s.Open.Remove(id);
+            _applied.Add(id);
             changed = true;
         }
-        if (_pendingHitDay == s.Day && !s.QuotaHit) { s.QuotaHit = true; changed = true; }
+        // a 429 noted before the clock moved back lands on the stored (later) day too, not dropped
+        if ((_pendingHitDay == s.Day || (_pendingHitDay == day && string.CompareOrdinal(s.Day, day) > 0)) && !s.QuotaHit) { s.QuotaHit = true; changed = true; }
 
         _lastOpen = new Dictionary<string, int>(s.Open);
         if (changed && !TrySave(s)) return true;   // still pending (applying again later is harmless); today's view already has them
@@ -149,9 +153,12 @@ public sealed class JobBudget(ISecretBox box, Func<DateTimeOffset> now, Func<int
         {
             box.Write(BoxName, JsonSerializer.SerializeToUtf8Bytes(s, BudgetJson.Default.BudgetState));
             _lastOpen = new Dictionary<string, int>(s.Open);
+            foreach (var id in _applied) _pendingSettles.Remove(id);   // saved with its settle: a reused job id is not settled twice
+            _applied.Clear();
+            if (s.QuotaHit) _pendingHitDay = null;
             return true;
         }
-        catch (MindStoreException) { return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 }
 
