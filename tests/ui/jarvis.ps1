@@ -396,7 +396,7 @@ function Stage-Jarvis {
                     'extra-tool' {
                         if ($runs.Count -ne 0) { throw 'a run was started with an extra tool on the profile' }
                         Kva 'hermes-status' '{"refresh":"true"}' | Out-Null
-                        Wait-Until { Start-Sleep -Milliseconds 300; ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((Kva 'hermes-status' '{"refresh":"false"}').json64)) | ConvertFrom-Json).check -eq 'tools-extra' } 10000 'the last check does not say tools-extra'
+                        Wait-Until { Start-Sleep -Milliseconds 300; ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((Kva 'hermes-status' '{"refresh":"false"}').json64)) | ConvertFrom-Json).checks.online -eq 'tools-extra' } 10000 'the online profile''s last check does not say tools-extra'
                     }
                 }
             }
