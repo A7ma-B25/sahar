@@ -320,6 +320,24 @@ public sealed class HermesClientTests
         Assert.Equal(["web_search", "web_extract", "terminal"], await Client(new FakeProvider(Json(body))).ToolsAsync(default));
     }
 
+    /// <summary>Real Hermes v0.23.5 (seen on his laptop): GET /v1/toolsets is an OpenAI-style list object, the sets under «data».
+    /// Only «web» is enabled; the disabled ones (some with an empty tools list) are skipped before the invariant.</summary>
+    [Fact]
+    public async Task Tools_RealDataWrapper_SkipsDisabledSets()
+    {
+        const string body = """
+            {"object":"list","platform":"api_server","data":[
+             {"name":"web","label":"Web","description":"web_search, web_extract","enabled":true,"configured":true,"tools":["web_extract","web_search"]},
+             {"name":"browser","label":"Browser","description":"browser_navigate","enabled":false,"configured":true,"tools":["browser_navigate","browser_click"]},
+             {"name":"terminal","label":"Terminal","description":"terminal, process","enabled":false,"configured":true,"tools":["terminal","process"]},
+             {"name":"memory","label":"Memory","description":"memory","enabled":false,"configured":true,"tools":["memory"]},
+             {"name":"cronjob","label":"Cron","description":"","enabled":false,"configured":true,"tools":[]}]}
+            """;
+        var tools = await Client(new FakeProvider(Json(body))).ToolsAsync(default);
+        Assert.Equal(["web_extract", "web_search"], tools);
+        Assert.Null(Sahar.Core.Jobs.ToolsetInvariant.Problem(tools));
+    }
+
     [Fact]
     public async Task Tools_WrapperShape_StillRead_AndDisabledSkipped()
     {

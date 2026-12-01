@@ -75,15 +75,18 @@ public sealed partial class HermesClient(HttpClient http, Uri baseUri, string pr
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return "down"; }
     }
 
-    /// <summary><c>GET /v1/toolsets</c>: the docs' top-level array of <c>{name, label, description, enabled, configured, tools}</c>
-    /// (the older <c>{"toolsets": [...]}</c> wrapper is still read). A set with <c>"enabled": false</c> is not the profile's and is
+    /// <summary><c>GET /v1/toolsets</c>: sets of <c>{name, label, description, enabled, configured, tools}</c>. Real Hermes v0.23.5 wraps
+    /// them OpenAI-style, <c>{"object":"list","platform":"api_server","data":[...]}</c>; the docs' top-level array and the older
+    /// <c>{"toolsets": [...]}</c> wrapper are still read. A set with <c>"enabled": false</c> is not the profile's and is
     /// skipped before the invariant (final fix wave I1); a set without the flag counts (fails closed).</summary>
     public async Task<IReadOnlyList<string>> ToolsAsync(CancellationToken ct)
     {
         using var doc = await GetJsonAsync("toolsets", ct, "missing-profile");
         var tools = new List<string>();
-        var sets = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement
-            : doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("toolsets", out var t) ? t : default;
+        var root = doc.RootElement;
+        var sets = root.ValueKind == JsonValueKind.Array ? root
+            : root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Array ? d
+            : root.ValueKind == JsonValueKind.Object && root.TryGetProperty("toolsets", out var t) ? t : default;
         if (sets.ValueKind != JsonValueKind.Array) return tools;
         foreach (var set in sets.EnumerateArray())
         {

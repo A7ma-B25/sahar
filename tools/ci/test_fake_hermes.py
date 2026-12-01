@@ -103,7 +103,7 @@ class FakeHermesTests(unittest.TestCase):
     # ---- the gateway and the fixed check ----
 
     # The shapes are the API-server docs' (final fix wave): /v1/capabilities has the run features and no «runs» key; /v1/toolsets
-    # is a top-level array of {name, label, description, enabled, configured, tools}.
+    # is the real v0.23.5 list object {object: list, platform, data: [{name, label, description, enabled, configured, tools}]}.
     DOCS_FEATURES = ("run_submission", "run_status", "run_events_sse", "run_stop")
 
     def test_health_toolsets_capabilities(self):
@@ -111,7 +111,8 @@ class FakeHermesTests(unittest.TestCase):
         self.assertEqual((200, {"status": "ok"}), (st, b))
         st, b = self.call("GET", P + "toolsets")
         self.assertEqual(200, st)
-        self.assertIsInstance(b, list)
+        self.assertEqual(("list", "api_server"), (b["object"], b["platform"]))
+        b = b["data"]
         for s in b:
             self.assertEqual({"name", "label", "description", "enabled", "configured", "tools"}, set(s))
         self.assertEqual(["web_search", "web_extract"], [t for s in b if s["enabled"] for t in s["tools"]])
@@ -135,7 +136,7 @@ class FakeHermesTests(unittest.TestCase):
     def test_extra_tool_profile(self):
         self.scenario("extra-tool")
         st, b = self.call("GET", P + "toolsets")
-        self.assertIn("terminal", [t for s in b if s["enabled"] for t in s["tools"]])
+        self.assertIn("terminal", [t for s in b["data"] if s["enabled"] for t in s["tools"]])
 
     # ---- ok ----
 

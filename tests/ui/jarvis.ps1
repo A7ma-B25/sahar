@@ -177,7 +177,7 @@ function Stage-Jarvis {
             if ((Js "document.getElementById('hm-key-online').value") -ne '') { throw 'the key stayed in the page field' }
             Wait-Until { (Js "!!document.getElementById('nav-jobs')") -eq 'true' } 15000 '«شغلي» did not join the sidebar once the key was saved'
             # final fix wave I2 (and C1/I1 end to end): a saved key is checked at once against the fake's documented shapes —
-            # health, capabilities (run features, no «runs» key), toolsets (an array with a disabled «terminal» set)
+            # health, capabilities (run features, no «runs» key), toolsets (the real {"data": [...]} list with a disabled «terminal» set)
             Wait-Until { (SText '#hm-check-online') -eq '✔ كل شي تمام' } 30000 "the check after the key: $(SText '#hm-check-online')"
             $checks = Jv-Count (Jv-MindLog) 'jobs: hermes check online ok'
             SClick '#hm-check-now'

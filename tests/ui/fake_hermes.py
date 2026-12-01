@@ -5,7 +5,8 @@ the fake once mirrored our client's guesses, now the docs win), and serves the p
 
 Hermes (http://127.0.0.1:<port>; every /p/... request needs "Authorization: Bearer <key>", else 401):
   GET  /health                               {"status":"ok"} (unauthenticated liveness probe)
-  GET  /p/<profile>/v1/toolsets              [{"name","label","description","enabled","configured","tools":[...]}, ...]: «web» enabled
+  GET  /p/<profile>/v1/toolsets              {"object":"list","platform":"api_server","data":[{"name","label","description","enabled",
+                                             "configured","tools":[...]}, ...]} (real v0.23.5 shape): «web» enabled
                                              (web_search, web_extract); «terminal» disabled (enabled in extra-tool)
   GET  /p/<profile>/v1/capabilities          {"object":"hermes.api_server.capabilities",...,"features":{"run_submission":true,
                                              "run_status":true,"run_events_sse":true,"run_stop":true,...}} (no «runs» key)
@@ -221,12 +222,12 @@ class Hermes(BaseHTTPRequestHandler):
         if profile not in PROFILES:
             return self._send(404, {"error": "no such profile"})
         if rest == ["toolsets"]:
-            return self._send(200, [
+            return self._send(200, {"object": "list", "platform": "api_server", "data": [
                 {"name": "web", "label": "Web", "description": "Search and read web pages", "enabled": True, "configured": True,
                  "tools": ["web_search", "web_extract"]},
                 {"name": "terminal", "label": "Terminal", "description": "Run shell commands",
                  "enabled": STATE["scenario"] == "extra-tool", "configured": True, "tools": ["terminal"]},
-            ])
+            ]})
         if rest == ["capabilities"]:
             return self._send(200, capabilities())
         if len(rest) >= 2 and rest[0] == "runs":
