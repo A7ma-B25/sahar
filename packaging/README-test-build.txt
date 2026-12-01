@@ -4,7 +4,7 @@
 شو الجديد بـ 0.27.0 — جارفيس: بحث بخيارات موثّقة 🔎
 -------------------------------------------------
 - قلّها «ابحثيلي عن أحسن 3 مايكات USB تحت 100 دولار» (كتابة أو بصوتك). خلال ثواني بتقلّك إنها بعتتها لهيرمز، وبتخبّرك لما تخلص.
-- بصفحة «شغلي» بالإعدادات بتشوف المهمة شغّالة: كم خطوة صارت، وكم طلب انصرف، وزر «وقّف» وزر «اكتب يلي عندك».
+- بصفحة «شغلي» بالإعدادات (بتطلع بالقائمة بعد ما تحط أول مفتاح لهيرمز) بتشوف المهمة شغّالة: كم خطوة صارت، وكم طلب انصرف، وزر «وقّف» وزر «اكتب يلي عندك».
 - لما تخلص بتطلع بالمحادثة بطاقة فيها لحد 3 خيارات: ملخص ومزايا وعيوب ومصادر. كل مصدر عليه «✔ تأكدت» (سحر فتحت الرابط وطابقت
   الاقتباس) أو «⚠ ما قدرت اتأكد». ونصيحتها مع السبب. وبتقرر: «اختار هاد»، «ابحثي أعمق بهاد» أو «احفظ التقرير».
 - لو سكّرت سحر والمهمة شغّالة، بتكمل من مكانها لما تفتحها. ولو طفيت «هيرمز» من الإعدادات بتوقف خلال ثانيتين.
@@ -12,7 +12,8 @@
   وإذا ما في موديل كبير بتسألك إذا بدك ياها بكرا.
 - مهمة وحدة بالوقت. وإذا هيرمز علق بحلقة (أدوات كتيرة بدقيقة، أو نفس الأداة 5 مرات ورا بعض) بتوقّفو.
 - هيرمز عندو ملفّين معزولين: بحث وقراية صفحات بس، بلا ذاكرة ولا ملفات ولا طرفية. وسحر بتفحص هالشي قبل كل مهمة، وإذا في أداة
-  زيادة ما بتشغّلو. المفاتيح بتلصقها إنت بإيدك بالإعدادات («شغلي» ← «هيرمز») وبتنحفظ مشفّرة، وما بتنكتب بالمحادثة ولا بالسجلات.
+  زيادة ما بتشغّلو. المفاتيح بتلصقها إنت بإيدك بالإعدادات («العقل أونلاين» ← «هيرمز») وبتنحفظ مشفّرة، وما بتنكتب بالمحادثة ولا بالسجلات.
+  وبعد ما تحفظ مفتاح، أو لما تكبس «افحص هلق»، بتفحص الملف وبتكتب «آخر فحص» لكل ملف لحالو.
 - «امسح كل شي عني» بيمسح مهام البحث كمان.
 - أداة قراية جديدة بباب Claude: «sahar_jobs» (أرقام وحالات المهام بس، لا سؤالك ولا روابط ولا اقتباسات).
 - هيرمز بيتجهّز مرة وحدة عالابتوب بخطوات بموافقتك: docs/hermes/sahar-research-profiles.md.
@@ -505,7 +506,7 @@ What's new in 0.27.0 — Jarvis: research with verified options 🔎
 -------------------------------------------------
 - Tell her "look up the best 3 USB mics under 100 dollars" (typed or spoken). Within seconds she says she handed it to Hermes,
   and tells you when it is done.
-- On the «شغلي» (My work) settings page you see the job running: how many steps, how many requests used, a «stop» button and a
+- On the «شغلي» (My work) settings page (it joins the sidebar once you save a first Hermes key) you see the job running: how many steps, how many requests used, a «stop» button and a
   «write what you have» button.
 - When it finishes, the chat gets a card with up to 3 options: a summary, pros, cons and sources. Each source says «✔ checked»
   (she opened the link and matched the quote) or «⚠ could not check». Her advice comes with the reason. You decide: «pick this»,
@@ -516,8 +517,9 @@ What's new in 0.27.0 — Jarvis: research with verified options 🔎
   up to 40 minutes) and tells you; with no big model she asks if you want it tomorrow.
 - One job at a time. If Hermes gets stuck in a loop (more than 8 tool calls a minute, or the same tool 5 times in a row) she stops it.
 - Hermes has two isolated profiles: web search and reading pages only, no memory, no files, no terminal. She checks that before
-  every job and refuses to run a profile with an extra tool. You paste the keys yourself in settings («شغلي» → «هيرمز»); they are
-  stored encrypted and never reach the chat or the logs.
+  every job and refuses to run a profile with an extra tool. You paste the keys yourself in settings («العقل أونلاين» → «هيرمز»); they are
+  stored encrypted and never reach the chat or the logs. After a key is saved, or on «Check now», she checks that profile and
+  shows its last check, one per profile.
 - «Forget everything about me» erases the research jobs too.
 - A new read tool on the Claude door: «sahar_jobs» (numbers and states only: never your question, links or quotes).
 - Hermes is set up once on the laptop, step by step with your OK: docs/hermes/sahar-research-profiles.md.

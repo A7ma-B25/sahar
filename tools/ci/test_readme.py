@@ -75,19 +75,42 @@ class Release027Tests(unittest.TestCase):
     def test_the_runbook_never_asks_for_a_key_in_chat(self):
         text = read("docs", "hermes", "sahar-research-profiles.md")
         self.assertIn("**ما في مفتاح بالشات أبداً.**", text)
-        self.assertIn("الإعدادات ← «شغلي» ← «هيرمز» ← خانة المفتاح", text)
+        self.assertIn("الإعدادات ← «العقل أونلاين» ← «هيرمز» ← خانة المفتاح", text)   # final fix wave S1: the keys live there
+        self.assertNotIn("«شغلي» ← «هيرمز»", text)
         self.assertIn("`.env` تبع الملف", text)
 
     def test_the_runbook_never_prints_a_profile_s_keys(self):
         text = read("docs", "hermes", "sahar-research-profiles.md")
         self.assertIn("ما بتشغّل `config show`", text)
         self.assertIn("`config get", text)
-        self.assertIn("-MaskInput", text)
+        # final fix wave I3(b): masked input that works on Windows PowerShell 5.1 (no -MaskInput there)
+        self.assertIn("Read-Host -AsSecureString", text)
+        self.assertIn("SecureStringToBSTR", text)
+        self.assertIn("ZeroFreeBSTR", text)
+        self.assertIn("$PSVersionTable", text)
+        self.assertNotIn("-MaskInput", text)
         # `config show` may be named only to forbid it: every line that has it also says «مو» / «ما» / «ممنوع»
         for line in text.splitlines():
             if "config show" in line:
                 self.assertTrue(any(w in line for w in ("مو `config show`", "ما `config show`", "ما بتشغّل `config show`")), line)
         self.assertNotIn('Read-Host "المفتاح"\n', text)
+
+    def test_the_runbook_covers_the_final_fix_wave(self):
+        text = read("docs", "hermes", "sahar-research-profiles.md")
+        # (a) multiplexed profile routes, and each named profile's OWN key (never the default one)
+        for needle in ("gateway.multiplex_profiles", "API_SERVER_KEY", "~/.hermes/profiles/sahar-research/.env",
+                       "~/.hermes/profiles/sahar-research-local/.env", "401"):
+            self.assertIn(needle, text)
+        # (c) native Windows or WSL2, and what a NAT-mode WSL2 means for the local profile
+        for needle in ("WSL2", "networkingMode=mirrored", "127.0.0.1:8650"):
+            self.assertIn(needle, text)
+        # (d) the 5-question trial needs today's budget at 50 (or spread over days)
+        self.assertIn("50", text)
+        self.assertIn("«كم طلب باليوم»", text)
+        # the check as it is now: the documented run features, one result per profile, «افحص هلق»
+        for needle in ("run_submission", "run_status", "run_events_sse", "run_stop", "«افحص هلق»", "enabled"):
+            self.assertIn(needle, text)
+        self.assertNotIn("فيها runs", text)
 
     def test_learning_moved_to_0_28(self):
         plans = os.path.join(ROOT, "docs", "superpowers", "plans")
