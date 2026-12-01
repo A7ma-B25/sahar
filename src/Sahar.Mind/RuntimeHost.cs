@@ -21,6 +21,8 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
 {
     private Process? _server;
     private OpenAiClient? _client;
+    private Uri? _endpoint;   // 0.27 the running llama-server's address and key, for the loopback relay (Task 16/17)
+    private string? _key;
     private RuntimeReady? _ready;
     private int _vramMB;
     private int _bufferMB;   // llama.cpp's "buffer size" lines (hidden at b12207's default verbosity)
@@ -31,6 +33,10 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
     public bool Loaded => _server is { HasExited: false } && _ready is not null;
     public ILlm Llm => _client ?? throw new MindRuntimeException("model-missing");
     public RuntimeReady? Ready => Loaded ? _ready : null;
+    /// <summary>0.27 §7.1: where the running llama-server listens (loopback, random port); null while none runs. Never logged.</summary>
+    public Uri? CurrentEndpoint => Loaded ? _endpoint : null;
+    /// <summary>0.27 §7.1: the running llama-server's api key; null while none runs. Never logged.</summary>
+    public string? CurrentKey => Loaded ? _key : null;
     public int ServerPid => _server is { HasExited: false } s ? s.Id : 0;
     /// <summary>0.19 review: the big brain fell back to the small one (her runner is made again: the small budget).</summary>
     public Action? FellBack { get; set; }
@@ -153,6 +159,8 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
             await Task.Delay(250, ct);
         }
         _client = client;
+        _endpoint = new Uri($"http://127.0.0.1:{port}/");
+        _key = key;
         Vision = projector is not null;
         int ram = 0;
         try { p.Refresh(); ram = (int)(p.WorkingSet64 / (1024 * 1024)); } catch (Exception) { }
@@ -238,6 +246,8 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
         var p = _server;
         _server = null;
         _client = null;
+        _endpoint = null;
+        _key = null;
         _ready = null;
         Vision = false;
         if (p is null) return;
