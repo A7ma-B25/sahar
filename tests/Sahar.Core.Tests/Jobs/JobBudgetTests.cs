@@ -214,15 +214,21 @@ public sealed class JobBudgetLockTests
     }
 
     [Fact]
-    public void Corrupt_IsUnknown_NotEmpty()
+    public void CorruptRecord_SpentToday_FreshTomorrow()
     {
         _box.Set(JobBudget.BoxName, "{ nope"u8.ToArray());
         var b = Budget();
         Assert.Equal(0, b.Left);
         Assert.False(b.TryReserve("a"));
-        Assert.True(b.QuotaHitToday);
-        _box.Set(JobBudget.BoxName, "null"u8.ToArray());
+        _box.Set(JobBudget.BoxName, "null"u8.ToArray());   // still corrupt, still the same day: nothing is written, still spent
         Assert.Equal(0, b.Left);
+        Assert.False(b.TryReserve("a"));
+        Assert.Equal("null", System.Text.Encoding.UTF8.GetString(_box.Read(JobBudget.BoxName)!));
+
+        _now = _now.AddDays(1);
+        Assert.Equal(25, b.Left);
+        Assert.True(b.TryReserve("a"));
+        Assert.Equal(13, Budget().Left);   // the corrupt record was overwritten and a fresh instance reads it
     }
 
     [Fact]

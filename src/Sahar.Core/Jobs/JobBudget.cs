@@ -8,7 +8,7 @@ namespace Sahar.Core.Jobs;
 /// 0.27 the daily Hermes request budget (spec §7, §7.1; lesson 15-13 cost governors). A job reserves <see cref="Reserve"/>
 /// requests before it starts and settles the actual count when it ends (<c>min(toolCompleted + 1, 12)</c>), giving the
 /// rest back. The day is the UTC date: a new UTC day clears the used count, the open reservations and the quota-hit flag.
-/// Persisted in the <c>budget</c> box; a locked or unwritable box fails closed and keeps intents pending (see <see cref="Settle"/>).
+/// Persisted in the <c>budget</c> box; a locked or unwritable box fails closed, a corrupt record counts as the day spent and keeps intents pending (see <see cref="Settle"/>).
 /// Single owner (Mind): not safe across threads of different instances or across processes. Never logs.
 /// </summary>
 public sealed class JobBudget(ISecretBox box, Func<DateTimeOffset> now, Func<int> dailyLimit)
@@ -20,6 +20,7 @@ public sealed class JobBudget(ISecretBox box, Func<DateTimeOffset> now, Func<int
     // Intents that could not be written (box locked or unwritable) wait here and are applied on the next good read.
     private readonly Dictionary<string, int> _pendingSettles = [];
     private string? _pendingHitDay;
+    private string? _corruptDay;   // the UTC day a corrupt record was first found (spent until the next day)
     private Dictionary<string, int> _lastOpen = [];   // the open reservations as last read or written (to answer Settle during a lock)
 
     /// <summary>What is still free today (never negative; follows the setting if it changes). 0 while the box cannot be
@@ -106,11 +107,23 @@ public sealed class JobBudget(ISecretBox box, Func<DateTimeOffset> now, Func<int
 
         if (bytes is not null)
         {
-            BudgetState? stored;
+            BudgetState? stored = null;
             try { stored = JsonSerializer.Deserialize(bytes, BudgetJson.Default.BudgetState); }
-            catch (JsonException) { return false; }
-            if (stored is null || stored.Open is null) return false;
-            if (string.CompareOrdinal(stored.Day, day) >= 0) s = stored;
+            catch (JsonException) { }
+            if (stored?.Open is null)
+            {
+                // A corrupt record is not a lock: it counts as "today fully used" (no online request), and the first
+                // UTC day after the one it was found on overwrites it with a fresh state. Nothing is written before that.
+                _corruptDay ??= day;
+                if (_corruptDay == day) { s = new BudgetState { Day = day, Used = int.MaxValue / 2 }; return true; }
+                if (!TrySave(s)) return false;
+                _corruptDay = null;
+            }
+            else
+            {
+                _corruptDay = null;
+                if (string.CompareOrdinal(stored.Day, day) >= 0) s = stored;
+            }
         }
 
         var changed = false;
