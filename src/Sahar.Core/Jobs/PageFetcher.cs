@@ -23,10 +23,9 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(Timeout);
         try { return await FetchAsync(url, budget.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
-        catch (HttpRequestException) { return null; }
-        catch (IOException) { return null; }
-        catch (SocketException) { return null; }
+        // Everything the server (or a redirect it chose) can provoke — bad gzip/br bodies, over-long hosts, malformed Location —
+        // is "unreachable". Only the caller's own cancellation propagates.
+        catch (Exception) when (!ct.IsCancellationRequested) { return null; }
     }
 
     private async Task<string?> FetchAsync(string url, CancellationToken ct)

@@ -155,4 +155,35 @@ public class PageFetcherTests
         Assert.Null(await f.TextAsync("https://rebind.test/", default));
         Assert.Equal(2, calls); // check, then the callback's own vetting — it refused before any socket was opened
     }
+
+    private sealed class ThrowingContent(Exception e) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => Task.FromException(e);
+        protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromException<Stream>(e);
+        protected override bool TryComputeLength(out long length) { length = -1; return false; }
+    }
+
+    [Fact]
+    public async Task ResolverThrowsArgumentOutOfRange_IsNull()
+    {
+        var f = new PageFetcher(new FakeHandler(_ => Page("x")), (_, _) => throw new ArgumentOutOfRangeException("hostNameOrAddress"));
+        Assert.Null(await f.TextAsync("https://a.test/", default));
+    }
+
+    [Fact]
+    public async Task BodyStreamThrowsInvalidData_IsNull()
+    {
+        var h = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ThrowingContent(new InvalidDataException("bad gzip")) { Headers = { { "Content-Type", "text/html" } } },
+        });
+        Assert.Null(await new PageFetcher(h, PublicDns).TextAsync("https://a.test/", default));
+    }
+
+    [Fact]
+    public async Task MalformedRelativeLocation_IsNull()
+    {
+        var h = new FakeHandler(_ => Redirect("//"));
+        Assert.Null(await new PageFetcher(h, PublicDns).TextAsync("https://a.test/x", default));
+    }
 }
