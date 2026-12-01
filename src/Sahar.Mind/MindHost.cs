@@ -213,13 +213,13 @@ internal sealed class MindHost : ITurnIO
                         var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow).RunAsync(turn with { Id = id }, _hello, chain, this, cts.Token);
                         MindLog.Write(o.Answered
                             ? FormattableString.Invariant($"turn: online {o.Provider ?? "fixed"} first={o.FirstMs}ms total={o.TotalMs}ms out={o.OutTokens}")
-                            : $"turn: online fell through ({o.LastError ?? "none"}){(o.Note == OnlineTurn.ToldLine ? ", told" : o.Note is not null ? ", offline told" : "")}");
+                            : $"turn: online fell through ({o.LastError ?? "none"}){(o.Note is OnlineTurn.ToldLine or OnlineTurn.BlockedLine or OnlineTurn.QuotaLine ? ", told" : o.Note is not null ? ", offline told" : "")}");
                         _online.SendStatus();
                         if (_online.State.Offline) _online.Probe(_quit.Token);   // 0.26: offline until a probe reaches one
                         if (o.Provider == ProviderProfiles.OpenRouterId) _ = _online.RefreshOpenRouterAsync(_quit.Token).ContinueWith(_ => _online.SendStatus(), TaskScheduler.Default);
-                        if (o.Answered) return;
-                        // Out for today, or no internet: she says so once, then her local brain answers.
+                        // Out for today, blocked (403), or no internet: she says so once (0.26.1: also after an answer by another provider).
                         if (o.Note is { } note) Send(new MindMsg { T = "say", Id = id, Text = note, Final = false, Kind = "note", Brain = "local" });
+                        if (o.Answered) return;
                     }
                 }
                 // 0.17 review: the chat window takes long text for the online brain; her small local brain gets its start.

@@ -13,6 +13,17 @@ namespace Sahar.Core.Mind.Online;
 /// </summary>
 public static class OnlinePolicy
 {
+    /// <summary>0.26.1 (task 9): how long a provider rests after an error, by its reason: <c>blocked</c> (403, no VPN) 24 h;
+    /// <c>quota</c> (429) until the next 00:00 UTC (OpenRouter's day); <c>server</c> 45 s. <c>key-bad</c> has no timed rest
+    /// (that provider alone is unusable until its key changes) and the other codes keep their own handling: null.</summary>
+    public static TimeSpan? RestFor(string code, DateTimeOffset now) => code switch
+    {
+        OnlineErrors.Blocked => TimeSpan.FromHours(24),
+        OnlineErrors.Quota => now.UtcDateTime.Date.AddDays(1) - now.UtcDateTime,
+        OnlineErrors.Server => TimeSpan.FromSeconds(45),
+        _ => null,
+    };
+
     public static IEnumerable<ProfileItem> Profile(IEnumerable<ProfileItem> items) =>
         items.Where(i => i.ShapesHer && i.Sensitive == Sensitivity.None && Safety.Sensitive.Check(i.Text) == Sensitivity.None
             && i.Sources.All(s => s.Kind is not (LearnSource.Imports or LearnSource.Music)));

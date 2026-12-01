@@ -29,6 +29,10 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
 {
     public static readonly TimeSpan MaxRetryWait = TimeSpan.FromSeconds(3), RetryWait = TimeSpan.FromMilliseconds(800);
     public const string ToldLine = "خلّصت طلبات الأونلاين لليوم 🌙 رح كمّل من عقلي المحلي.";
+    /// <summary>0.26.1: said once a day when Groq answers 403 (blocked from his network, no VPN).</summary>
+    public const string BlockedLine = "Groq محجوب من عندك بلا VPN، عم كمّل بغيره";
+    /// <summary>0.26.1: said once a day when a provider's free day is over (429); she goes on locally.</summary>
+    public const string QuotaLine = "خلصت حصة اليوم المجانية، عم كمّل من راسي";
     /// <summary>0.26 (spec §4.7): said once when the net drops; her local brain answers meanwhile.</summary>
     public const string OfflineLine = "النت مقطوع، عم اشتغل من راسي، رح كون أبطأ شوي 🌙";
     /// <summary>0.26: said once when a probe reaches a provider again.</summary>
@@ -77,6 +81,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         cap.CancelAfter(FirstWordCap);
         bool firstWord = false;
         string? last = null;
+        string? restLine = null;   // 0.26.1: the first 403/429 rest of this turn, told once a day
         bool spoke = false;
         // 0.17.2: "no internet" needs every provider that could answer (not out for today) tried and unreachable.
         bool everyoneTried = chain.Where(c => !state.Exhausted(c.P.Id)).All(c => usable.Any(u => u.P.Id == c.P.Id));
@@ -113,7 +118,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                     var guarded = Guard(said, english);
                     io.Send(new MindMsg { T = "say", Id = id, Text = guarded.Text, Mood = guarded.Mood, Final = true, Brain = "online" });
                     if (!link) history.Add(line, guarded.Text ?? said, "online");
-                    return new(true, p.Id, null, null, first < 0 ? (int)sw.ElapsedMilliseconds : first, (int)sw.ElapsedMilliseconds, reply.OutputTokens);
+                    return new(true, p.Id, null, restLine, first < 0 ? (int)sw.ElapsedMilliseconds : first, (int)sw.ElapsedMilliseconds, reply.OutputTokens);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested && cap.IsCancellationRequested)
                 {
@@ -159,13 +164,18 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                         await Delay(wait, ct);
                         continue;
                     }
-                    if (e.Code == OnlineErrors.Quota && !state.Exhausted(p.Id)) state.Cool(p.Id, rate?.RetryAfterS);
+                    if (e.Code == OnlineErrors.Quota && state.Exhausted(p.Id)) { }   // its own daily numbers already say so
+                    else
+                    {
+                        state.Rest(p.Id, e.Code, rate?.RetryAfterS);
+                        restLine ??= RestLine(p.Id, e.Code, rate?.RetryAfterS);
+                    }
                     break;
                 }
             }
         }
         bool offline = tried > 0 && unreachable == tried && everyoneTried;
-        string? note = offline ? Rest() : AllOut(chain) && state.TellOnce() ? ToldLine : null;
+        string? note = offline ? Rest() : AllOut(chain) && state.TellOnce() ? ToldLine : restLine;
         return new(false, null, last, note, 0, (int)sw.ElapsedMilliseconds, 0);
 
         void Wipe()
@@ -175,6 +185,15 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
             spoke = false;
         }
     }
+
+    /// <summary>The line for a rest that was just applied, once a day per reason: 403 names Groq (the only blocked one he has
+    /// met); a 429 with its own Retry-After is a short limit and says nothing.</summary>
+    private string? RestLine(string provider, string code, double? retryAfter) => code switch
+    {
+        OnlineErrors.Blocked when provider == ProviderProfiles.GroqId && state.TellOnce(code) => BlockedLine,
+        OnlineErrors.Quota when retryAfter is not > 0 && state.TellOnce(code) => QuotaLine,
+        _ => null,
+    };
 
     /// <summary>Every provider of the chain is out for today by its own numbers.</summary>
     private bool AllOut(IReadOnlyList<(ProviderProfile P, string Key)> chain) => chain.All(c => state.Exhausted(c.P.Id));

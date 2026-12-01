@@ -90,11 +90,13 @@ internal sealed class OnlineHost(Func<SaharSettings> settings, Action<MindMsg> s
                 break;
             case "key":
                 bool kept = Keys.Set(provider, m.Text);
+                if (kept) State.KeyChanged(provider);   // 0.26.1: a new key ends a bad-key or blocked rest
                 MindLog.Write($"online: key {(kept ? "sealed" : "refused")} ({provider})");
                 if (kept) { _test = null; await TestAsync(provider, ct); }
                 break;
             case "forget":
                 Keys.Remove(provider);
+                State.KeyChanged(provider);
                 MindLog.Write($"online: key removed ({provider})");
                 _test = null;
                 break;
@@ -141,6 +143,9 @@ internal sealed class OnlineHost(Func<SaharSettings> settings, Action<MindMsg> s
         _test = r.Code;
         if (r.Used is { } u && r.Limit is { } l) State.SetRemote(provider, u, l);
         else if (r.Code == OnlineErrors.Quota) State.Exhaust(provider);
+        // 0.26.1: the key test's error rests by its reason, as a chat turn's does (no «told»: he reads the test line itself).
+        if (r.Code == OnlineErrors.Ok) State.KeyChanged(provider);
+        else State.Rest(provider, r.Code, null);
         MindLog.Write($"online: key test {provider} {r.Code}");
     }
 

@@ -92,6 +92,48 @@ public sealed class OnlineTurnTests
     }
 
     [Fact]
+    public async Task Groq403_RestsItAndIsToldOnce_OtherProviderAnswers()
+    {
+        Fail("groq", "blocked");
+        Say("openrouter", "تمام");
+        Say("openrouter", "تاني");
+        var r = await Turn().RunAsync(Line("سؤال"), Hello, Chain("groq", "openrouter"), new FakeIO(), default);
+        Assert.Equal("openrouter", r.Provider);
+        Assert.Equal(OnlineTurn.BlockedLine, r.Note);
+        Assert.Equal("Groq محجوب من عندك بلا VPN، عم كمّل بغيره", OnlineTurn.BlockedLine);
+        Assert.False(State.Usable("groq"));
+        var again = await Turn().RunAsync(Line("سؤال"), Hello, Chain("groq", "openrouter"), new FakeIO(), default);
+        Assert.Equal("openrouter", again.Provider);
+        Assert.Null(again.Note);   // told once; groq is not even asked
+        Assert.Equal(1, State.Usage("groq").Used);
+    }
+
+    [Fact]
+    public async Task OpenRouter429Daily_RestsUntilUtcMidnight_ToldOnce_LocalAnswers()
+    {
+        Fail("openrouter", "quota");
+        Fail("openrouter", "quota");
+        var r = await Turn().RunAsync(Line("سؤال"), Hello, Chain("openrouter"), new FakeIO(), default);
+        Assert.False(r.Answered);
+        Assert.Equal(OnlineTurn.QuotaLine, r.Note);
+        Assert.Equal("خلصت حصة اليوم المجانية، عم كمّل من راسي", OnlineTurn.QuotaLine);
+        Assert.False(State.Usable("openrouter"));
+        var again = await Turn().RunAsync(Line("سؤال"), Hello, Chain("openrouter"), new FakeIO(), default);
+        Assert.False(again.Answered);
+        Assert.Null(again.Note);
+    }
+
+    [Fact]
+    public async Task KeyBad_MarksOnlyThatProviderUnusable()
+    {
+        Fail("groq", "key-bad");
+        Say("openrouter", "هلا");
+        await Turn().RunAsync(Line("سؤال"), Hello, Chain("groq", "openrouter"), new FakeIO(), default);
+        Assert.False(State.Usable("groq"));
+        Assert.True(State.Usable("openrouter"));
+    }
+
+    [Fact]
     public async Task ServerError_RetriedOnceAfter800ms()
     {
         Fail("groq", "server");

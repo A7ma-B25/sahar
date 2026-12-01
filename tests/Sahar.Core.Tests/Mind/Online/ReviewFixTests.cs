@@ -68,7 +68,7 @@ public sealed class ReviewFixTests
         Fail("openrouter", "quota"); Fail("openrouter", "quota");
         var r = await Turn().RunAsync(Line("x"), Hello, Chain("groq", "openrouter"), new FakeIO(), default);
         Assert.False(r.Answered);
-        Assert.Null(r.Note);   // not «خلّصت طلبات اليوم»: only a provider's own count says that
+        Assert.Equal(OnlineTurn.QuotaLine, r.Note);   // 0.26.1: a 429 rests until UTC midnight and is told once (not the all-out line)
         Assert.True(State.Cooling("groq"));
         Assert.True(State.Usage("groq").Used == 2);
     }

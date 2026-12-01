@@ -104,7 +104,7 @@ public sealed class Fix0172Tests
         Fail("groq", OnlineErrors.Quota); Fail("groq", OnlineErrors.Quota);
         Fail("openrouter", OnlineErrors.Quota); Fail("openrouter", OnlineErrors.Quota);
         var r = await Turn().RunAsync(Line("x"), Hello, Chain("groq", "openrouter"), new FakeIO(), default);
-        Assert.Null(r.Note);
+        Assert.Equal(OnlineTurn.QuotaLine, r.Note);   // 0.26.1: told once, never «no internet»
         Assert.False(State.Offline);
     }
 

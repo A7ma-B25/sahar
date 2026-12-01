@@ -21,6 +21,8 @@ public sealed class OnlineState(ISecretBox box, Func<DateTimeOffset> now)
     private readonly object _gate = new();
     private string? _day;
     private bool _told;
+    private readonly HashSet<string> _toldFor = [];
+    private readonly HashSet<string> _bad = [];
     private readonly Dictionary<string, Entry> _p = [];
     private readonly Dictionary<string, DateTimeOffset> _cool = [];
     private bool _offline, _backPending;
@@ -101,7 +103,38 @@ public sealed class OnlineState(ISecretBox box, Func<DateTimeOffset> now)
     }
 
     /// <summary>Usable for a turn now: not out for the day, not cooling down, not resting offline.</summary>
-    public bool Usable(string provider) => !Offline && !Exhausted(provider) && !Cooling(provider);
+    public bool Usable(string provider) => !Offline && !Exhausted(provider) && !Cooling(provider) && !KeyIsBad(provider);
+
+    /// <summary>0.26.1: a provider rests by the reason of its error (<see cref="OnlinePolicy.RestFor"/>); <c>key-bad</c> marks
+    /// only that provider unusable until <see cref="KeyChanged"/>. A 429 that carries its own Retry-After is a short limit
+    /// (the existing cooldown), not the day's end. Other codes: nothing here.</summary>
+    public void Rest(string provider, string code, double? retryAfter)
+    {
+        if (code == OnlineErrors.KeyBad) { lock (_gate) _bad.Add(provider); return; }
+        if (code == OnlineErrors.Quota && retryAfter is > 0) { Cool(provider, retryAfter); return; }
+        if (OnlinePolicy.RestFor(code, now()) is { } rest) Cool(provider, rest);
+    }
+
+    /// <summary>His key for this provider changed or just tested fine: its rest (blocked, bad key) ends now.</summary>
+    public void KeyChanged(string provider)
+    {
+        lock (_gate) { _bad.Remove(provider); _cool.Remove(provider); }
+    }
+
+    private bool KeyIsBad(string provider) { lock (_gate) return _bad.Contains(provider); }
+
+    /// <summary>0.26.1: true the first time today for this reason (<see cref="OnlineErrors.Blocked"/>, <see cref="OnlineErrors.Quota"/>);
+    /// separate from <see cref="TellOnce()"/>.</summary>
+    public bool TellOnce(string reason)
+    {
+        lock (_gate)
+        {
+            Fresh();
+            if (!_toldFor.Add(reason)) return false;
+            Save();
+            return true;
+        }
+    }
 
     public (int Used, int? Limit) Usage(string provider)
     {
@@ -147,7 +180,7 @@ public sealed class OnlineState(ISecretBox box, Func<DateTimeOffset> now)
     private void Fresh()
     {
         if (!_loaded) Load();
-        if (_day != LocalDay) { _day = LocalDay; _told = false; }
+        if (_day != LocalDay) { _day = LocalDay; _told = false; _toldFor.Clear(); }
     }
 
     private void Load()
@@ -161,6 +194,9 @@ public sealed class OnlineState(ISecretBox box, Func<DateTimeOffset> now)
             var r = doc.RootElement;
             _day = r.TryGetProperty("day", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
             _told = r.TryGetProperty("told", out var t) && t.ValueKind == JsonValueKind.True;
+            if (r.TryGetProperty("toldFor", out var tf) && tf.ValueKind == JsonValueKind.Array)
+                foreach (var x in tf.EnumerateArray())
+                    if (x.ValueKind == JsonValueKind.String && x.GetString() is { } reason) _toldFor.Add(reason);
             if (r.TryGetProperty("p", out var p) && p.ValueKind == JsonValueKind.Object)
                 foreach (var x in p.EnumerateObject())
                     _p[x.Name] = new Entry
@@ -183,6 +219,9 @@ public sealed class OnlineState(ISecretBox box, Func<DateTimeOffset> now)
             w.WriteStartObject();
             w.WriteString("day", _day);
             w.WriteBoolean("told", _told);
+            w.WriteStartArray("toldFor");
+            foreach (var reason in _toldFor) w.WriteStringValue(reason);
+            w.WriteEndArray();
             w.WriteStartObject("p");
             foreach (var (k, e) in _p)
             {
