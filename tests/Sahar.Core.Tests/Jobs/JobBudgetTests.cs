@@ -84,10 +84,10 @@ public sealed class JobBudgetTests : IDisposable
     [Fact]
     public void Day_IsUtc_NotLocalOffset()
     {
-        _now = new(2026, 12, 2, 23, 30, 0, TimeSpan.FromHours(-5));   // 04:30Z on the 3rd
+        _now = new(2026, 12, 3, 0, 30, 0, TimeSpan.FromHours(3));     // 21:30Z on the 2nd (local date: the 3rd)
         var b = Budget();
         b.TryReserve("a");
-        _now = new(2026, 12, 3, 0, 30, 0, TimeSpan.FromHours(3));     // 21:30Z on the 2nd: a different UTC day
+        _now = new(2026, 12, 2, 23, 30, 0, TimeSpan.FromHours(-5));   // 04:30Z on the 3rd (local date: the 2nd): a new UTC day
         Assert.Equal(25, b.Left);
     }
 
@@ -126,5 +126,111 @@ public sealed class JobBudgetTests : IDisposable
         var v = new Velocity();
         var t = new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero);
         for (var i = 0; i < 40; i++) Assert.False(v.Add(t.AddSeconds(i * 10)));
+    }
+}
+
+/// <summary>Review round 1: a locked or unwritable box fails closed and loses nothing.</summary>
+public sealed class JobBudgetLockTests
+{
+    private sealed class FlakyBox : ISecretBox
+    {
+        private readonly Dictionary<string, byte[]> _d = [];
+        public bool Locked, WriteFails;
+        public byte[]? Read(string name) => _d.GetValueOrDefault(name);
+        public void Write(string name, ReadOnlySpan<byte> data)
+        {
+            if (WriteFails) throw new MindStoreException("write");
+            _d[name] = data.ToArray();
+        }
+        public void Delete(string name) => _d.Remove(name);
+        public IReadOnlyList<string> Names() => [.. _d.Keys];
+        public bool TryRead(string name, out byte[]? data)
+        {
+            data = Locked ? null : Read(name);
+            return !Locked;
+        }
+        public void Set(string name, byte[] b) => _d[name] = b;
+    }
+
+    private readonly FlakyBox _box = new();
+    private DateTimeOffset _now = new(2026, 12, 2, 10, 0, 0, TimeSpan.Zero);
+    private JobBudget Budget() => new(_box, () => _now, () => 25);
+
+    [Fact]
+    public void Locked_FailsClosed_AndNothingIsLost()
+    {
+        var b = Budget();
+        Assert.True(b.TryReserve("a"));
+        b.MarkQuotaHit();
+        _box.Locked = true;
+        Assert.Equal(0, b.Left);
+        Assert.False(b.TryReserve("b"));
+        Assert.True(b.QuotaHitToday);
+        _box.Locked = false;
+        Assert.Equal(13, b.Left);
+        Assert.True(b.QuotaHitToday);
+        Assert.Equal(8, b.Settle("a", 3));
+        Assert.Equal(21, Budget().Left);
+    }
+
+    [Fact]
+    public void QuotaHit_DuringLock_IsAppliedAfter()
+    {
+        var b = Budget();
+        _box.Locked = true;
+        b.MarkQuotaHit();
+        _box.Locked = false;
+        Assert.True(b.QuotaHitToday);
+        Assert.True(Budget().QuotaHitToday);   // and it was written, so a fresh instance sees it too
+        Assert.Equal(25, Budget().Left);
+    }
+
+    [Fact]
+    public void Settle_DuringLock_ReturnsKnownDifference_AndAppliesLater()
+    {
+        var b = Budget();
+        b.TryReserve("a");
+        _box.Locked = true;
+        Assert.Equal(8, b.Settle("a", 3));
+        Assert.Equal(0, Budget().Settle("a", 3));   // a fresh instance never saw it: 0
+        _box.Locked = false;
+        Assert.Equal(21, b.Left);
+        Assert.Equal(0, b.Settle("a", 3));
+    }
+
+    [Fact]
+    public void WriteFailure_Reserve_IsRefused_Settle_StaysPending()
+    {
+        var b = Budget();
+        Assert.True(b.TryReserve("a"));
+        _box.WriteFails = true;
+        Assert.False(b.TryReserve("b"));
+        Assert.Equal(8, b.Settle("a", 3));
+        b.MarkQuotaHit();
+        _box.WriteFails = false;
+        Assert.Equal(21, b.Left);
+        Assert.True(b.QuotaHitToday);
+        Assert.Equal(21, Budget().Left);
+    }
+
+    [Fact]
+    public void Corrupt_IsUnknown_NotEmpty()
+    {
+        _box.Set(JobBudget.BoxName, "{ nope"u8.ToArray());
+        var b = Budget();
+        Assert.Equal(0, b.Left);
+        Assert.False(b.TryReserve("a"));
+        Assert.True(b.QuotaHitToday);
+        _box.Set(JobBudget.BoxName, "null"u8.ToArray());
+        Assert.Equal(0, b.Left);
+    }
+
+    [Fact]
+    public void StoredDayLaterThanToday_StaysCurrent()
+    {
+        var b = Budget();
+        b.TryReserve("a");
+        _now = _now.AddHours(-30);   // the clock moved back a day
+        Assert.Equal(13, b.Left);
     }
 }

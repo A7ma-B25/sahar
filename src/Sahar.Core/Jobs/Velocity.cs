@@ -1,6 +1,6 @@
 namespace Sahar.Core.Jobs;
 
-/// <summary>0.27 velocity limit (lesson 15-13): more than 8 <c>tool.started</c> in the last 60 s means stop the job.</summary>
+/// <summary>0.27 velocity limit (lesson 15-13): more than 8 <c>tool.started</c> in the last 60 s means stop the job. Single owner (Mind), not thread safe.</summary>
 public sealed class Velocity
 {
     public const int Max = 8;

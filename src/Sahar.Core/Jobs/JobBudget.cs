@@ -8,7 +8,8 @@ namespace Sahar.Core.Jobs;
 /// 0.27 the daily Hermes request budget (spec §7, §7.1; lesson 15-13 cost governors). A job reserves <see cref="Reserve"/>
 /// requests before it starts and settles the actual count when it ends (<c>min(toolCompleted + 1, 12)</c>), giving the
 /// rest back. The day is the UTC date: a new UTC day clears the used count, the open reservations and the quota-hit flag.
-/// Persisted in the <c>budget</c> box before each call returns, nothing cached. Never logs.
+/// Persisted in the <c>budget</c> box; a locked or unwritable box fails closed and keeps intents pending (see <see cref="Settle"/>).
+/// Single owner (Mind): not safe across threads of different instances or across processes. Never logs.
 /// </summary>
 public sealed class JobBudget(ISecretBox box, Func<DateTimeOffset> now, Func<int> dailyLimit)
 {
@@ -16,79 +17,129 @@ public sealed class JobBudget(ISecretBox box, Func<DateTimeOffset> now, Func<int
     public const string BoxName = "budget";
     private readonly object _gate = new();
 
-    /// <summary>What is still free today (never negative; follows the setting if it changes).</summary>
+    // Intents that could not be written (box locked or unwritable) wait here and are applied on the next good read.
+    private readonly Dictionary<string, int> _pendingSettles = [];
+    private string? _pendingHitDay;
+    private Dictionary<string, int> _lastOpen = [];   // the open reservations as last read or written (to answer Settle during a lock)
+
+    /// <summary>What is still free today (never negative; follows the setting if it changes). 0 while the box cannot be
+    /// read: the budget fails closed, never open.</summary>
     public int Left
     {
-        get { lock (_gate) return Math.Max(0, dailyLimit() - Today().Used); }
+        get
+        {
+            lock (_gate)
+            {
+                if (!Sync(out var s)) return 0;
+                return Math.Max(0, dailyLimit() - s.Used);
+            }
+        }
     }
 
+    /// <summary>True after a 429 today. Also true while the box cannot be read (fail closed) or while a 429 is waiting to be written.</summary>
     public bool QuotaHitToday
     {
-        get { lock (_gate) return Today().QuotaHit; }
+        get
+        {
+            lock (_gate) return !Sync(out var s) || s.QuotaHit;
+        }
     }
 
-    /// <summary>Reserves <see cref="Reserve"/> for <paramref name="jobId"/>; false (nothing charged) when fewer are left.
-    /// Reserving a job that already holds a reservation is true and charges nothing more.</summary>
+    /// <summary>Reserves <see cref="Reserve"/> for <paramref name="jobId"/>; false (nothing charged) when fewer are left, when the
+    /// box cannot be read, or when the reservation could not be written. Reserving a job that already holds a reservation is true
+    /// and charges nothing more.</summary>
     public bool TryReserve(string jobId)
     {
         lock (_gate)
         {
-            var s = Today();
+            if (!Sync(out var s)) return false;
             if (s.Open.ContainsKey(jobId)) return true;
             if (Math.Max(0, dailyLimit() - s.Used) < Reserve) return false;
             s.Used += Reserve;
             s.Open[jobId] = Reserve;
-            Save(s);
-            return true;
+            return TrySave(s);
         }
     }
 
     /// <summary>Closes the job's reservation: charges <c>min(toolCompleted + 1, 12)</c>, returns the unused difference.
     /// A job with no open reservation (settled already, never reserved, or reserved on an earlier UTC day) charges nothing
-    /// and returns 0.</summary>
+    /// and returns 0. While the box is locked or unwritable the settle waits in memory and is applied on the next good read;
+    /// the return value is then computed from the reservation last seen in memory, or 0 if this instance never saw one.</summary>
     public int Settle(string jobId, int toolCompleted)
     {
         lock (_gate)
         {
-            var s = Today();
-            if (!s.Open.TryGetValue(jobId, out var reserved)) return 0;
-            var actual = Math.Clamp(toolCompleted + 1, 1, Reserve);
-            var unused = Math.Max(0, reserved - actual);
-            s.Used -= unused;
-            s.Open.Remove(jobId);
-            Save(s);
+            var open = Sync(out var s) ? s.Open : _lastOpen;
+            if (!open.TryGetValue(jobId, out var reserved)) return 0;
+            var unused = Math.Max(0, reserved - Math.Clamp(toolCompleted + 1, 1, Reserve));
+            _pendingSettles[jobId] = toolCompleted;
+            Sync(out _);
             return unused;
         }
     }
 
-    /// <summary>A 429 arrived: the online quota is gone for the rest of the UTC day.</summary>
+    /// <summary>A 429 arrived: the online quota is gone for the rest of the UTC day (held in memory until it is written).</summary>
     public void MarkQuotaHit()
     {
         lock (_gate)
         {
-            var s = Today();
-            s.QuotaHit = true;
-            Save(s);
+            _pendingHitDay = DayNow();
+            Sync(out _);
         }
     }
 
-    private BudgetState Today()
+    private string DayNow() => now().UtcDateTime.ToString("yyyy-MM-dd");
+
+    /// <summary>Reads today's state (an empty box or an earlier stored day is an empty day; a stored day later than today, the clock
+    /// having moved back, stays current), applies the waiting intents and tries to write the result. False when the state is
+    /// unknown (box locked, unreadable or corrupt): then nothing is written.</summary>
+    private bool Sync(out BudgetState s)
     {
-        var day = now().UtcDateTime.ToString("yyyy-MM-dd");
-        var s = Load();
-        return s is not null && s.Day == day ? s : new BudgetState { Day = day };
+        var day = DayNow();
+        s = new BudgetState { Day = day };
+        byte[]? bytes;
+        try
+        {
+            if (!box.TryRead(BoxName, out bytes)) return false;
+        }
+        catch (MindStoreException) { return false; }
+
+        if (bytes is not null)
+        {
+            BudgetState? stored;
+            try { stored = JsonSerializer.Deserialize(bytes, BudgetJson.Default.BudgetState); }
+            catch (JsonException) { return false; }
+            if (stored is null || stored.Open is null) return false;
+            if (string.CompareOrdinal(stored.Day, day) >= 0) s = stored;
+        }
+
+        var changed = false;
+        foreach (var (id, done) in _pendingSettles)
+        {
+            if (!s.Open.TryGetValue(id, out var reserved)) continue;
+            s.Used -= Math.Max(0, reserved - Math.Clamp(done + 1, 1, Reserve));
+            s.Open.Remove(id);
+            changed = true;
+        }
+        if (_pendingHitDay == s.Day && !s.QuotaHit) { s.QuotaHit = true; changed = true; }
+
+        _lastOpen = new Dictionary<string, int>(s.Open);
+        if (changed && !TrySave(s)) return true;   // still pending (applying again later is harmless); today's view already has them
+        _pendingSettles.Clear();
+        _pendingHitDay = null;
+        return true;
     }
 
-    private BudgetState? Load()
+    private bool TrySave(BudgetState s)
     {
         try
         {
-            return box.Read(BoxName) is { } bytes ? JsonSerializer.Deserialize(bytes, BudgetJson.Default.BudgetState) : null;
+            box.Write(BoxName, JsonSerializer.SerializeToUtf8Bytes(s, BudgetJson.Default.BudgetState));
+            _lastOpen = new Dictionary<string, int>(s.Open);
+            return true;
         }
-        catch (JsonException) { return null; }
+        catch (MindStoreException) { return false; }
     }
-
-    private void Save(BudgetState s) => box.Write(BoxName, JsonSerializer.SerializeToUtf8Bytes(s, BudgetJson.Default.BudgetState));
 }
 
 internal sealed class BudgetState
