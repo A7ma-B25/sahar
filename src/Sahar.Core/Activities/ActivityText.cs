@@ -25,7 +25,7 @@ public static class ActivityText
 
     public static string N(long n) => Digits.Shown(n.ToString(CultureInfo.InvariantCulture));
 
-    public static string Percent(double p) => N((long)Math.Round(p)) + "٪";
+    public static string Percent(double p) => N((long)Math.Round(p)) + "%";
 
     /// <summary>«4 د», «1 س 35 د», «2 س»; under a minute «أقل من دقيقة».</summary>
     public static string Duration(TimeSpan t)
@@ -135,7 +135,7 @@ public static class ActivityText
         ActivityKind.ClaudeDone => count == 1 ? "Claude خلّص المهمة" : $"Claude خلّص {N(count)} مهمات",
         ActivityKind.CopyDone => "خلص النسخ",
         ActivityKind.WeatherAlert => "تحذير طقس",
-        ActivityKind.Charging => "الشحن صار 100٪",
+        ActivityKind.Charging => "الشحن صار 100%",
         ActivityKind.BatteryLow => "البطارية ضعفت",
         ActivityKind.Screenshot => count == 1 ? "لقطة جديدة" : $"{N(count)} لقطات جديدة",
         ActivityKind.ClaudeAsk => "Claude سألك",

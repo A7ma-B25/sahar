@@ -45,7 +45,7 @@ public class ActivityTextTests
     public void Away_Bubble() => Assert.Equal("أهلين! صار 4 شغلات وإنت غايب.", ActivityText.AwayBubble(4));
 
     [Fact]
-    public void Percent_LatinDigits() => Assert.Equal("42٪", ActivityText.Percent(42));
+    public void Percent_LatinDigits() => Assert.Equal("42%", ActivityText.Percent(42));
 
     [Fact]
     public void ForCall_HidesTitlesAndNames()

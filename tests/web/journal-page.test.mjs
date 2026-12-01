@@ -71,6 +71,10 @@ test('journal-page renders a day', async () => {
   assert.match(all, /لسا ما تغيّر شي فيني/);
   assert.match(all, /فكّرت اليوم 7 دقايق من 20/);
   assert.equal(strings.ar.pageJournal, 'دفتري');
+  // 0.26.1 (#6): the date title and the picker's day names carry Western digits only.
+  const dayTitle = byId(roots, 'journal-day').textContent;
+  assert.match(dayTitle, /10/);
+  assert.doesNotMatch(dayTitle + text([byId(roots, 'journal-pick')]), /[\u0660-\u0669\u06F0-\u06F9\u066A\u066B]/);
   // CI 46460690900: the section said «وقت تفكيري باليوم» right above a row with the same words.
   const heads = roots.flatMap((r) => [...walk(r)]).filter((e) => e.tagName === 'H2' && e.className === 'section').map((e) => e.textContent);
   assert.deepEqual(heads, ['شو تغيّر فيني', 'تفكيري']);

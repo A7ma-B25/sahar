@@ -6,7 +6,7 @@ namespace Sahar.Core.Text;
 public static class Digits
 {
     /// <summary>
-    /// What he reads: any Arabic-Indic (U+0660-0669) or Persian (U+06F0-06F9) digit becomes 0-9; everything else stays.
+    /// What he reads: any Arabic-Indic (U+0660-0669) or Persian (U+06F0-06F9) digit becomes 0-9, the Arabic percent sign (U+066A) becomes %, the Arabic decimal separator (U+066B) becomes a dot; everything else stays.
     /// Her own strings are written in Latin digits already; this is the net under text that may carry the others
     /// (a model's reply, a title, a typed value).
     /// </summary>
@@ -18,6 +18,8 @@ public static class Digits
             {
                 >= '\u0660' and <= '\u0669' => (char)('0' + (ch - '\u0660')),
                 >= '\u06F0' and <= '\u06F9' => (char)('0' + (ch - '\u06F0')),
+                '\u066A' => '%',
+                '\u066B' => '.',
                 _ => ch,
             });
         return b.ToString();

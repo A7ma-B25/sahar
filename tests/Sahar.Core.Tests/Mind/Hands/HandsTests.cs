@@ -332,7 +332,7 @@ public sealed class HandsTests
     public void Lines_SayWhatHappened_AndTheQuestionsSayWhatWillHappen()
     {
         Assert.Equal("فتحتلك البحث 🔎", ToolTemplates.Done(Call("web.search", """{"query":"x"}""")));
-        Assert.Equal("حطّيت الصوت على 40٪", ToolTemplates.Done(Call("system.volume", """{"op":"set","level":40}""")));
+        Assert.Equal("حطّيت الصوت على 40%", ToolTemplates.Done(Call("system.volume", """{"op":"set","level":40}""")));
         Assert.Contains("ما بمسح شي", ToolTemplates.Question(Call("downloads.tidy", "{}")));
         Assert.Contains("بسكّر", ToolTemplates.Question(Call("app.close", """{"app":"Word"}""")));
         Assert.Equal("بقفل الجهاز؟", ToolTemplates.Question(Call("system.lock", "{}")));

@@ -20,3 +20,5 @@ test('digits: cells wraps each digit in a .d span', () => {
   const kinds = el.children.map((c) => (c.tag ? `${c.tag}.${c.className}:${c.textContent}` : `#${c.text}`));
   assert.deepEqual(kinds, ['span.d:\u0664', '#:', 'span.d:\u0665', 'span.d:\u0662']);
 });
+
+test('digits: shown maps the Arabic percent sign and decimal separator', () => assert.equal(shown('\u0664\u066B\u0669\u0668 \u0664\u0662\u066A'), '4.98 42%'));

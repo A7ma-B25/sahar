@@ -292,7 +292,7 @@ public static class Settle
 /// Arabic-Indic digits); null when there is none.</summary>
 public static partial class CopyTitle
 {
-    [System.Text.RegularExpressions.GeneratedRegex(@"(\d{1,3})\s*[%٪]")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"(\d{1,3})\s*[%\u066A]")]
     private static partial System.Text.RegularExpressions.Regex Pct();
 
     public static double? Percent(string title)

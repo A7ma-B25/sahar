@@ -68,8 +68,8 @@ public sealed class UpdateTextTests
     [Fact]
     public void Downloading_ShowsThePercent_InHerDigits()
     {
-        Assert.Contains("٤٢٪", UpdateText.Downloading(42));
-        Assert.DoesNotContain("٪", UpdateText.Downloading(null));
+        Assert.Contains("42%", UpdateText.Downloading(42));
+        Assert.DoesNotContain("%", UpdateText.Downloading(null));
     }
 
     [Theory]

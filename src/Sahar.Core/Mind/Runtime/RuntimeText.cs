@@ -24,21 +24,21 @@ public static class RuntimeText
     public const string TooBig = "هالعقل أكبر من الرام يلي عندك، فما بقدر شغّله. خلّيني عالصغير.";
     public const string Failed = "ما زبط التنزيل هلق. بكمّل من نفس المطرح لما تقلي.";
 
-    /// <summary>4,977,171,584 B → «4٫98» (GB, two decimals, trailing zeros dropped).</summary>
+    /// <summary>4,977,171,584 B → «4.98» (GB, two decimals, trailing zeros dropped).</summary>
     public static string Gb(long bytes)
     {
         var s = (bytes / 1e9).ToString("0.##", CultureInfo.InvariantCulture);
-        return Digits.Shown(s).Replace('.', '٫');
+        return Digits.Shown(s);
     }
 
     public static string Ask(long bytes) =>
         $"صار فيني فكّر وإحكي معك من جوّا جهازك، بلا نت وبلا ما يطلع شي لبرّا. بدي نزّل عقلي: حجمه تقريباً {Gb(bytes)} غيغا. بنزّله هلق؟";
 
-    public static string Progress(int percent) => $"نزّلت {Digits.Shown(percent.ToString(CultureInfo.InvariantCulture))}٪ من عقلي.";
+    public static string Progress(int percent) => $"نزّلت {Digits.Shown(percent.ToString(CultureInfo.InvariantCulture))}% من عقلي.";
 
     /// <summary>0.14.1: the network dropped; she tries again by herself (once, when it first stops).</summary>
     public static string Retrying(long done, long total) =>
-        $"نزّلت {Digits.Shown((total > 0 ? (int)(done * 100 / total) : 0).ToString(CultureInfo.InvariantCulture))}٪ من عقلي — النت وقف شوي، وبكمّل لحالي.";
+        $"نزّلت {Digits.Shown((total > 0 ? (int)(done * 100 / total) : 0).ToString(CultureInfo.InvariantCulture))}% من عقلي — النت وقف شوي، وبكمّل لحالي.";
 
     public static string NoDisk(long missing) => $"ما في مكان كفاية عالجهاز: لازمني كمان {Gb(missing)} غيغا.";
 

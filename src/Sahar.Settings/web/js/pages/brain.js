@@ -22,7 +22,7 @@ export function leave() {
   stopPoll('eyes');
 }
 
-const num = (n) => (getLang() === 'ar' ? shown(String(n)).replace('.', '٫') : String(n));
+const num = (n) => (getLang() === 'ar' ? shown(String(n)) : String(n));
 const gb = (bytes) => num(Math.round(bytes / 1e7) / 100);
 const mb = (bytes) => (getLang() === 'ar' ? `${num(Math.round(bytes / 1e6))} ميغا` : `${Math.round(bytes / 1e6)} MB`);
 const EYES_PROJECTOR = 990372672;
@@ -64,7 +64,7 @@ async function eyesSection({ S, tx, set, ask, render: rerender }) {
 
   // Pause: an hour, until tomorrow, or back now (the engine keeps the time; the page shows it).
   const until = r.ok && r.paused && r.pausedUntil ? new Date(r.pausedUntil) : null;
-  const time = until ? until.toLocaleTimeString(getLang() === 'ar' ? 'ar-SY' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+  const time = until ? until.toLocaleTimeString(getLang() === 'ar' ? 'ar-SY-u-nu-latn' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
   const pause = async (minutes) => { await ask('mind-eyes-pause', { minutes }); redraw(); };
   const pauseRow = h('div', { class: 'row', id: 'eyes-pause' },
     h('span', { class: 'label-col' }, h('span', { class: 'label', text: tx('eyesPause') }),

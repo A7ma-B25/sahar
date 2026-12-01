@@ -235,7 +235,7 @@ internal sealed class Hands(bool testMode, Func<nint> herWindow, Senses.Clipboar
         if (Native.GetSystemPowerStatus(&s) == 0 || (s.BatteryFlag & 128) != 0 || s.BatteryLifePercent == 255)
             return Ok(c, "ما في بطارية، الجهاز عالكهربا.", """{"battery":false}""");
         bool charging = s.ACLineStatus == 1;
-        return Ok(c, Digits.Shown($"البطارية {s.BatteryLifePercent}٪{(charging ? "، عم تشحن" : "")}"),
+        return Ok(c, Digits.Shown($"البطارية {s.BatteryLifePercent}%{(charging ? "، عم تشحن" : "")}"),
             FormattableString.Invariant($$"""{"battery":true,"percent":{{s.BatteryLifePercent}},"charging":{{(charging ? "true" : "false")}}}"""));
     }
 

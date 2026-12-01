@@ -1,10 +1,12 @@
 // Digits (0.26.1, #6): Western 0-9 everywhere he reads, in each digit's fixed cell so times never jiggle.
 // Arabic-Indic / Persian digits are only ever accepted as input; `shown` maps them to Latin.
-const INDIC = /[\u0660-\u0669\u06F0-\u06F9]/g;
+const INDIC = /[\u0660-\u0669\u06F0-\u06F9\u066A\u066B]/g;
 
 export function shown(s) {
   return String(s).replace(INDIC, (d) => {
     const c = d.charCodeAt(0);
+    if (c === 0x066A) return '%';
+    if (c === 0x066B) return '.';
     return String(c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
   });
 }

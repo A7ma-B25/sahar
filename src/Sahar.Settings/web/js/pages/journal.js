@@ -38,7 +38,7 @@ function dayName(day) {
   const [y, m, d] = String(day).split('-').map(Number);
   const date = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
   try {
-    return new Intl.DateTimeFormat(getLang() === 'ar' ? 'ar-SY-u-nu-arab' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date);
+    return new Intl.DateTimeFormat(getLang() === 'ar' ? 'ar-SY-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date);
   } catch { return num(day); }
 }
 

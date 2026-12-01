@@ -181,11 +181,11 @@ public static class ToolTemplates
             "system.volume" => S("op") switch
             {
                 "up" => "علّيت الصوت", "down" => "وطّيت الصوت", "mute" => "كتمت الصوت", "unmute" => "رجّعت الصوت",
-                _ => $"حطّيت الصوت على {Num(I("level") ?? 0)}٪",
+                _ => $"حطّيت الصوت على {Num(I("level") ?? 0)}%",
             },
             "system.brightness" => S("op") switch
             {
-                "up" => "علّيت السطوع", "down" => "وطّيت السطوع", _ => $"حطّيت السطوع على {Num(I("level") ?? 0)}٪",
+                "up" => "علّيت السطوع", "down" => "وطّيت السطوع", _ => $"حطّيت السطوع على {Num(I("level") ?? 0)}%",
             },
             "window.switch" => $"جبتلك {Iso(S("app") ?? "")} لقدّام",
             "window.minimize" => $"صغّرت {Iso(S("app") ?? "")}",
