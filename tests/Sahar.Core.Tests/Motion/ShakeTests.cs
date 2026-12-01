@@ -75,8 +75,12 @@ public class ShakeTests
         Assert.Equal(ShakeReaction.None, ShakeMood.Pick(strength, recent, roll));
 
     [Fact]
-    public void Strength7_Reacts() =>
-        Assert.NotEqual(ShakeReaction.None, ShakeMood.Pick(ShakeMood.ReactAt, 0, 0.5));
+    public void Strength7_Reacts()
+    {
+        Assert.Equal(ShakeReaction.Dizzy, ShakeMood.Pick(7, 0, 0.5));
+        Assert.Equal(ShakeReaction.None, ShakeMood.Pick(6, 0, 0.5));
+        Assert.Equal(7, ShakeMood.ReactAt);
+    }
 
     [Fact]
     public void Strength8_CanBeSick() =>

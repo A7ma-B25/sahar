@@ -411,7 +411,7 @@ internal sealed unsafe class App
             shakes.RemoveAll(t => now - t > TimeSpan.FromMinutes(5));
             var r = forcedReaction ?? ShakeMood.Pick(strength, shakes.Count, Random.Shared.NextDouble());
             forcedReaction = null;
-            shakes.Add(now);
+            if (r != ShakeReaction.None) shakes.Add(now);   // an ignored weak shake is not an "again"
             return r;
         };
         motion.Shaken += (r, strength) => Safe(() =>
