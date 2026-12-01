@@ -45,6 +45,9 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
     public Func<ModelEntry, string?> Projector { get; set; } = _ => null;
     /// <summary>0.24: the running server was started with the projector (it can see pictures).</summary>
     public bool Vision { get; private set; }
+    /// <summary>0.27 §7.1: set for the research-only runtime — it runs exactly this model (the big one), never his active
+    /// model, and never changes the registry (no fall-back to the small brain).</summary>
+    public Func<ModelEntry?>? Model { get; init; }
 
     [GeneratedRegex(@"(Vulkan\d+|CUDA\d+)[^=\n]*buffer size\s*=\s*([\d.]+)\s*MiB")]
     private static partial Regex GpuBuffer();
@@ -55,7 +58,7 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
         try
         {
             if (Loaded) return _ready!;
-            var model = registry.Active ?? throw new MindRuntimeException("model-missing");
+            var model = (Model is { } pick ? pick() : registry.Active) ?? throw new MindRuntimeException("model-missing");
             if (model.LocalPath is not { } path || !File.Exists(path)) throw new MindRuntimeException("model-missing");
             var s = settings();
             var probe = Probe.Read();
@@ -86,7 +89,7 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
     /// <summary>0.18: the big brain did not run — the default (or any other installed model) becomes active again.</summary>
     private bool FallBack(ModelEntry failed)
     {
-        if (failed.Id != ModelCatalog.BigId) return false;
+        if (failed.Id != ModelCatalog.BigId || Model is not null) return false;   // the research runtime never switches his brain
         var back = registry.List().Where(m => m.Installed && m.Id != failed.Id).OrderBy(m => m.Id == ModelCatalog.DefaultId ? 0 : 1).FirstOrDefault();
         if (back is null || !registry.Use(back.Id)) return false;
         MindLog.Write("runtime: back to the small brain");

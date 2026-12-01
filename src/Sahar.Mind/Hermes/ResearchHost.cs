@@ -13,8 +13,10 @@ namespace Sahar.Mind.Hermes;
 /// <summary>
 /// 0.27 Jarvis in her Mind (spec §4, §7.1, §8, §10): wires the real pieces around <see cref="JobRunner"/> — the encrypted
 /// ledger and budget (<see cref="MindPaths.Jobs"/>), a Hermes client per profile with the key sealed in her mind's box, the
-/// SSRF-safe <see cref="PageFetcher"/> (its vetted-dial handler), the kill switch (<see cref="SaharSettings.HermesEnabled"/>),
-/// her big brain and the loopback relay to it (<see cref="LocalRelay"/>, big tier only). All the loop's logic is the runner's.
+/// SSRF-safe <see cref="PageFetcher"/> (its vetted-dial handler), the kill switch (<see cref="SaharSettings.HermesEnabled"/>,
+/// failing closed), her big brain and the loopback relay to it (<see cref="LocalRelay"/>, big tier only). When her own brain is
+/// not on the big model, a research-only big runtime is loaded for a local job and unloaded once the job settled (spec §7.1;
+/// his chosen model and her chat runtime are never touched). All the loop's logic is the runner's.
 /// One pump runs jobs one at a time: on «hello», a new job, «resume» (the network is back) and every 2 minutes while a job
 /// waits (Hermes down, the switch off). Sends <c>job</c> on every change and <c>job-result</c> when a job ends. Logs job ids,
 /// states, counts and codes only.
@@ -43,6 +45,8 @@ internal sealed class ResearchHost : IDisposable
     private bool _again, _begun;
     private LocalRelay? _relay;
     private int _localRequests;
+    private readonly SemaphoreSlim _bigGate = new(1, 1);
+    private RuntimeHost? _research;   // the research-only big runtime (null until a local job needs it)
 
     public ResearchHost(Func<SaharSettings> settings, Action<MindMsg> send, IMindRuntime runtime, ModelRegistry registry, Action used)
     {
@@ -57,6 +61,7 @@ internal sealed class ResearchHost : IDisposable
         _runner = new JobRunner(_ledger, budget, Client, _pages.TextAsync, Killed, BigReady, LoadBigAsync, Changed, () => DateTimeOffset.UtcNow)
         {
             Log = MindLog.Write,
+            ReleaseBigModel = ReleaseBigAsync,
         };
     }
 
@@ -138,7 +143,13 @@ internal sealed class ResearchHost : IDisposable
         });
     }
 
-    private bool Killed() => !_settings().HermesEnabled;
+    /// <summary>The kill switch, read from the settings file each time; a file that cannot be read counts as off (spec §10:
+    /// a safety control fails closed). A missing file is a fresh install: on, the default.</summary>
+    private static bool Killed()
+    {
+        try { return !SettingsStore.Load(SettingsStore.DefaultPath).HermesEnabled; }
+        catch (Exception) { return true; }
+    }
 
     private IHermes Client(JobBrain brain) =>
         new HermesClient(_http, HermesProfiles.Gateway, HermesProfiles.Of(brain), Key(brain) ?? "");
@@ -156,24 +167,51 @@ internal sealed class ResearchHost : IDisposable
 
     // ---- her big brain (spec §7.1) ----
 
-    /// <summary>The big brain can run research: it is installed, it is her active brain (never switched behind his back), and
-    /// it fits his RAM (the 0.18 guard).</summary>
+    /// <summary>Spec §7.1 case 2, the 0.18 guard: the big model's file is there and fits his RAM.</summary>
     private bool BigReady()
     {
-        if (_runtime is not RuntimeHost) return false;
+        if (_runtime is not RuntimeHost) return false;   // the CI script brain has no big model
         if (_registry.Find(ModelCatalog.BigId) is not { Installed: true, LocalPath: { } path } || !File.Exists(path)) return false;
-        if (_registry.Active?.Id != ModelCatalog.BigId) return false;
         try { return !Tiers.TooBig(Sahar.Mind.Probe.Read(), new FileInfo(path).Length); }
         catch (Exception) { return false; }
     }
 
+    private bool HerBrainIsBig => _registry.Active?.Id == ModelCatalog.BigId;
+
+    /// <summary>Loads the big brain for a local job: her own runtime when she is already on the big model (no second load),
+    /// else the research-only runtime. False (→ PausedQuota) when the guard, the relay or the load fails.</summary>
     private async Task<bool> LoadBigAsync(CancellationToken ct)
     {
         if (!BigReady() || !EnsureRelay()) return false;
         _used();
-        try { await _runtime.WarmAsync(ct); }
+        await _bigGate.WaitAsync(ct);
+        try
+        {
+            if (HerBrainIsBig)
+            {
+                await _runtime.WarmAsync(ct);
+                return _runtime.Loaded && HerBrainIsBig;
+            }
+            _research ??= new RuntimeHost(_registry, _settings) { Model = () => _registry.Find(ModelCatalog.BigId) };
+            await _research.WarmAsync(ct);
+            MindLog.Write("jobs: research big brain loaded");
+            return _research.Loaded;
+        }
         catch (MindRuntimeException e) { MindLog.Write($"jobs: big brain not loaded ({e.Code})"); return false; }
-        return _runtime.Loaded && _registry.Active?.Id == ModelCatalog.BigId;
+        finally { _bigGate.Release(); }
+    }
+
+    /// <summary>«بعد ما تخلص»: the research-only runtime goes once the job settled. Her own brain follows the 0.18 idle rules.</summary>
+    private async Task ReleaseBigAsync()
+    {
+        await _bigGate.WaitAsync();
+        try
+        {
+            if (_research is not { Loaded: true } r) return;
+            await r.UnloadAsync();
+            MindLog.Write("jobs: research big brain unloaded");
+        }
+        finally { _bigGate.Release(); }
     }
 
     /// <summary>The loopback relay on 8650 (Task 16): started once, with the key from its own box (a locked box = later);
@@ -202,9 +240,13 @@ internal sealed class ResearchHost : IDisposable
         }
     }
 
-    /// <summary>The running llama-server, only while it is the big brain (Task 16 ruling); null = 503.</summary>
-    private (Uri Endpoint, string Key)? BigTarget(RuntimeHost rh) =>
-        _registry.Active?.Id == ModelCatalog.BigId && rh.CurrentEndpoint is { } e && rh.CurrentKey is { } k ? (e, k) : null;
+    /// <summary>The big tier only (Task 16 ruling): her own server while she runs the big model, else the research-only
+    /// big runtime while it runs; null = 503.</summary>
+    private (Uri Endpoint, string Key)? BigTarget(RuntimeHost mine)
+    {
+        if (HerBrainIsBig && mine.CurrentEndpoint is { } e && mine.CurrentKey is { } k) return (e, k);
+        return _research is { CurrentEndpoint: { } re, CurrentKey: { } rk } ? (re, rk) : null;
+    }
 
     // ---- the pump ----
 
@@ -255,6 +297,7 @@ internal sealed class ResearchHost : IDisposable
             try { _relay?.Stop(); } catch (Exception) { }
             _relay = null;
         }
+        try { _research?.UnloadAsync().GetAwaiter().GetResult(); } catch (Exception) { }   // never leave its llama-server behind
         if (Volatile.Read(ref _localRequests) is > 0 and var n) MindLog.Write($"relay: {n} local requests");
     }
 }

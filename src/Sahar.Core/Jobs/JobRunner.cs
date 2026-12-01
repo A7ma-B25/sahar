@@ -47,10 +47,15 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
     /// <summary>A log line: job id, state, counts and codes only.</summary>
     public Action<string>? Log { get; init; }
+    /// <summary>Spec §7.1 «بعد ما تخلص»: called once a local attempt no longer needs the big brain <c>loadBigModel</c> loaded —
+    /// right after the run settled (before the pages are checked) or when the flow ends any other way. The caller unloads its
+    /// research-only runtime (her own brain is left alone).</summary>
+    public Func<Task>? ReleaseBigModel { get; init; }
 
     private readonly SemaphoreSlim _one = new(1, 1);
     private readonly object _gate = new();
     private string? _active;
+    private bool _bigHeld;   // loadBigModel answered true in this flow and it was not released yet
     private (string Id, Kind Ask)? _ask;
 
     /// <summary>A job is being worked on right now.</summary>
@@ -164,6 +169,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         catch (Halt h) { return h.Job; }
         finally
         {
+            await ReleaseBigAsync();
             Kind? left = null;
             lock (_gate)
             {
@@ -198,7 +204,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         catch (HermesException e) when (e.Code == "down") { return Move(job, JobState.Queued, j => j with { Error = "down" }); }
         catch (HermesException e) { return Fail(job, e.Code); }
 
-        if (b == JobBrain.Local && !await LoadBigAsync(ct)) return Park(job, JobState.PausedQuota, "quota");
+        // the 0.18 guard passed (chooser) but the load failed: «بكرا» like §7 case 3, with its own code so she can say why
+        if (b == JobBrain.Local && !await LoadBigAsync(ct)) return Park(job, JobState.PausedQuota, "local-failed");
         if (b == JobBrain.Online && !budget.TryReserve(job.Id)) return Park(job, JobState.PausedQuota, "quota");
         // Reserved marks the attempt's 12 as held (online: in the budget; local: counted only, spec §7.1) until settled once
         job = Move(job, JobState.Running, j => j with
@@ -276,6 +283,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             }
         }
         job = Move(job, JobState.Verifying, j => Settled(j, extraRuns) with { Report = report, Raw = null });
+        await ReleaseBigAsync();   // the run is settled: checking pages needs no brain
         return await VerifyAsync(job, ct);
     }
 
@@ -461,10 +469,11 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         lock (_gate) return _ask is { } a && a.Id == id ? a.Ask : null;
     }
 
+    /// <summary>Spec §10: the switch is a safety control — a switch that cannot be read counts as off (fails closed).</summary>
     private bool Killed()
     {
         try { return killed(); }
-        catch (Exception) { return false; }
+        catch (Exception) { return true; }
     }
 
     private async Task StopRunAsync(IHermes h, string run, CancellationToken ct) => await BestEffortAsync(c => h.StopAsync(run, c), ct);
@@ -497,8 +506,18 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
 
     private async Task<bool> LoadBigAsync(CancellationToken ct)
     {
+        _bigHeld = true;   // a failed load may leave a half-started server: released too
         try { return await loadBigModel(ct); }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested) { return false; }
+    }
+
+    private async Task ReleaseBigAsync()
+    {
+        if (!_bigHeld) return;
+        _bigHeld = false;
+        if (ReleaseBigModel is null) return;
+        try { await ReleaseBigModel(); }
+        catch (Exception e) { Log?.Invoke($"job: big brain not released ({e.GetType().Name})"); }
     }
 
     private static async Task<T> Call<T>(Func<CancellationToken, Task<T>> f, CancellationToken ct)

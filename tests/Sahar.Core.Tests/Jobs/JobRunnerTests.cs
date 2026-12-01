@@ -27,7 +27,8 @@ public sealed class JobRunnerTests : IDisposable
         ["https://a.example/page"] = "Review: the battery lasts for twelve hours easily, even under load.",
         ["https://b.example/page"] = "Something else entirely.",
     };
-    private bool _killed, _bigReady;
+    private bool _killed, _bigReady, _switchUnreadable;
+    private readonly List<JobState> _releasedAt = [];
     private bool _bigLoads = true;
     private int _bigLoadCalls;
     private readonly List<Job> _changes = [];
@@ -44,10 +45,11 @@ public sealed class JobRunnerTests : IDisposable
         _local.Clock = () => _now;
         _runner = new JobRunner(_ledger, _budget, b => b == JobBrain.Local ? _local : _online,
             (url, _) => Task.FromResult(_pages.TryGetValue(url, out var p) ? p : null),
-            () => _killed, () => _bigReady, _ => { _bigLoadCalls++; return Task.FromResult(_bigLoads); },
+            () => _switchUnreadable ? throw new IOException("settings locked") : _killed, () => _bigReady, _ => { _bigLoadCalls++; return Task.FromResult(_bigLoads); },
             j => { lock (_changes) _changes.Add(j); }, () => _now)
         {
             Delay = (_, ct) => Task.Delay(1, ct),
+            ReleaseBigModel = () => { lock (_changes) _releasedAt.Add(_changes[^1].State); return Task.CompletedTask; },
         };
     }
 
@@ -170,7 +172,7 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(["r1"], _online.Stopped);
     }
 
-    [Fact]
+    [Fact(Timeout = 20_000)]   // a hanging stream must fail the test, never hang the suite
     public async Task Timeout_FinishRun_ThenParse()
     {
         _online.Outputs.Add("");          // r1 (stopped)
@@ -226,6 +228,60 @@ public sealed class JobRunnerTests : IDisposable
         var local = Assert.Single(_local.Starts);
         Assert.Equal($"sahar-{job.Id}-2", local.Key);
         Assert.Contains(_changes, c => c.Brain == JobBrain.Local && c.State == JobState.Running);
+    }
+
+    [Fact]
+    public async Task Local_ReleasesBigModel_OnceSettled()
+    {
+        _bigReady = true;
+        _online.StartError = new HermesQuota();
+        _local.Outputs.Add(GoodReport);
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal([JobState.Verifying], _releasedAt);   // right after the run settled, before the pages are checked; once
+    }
+
+    [Fact]
+    public async Task Local_LoadFails_PausedQuota()
+    {
+        _bigReady = true;
+        _bigLoads = false;                               // the guard passed but the load failed (spec §7.1 → §7 case 3)
+        _online.StartError = new HermesQuota();
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.PausedQuota, job.State);
+        Assert.Equal("local-failed", job.Error);
+        Assert.Equal(1, _bigLoadCalls);
+        Assert.Empty(_local.Starts);
+        Assert.Equal([JobState.PausedQuota], _releasedAt);   // a failed load is released too: no half-started server stays
+    }
+
+    [Fact]
+    public async Task KillSwitch_Unreadable_FailsClosed()
+    {
+        _switchUnreadable = true;                        // the settings cannot be read: the switch counts as off
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Queued, job.State);
+        Assert.Equal(0, _online.HealthCalls);
+        Assert.Empty(_online.Starts);
+    }
+
+    [Fact(Timeout = 20_000)]   // a hanging stream must fail the test, never hang the suite
+    public async Task KillSwitch_UnreadableMidRun_StopsRun()
+    {
+        _online.Script = (_, _) => [Started("web_search", "d1"), FakeHermes.Hang];
+        _online.OnStart = () => _switchUnreadable = true;
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Stopped, job.State);
+        Assert.Equal("killed", job.Error);
+        Assert.Equal(["r1"], _online.Stopped);
     }
 
     [Fact]
@@ -328,7 +384,7 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal("A", after.Choice);
     }
 
-    [Fact]
+    [Fact(Timeout = 20_000)]   // a hanging stream must fail the test, never hang the suite
     public async Task Stop_AskedDuringRun_StopsTheRun()
     {
         var id = _runner.Start("سؤال", 10);
@@ -343,7 +399,7 @@ public sealed class JobRunnerTests : IDisposable
         Assert.False(_runner.Busy);
     }
 
-    [Fact]
+    [Fact(Timeout = 20_000)]   // a hanging stream must fail the test, never hang the suite
     public async Task Finish_AskedDuringRun_WritesWhatItHas()
     {
         var id = _runner.Start("سؤال", 10);
