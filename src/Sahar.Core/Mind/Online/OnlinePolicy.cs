@@ -23,7 +23,8 @@ public static class OnlinePolicy
     public static bool Pair(string user, string her) =>
         Safety.Sensitive.Check(user) == Sensitivity.None && Safety.Sensitive.Check(her) == Sensitivity.None && Safety.Distress.For(user) is null;
 
-    public static string Moment(Situation? s) => s is null ? "" : $"الوقت {s.LocalTime}، {s.Weekday}";
+    public static string Moment(Situation? s) =>
+        s is null ? "" : $"الوقت {s.LocalTime}، {s.Weekday}" + (PromptBuilder.DiaryLine(s) is { Length: > 0 } diary ? "\n" + diary : "");   // 0.26.1: the diary count, never its text
 
     /// <summary>His confirmed, non-sensitive profile and memories for this line, as quoted data, within a budget.</summary>
     public static string Personal(IMindStore store, string line, int maxTokens)

@@ -8,7 +8,9 @@ using Sahar.Core.Menu;
 using Sahar.Core.Mind;
 using Sahar.Core.Mind.Autonomy;
 using Sahar.Core.Mind.Initiative;
+using Sahar.Core.Mind.Life;
 using Sahar.Core.Mind.Log;
+using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Online;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Tools;
@@ -814,9 +816,17 @@ internal sealed partial class MindEngine
             Feelings = Heart?.View().Feelings ?? "هادية",
             Topic = initiative ? InitiativeTopic() : null,
             HerLinesToday = LinesToday(),
+            DiaryNotesToday = DiaryNotesToday(),   // 0.26.1 (#3): the count only
             Seen = initiative ? SightSeen() : null,   // 0.24: what her eyes saw, for her own (local) line only
         };
         return SituationRules.From(inputs, Settings());
+    }
+
+    /// <summary>0.26.1 (#3): how many notes she wrote in her diary today — the journal's count, nothing of its text; 0 if it will not open.</summary>
+    private static int DiaryNotesToday()
+    {
+        try { return JournalStore.Open(MindPaths.Life, KeyWrap.Default).NoteCount(DateOnly.FromDateTime(DateTime.Now)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { return 0; }
     }
 
     /// <summary>0.26 bug 16: a reason to speak — her heart's topic, an idea from her journal, or her eyes seeing him stuck.</summary>

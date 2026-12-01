@@ -96,6 +96,11 @@ public static class PromptBuilder
     /// <summary>Data can never open or close a block (as stream B's PromptParts.Quote): «» instead of the markers.</summary>
     public static string Quote(string text) => text.Replace("<<", "«").Replace(">>", "»");
 
+    /// <summary>0.26.1 (#3): «كاتبة اليوم N ملاحظات بدفتري، والدفتر إلو هو بس يفتحه» — the diary's count and who may open it, nothing
+    /// of its text; empty when she wrote nothing today. Both brains get this same line.</summary>
+    public static string DiaryLine(Situation? s) =>
+        s is { DiaryNotesToday: > 0 and var n } ? $"كاتبة اليوم {n.ToString(System.Globalization.CultureInfo.InvariantCulture)} ملاحظات بدفتري، والدفتر إلو هو بس يفتحه" : "";
+
     public static string SituationBlock(Situation? s)
     {
         if (s is null) return "";
@@ -124,7 +129,7 @@ public static class PromptBuilder
         }
         var b = new StringBuilder();
         var sit = SituationBlock(situation);
-        if (sit.Length > 0) b.AppendLine(Data("اللحظة", sit));
+        if (sit.Length > 0) b.AppendLine(Data("اللحظة", DiaryLine(situation) is { Length: > 0 } diary ? sit + "\n" + diary : sit));
         if (personal.Length > 0) b.AppendLine(Data("شو بعرف عنه (مؤكّد)", Clip(personal, PersonalTokens * 3)));
         b.Append(source switch
         {

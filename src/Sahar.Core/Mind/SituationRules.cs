@@ -34,6 +34,8 @@ public sealed record SituationInputs(DateTimeOffset Now)
     public int HerLinesToday { get; init; }
     /// <summary>0.24: <c>Sight.Seen</c> (the engine sets it for her initiative turns only).</summary>
     public string? Seen { get; init; }
+    /// <summary>0.26.1: how many diary notes she wrote today (<c>JournalStore.NoteCount</c>) — a number, never the text.</summary>
+    public int DiaryNotesToday { get; init; }
 }
 
 /// <summary>
@@ -63,7 +65,8 @@ public static class SituationRules
             Weather: s.WeatherEnabled ? i.Weather : null,
             Battery: !i.HasBattery ? "ok" : i.Charging ? "charging" : i.BatteryPercent < 20 ? "low" : "ok",
             Feelings: i.Feelings, HerLinesToday: i.HerLinesToday, Topic: i.Topic,
-            Seen: s.EyesOn ? i.Seen : null);   // 0.24: only with «عيوني» on
+            Seen: s.EyesOn ? i.Seen : null,   // 0.24: only with «عيوني» on
+            DiaryNotesToday: Math.Max(0, i.DiaryNotesToday));
     }
 
     private static bool Blocked(SituationInputs i, SaharSettings s)

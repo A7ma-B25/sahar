@@ -79,6 +79,10 @@ public sealed class JournalStore(ISecretBox diary, ISecretBox life)
             .Order(),
     ];
 
+    /// <summary>How many notes she wrote on <paramref name="day"/> — the count only (0.26.1 #3: the prompts say "N notes",
+    /// never what they say). 0 when the day has no page or the box would not open.</summary>
+    public int NoteCount(DateOnly day) => Load(day)?.Notes.Count ?? 0;
+
     /// <summary>The day review's 2–3 lines (tomorrow's page reads them).</summary>
     public string? Summary(DateOnly day) => Load(day)?.Summary;
 

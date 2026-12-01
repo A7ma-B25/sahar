@@ -9,6 +9,8 @@ namespace Sahar.Core.Mind;
 /// initiative line (ask | welcome | share | check-in), else null. 0.24 (Mark I-b): <see cref="Seen"/> — what her eyes saw him
 /// doing, in coarse words («شايفته عم يبرمج من 45 دقيقة»), only on her own initiative turns (which stay local) and only with
 /// «عيوني» on: never a note, a title or anything read off the screen, and never in a turn that may go online.
+/// 0.26.1 (#3): <see cref="DiaryNotesToday"/> — HOW MANY notes she wrote in her diary today, the number only (the diary is
+/// private: never a note's text, title or family), so she does not deny writing; it goes to both brains.
 /// </summary>
 public sealed record Situation(
     string LocalTime, string Weekday,
@@ -18,4 +20,4 @@ public sealed record Situation(
     bool MusicPlaying = false, string? MusicTitle = null,
     int ClaudeWorking = 0, int ClaudeWaiting = 0,
     string? Weather = null, string Battery = "ok", string Feelings = "هادية", int HerLinesToday = 0, string? Topic = null,
-    string? Seen = null);
+    string? Seen = null, int DiaryNotesToday = 0);
