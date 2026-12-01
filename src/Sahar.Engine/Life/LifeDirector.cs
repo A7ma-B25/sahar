@@ -497,8 +497,8 @@ internal sealed unsafe class LifeDirector : IDisposable
             var candidate = view.Face;
             float shownValue = 0f;
             foreach (var (rf, rv) in view.Ranked)
-                if (_heartFace is not null && HeartView.FaceFor(rf, rv) == _heartFace && rv > shownValue) shownValue = rv;
-            face = _faceHold.Next(candidate, view.Dominant.Value, shownValue, DateTimeOffset.Now);
+                if (_heartFace is not null && view.FaceOf(rf, rv) == _heartFace && rv > shownValue) shownValue = rv;
+            face = _faceHold.Next(candidate, view.FaceLead.Value, shownValue, DateTimeOffset.Now);
         }
         if (face != _heartFace)
         {

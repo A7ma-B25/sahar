@@ -52,16 +52,20 @@ public sealed class HeartView
         return key is not null && Expressions.ExpressionCatalog.All.Any(e => e.Key == key) ? key : "idle";
     }
 
+    /// <summary>The feeling the face looks at: the strongest other than calm (calm is her base state, her own idle face).</summary>
+    public (Feeling Feeling, float Value) FaceLead => Ranked[0].Feeling != Feeling.Calm ? Ranked[0] : Ranked[1];
+
+    /// <summary>The face for a feeling by this heart's own table (the one <see cref="Face"/> uses).</summary>
+    public string FaceOf(Feeling f, float value) => FaceFor(f, value, _table);
+
     /// <summary>Her resting face now, or null (no feeling but calm reaches <see cref="FaceAt"/>).</summary>
     public string? Face
     {
         get
         {
-            // Calm is her base state (her own idle face): the strongest other feeling decides.
-            var ranked = Ranked;
-            var (f, v) = ranked[0].Feeling != Feeling.Calm ? ranked[0] : ranked[1];
+            var (f, v) = FaceLead;
             float lead = f == Feeling.Love ? v * 0.5f : v;
-            return lead < FaceAt ? null : FaceFor(f, v, _table);
+            return lead < FaceAt ? null : FaceOf(f, v);
         }
     }
 
