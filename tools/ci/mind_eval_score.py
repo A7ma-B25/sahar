@@ -27,8 +27,10 @@ GOLDEN_FILES = ["eval.jsonl", "feminine.jsonl"]   # tests/mind/golden/: the scor
 MASCULINE = ["منيح", "شايف", "تعبان", "فرحان", "مبسوط", "جاهز"]
 _ADVERB = "(?:كتير|هلق|والله|بس|دايما|الحمدلله|اليوم)"
 _FORM = "(?:" + "|".join(MASCULINE) + ")"
-_SELF = re.compile(r"(?<!\w)(?:انا|اني)\s+(?:" + _ADVERB + r"\s+)?" + _FORM + r"(?!\w)")
-_OPENING = re.compile(r"(?:^|[.!؟?،,؛:\n])[^\w.!؟?،,؛:]*" + _FORM + r"(?=\s*(?:$|[،,.!…:]|\s(?:و?انت|الحمدلله|كتير|هلق|والله|شكرا|بس|اني)(?!\w)))")
+_WORD = r"[^\s.!؟?،,؛:]+"
+_SELF = re.compile(r"(?<!\w)[وفلب]?(?:انا|اني)\s+(?:" + _WORD + r"\s+){0,2}و?" + _FORM + r"(?!\w)")
+# a sentence-initial form counts only as the whole reply or with a self-answer continuation («منيح، وإنت؟»)
+_OPENING = re.compile(r"(?:^|[.!؟?،,؛:\n])[^\w.!؟?،,؛:]*" + _FORM + r"(?=[^\w؟?]*$|[،,.!…:]?\s*(?:و?انت|الحمدلله|كتير|والله)(?!\w))")
 
 _DIACRITICS = re.compile("[ً-ٰٟـ]")
 

@@ -88,6 +88,9 @@ jobs:
           if (-not (Test-Path artifacts/ui/mind-eval.jsonl)) { Write-Host 'no eval rows'; exit 0 }
           python -I tools/ci/mind_eval_score.py artifacts/ui/mind-eval.jsonl --json artifacts/ui/mind-eval-summary.json --md artifacts/ui/mind-eval-summary.md | Out-Null
           Get-Content artifacts/ui/mind-eval-summary.md -Encoding utf8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          # 0.26.1 (#2): she speaks of herself in the feminine — one masculine self-form fails the job (artifact still uploads)
+          $sum = Get-Content artifacts/ui/mind-eval-summary.json -Raw -Encoding utf8 | ConvertFrom-Json
+          if ($sum.feminine.failures -gt 0) { Write-Host "masculine self-forms: $($sum.feminine.ids -join ', ')"; exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
