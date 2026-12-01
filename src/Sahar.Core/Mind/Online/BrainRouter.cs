@@ -33,6 +33,8 @@ public static class BrainRouter
         if (Intents.Action(r.Line)) return (BrainChoice.Local, "action");
         // 0.19 review: a picture, a voice clip or one of his tools is a tool call: online replies never run tools.
         if (Intents.Media(r.Line) || Intents.Names(r.Line, r.ToolWords)) return (BrainChoice.Local, "tool");
+        // 0.26.1 (#10): «شو شايفة على شاشة الجهاز؟» is her local eyes (the projector lives there), never the online brain.
+        if (Intents.Screen(r.Line)) return (BrainChoice.Local, "screen");
         if (!r.AnyOnline) return (BrainChoice.Local, "no-provider");
         return (BrainChoice.Online, "chat");
     }
@@ -122,6 +124,19 @@ public static class Intents
         if (f.Length == 0) return false;
         var names = words.SelectMany(w => new[] { w, w.Replace('_', ' ').Replace('-', ' ') }).Where(w => w.Trim().Length >= 3);
         return Phrases.Any(f, Phrases.FoldAll(names));
+    }
+
+    // 0.26.1 (#10): a question about what is on his screen is a look through her local eyes («شو عالشاشة؟»).
+    private static readonly string[] ScreenWords = Phrases.FoldAll([
+        "شاشه*", "عالشاشه", "شو شايفه", "شو عم تشوفي", "شوفي", "شايفه شي",
+        "screen", "what do you see", "look at my",
+    ]);
+
+    /// <summary>0.26.1: does he ask what she sees on his screen? Local: only her local brain has the eyes.</summary>
+    public static bool Screen(string? line)
+    {
+        var f = Phrases.Fold(line);
+        return f.Length > 0 && Phrases.Any(f, ScreenWords);
     }
 
     public static bool Action(string? line)

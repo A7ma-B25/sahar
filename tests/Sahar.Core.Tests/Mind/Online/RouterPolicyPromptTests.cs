@@ -3,6 +3,7 @@ using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Online;
 using Sahar.Core.Mind.Persona;
 using Sahar.Core.Mind.Protocol;
+using Sahar.Core.Mind.Tools;
 using Sahar.Core.Mind.Turn;
 using Sahar.Core.Settings;
 
@@ -156,6 +157,54 @@ public sealed class RouterPolicyPromptTests
         Assert.Contains("مش إنسانة", p);
         Assert.DoesNotContain("تكتبي أو تشرحي", p);   // the help line is online-only (mind-eval: it changed the local brain's answers)
         Assert.Contains("ما تقولي إنك ما بتقدري لأنك برنامج", OnlinePrompt.Rules);
+    }
+
+    // 0.26.1 (#10): «شو شايفة على شاشة الجهاز؟» went online, where she denied her eyes.
+    [Theory]
+    [InlineData("شو شايفة على شاشة الجهاز؟")]
+    [InlineData("شوفي شاشتي")]
+    [InlineData("what do you see on my screen")]
+    [InlineData("شو عم تشوفي عالشاشة")]
+    public void Screen_Questions_RouteLocal(string line)
+    {
+        Assert.True(Intents.Screen(line));
+        Assert.Equal((BrainChoice.Local, "screen"), BrainRouter.Decide(In(line)));
+    }
+
+    [Theory]
+    [InlineData("شو رأيك بالفيلم؟")]
+    [InlineData("شايفة إنو فكرة حلوة")]
+    public void Screen_NotTriggered_ByUnrelated(string line)
+    {
+        Assert.False(Intents.Screen(line));
+        Assert.Equal((BrainChoice.Online, "chat"), BrainRouter.Decide(In(line)));
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void OnlinePrompt_HasEyesLine_WhenEyesAvailable(bool ready, bool on)
+    {
+        ToolSpec[] tools = [new("timer.start", "x", [], ActionClass.A)];
+        var block = Abilities.Block(new Abilities(tools, "OpenRouter") { EyesReady = ready, EyesOn = on }, her: false);
+        Assert.Contains("عندي عيون بعقلي المحلي", block);
+        Assert.Contains("مو بالأونلاين", block);
+        Assert.True(block.Length <= Abilities.MaxChars);
+        // local brain: no online-only line; eyes off: the truth stays (how to turn «عيوني» on)
+        Assert.DoesNotContain("مو بالأونلاين", Abilities.Block(new Abilities(tools, null) { EyesReady = ready, EyesOn = on }, her: false));
+        var off = Abilities.Block(new Abilities(tools, "OpenRouter"), her: false);
+        Assert.DoesNotContain("مو بالأونلاين", off);
+        Assert.Contains("أشوف الشاشة", off);
+    }
+
+    [Theory]
+    [InlineData(Gender.Male)]
+    [InlineData(Gender.Female)]
+    public void Rules_NoIAmAProgram(Gender g)
+    {
+        var p = new PromptParts(new FakeStore(), new PersonaFile(Path.Combine(Path.GetTempPath(), "sahar-p-" + Guid.NewGuid().ToString("n"), "persona.md")))
+            .Persona(MindVoice.Complementary, new MindAddress(g, null));
+        Assert.Contains("ما تقولي عن حالك \"أنا برنامج\"؛ إنتِ سحر", p);
     }
 
     private sealed class FakeStore : IMindStore

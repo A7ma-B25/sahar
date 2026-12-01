@@ -28,6 +28,7 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
 
     /// <summary>0.24 her eyes, in his words (only what is true now).</summary>
     private static string? Eyes(Abilities a, bool her) => !a.EyesReady ? null
+        : a.Online is { Length: > 0 } ? "- عندي عيون بعقلي المحلي: «شو عالشاشة؟» بشوفها هونيك، مو بالأونلاين"   // 0.26.1 (#10): the online brain never denies them
         : a.EyesOn ? "- عيوني: بطلّع عالشباك يلي " + (her ? "قدّامها" : "قدّامو") + " كل شوي بعقلي المحلي (الصورة ما بتنحفظ ولا بتطلع)، و«شو عالشاشة؟» لما " + (her ? "تطلب" : "يطلب")
         : "- «شو عالشاشة؟» لما " + (her ? "تطلب" : "يطلب") + " (بعقلي المحلي)";
 
