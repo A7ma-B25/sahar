@@ -72,13 +72,14 @@ public sealed class ResearchFixR1Tests
         new(id, JobRunner.Type, "his question", 10, 1, state, JobBrain.Online, null, null, 0, 3, 2, T0, T0, null, JobProposal.Research, null, v, null);
 
     [Fact]
-    public void ReadyResults_ReSent_WithTheFixedLine()
+    public void ReadyResults_ReSent_WithHisQuestion()
     {
         var msgs = JobResults.Resend([J("a", JobState.Ready, Report()), J("b", JobState.Running), J("c", JobState.Decided, Report()), J("d", JobState.Ready)]).ToList();
         var m = Assert.Single(msgs);
         Assert.Equal(("job-result", "a"), (m.T, m.Id));
         Assert.Equal("ready", m.JobInfo!.State);
-        Assert.Equal(ResearchLine.Fallback(Report()), m.Text);
+        Assert.Equal("his question", m.Text);   // fix round 2: his question (the card's line is the fixed head)
+        Assert.Equal("resend", m.Op);
         Assert.Equal("A", JobWire.ResultFrom(m.Data)!.RecommendOption);
     }
 

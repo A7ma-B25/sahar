@@ -215,7 +215,7 @@ internal sealed class MindHost : ITurnIO
                     // Review I2: a distress cue goes to the local runner (the fixed reply, and her quiet day after).
                     bool distressCue = MindParts.PromptParts(Store).Distress(turn.Text ?? "") is not null;
                     var (brain, reason) = BrainRouter.Decide(new RouteInput(source, true, turn.Brain, s.MindLocalOnly, s.MindOnlineConsent, turn.Text ?? "", _online.AnyUsable(chain), distressCue)
-                        { ToolWords = _tools.Words });   // 0.19 review: a line naming one of his tools runs locally
+                        { ToolWords = _tools.Words, ResearchOffered = _tools.ResearchOffered });   // 0.19 review: a line naming one of his tools runs locally; 0.27: «ابحثيلي…» only when offered
                     MindLog.Write($"turn: route {(brain == BrainChoice.Online ? "online" : "local")} ({reason})");
                     if (brain == BrainChoice.Online)
                     {

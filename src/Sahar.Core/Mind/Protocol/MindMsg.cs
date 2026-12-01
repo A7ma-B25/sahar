@@ -132,7 +132,8 @@ public static class MindTypes
         // 0.26 «دفتري»: a life job on her local brain — Op journal | note; Data {day, catchUp, heart:[{at,f,v,ev}], note:{f,ev}}.
         "life",
         // 0.27 Jarvis: a research job op — Op start (Text = his question, Data = minutes) | stop | finish | decide (Data = the
-        // option id) | deeper (Data = the option id: «ابحثي أعمق بهاد», a new job in that job's Hermes session) | list (every job
+        // option id) | deeper (Data = the option id: «ابحثي أعمق بهاد», a new job in that job's Hermes session; acked with a "job"
+        // Op deeper) | shown (its result card is in his chat: never re-sent) | list (every job
         // comes back as a "job") | resume (the network or Hermes is back); Id = the job id.
         "job-op",
     };
@@ -150,7 +151,8 @@ public static class MindTypes
         "online-back",
         // 0.27 Jarvis: a job changed — JobInfo, Text = his question (for «شغلي»; never logged); a job ended — JobInfo, and
         // Data = the verified report (JobWire.Result, for the card) and Text = her one line above it (spec §11) when ready, or
-        // Text = Hermes' raw text when the report was unreadable (shown marked «ما قدرت اتأكد»).
+        // Text = Hermes' raw text when the report was unreadable (shown marked «ما قدرت اتأكد»); Op resend = a Ready result never
+        // shown, sent again at the Mind's start or «list» (Text = his question; shown quietly).
         "job", "job-result",
     };
 }

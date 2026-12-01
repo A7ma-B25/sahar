@@ -11,6 +11,8 @@ public sealed record RouteInput(string Source, bool Window, string? Toggle, bool
 {
     /// <summary>0.19: the names of his announced MCP tools and their servers (a line naming one runs it locally).</summary>
     public IReadOnlyList<string> ToolWords { get; init; } = [];
+    /// <summary>0.27 (fix round 2 ruling 5): research.start is offered now; otherwise «ابحثيلي…» routes as before 0.27.</summary>
+    public bool ResearchOffered { get; init; }
 }
 
 /// <summary>
@@ -32,7 +34,7 @@ public static class BrainRouter
         if (r.Toggle == "local") return (BrainChoice.Local, "toggle");
         if (Intents.Action(r.Line)) return (BrainChoice.Local, "action");
         // 0.27 Jarvis (spec §5.1): «ابحثيلي…» is research.start, a decision only her local brain can make.
-        if (Intents.Research(r.Line)) return (BrainChoice.Local, "research");
+        if (r.ResearchOffered && Intents.Research(r.Line)) return (BrainChoice.Local, "research");
         // 0.19 review: a picture, a voice clip or one of his tools is a tool call: online replies never run tools.
         if (Intents.Media(r.Line) || Intents.Names(r.Line, r.ToolWords)) return (BrainChoice.Local, "tool");
         // 0.26.1 (#10): «شو شايفة على شاشة الجهاز؟» is her local eyes (the projector lives there), never the online brain.

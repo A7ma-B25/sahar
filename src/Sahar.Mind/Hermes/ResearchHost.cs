@@ -109,17 +109,12 @@ internal sealed class ResearchHost : IDisposable
     /// <paramref name="parentId"/>: a follow-up in that job's Hermes session (Task 17 review ruling 10).</summary>
     public string? Start(string goal, int minutes, string? parentId = null) => Queue(() => _runner.Start(goal, minutes, parentId));
 
-    /// <summary>«ابحثي أعمق بهاد» (spec §5.5): a new job in the parent's session, its goal the chosen option; null when the parent
-    /// has no such option or the ledger cannot write now.</summary>
-    public string? Deeper(string parentId, string optionId) => Queue(() => _runner.StartDeeper(parentId, optionId, JobRunner.DefaultMinutes));
-
     private string? Queue(Func<string?> add)
     {
         try
         {
             var id = add();
             if (id is not null) Kick();
-            else MindLog.Write("jobs: not queued (no such option)");
             return id;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -141,21 +136,38 @@ internal sealed class ResearchHost : IDisposable
             case "finish" when m.Id is { } id: _runner.Finish(id); break;
             case "decide" when m.Id is { } id && m.Data is { Length: > 0 } option: _runner.Decide(id, option); break;
             case "deeper" when m.Id is { } parent && m.Data is { Length: > 0 } chosen: DeeperAck(parent, chosen); break;
+            case "shown" when m.Id is { } shown: Shown(shown); break;
             case "list": List(); break;
             case "resume": Kick(); break;
         }
     }
 
-    /// <summary>Fix round 1: the engine hears back at once — the new job (Op «deeper», with its goal: her start line and the heart's
+    /// <summary>«ابحثي أعمق بهاد» (spec §5.5): a new job in the parent's session, its goal the chosen option.
+    /// Fix round 1: the engine hears back at once — the new job (Op «deeper», with its goal: her start line and the heart's
     /// job-start key on it), or an error when nothing could be queued (her failed line).</summary>
     private void DeeperAck(string parent, string chosen)
     {
-        if (Deeper(parent, chosen) is { } id && Get(id) is { } job)
+        string? id;
+        try { id = _runner.StartDeeper(parent, chosen, JobRunner.DefaultMinutes); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: not queued ({e.GetType().Name})"); id = null; }
+        if (id is null)
         {
-            lock (_named) _named.Add(id);
-            _send(JobMsg(job, withQuestion: true) with { Op = "deeper" });
+            MindLog.Write("jobs: deeper not queued");
+            _send(new MindMsg { T = "job", Op = "deeper", Id = parent, Error = "not-queued" });
+            return;
         }
-        else _send(new MindMsg { T = "job", Op = "deeper", Id = parent, Error = "not-queued" });
+        // fix round 2: the ack goes before the pump starts it (its result can never come first); a read-back that fails still acks
+        lock (_named) _named.Add(id);
+        _send(Get(id) is { } job ? JobMsg(job, withQuestion: true) with { Op = "deeper" }
+            : new MindMsg { T = "job", Op = "deeper", Id = id, JobInfo = new JobInfo(id, "queued", null, 0, 0, 0, JobRunner.DefaultMinutes, 0, 0, null) });
+        Kick();
+    }
+
+    /// <summary>Fix round 2: the engine put this job's result card in his chat — it is never re-sent after that.</summary>
+    private void Shown(string id)
+    {
+        try { _ledger.MarkShown(id); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: {id} shown not written ({e.GetType().Name})"); }
     }
 
     private Job? Get(string id)
@@ -169,7 +181,9 @@ internal sealed class ResearchHost : IDisposable
     {
         try
         {
-            foreach (var m in JobResults.Resend(_ledger.All())) _send(m);
+            HashSet<string> writing;
+            lock (_writing) writing = [.. _writing];
+            foreach (var m in JobResults.Resend(_ledger.All(), writing)) _send(m);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: results wait ({e.GetType().Name})"); }
     }
@@ -209,12 +223,16 @@ internal sealed class ResearchHost : IDisposable
 
     /// <summary>Ready: the card goes with her one line above it (spec §11, <see cref="ResearchLine"/>) in <c>Text</c> — written by
     /// her local brain from the verified options, else the fixed words. Never logged (the log says hers / fixed and the ms).</summary>
+    private readonly HashSet<string> _writing = [];   // fix round 2: her line is being written: no re-send meanwhile
+
     private async Task ReadyAsync(Job j, VerifiedReport v)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         string line;
+        lock (_writing) _writing.Add(j.Id);
         try { line = await HerLineAsync(v); }
         catch (Exception) { line = ResearchLine.Fallback(v); }
+        finally { lock (_writing) _writing.Remove(j.Id); }
         MindLog.Write($"jobs: {j.Id} line {(line == ResearchLine.Fallback(v) ? "fixed" : "hers")} {sw.ElapsedMilliseconds}ms");
         _send(new MindMsg { T = "job-result", Id = j.Id, JobInfo = JobInfo.From(j), Data = JobWire.Result(v), Text = line });
     }

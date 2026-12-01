@@ -22,10 +22,13 @@ public sealed record JobProposal(string Intent, string Source, string Touches, s
 /// in the current attempt. <see cref="Raw"/> (0.27 Task 17): Hermes' own text when no valid report came even after the one repair turn
 /// (spec §5.3: shown marked «ما قدرت اتأكد»); his words and Hermes' text are never logged. <see cref="QuotaRetries"/> (Task 17 review):
 /// how many of the attempts were only a spent quota moving on (a new key, not one of the 3 real tries; spec §7, §7.1).
+/// <see cref="Shown"/> (Task 18 fix round 2): the engine put the result card in his chat (its «shown» op); a Ready result is
+/// re-sent after a restart only while this is false.
 /// </summary>
 public sealed record Job(string Id, string Type, string Goal, int Minutes, int Attempt, JobState State, JobBrain? Brain,
     string? RunId, string? SessionId, int Reserved, int Used, int Steps, DateTimeOffset Created, DateTimeOffset? Started,
-    string? Error, JobProposal Proposal, ResearchReport? Report, VerifiedReport? Verified, string? Choice, string? Raw = null, int QuotaRetries = 0)
+    string? Error, JobProposal Proposal, ResearchReport? Report, VerifiedReport? Verified, string? Choice, string? Raw = null, int QuotaRetries = 0,
+    bool Shown = false)
 {
     /// <summary>Sent as the <c>Idempotency-Key</c> header (lesson 15-16): a new attempt is a new key.</summary>
     public string IdempotencyKey => $"sahar-{Id}-{Attempt}";

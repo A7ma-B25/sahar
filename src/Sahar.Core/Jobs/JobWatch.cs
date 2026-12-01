@@ -34,6 +34,7 @@ public sealed class JobWatch
 
     private readonly Dictionary<string, Seen1> _jobs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _questions = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _ended = new(StringComparer.Ordinal);   // fix round 2: a late ack never brings one back
 
     /// <summary>A job is running or being checked now.</summary>
     public bool Active => _jobs.Values.Any(j => j.Since is not null);
@@ -50,6 +51,7 @@ public sealed class JobWatch
     public JobReaction DeeperAck(JobInfo? j, string? error, string? question)
     {
         if (j is null || error is not null) return new JobReaction(ToolTemplates.ToolFailed);
+        if (_ended.Contains(j.Id)) return JobReaction.None;   // its result came first: nothing to start
         if (question is { Length: > 0 }) _questions[j.Id] = question;
         if (!_jobs.TryGetValue(j.Id, out var s)) _jobs[j.Id] = s = new Seen1();
         if (s.ToldStart) return JobReaction.None;
@@ -76,10 +78,13 @@ public sealed class JobWatch
     }
 
     /// <summary>A <c>job-result</c> message (ready | failed | stopped | paused-quota). <paramref name="report"/>: a verified report
-    /// came with it; <paramref name="raw"/>: Hermes' raw text came instead.</summary>
-    public JobReaction Ended(JobInfo j, bool report, bool raw)
+    /// came with it; <paramref name="raw"/>: Hermes' raw text came instead. <paramref name="resend"/> (fix round 2): a result the
+    /// Mind sends again after a restart — the card only, quietly (no heart, no «خلصت البحث», no face).</summary>
+    public JobReaction Ended(JobInfo j, bool report, bool raw, bool resend = false)
     {
         _jobs.Remove(j.Id);
+        if (j.State != "paused-quota") _ended.Add(j.Id);
+        if (resend && j.State == "ready") { _questions.Remove(j.Id); return new JobReaction(Card: report); }
         if (j.State != "paused-quota") _questions.Remove(j.Id);   // a paused job comes back tomorrow: its question stays for the card
         return j.State switch
         {

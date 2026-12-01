@@ -90,7 +90,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             if (s.MindLocalOnly) f = f with { Servers = f.Servers.Where(Local).ToList(), Media = f.Media with { ImageChecked = false, VoiceChecked = false } };
             var list = McpCatalog.Announced(f, groqKey() is not null);
             if (_media.VoiceOutToday) list = list.Where(t => t.Name != MediaTools.Voice.Name).ToList();
-            return research is not null && ResearchTool.Offered(s.MindLocalOnly, s.HermesEnabled, HermesSetUp()) ? [.. list, ResearchTool.Spec] : list;
+            return ResearchOffered ? [.. list, ResearchTool.Spec] : list;
         }
     }
 
@@ -524,6 +524,16 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             }
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>research.start is offered now (ruling 2); the router sends «ابحثيلي…» to her local brain only then (round 2, ruling 5).</summary>
+    public bool ResearchOffered
+    {
+        get
+        {
+            var s = settings();
+            return research is not null && ResearchTool.Offered(s.MindLocalOnly, s.HermesEnabled, HermesSetUp());
+        }
     }
 
     /// <summary>Task 18 ruling 2: Hermes is set up once a profile key is in her box; a box that cannot be read says no.</summary>

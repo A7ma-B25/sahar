@@ -313,7 +313,7 @@ public sealed class ResearchChatTests
     [InlineData("research the best USB microphones under 100 dollars")]
     public void Router_ResearchLine_StaysLocal(string line)
     {
-        var r = BrainRouter.Decide(new RouteInput("chat", Window: true, Toggle: null, LocalOnly: false, Consent: true, line, AnyOnline: true));
+        var r = BrainRouter.Decide(new RouteInput("chat", Window: true, Toggle: null, LocalOnly: false, Consent: true, line, AnyOnline: true) { ResearchOffered = true });
         Assert.Equal((BrainChoice.Local, "research"), r);
     }
 

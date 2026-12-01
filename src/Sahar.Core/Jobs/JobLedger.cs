@@ -54,6 +54,18 @@ public sealed class JobLedger(ISecretBox box, Func<DateTimeOffset> now)
         }
     }
 
+    /// <summary>Task 18 fix round 2: the result card is in his chat (the engine's «shown»). No state change; false for an unknown
+    /// job. A busy or locked box throws <see cref="MindStoreException"/>, as <see cref="Move"/>.</summary>
+    public bool MarkShown(string id)
+    {
+        lock (_gate)
+        {
+            if (Load(id) is not { } job) return false;
+            if (!job.Shown) Save(job with { Shown = true });
+            return true;
+        }
+    }
+
     public Job? Get(string id)
     {
         lock (_gate) return Load(id);

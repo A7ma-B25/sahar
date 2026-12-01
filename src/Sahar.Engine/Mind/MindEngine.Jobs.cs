@@ -63,22 +63,27 @@ internal sealed partial class MindEngine
     partial void JobEnded(MindMsg m)
     {
         if (m.JobInfo is not { } j) return;
-        // ruling 3: a Ready result comes again after a Mind restart or a «list»; the card he already has is not shown twice
-        if (j.State == "ready" && Chat?.HasResearch(j.Id) == true) { Log.Write($"mind: job {j.Id} result already shown"); return; }
+        bool resend = m.Op == "resend";   // fix round 2: a result never shown, sent again after a restart: quietly
+        // ruling 3: the card he already has is not shown twice (and the Mind hears it is shown)
+        if (j.State == "ready" && Chat?.HasResearch(j.Id) == true) { Log.Write($"mind: job {j.Id} result already shown"); ResultShown(j.Id); return; }
         var report = j.State == "ready" ? JobWire.ResultFrom(m.Data) : null;
-        var goal = _jobWatch.Question(j.Id);   // his question, read before Ended prunes it
+        var goal = resend ? m.Text : _jobWatch.Question(j.Id);   // his question, read before Ended prunes it
         var raw = j.State == "failed" && m.Text is { Length: > 0 } t ? t : null;
         // spec §11: her one line above the card (her local brain's, or the fixed words — the Mind already chose)
-        var herLine = j.State == "ready" && m.Text is { Length: > 0 } said ? Sahar.Core.Text.Digits.Shown(said) : null;
+        var herLine = j.State == "ready" && !resend && m.Text is { Length: > 0 } said ? Sahar.Core.Text.Digits.Shown(said) : null;
         Log.Write($"mind: job {j.Id} ended {j.State} confirmed {j.Confirmed}/{j.Options}{(j.Error is { } e ? $" ({e})" : "")}");
-        var r = _jobWatch.Ended(j, report is not null, raw is not null);
+        var r = _jobWatch.Ended(j, report is not null, raw is not null, resend);
         if (r.Heart is { } heart) Feel(heart);
         if (r.Card)
         {
             var card = new ResearchCardData(j.Id, report, report is null ? raw : null, null, false, goal,
                 Ask: r.Ask is null ? null : j.Error);
             var text = r.Ask ?? (report is null ? r.Line ?? ToolTemplates.ResearchFailed(j.Error) : herLine ?? ResearchCardView.Head(card));
-            Chat?.ResearchCard(text, card);
+            if (Chat is { } hub)
+            {
+                hub.ResearchCard(text, card);
+                if (report is not null) ResultShown(j.Id);   // fix round 2: never re-sent after this
+            }
         }
         if (r.Ask is { } question) JobSay(question, chat: false);   // spec §7: the question; its two buttons are on the card
         if (r.Line is { } line) JobSay(line, chat: !r.Card);   // a raw card already carries «فشلت لأنو…» as its head
@@ -86,6 +91,8 @@ internal sealed partial class MindEngine
         if (r.Speak) { _doneUnsaid = DateTimeOffset.Now; SayDone(); }
         JobTimer();
     }
+
+    private void ResultShown(string jobId) => SendIfRunning(new MindMsg { T = "job-op", Op = "shown", Id = jobId });
 
     /// <summary>Her fixed line about a job: always in the chat (never silently, spec §7.1), in her bubble when her moment allows.</summary>
     private void JobSay(string line, bool chat = true)
