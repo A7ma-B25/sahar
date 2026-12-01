@@ -160,6 +160,21 @@ public sealed class SecretBox(string folder, IKeyWrap wrap, TimeSpan? mutexWait 
         catch (MindStoreException) { data = null; return false; }
     }
 
+    public byte[]? GetOrCreate(string name, Func<byte[]> make)
+    {
+        try
+        {
+            using var gate = Lock();
+            var data = ReadLocked(name, out var state);
+            if (state == ReadState.KeyLocked) return null;
+            if (data is { Length: > 0 }) return data;
+            var made = make();
+            WriteLocked(name, made);
+            return made;
+        }
+        catch (MindStoreException) { return null; }
+    }
+
     public IReadOnlyList<string> Names()
     {
         try

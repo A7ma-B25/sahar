@@ -19,7 +19,7 @@
 - زر جديد بصفحة «هيرمز»: «انسخ مفتاح الوصلة المحلية». بينسخ المفتاح عالحافظة مباشرة (ما بيظهر ولا بالمحادثة) وبينمسح منها بعد دقيقة،
   وإنت بتلصقو بإعدادات هيرمز المحلي.
 - ومعها تصليحات 0.26.1: أسماء صفحات القائمة الجانبية صارت عربية من أول لحظة؛ الأرقام كلها غربية (0-9)؛ ما عادت تحكي عن حالها
-  بالمذكّر؛ ما عادت تنكر دفترها (بتعرف كم ملاحظة كتبت اليوم، العدد بس)؛ رجفة الشاشة ما بتعمل رد فعل إلا وهي مسحوبة؛ وجهها بيضل
+  بالمذكّر؛ ما عادت تنكر دفترها (بتعرف كم ملاحظة كتبت اليوم، العدد بس)؛ بس الهز القوي وهي مسحوبة بيعمل رد فعل؛ وجهها بيضل
   ثابت دقيقة على الأقل قبل ما يتغيّر؛ ملاحظات الدفتر بلا حد عدد (بس ما بتتكرر ملاحظتين متل بعض)؛ إذا العقل الأونلاين استراح
   بتقلّك السبب مرة وحدة؛ وأسئلة الشاشة بتنجاوب عالجهاز وما بتقول «أنا برنامج».
 
@@ -525,7 +525,7 @@ What's new in 0.27.0 — Jarvis: research with verified options 🔎
   chat) and clears it after a minute; you paste it into the local Hermes settings.
 - Also the 0.26.1 fixes: the sidebar page names are in Arabic from the first moment; Western digits (0-9) everywhere; she no longer
   speaks of herself in the masculine; she no longer denies her diary (she knows how many notes she wrote today, the count only);
-  the screen shake reacts only while she is dragged; her face holds a feeling for at least a minute before it changes; diary notes
+  only a strong shake while she is dragged makes her react; her face holds a feeling for at least a minute before it changes; diary notes
   have no daily cap (only two identical notes are refused); when the online brain rests she says why once; and questions about the
   screen are answered on the PC and never say "I'm a program".
 

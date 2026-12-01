@@ -66,12 +66,28 @@ class Release027Tests(unittest.TestCase):
         text = read("packaging", "README-test-build.txt")
         self.assertIn("انسخ مفتاح الوصلة المحلية", text)
         self.assertIn("Copy the local link key", text)
-        self.assertNotIn("560", text)   # fix 8 (the smaller vision file) was cancelled, so no news line may claim it
+        self.assertNotIn("560 ميغا", text)   # fix 8 (the smaller vision file) was cancelled, so no news line may claim it
+        self.assertNotIn("560 MB", text)
+        self.assertNotIn("mmproj", text)
+        self.assertIn("بس الهز القوي وهي مسحوبة بيعمل رد فعل", text)
+        self.assertIn("only a strong shake while she is dragged makes her react", text)
 
     def test_the_runbook_never_asks_for_a_key_in_chat(self):
         text = read("docs", "hermes", "sahar-research-profiles.md")
-        self.assertIn("بالشات", text)
-        self.assertIn("«هيرمز»", text)
+        self.assertIn("**ما في مفتاح بالشات أبداً.**", text)
+        self.assertIn("الإعدادات ← «شغلي» ← «هيرمز» ← خانة المفتاح", text)
+        self.assertIn("`.env` تبع الملف", text)
+
+    def test_the_runbook_never_prints_a_profile_s_keys(self):
+        text = read("docs", "hermes", "sahar-research-profiles.md")
+        self.assertIn("ما بتشغّل `config show`", text)
+        self.assertIn("`config get", text)
+        self.assertIn("-MaskInput", text)
+        # `config show` may be named only to forbid it: every line that has it also says «مو» / «ما» / «ممنوع»
+        for line in text.splitlines():
+            if "config show" in line:
+                self.assertTrue(any(w in line for w in ("مو `config show`", "ما `config show`", "ما بتشغّل `config show`")), line)
+        self.assertNotIn('Read-Host "المفتاح"\n', text)
 
     def test_learning_moved_to_0_28(self):
         plans = os.path.join(ROOT, "docs", "superpowers", "plans")

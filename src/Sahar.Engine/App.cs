@@ -1566,6 +1566,7 @@ internal sealed unsafe class App
         Log.Write($"engine running (test mode {_options.TestMode}, capturable {_options.Capturable})");
 
         int code = Loop(ticker);
+        Safe(relayCopy.Expire);   // 0.27 Task 21: closing inside the minute never leaves the link key on the clipboard (compare, then clear)
         hotkey.Unregister();
         voiceKey.Unregister();
         Log.Write("message loop ended");

@@ -41,11 +41,10 @@ public sealed class LocalRelay(int port, Func<string> relayKey, Func<(Uri Endpoi
     /// null when the box cannot be read this moment (busy, locked): a key that may exist is never overwritten; retry later.</summary>
     public static string? KeyFrom(ISecretBox box)
     {
-        if (!box.TryRead(BoxName, out var data)) return null;
-        if (data is { Length: > 0 }) return Encoding.UTF8.GetString(data);
-        var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        box.Write(BoxName, Encoding.UTF8.GetBytes(key));
-        return key;
+        // one hold of the box's cross-process lock: the engine (copy button) and her Mind may ask at the same moment
+        var bytes = box.GetOrCreate(BoxName, () =>
+            Encoding.UTF8.GetBytes(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_')));
+        return bytes is null ? null : Encoding.UTF8.GetString(bytes);
     }
 
     public void Start()

@@ -100,6 +100,18 @@ public interface ISecretBox
         return true;
     }
 
+    /// <summary>0.27 Task 21: get-or-create in ONE step. The default reads then writes (fakes); <see cref="SecretBox"/> does both under one
+    /// hold of the cross-process lock, so two processes never create two different values. null = the box cannot be read this
+    /// moment (busy, locked): nothing is written.</summary>
+    byte[]? GetOrCreate(string name, Func<byte[]> make)
+    {
+        if (!TryRead(name, out var data)) return null;
+        if (data is { Length: > 0 }) return data;
+        var made = make();
+        Write(name, made);
+        return made;
+    }
+
     /// <summary>The names in the box (for pruning files no index names); empty when it cannot say.</summary>
     IReadOnlyList<string> Names() => [];
 }

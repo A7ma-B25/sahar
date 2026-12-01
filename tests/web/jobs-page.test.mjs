@@ -317,7 +317,7 @@ test('relay copy: the button asks hermes.relay.copy with no body, and says «ا�
 });
 
 test('relay copy: a code is said plainly, and the page never holds a key', async () => {
-  for (const [error, key] of [['locked', 'hmRelayLocked'], ['no-key', 'hmRelayNoKey'], ['no-clipboard', 'hmRelayNoClip'], ['engine-off', 'hmEngineOff']]) {
+  for (const [error, key] of [['locked', 'hmRelayLocked'], ['no-clipboard', 'hmRelayNoClip'], ['something-new', 'hmRelayFailed'], ['engine-off', 'hmEngineOff']]) {
     const { roots } = await draw({ reply: { 'hermes.relay.copy': () => ({ ok: false, error }) } });
     await byId(roots, 'hm-relay-copy').click();
     assert.equal(text(byId(roots, 'hm-relay-result')), tx(key), error);
@@ -328,7 +328,7 @@ test('relay copy: a code is said plainly, and the page never holds a key', async
 });
 
 test('relay copy: ar and en strings exist, Western digits', () => {
-  for (const k of ['hmRelayCopy', 'hmRelayCopied', 'hmRelayLocked', 'hmRelayNoKey', 'hmRelayNoClip', 'hmRelayNote']) {
+  for (const k of ['hmRelayCopy', 'hmRelayCopied', 'hmRelayLocked', 'hmRelayNoClip', 'hmRelayFailed', 'hmRelayNote']) {
     assert.ok(strings.ar[k], k);
     assert.ok(strings.en[k], k);
     assert.doesNotMatch(strings.ar[k], INDIC);

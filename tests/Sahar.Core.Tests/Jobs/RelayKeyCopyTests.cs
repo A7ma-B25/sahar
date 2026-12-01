@@ -22,7 +22,8 @@ public sealed class RelayKeyCopyTests
         public string? Text;
         public bool Fails;
         public int Clears;
-        public string? Get() => Text;
+        public bool Unreadable;
+        public string? Get() => Unreadable ? null : Text;
         public bool Set(string text) { if (Fails) return false; Text = text; return true; }
         public bool Clear() { Clears++; Text = null; return true; }
     }
@@ -111,6 +112,38 @@ public sealed class RelayKeyCopyTests
         copy.Copy();
         Assert.True(timers.Made[0].Disposed);
         Assert.Equal(2, timers.Made.Count);
+        timers.Made[0].Run();   // the old callback fires anyway (a timer already queued): it must not clear the new minute early
+        Assert.Equal("K1", clip.Text);
+        Assert.Equal(0, clip.Clears);
+        timers.Made[1].Run();
+        Assert.Null(clip.Text);
+    }
+
+    [Fact]
+    public void Expiry_ClipboardBusyAtTheMark_RetriesOnce()
+    {
+        var (copy, box, clip, timers) = Make();
+        box.Write(LocalRelay.BoxName, "K1"u8);
+        copy.Copy();
+        clip.Unreadable = true;
+        timers.Made[0].Run();
+        Assert.Equal(2, timers.Made.Count);
+        Assert.Equal(TimeSpan.FromSeconds(2), timers.Made[1].After);
+        clip.Unreadable = false;
+        timers.Made[1].Run();
+        Assert.Null(clip.Text);
+        timers.Made[1].Run();   // and only once
+        Assert.Equal(2, timers.Made.Count);
+    }
+
+    [Fact]
+    public void Shutdown_ClearsAtOnce_IfStillHeld()
+    {
+        var (copy, box, clip, _) = Make();
+        box.Write(LocalRelay.BoxName, "K1"u8);
+        copy.Copy();
+        copy.Expire();
+        Assert.Null(clip.Text);
     }
 
     [Fact]

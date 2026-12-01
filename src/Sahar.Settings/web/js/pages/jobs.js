@@ -129,7 +129,7 @@ export async function render({ S, tx, ask }) {
     relayResult.textContent = '';
     const r = await ask('hermes.relay.copy');
     relayResult.textContent = r.ok ? tx('hmRelayCopied')
-      : r.error === 'engine-off' ? tx('hmEngineOff') : r.error === 'locked' ? tx('hmRelayLocked') : r.error === 'no-key' ? tx('hmRelayNoKey') : tx('hmRelayNoClip');
+      : r.error === 'engine-off' ? tx('hmEngineOff') : r.error === 'locked' ? tx('hmRelayLocked') : r.error === 'no-clipboard' ? tx('hmRelayNoClip') : tx('hmRelayFailed');
   }, { id: 'hm-relay-copy' });
   const relayCard = card(h('div', { class: 'hm-keyline' }, relayCopy), relayResult);
   relayCard.classList.add('hm-key');

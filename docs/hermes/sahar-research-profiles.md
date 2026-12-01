@@ -7,6 +7,11 @@ Claude بيعمل الخطوات عن طريق الباب، **كل أمر بمو
 - **ما في مفتاح بالشات أبداً.** لا بتطلبو، ولا بتقبلو لو حطّو، ولا بتقراه من ملف وتطبعو. المفاتيح بيلصقها هو بإيدو بـ
   الإعدادات ← «شغلي» ← «هيرمز» ← خانة المفتاح (بتنحفظ مشفّرة، وبتنمسح من الخانة بعد الإرسال).
 - **الحذف ممنوع.** ما بتحذف ملف ولا ملف هيرمز ولا إعداد. التراجع بيعملو هو بإيدو (آخر الصفحة).
+- **ما بتشغّل `config show` (ولا `config list` ولا `cat`/`type` لـ `.env` أو `config.yaml`) على ملفّي هيرمز أبداً:** ممكن يطبعوا مفاتيح
+  (مفتاح الـ API، مفتاح الموديل، مفتاح الوصلة) بمخرجاتك. التحقق بقراية **مفتاح مفتاح، غير سرّي بس** (`config get <المفتاح>`)،
+  بعد ما تتأكد بـ `--help` إنو `config get` موجود بنسختو. إذا ما في قراية موجّهة، هو بيفحص بنفسو وبيقرا لنا السطور غير السرّية بس.
+- **ولا مفتاح بسطر أمر.** ما بيتكتب `config set ... <مفتاح>` (بيضل بتاريخ PowerShell). المفاتيح بيلصقها هو بمحرّر (Notepad) بملف
+  `.env` أو `config.yaml` تبع الملف، أو بخانة إعدادات سحر، وأي إدخال مفتاح بالطرفية بيكون مخفي (`-MaskInput`).
 - **أوامر القراية أولاً.** أي أمر بيغيّر شي (إنشاء، `config set`، إعادة تشغيل) بيجي بعد ما شفنا الحالة الحالية.
 - لا بتعدّل غير ملفّي `sahar-research` و`sahar-research-local`. ما بتلمس ملف هيرمز الأساسي ولا ملفات تانية.
 - إذا أي أمر طلع غير يلي هون (صيغة مختلفة بنسختو)، وقّف، شوف `--help` للأمر، وقلّو شو لقيت قبل ما تكمّل.
@@ -32,7 +37,7 @@ Claude بيعمل الخطوات عن طريق الباب، **كل أمر بمو
 hermes profile create sahar-research
 ```
 - هيرمز بينسخ موديل الملف الحالي ومفاتيح الموديلات (مو توكنات البوتات)، وهيك بيورث سلسلة Nemotron ثم Gemma.
-- **التحقق:** `hermes profile list` لازم يبيّن `sahar-research`. وبعدين `hermes -p sahar-research config show` (قراية) والموديل مكتوب.
+- **التحقق:** `hermes profile list` لازم يبيّن `sahar-research`. وبعدين قراية موجّهة غير سرّية: `hermes -p sahar-research config get model.default` (إذا `config get` موجود، شوف `--help`). **مو `config show`.**
 
 ## الخطوة 2: ضبط الملف الأونلاين (أمر أمر، كل واحد بموافقة)
 قبل أول أمر: `hermes -p sahar-research config set --help` لتتأكد من الصيغة (خصوصاً القوائم).
@@ -44,9 +49,10 @@ hermes profile create sahar-research
 | 2.3 | `hermes -p sahar-research config set memory.user_profile_enabled false` | بلا ملف مستخدم. |
 | 2.4 | `hermes -p sahar-research config set agent.max_turns 12` | سقف الدورات (الأساس 90). |
 | 2.5 | `hermes -p sahar-research config set web.search_backend ddgs` | DuckDuckGo، مجاني وبلا مفتاح، للبحث. |
-| 2.6 | `hermes -p sahar-research config set web.extract_backend <المحرّك بلا مفتاح>` | قراية الصفحات. **قبل ما تشغّلو:** شوف خيارات نسختو (`hermes -p sahar-research config set --help` أو توثيق `web.extract_backend`) وقلّو شو الخيارات. إذا ما في محرّك بلا مفتاح بالمرة، هو بيقرّر: باب Firecrawl أو Tavily المجاني المحدود، ومفتاحو (إذا بدو) بيحطو هو بإيدو بملف `.env` تبع الملف، مو بالشات. |
-- **إذا القائمة `[web]` ما انقبلت بـ `config set`:** بنعدّل `config.yaml` تبع الملف (المسار من `hermes -p sahar-research config path` إذا موجود، أو من `config show`) بعد ما تعرضلو الفرق بالحرف وبيقول «إي».
-- **التحقق:** `hermes -p sahar-research config show` لازم يبيّن القيم الستة. (الأدوات الفعلية بتنفحص بخطوة 4.)
+| 2.6 | `hermes -p sahar-research config set web.extract_backend <المحرّك بلا مفتاح>` | قراية الصفحات. **قبل ما تشغّلو:** شوف خيارات نسختو (`--help` أو توثيق `web.extract_backend`) وقلّو شو الخيارات. **الأساس: محرّك بلا مفتاح (المواصفات §6).** إذا ما في ولا واحد، **وقّف واسألو**: إضافة محرّك بمفتاح (Firecrawl أو Tavily) قراره هو لحالو، ومفتاحو بيحطو هو بإيدو بمحرّر بـ `.env` تبع هيرمز بس، مو بالشات ولا بسطر أمر. |
+- **إذا القائمة `[web]` ما انقبلت بـ `config set`:** بنعدّل `config.yaml` تبع الملف (المسار من `hermes -p sahar-research config path` إذا موجود وبيطبع مسار بس، أو هو بيقلنا وين) بعد ما تعرضلو الفرق بالحرف وبيقول «إي».
+- **التحقق:** قراية موجّهة لكل قيمة غير سرّية، واحدة واحدة: `config get platform_toolsets.api_server` و`memory.memory_enabled` و`memory.user_profile_enabled`
+  و`agent.max_turns` و`web.search_backend` و`web.extract_backend` (بعد ما `--help` يأكّد `config get`). **ما `config show`.** (الأدوات الفعلية بتنفحص بخطوة 4.)
 
 ## الخطوة 3: مفتاح الملف ببوابة هيرمز
 - مفتاح API الخاص بالملف بينحط بـ `.env` تبع الملف (`API_SERVER_KEY`). **هو** بيفتح الملف بإيدو (Claude بيعطيه المسار بس، ما بيقراه)،
@@ -61,8 +67,9 @@ hermes profile create sahar-research
    `GET /p/sahar-research/v1/toolsets` ويتأكد إنو الأدوات بس `web_search` و`web_extract` وما هي فاضية.
 3. **التحقق، بإيدو (اختياري، بيعرضلنا الأسماء بس):** بـ PowerShell تبعو هو:
    ```
-   $k = Read-Host "المفتاح"
-   curl.exe -s -H "Authorization: Bearer $k" http://127.0.0.1:8642/p/sahar-research/v1/toolsets
+   $k = Read-Host "المفتاح" -MaskInput
+   (Invoke-RestMethod -Uri http://127.0.0.1:8642/p/sahar-research/v1/toolsets -Headers @{ Authorization = "Bearer $k" }) | ConvertTo-Json -Depth 5
+   Remove-Variable k
    ```
    النتيجة (أسماء أدوات بس) بيلصقها بالشات إذا بدو. **لازم ما يطلع غير `web_search` و`web_extract`.**
    - أي أداة زيادة (memory، terminal، file، delegation…): وقّف، ما تكمّل، ارجع لخطوة 2 وشوف شو فعّل المجموعة.
@@ -79,23 +86,23 @@ hermes -p sahar-research-local config set agent.max_turns 12
 hermes -p sahar-research-local config set web.search_backend ddgs
 hermes -p sahar-research-local config set web.extract_backend <نفس المحرّك يلي بـ 2.6>
 ```
-وبعدين الموديل: نقطة نهاية مخصّصة (`custom`) على وصلتها المحلية. الأسماء الدقيقة للمفاتيح بتتأكد بـ `--help` وبـ `config show` قبل التشغيل:
+وبعدين الموديل: نقطة نهاية مخصّصة (`custom`) على وصلتها المحلية (قيم غير سرّية). الأسماء الدقيقة للمفاتيح بتتأكد بـ `--help` وبـ `config get` قبل التشغيل، **مو `config show`**:
 ```
 hermes -p sahar-research-local config set model.provider custom
 hermes -p sahar-research-local config set model.base_url http://127.0.0.1:8650/v1
 hermes -p sahar-research-local config set model.default <اسم الموديل>
 ```
 - `<اسم الموديل>`: الوصلة بتمرّر `/v1/models` وسيرفرها بيتجاهل الاسم تقريباً؛ الاسم المقترح `qwen3.6-35b-a3b`. إذا هيرمز اشتكى، بنشوفو من `/v1/models` (بيحتاج مفتاح الوصلة، فهو بيشغّلو بإيدو).
-- **مفتاح الوصلة** (`%LocalAppData%\Sahar\relay`): **هو** بيلصقو بإيدو بإعدادات الملف المحلي عند هيرمز (`model.api_key` أو `.env` تبع الملف، حسب `--help`).
+- **مفتاح الوصلة** (`%LocalAppData%\Sahar\relay`): **هو** بيلصقو بإيدو بإعدادات الملف المحلي عند هيرمز (`model.api_key` أو `.env` تبع الملف، حسب `--help`)، **بمحرّر (Notepad)، مو بأمر `config set`** (بيضل بتاريخ PowerShell).
   **ما بينعرض بالشات ولا بالسجلات، وClaude ما بيشوفو.**
   1. هو بيفتح: الإعدادات ← «شغلي» ← «هيرمز» ← زر **«انسخ مفتاح الوصلة المحلية»**. لازم تطلع «انتسخ، الصقه بإعدادات هيرمز خلال دقيقة».
      المفتاح بينسخ عالحافظة مباشرة من سحر، وبينمسح منها لحالو بعد 60 ثانية (إذا لسا عالحافظة).
   2. بنفس الدقيقة بيلصقو بإيدو (Ctrl+V) بمكان مفتاح الموديل للملف المحلي. Claude بيعطيه المسار بس، مو المفتاح.
   3. إذا فاتت الدقيقة: بيكبس الزر مرة تانية (نفس المفتاح، ما بيتغيّر).
-  4. إذا الزر قال «ما قدرت افتح مفتاح الوصلة»: بيجرّب بعد شوي. «ما في مفتاح»/«ما قدرت انسخ للحافظة»: بيقلّنا ونوقف.
+  4. إذا الزر قال «ما قدرت افتح مفتاح الوصلة» أو «ما زبط النسخ»: بيجرّب بعد شوي ومرة تانية. إذا ضل، بيقلّنا ونوقف. (سحر بتعمل المفتاح لحالها إذا ما كان موجود، فهالخطوة بتزبط حتى قبل تنزيل الموديل الكبير.)
   5. **التحقق:** أول مهمة محلية فعلية (بعد ما ينزل الموديل الكبير وتخلص حصة الأونلاين)؛ الفحص الثابت بيزبط بدون المفتاح.
 - مفتاح API تبع الملف المحلي نفسو بيتحط متل خطوة 3 (`.env` تبع `sahar-research-local`، بإيدو)، ثم `hermes gateway restart`.
-- **التحقق:** `hermes profile list` فيه الملف، و`config show` للملف المحلي بيبيّن `custom` و`http://127.0.0.1:8650/v1`.
+- **التحقق:** `hermes profile list` فيه الملف، و`config get model.provider` و`config get model.base_url` للملف المحلي بيبيّنوا `custom` و`http://127.0.0.1:8650/v1`.
 
 ## الخطوة 6: المفتاح المحلي بسحر + الفحص
 1. هو بيلصق مفتاح `sahar-research-local` بخانة «مفتاح البحث بعقلي الكبير» ← «احفظ» ← «في مفتاح».

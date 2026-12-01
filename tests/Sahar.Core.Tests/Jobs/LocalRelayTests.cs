@@ -273,6 +273,25 @@ public sealed class LocalRelayTests : IDisposable
     }
 
     [Fact]
+    public void KeyFrom_TwoBoxesOnOneFolder_RacingToCreate_GetTheSameKey()
+    {
+        // the engine (copy button) and the Mind (relay start) are two processes with one folder: one key, whoever is first
+        for (int round = 0; round < 40; round++)
+        {
+            var folder = Path.Combine(_dir, "race" + round);
+            var a = new SecretBox(folder, new TestKeyWrap());
+            var b = new SecretBox(folder, new TestKeyWrap());
+            using var start = new Barrier(2);
+            var ta = Task.Run(() => { start.SignalAndWait(); return LocalRelay.KeyFrom(a); });
+            var tb = Task.Run(() => { start.SignalAndWait(); return LocalRelay.KeyFrom(b); });
+            var (ka, kb) = (ta.Result, tb.Result);
+            Assert.NotNull(ka);
+            Assert.Equal(ka, kb);
+            Assert.Equal(ka, LocalRelay.KeyFrom(new SecretBox(folder, new TestKeyWrap())));
+        }
+    }
+
+    [Fact]
     public void Key_GeneratedOnce_Base64Url_AndReused()
     {
         var box = new SecretBox(Path.Combine(_dir, DataEraser.JobsFolder), new TestKeyWrap());
