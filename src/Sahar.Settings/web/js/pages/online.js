@@ -5,7 +5,7 @@
 // name, key chip, up/down icons) over its fields in a label/field grid, ids/URLs/keys left-to-right, «مخصّص» folded.
 import { h, title, sub, section, group, switchRow, note, ghost, pri } from '../controls.js';
 import { getLang } from '../i18n.js';
-import { toArabicIndic } from '../digits.js';
+import { shown } from '../digits.js';
 import { icon } from '../icons.js';
 import { card, meta, chip, hand } from '../mind-ui.js';
 import { TEST_LINES } from '../strings/mind-online.js';
@@ -18,7 +18,7 @@ export function leave() {
   stopPoll('online');
 }
 
-const num = (n) => (getLang() === 'ar' ? toArabicIndic(String(n)) : String(n));
+const num = (n) => (getLang() === 'ar' ? shown(String(n)) : String(n));
 const NAMES = { groq: 'Groq', openrouter: 'OpenRouter' };
 const line = (code) => { const t = TEST_LINES[getLang() === 'ar' ? 'ar' : 'en']; return t[code] ?? t.other; };
 const CHEVRON_UP = 'M6.5 14.5L12 9l5.5 5.5', CHEVRON_DOWN = 'M6.5 9.5L12 15l5.5-5.5';

@@ -90,10 +90,10 @@ public static class QuranBar
         if (t is not { } v || v < TimeSpan.Zero) return "--:--";
         int s = (int)Math.Floor(v.TotalSeconds);
         string text = s >= 3600 ? $"{s / 3600}:{s / 60 % 60:00}:{s % 60:00}" : $"{s / 60:00}:{s % 60:00}";
-        return Digits.ToArabicIndic(text);
+        return Digits.Shown(text);
     }
 
-    /// <summary>The slider's spoken value: «١٢:٠٤ من ٤٣:١٠».</summary>
+    /// <summary>The slider's spoken value: «12:04 من 43:10».</summary>
     public static string ValueText(TimeSpan? at, TimeSpan? duration) => $"{Clock(at)} من {Clock(duration)}";
 
     /// <summary>The bar folds back into the tag after 6 s with no pointer over it.</summary>
@@ -118,9 +118,9 @@ public static class QuranBar
     {
         BarButton.Close => "وقّف التلاوة وسكّر",
         BarButton.PrevSurah => "السورة يلي قبل",
-        BarButton.Back10 => "ارجع ١٠ ثواني",
+        BarButton.Back10 => "ارجع 10 ثواني",
         BarButton.Toggle => v.State == RecitationState.Playing ? "وقّف شوي" : "كمّل",
-        BarButton.Forward10 => "قدّم ١٠ ثواني",
+        BarButton.Forward10 => "قدّم 10 ثواني",
         BarButton.NextSurah => "السورة الجاية",
         BarButton.Track => "وين وصلت بالسورة",
         BarButton.Retry => RetryLabel,
@@ -142,7 +142,7 @@ public static class QuranBar
         return Math.Abs(next.Seconds - saved.Seconds) >= 5;
     }
 
-    /// <summary>The surah picker's resume row: «وقفت عند ١٢:٠٤» when a place is kept for this surah and reciter.</summary>
+    /// <summary>The surah picker's resume row: «وقفت عند 12:04» when a place is kept for this surah and reciter.</summary>
     public static string? ResumeLine(QuranResume? saved, int surah, string reciter) =>
         ResumeFrom(saved, surah, reciter, null) is { } at ? "وقفت عند " + Clock(at) : null;
 

@@ -5,7 +5,7 @@
 import { h } from './h.js';
 
 const BULLET = /^\s*[-*•]\s+(.*)$/;
-const NUMBER = /^\s*([0-9٠-٩]+)[.)]\s+(.*)$/;
+const NUMBER = /^\s*([0-9\u0660-\u0669]+)[.)]\s+(.*)$/;
 const HEADING = /^\s{0,3}#{1,6}\s+(.*)$/;
 const FENCE = /^\s*```/;
 
@@ -41,7 +41,7 @@ export function md(src) {
     if (list) blocks.push(h(list.tag, list.tag === 'ol' && list.start !== 1 ? { start: String(list.start) } : null, list.items.map((it) => h('li', null, inline(it)))));
     list = null;
   };
-  const toInt = (t) => parseInt(String(t).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)), 10) || 1;
+  const toInt = (t) => parseInt(String(t).replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)), 10) || 1;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (FENCE.test(line)) {

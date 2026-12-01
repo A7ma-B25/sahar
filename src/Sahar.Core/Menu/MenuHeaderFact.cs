@@ -22,14 +22,14 @@ public static class MenuHeaderFact
     {
         if (mode == MenuHeader.None) return null;
         var prayer = f.NextPrayer is { } p
-            ? new HeaderFact("prayer", Digits.ToArabicIndic($"{PrayerNames.Arabic(p.Prayer)} بعد {PrayerText.Duration(p.Left)}"), "prayer")
+            ? new HeaderFact("prayer", Digits.Shown($"{PrayerNames.Arabic(p.Prayer)} بعد {PrayerText.Duration(p.Left)}"), "prayer")
             : null;
         if (mode == MenuHeader.Prayer) return prayer;
-        if (f.TimerLeft is { } t) return new("timer", "المؤقت: باقي " + Digits.ToArabicIndic(Clock(t)), "timer");
+        if (f.TimerLeft is { } t) return new("timer", "المؤقت: باقي " + Digits.Shown(Clock(t)), "timer");
         if (f.ClaudeWaiting) return new("claude", "Claude ناطر جوابك", null);
         if (prayer != null) return prayer;
         if (f.QuranPlaying) return new("quran", "عم نسمع قرآن", "listen");
-        if (f.HushLeft is { } h) return new("hush", Digits.ToArabicIndic($"رح ارجع احكي بعد {PrayerText.Duration(h)}"), null);
+        if (f.HushLeft is { } h) return new("hush", Digits.Shown($"رح ارجع احكي بعد {PrayerText.Duration(h)}"), null);
         if (f.HushUntilOff) return new("hush", "ساكتة لحد ما تقلي", null);
         return null;
     }

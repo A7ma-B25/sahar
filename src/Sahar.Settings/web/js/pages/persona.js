@@ -4,7 +4,7 @@
 // approved settings pages (title, sub, a card, a group of rule rows). Text via textContent only; nothing is logged.
 import { h, title, sub, section, group, note, pri, ghost } from '../controls.js';
 import { card, chip, item, HAND } from '../mind-ui.js';
-import { toArabicIndic } from '../digits.js';
+import { shown } from '../digits.js';
 import { getLang } from '../i18n.js';
 import '../strings/persona.js';
 
@@ -21,7 +21,7 @@ export function away() {
 /** The window is closing: a text he changed and did not save is saved now. */
 export async function flush() { if (flushSave) await flushSave(); }
 
-const num = (n) => (getLang() === 'ar' ? toArabicIndic(String(n)) : String(n));
+const num = (n) => (getLang() === 'ar' ? shown(String(n)) : String(n));
 
 export async function render({ tx, ask, render: rerender }) {
   const r = await ask('persona-get');

@@ -25,7 +25,7 @@ internal sealed partial class MenuCard
     private bool _thinking;
     private string? _stream;
 
-    /// <summary>The once-a-day «عملت ٣ شغلات اليوم» fact (null = nothing to say), when nothing is more urgent.</summary>
+    /// <summary>The once-a-day «عملت 3 شغلات اليوم» fact (null = nothing to say), when nothing is more urgent.</summary>
     public Func<HeaderFact?>? TodayFact { get; set; }
 
     public bool Asking => _question is not null;

@@ -19,7 +19,7 @@ internal static class Cards
     private static PanelSpec TimerSpec(string? value = null, string? error = null) => new()
     {
         Kind = "input", Name = "timer", Title = A.ToYou("قديش بدك المؤقت؟"), FieldIcon = "clock", Placeholder = "دقيقة", Suffix = value is null ? null : "دقيقة",
-        Value = value, Numeric = true, Max = 40, Helper = "من دقيقة لـ ١٠ ساعات", Error = error, Primary = new PickAction("go", A.ToYou("شغّل")), FootHint = EscHint,
+        Value = value, Numeric = true, Max = 40, Helper = "من دقيقة لـ 10 ساعات", Error = error, Primary = new PickAction("go", A.ToYou("شغّل")), FootHint = EscHint,
     };
 
     /// <summary>«قديش بدك المؤقت؟»: minutes (Arabic or Latin digits, 1–600). Not understood: the error under the field,
@@ -38,7 +38,7 @@ internal static class Cards
             }
             Log.Write($"timer: typed time not understood ({text.Length} characters)");   // never what was typed (spec §14)
             notUnderstood();
-            panel.Update(TimerSpec(text, A.ToYou("ما فهمتها. اكتب الدقايق رقم، مثلاً ٩٠.")));
+            panel.Update(TimerSpec(text, A.ToYou("ما فهمتها. اكتب الدقايق رقم، مثلاً 90.")));
         });
     }
 

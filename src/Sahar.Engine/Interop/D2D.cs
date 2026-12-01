@@ -345,7 +345,7 @@ internal sealed unsafe class D2DContext : IDisposable
 
     /// <summary>
     /// Text in Rubik (or Segoe UI when it did not load) laid out in <paramref name="box"/>, vertically centred, aligned to
-    /// the logical start/centre/end (mapped with <paramref name="rtl"/>); every run of digits (0–9, ٠–٩) gets fixed cells of
+    /// the logical start/centre/end (mapped with <paramref name="rtl"/>); every run of digits (Latin 0-9) gets fixed cells of
     /// <paramref name="digitCell"/> em (plan Ruling 5: Rubik's Arabic-Indic digits are proportional).
     /// Returns the laid-out text's size.
     /// </summary>
@@ -505,7 +505,7 @@ internal static unsafe partial class DWrite
         return layout;
     }
 
-    private static bool IsDigit(char c) => c is >= '0' and <= '9' or >= '٠' and <= '٩';
+    private static bool IsDigit(char c) => c is >= '0' and <= '9' or >= '\u0660' and <= '\u0669';
 
     private static readonly Guid IID_IDWriteTextLayout1 = new("9064D822-80A7-465C-A986-DF65F78B8FEB");
 

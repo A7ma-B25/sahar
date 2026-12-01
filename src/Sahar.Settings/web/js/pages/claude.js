@@ -3,19 +3,19 @@
 // written into Claude's config by her). The level is its own bridge message (never a settings key).
 import { h, title, sub, section, group, note, ghost, pri } from '../controls.js';
 import { getLang } from '../i18n.js';
-import { toArabicIndic } from '../digits.js';
+import { shown } from '../digits.js';
 import { chip } from '../mind-ui.js';
 import '../strings/link.js';
 import '../strings/diag-capture.js';
 import { startPoll, stopPoll } from '../poll.js';
 
 const LEVELS = [['Off', 'off', 'lkOff', 'lkOffHint'], ['See', 'see', 'lkSee', 'lkSeeHint'], ['Try', 'try', 'lkTry', 'lkTryHint']];
-const num = (s) => (getLang() === 'ar' ? toArabicIndic(String(s)) : String(s));
+const num = (s) => (getLang() === 'ar' ? shown(String(s)) : String(s));
 let status = { connected: false, config: null, engine: true, mcpb: false };
 
 export function leave() { stopPoll('link'); }
 
-/** «١:٤٥ ساعة» / «12 دقيقة» left until the try level ends (null when not trying). */
+/** «1:45 ساعة» / «12 دقيقة» left until the try level ends (null when not trying). */
 export function left(until, now = Date.now(), tx = (k) => k) {
   if (!until) return null;
   const ms = new Date(until).getTime() - now;
@@ -23,7 +23,7 @@ export function left(until, now = Date.now(), tx = (k) => k) {
   const mins = Math.ceil(ms / 60000);
   const hh = Math.floor(mins / 60), mm = mins % 60;
   const ar = getLang() === 'ar';
-  // h:mm isolated left-to-right (in the Arabic line «٢:٠٠» otherwise reads as «٠٠:٢»).
+  // h:mm isolated left-to-right (in the Arabic line «2:00» otherwise reads as «00:2»).
   return hh > 0 ? `\u2066${num(hh)}:${num(String(mm).padStart(2, '0'))}\u2069 ${ar ? 'ساعة' : 'h'}` : `${num(mm)} ${ar ? 'دقيقة' : 'min'}`;
 }
 

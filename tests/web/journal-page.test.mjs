@@ -65,11 +65,11 @@ test('journal-page renders a day', async () => {
   const all = text(roots);
   assert.match(all, /أول فقرة من يومي/);
   assert.match(all, /فرحت لما خلّص شغلو/);
-  assert.match(all, /١٤:٠٥/);                       // a note with its time
+  assert.match(all, /14:05/);                       // a note with its time
   assert.match(all, /كتبتها الصبح/);                 // a catch-up day says so
   assert.match(all, /شو تغيّر فيني/);
   assert.match(all, /لسا ما تغيّر شي فيني/);
-  assert.match(all, /فكّرت اليوم ٧ دقايق من ٢٠/);
+  assert.match(all, /فكّرت اليوم 7 دقايق من 20/);
   assert.equal(strings.ar.pageJournal, 'دفتري');
   // CI 46460690900: the section said «وقت تفكيري باليوم» right above a row with the same words.
   const heads = roots.flatMap((r) => [...walk(r)]).filter((e) => e.tagName === 'H2' && e.className === 'section').map((e) => e.textContent);
@@ -127,11 +127,11 @@ test('the budget control: 0–60 by 5, «مطفي» at 0, saved as mindLifeMinut
 
 test('minutes line', async () => {
   setLang('ar');
-  assert.equal(page.minutesLine(t, 420, 20), 'فكّرت اليوم ٧ دقايق من ٢٠');
-  assert.equal(page.minutesLine(t, 60, 20), 'فكّرت اليوم دقيقة وحدة من ٢٠');
-  assert.equal(page.minutesLine(t, 120, 20), 'فكّرت اليوم دقيقتين من ٢٠');
-  assert.equal(page.minutesLine(t, 15 * 60, 20), 'فكّرت اليوم ١٥ دقيقة من ٢٠');
-  assert.equal(page.minutesLine(t, 0, 20), 'لسا ما فكّرت اليوم، عندي ٢٠ دقيقة');
+  assert.equal(page.minutesLine(t, 420, 20), 'فكّرت اليوم 7 دقايق من 20');
+  assert.equal(page.minutesLine(t, 60, 20), 'فكّرت اليوم دقيقة وحدة من 20');
+  assert.equal(page.minutesLine(t, 120, 20), 'فكّرت اليوم دقيقتين من 20');
+  assert.equal(page.minutesLine(t, 15 * 60, 20), 'فكّرت اليوم 15 دقيقة من 20');
+  assert.equal(page.minutesLine(t, 0, 20), 'لسا ما فكّرت اليوم، عندي 20 دقيقة');
   assert.equal(page.minutesLine(t, 0, 0), 'وقت تفكيري مطفي');
   setLang('en');
   assert.equal(page.minutesLine(t, 420, 20), 'I thought 7 of 20 minutes today');
@@ -139,7 +139,7 @@ test('minutes line', async () => {
   // today.js renders it too
   const roots = await today.render({ tx: t, render: () => {}, ask: async (type) => type === 'mind-life'
     ? { ok: true, usedSeconds: 420, limitMinutes: 20, changes: [] } : { ok: true, engine: true, log: { entries: [], counts: { all: 0, asked: 0, refused: 0 } } } });
-  assert.match(text(roots), /فكّرت اليوم ٧ دقايق من ٢٠/);
+  assert.match(text(roots), /فكّرت اليوم 7 دقايق من 20/);
   const off = await today.render({ tx: t, render: () => {}, ask: async (type) => type === 'mind-life' ? { ok: false }
     : { ok: true, engine: true, log: { entries: [], counts: { all: 0, asked: 0, refused: 0 } } } });
   assert.ok(off.every((x) => x !== null && x !== undefined), 'no null part (app.js would append it as «null»)');

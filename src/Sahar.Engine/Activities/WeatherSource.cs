@@ -7,7 +7,7 @@ using Sahar.Engine.Senses;
 namespace Sahar.Engine.Activities;
 
 /// <summary>
-/// The weather on her tag (spec 0.13 §2): «٢٤° صحو» when nothing else is live, each alert once per spell as a moment
+/// The weather on her tag (spec 0.13 §2): «24° صحو» when nothing else is live, each alert once per spell as a moment
 /// with her bubble line (rain also gives her rain face and the drooping leaf), and the card with the next five hours.
 /// Coordinates come from the weather's own city or, without one, the prayer place (owner ruling 4).
 /// </summary>

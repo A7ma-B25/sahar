@@ -9,12 +9,12 @@ const e = (o) => ({ id: 'x', time: '10:12', day: '2026-11-13', tool: 'timer.star
 
 test('today: the meta lines are the mockup\'s', () => {
   setLang('ar');
-  assert.equal(metaLine(t, e({ why: 'ركّزني شي ربع ساعة' })), '١٠:١٢ · إنت طلبت: «ركّزني شي ربع ساعة»');
-  assert.equal(metaLine(t, e({ time: '9:40', source: 'self', tool: 'music.control', why: 'بلّشت مكالمة' })), '٩:٤٠ · لحالي: بلّشت مكالمة');
-  assert.equal(metaLine(t, e({ time: '9:05', tool: 'note.save' })), '٩:٠٥ · إنت طلبت');
-  assert.equal(metaLine(t, e({ time: '8:20', source: 'self', tool: 'settings.set', outcome: 'asked-no' })), '٨:٢٠ · قلت لا، فما غيّرت شي');
-  assert.equal(metaLine(t, e({ time: '8:01', source: 'self', tool: 'claude.permission', outcome: 'refused' })), '٨:٠١ · خبّرتك بس. الجواب إلك من نافذة Claude.');
-  assert.equal(metaLine(t, e({}), true), '٢٠٢٦-١١-١٣ ١٠:١٢ · إنت طلبت');
+  assert.equal(metaLine(t, e({ why: 'ركّزني شي ربع ساعة' })), '10:12 · إنت طلبت: «ركّزني شي ربع ساعة»');
+  assert.equal(metaLine(t, e({ time: '9:40', source: 'self', tool: 'music.control', why: 'بلّشت مكالمة' })), '9:40 · لحالي: بلّشت مكالمة');
+  assert.equal(metaLine(t, e({ time: '9:05', tool: 'note.save' })), '9:05 · إنت طلبت');
+  assert.equal(metaLine(t, e({ time: '8:20', source: 'self', tool: 'settings.set', outcome: 'asked-no' })), '8:20 · قلت لا، فما غيّرت شي');
+  assert.equal(metaLine(t, e({ time: '8:01', source: 'self', tool: 'claude.permission', outcome: 'refused' })), '8:01 · خبّرتك بس. الجواب إلك من نافذة Claude.');
+  assert.equal(metaLine(t, e({}), true), '2026-11-13 10:12 · إنت طلبت');
   setLang('en');
   assert.equal(metaLine(t, e({ why: 'focus' })), '10:12 · you asked: “focus”');
   setLang('ar');
@@ -25,8 +25,8 @@ test('today: counts in her words', () => {
   const keys = ['todayCount1', 'todayCount2', 'todayCountFew', 'todayCountMany'];
   assert.equal(countText(t, 1, keys), 'شغلة وحدة');
   assert.equal(countText(t, 2, keys), 'شغلتين');
-  assert.equal(countText(t, 6, keys), '٦ شغلات');
-  assert.equal(countText(t, 14, keys), '١٤ شغلة');
+  assert.equal(countText(t, 6, keys), '6 شغلات');
+  assert.equal(countText(t, 14, keys), '14 شغلة');
   assert.equal(countText(t, 1, ['todayAsked1', 'todayAsked2', 'todayAskedN']), 'سألتك مرة');
   assert.equal(countText(t, 1, ['todayRefused1', 'todayRefused2', 'todayRefusedN']), 'رفضت مرة');
 });
@@ -47,5 +47,5 @@ test('today: every page word has its English mirror', () => {
     assert.ok(k in strings.en, k);
     if (Array.isArray(strings.ar[k])) assert.equal(strings.ar[k].length, strings.en[k].length, k);
   }
-  assert.equal(strings.ar.todayNote, 'بحفظ هالسجل ٣٠ يوم، مقفول على جهازك. «منيح» و«مش منيح» بيعلّموني شو بتحب.');
+  assert.equal(strings.ar.todayNote, 'بحفظ هالسجل 30 يوم، مقفول على جهازك. «منيح» و«مش منيح» بيعلّموني شو بتحب.');
 });

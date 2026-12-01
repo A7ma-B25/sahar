@@ -13,7 +13,7 @@ namespace Sahar.Engine.Games;
 
 /// <summary>
 /// The look of «الغميضة» (0.16, spec §5, board V15Seek): the desktop she hides in (<see cref="World"/>), her clip
-/// behind a window's edge or the taskbar, her paws over her eyes, the «٣ ٢ ١» discs and round pips, the decoy spark
+/// behind a window's edge or the taskbar, her paws over her eyes, the «3 2 1» discs and round pips, the decoy spark
 /// trail, the «هِهِ» giggle, the warmer/colder chip beside the pointer, the found burst, the dashed "here I was"
 /// outline and the «منعيدها؟» card. Porcelain tokens (spec §2), Rubik, no emoji. Never moves or covers his windows:
 /// everything is drawn on her own overlay, which never covers a whole monitor.
@@ -259,7 +259,7 @@ internal sealed class SeekScene : IDisposable
     private static float Fade(float t, float life, float fin, float fout) =>
         Math.Clamp(MathF.Min(fin <= 0 ? 1 : t / fin, fout <= 0 ? 1 : (life - t) / fout), 0, 1);
 
-    // ---------- «٣ ٢ ١» and the pips ----------
+    // ---------- «3 2 1» and the pips ----------
 
     public const float CountSeconds = 0.7f;
 

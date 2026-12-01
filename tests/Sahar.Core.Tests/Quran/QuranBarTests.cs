@@ -82,13 +82,13 @@ public sealed class QuranBarTests
     }
 
     [Fact]
-    public void Clock_ArabicDigits_Tabular_AndDashesWhenUnknown()
+    public void Clock_LatinDigits_Tabular_AndDashesWhenUnknown()
     {
-        Assert.Equal("١٢:٠٤", QuranBar.Clock(S(724)));
-        Assert.Equal("٤٣:١٠", QuranBar.Clock(S(2590)));
-        Assert.Equal("١:٠٥:٠٩", QuranBar.Clock(S(3909)));
+        Assert.Equal("12:04", QuranBar.Clock(S(724)));
+        Assert.Equal("43:10", QuranBar.Clock(S(2590)));
+        Assert.Equal("1:05:09", QuranBar.Clock(S(3909)));
         Assert.Equal("--:--", QuranBar.Clock(null));
-        Assert.Equal("١٢:٠٤ من ٤٣:١٠", QuranBar.ValueText(S(724), S(2590)));
+        Assert.Equal("12:04 من 43:10", QuranBar.ValueText(S(724), S(2590)));
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public sealed class QuranBarTests
     public void ResumeLine_ForThePickersResumeRow()
     {
         var saved = new QuranResume(18, "ar.alafasy", 724);
-        Assert.Equal("وقفت عند ١٢:٠٤", QuranBar.ResumeLine(saved, 18, "ar.alafasy"));
+        Assert.Equal("وقفت عند 12:04", QuranBar.ResumeLine(saved, 18, "ar.alafasy"));
         Assert.Null(QuranBar.ResumeLine(saved, 19, "ar.alafasy"));
         Assert.Null(QuranBar.ResumeLine(saved, 18, "ar.husary"));
         Assert.Null(QuranBar.ResumeLine(null, 18, "ar.alafasy"));

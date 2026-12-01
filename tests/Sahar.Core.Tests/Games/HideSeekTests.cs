@@ -375,11 +375,11 @@ public class HideSeekTests
     public void Text_Whisper(Warmth w, string line) => Assert.Equal(line, HideSeekText.Whisper(w));
 
     [Fact]
-    public void Text_FoundWithSeconds_InArabicIndic()
+    public void Text_FoundWithSeconds_InLatin()
     {
-        Assert.Equal("لقيتني! بـ ١٢ ثانية", HideSeekText.Found(12.4));
-        Assert.Equal("لقيتني! بـ ١ ثانية", HideSeekText.Found(0.3));
-        Assert.Equal("لقيتيني! بـ ١٢ ثانية", Address.For(Gender.Female, HideSeekText.Found(12)));
+        Assert.Equal("لقيتني! بـ 12 ثانية", HideSeekText.Found(12.4));
+        Assert.Equal("لقيتني! بـ 1 ثانية", HideSeekText.Found(0.3));
+        Assert.Equal("لقيتيني! بـ 12 ثانية", Address.For(Gender.Female, HideSeekText.Found(12)));
     }
 
     [Theory]
@@ -398,6 +398,6 @@ public class HideSeekTests
             Assert.DoesNotContain(l.EnumerateRunes(), r => r.Value >= 0x2190 && !(r.Value is >= 0x2010 and <= 0x2027));
         Assert.Equal("هون كنت!", HideSeekText.GaveUp);
         Assert.Equal("هِهِ", HideSeekText.Giggle);
-        Assert.Equal(Digits.ToArabicIndic("3"), HideSeekText.Count(3));
+        Assert.Equal(Digits.Shown("3"), HideSeekText.Count(3));
     }
 }

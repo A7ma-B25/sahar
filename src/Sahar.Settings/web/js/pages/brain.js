@@ -3,7 +3,7 @@
 import { h, title, sub, section, group, switchRow, row, segmented, note, ghost, input, newId } from '../controls.js';
 import { mount } from '../sahar-preview.js';
 import { getLang } from '../i18n.js';
-import { toArabicIndic } from '../digits.js';
+import { shown } from '../digits.js';
 import { hand, HAND, chip, chips, card, meta, item } from '../mind-ui.js';
 import { startPoll, stopPoll } from '../poll.js';
 import '../strings/mind-runtime.js';
@@ -22,7 +22,7 @@ export function leave() {
   stopPoll('eyes');
 }
 
-const num = (n) => (getLang() === 'ar' ? toArabicIndic(String(n)).replace('.', '٫') : String(n));
+const num = (n) => (getLang() === 'ar' ? shown(String(n)).replace('.', '٫') : String(n));
 const gb = (bytes) => num(Math.round(bytes / 1e7) / 100);
 const mb = (bytes) => (getLang() === 'ar' ? `${num(Math.round(bytes / 1e6))} ميغا` : `${Math.round(bytes / 1e6)} MB`);
 const EYES_PROJECTOR = 990372672;

@@ -39,7 +39,7 @@ addStrings({
     onEngineOff: 'سحر مو شغّالة هلق. شغّلها وارجع.',
     onBadUrl: 'هالرابط ما بيزبط. لازم يبلّش بـ \u2066https://\u2069',
     onGroupBench: 'جرّب عقلي',
-    onBenchHint: 'خمس أسئلة قصيرة للمزوّد الأول. بتاخد ٥ من طلبات اليوم.',
+    onBenchHint: 'خمس أسئلة قصيرة للمزوّد الأول. بتاخد 5 من طلبات اليوم.',
     onBenchRun: 'جرّبيه',
     onBenchRunning: 'عم جرّب…',
     onBenchResult: '{ok} من {total} زبطوا · أول كلمة بـ {ms} ميلي ثانية',

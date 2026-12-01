@@ -78,7 +78,7 @@ internal sealed class PrayerTool : IDisposable
 
     private const string Why = "لأعرف أوقات الصلاة عندك.";
 
-    /// <summary>«أوقات الصلاة» (V15Lists): today's six times, the next one soft with «بعد ٤٢ د», past ones dim; the city
+    /// <summary>«أوقات الصلاة» (V15Lists): today's six times, the next one soft with «بعد 42 د», past ones dim; the city
     /// chip and the method link are drills in the same panel.</summary>
     public void Open()
     {
@@ -97,13 +97,13 @@ internal sealed class PrayerTool : IDisposable
         {
             var local = t.ToOffset(Offset(t));
             int h = local.Hour % 12 == 0 ? 12 : local.Hour % 12;
-            return Sahar.Core.Text.Digits.ToArabicIndic($"{h}:{local.Minute:00}");
+            return Sahar.Core.Text.Digits.Shown($"{h}:{local.Minute:00}");
         }
         var rows = Shown.Select(p =>
         {
             // After العشا the next one is tomorrow's الفجر: it is still the soft row, with tomorrow's time.
             bool isNext = next is { } n && n.Prayer == p;
-            string meta = isNext ? Sahar.Core.Text.Digits.ToArabicIndic($"بعد {Short(next!.Value.At - now)}   ") + Clock(next.Value.At) : Clock(day[p]);
+            string meta = isNext ? Sahar.Core.Text.Digits.Shown($"بعد {Short(next!.Value.At - now)}   ") + Clock(next.Value.At) : Clock(day[p]);
             return new PickRow(p.ToString(), PrayerNames.Arabic(p)) { Meta = meta, Sel = isNext, Dim = !isNext && day[p] < now };
         }).ToList();
         return new PanelSpec

@@ -103,7 +103,7 @@ function Stage-MindAutonomy {
         $e = @($log.entries | Where-Object tool -eq 'timer.start')[0]
         if (-not $e) { throw "no timer line in the log: $($log | ConvertTo-Json -Compress -Depth 4)" }
         if ($e.source -ne 'user' -or -not $e.undo) { throw "line: $($e | ConvertTo-Json -Compress)" }
-        if ($e.summary -ne 'شغّلت مؤقت ٥ دقيقة') { throw "summary: $($e.summary)" }
+        if ($e.summary -ne 'شغّلت مؤقت 5 دقيقة') { throw "summary: $($e.summary)" }
         $r = Kva 'mind-undo' ('{"id":"' + $e.id + '"}')
         if ($r.ok -ne 'true') { throw 'undo refused' }
         if ((Kv 'debug-timer').running -ne 'false') { throw 'undo left the timer running' }

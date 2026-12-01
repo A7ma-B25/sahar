@@ -72,7 +72,7 @@ public class MenuCatalogTests
         var d = MenuCatalog.Drill("timer", Idle)!;
         Assert.Equal(("قديش المؤقت؟", DrillStyle.Segmented), (d.Title, d.Style));
         Assert.Equal("timer-5,timer-15,timer-25,timer-45,timer-custom", Ids(d.Options));
-        Assert.Equal("٥ د,١٥ د,٢٥ د,٤٥ د,وقت تاني", string.Join(',', d.Options.Select(o => o.Label)));
+        Assert.Equal("5 د,15 د,25 د,45 د,وقت تاني", string.Join(',', d.Options.Select(o => o.Label)));
         var running = MenuCatalog.Drill("timer", Idle with { TimerRunning = true })!;
         Assert.Equal("المؤقت شغّال", running.Title);
         Assert.Equal(new[] { new MenuEntry("timer-cancel", "وقّف المؤقت", "clock") }, running.Options);

@@ -1,11 +1,15 @@
-// Digits (0.10b Ruling 5): Arabic-Indic in Arabic, each in a fixed cell so times never jiggle.
-const INDIC = '٠١٢٣٤٥٦٧٨٩';
+// Digits (0.26.1, #6): Western 0-9 everywhere he reads, in each digit's fixed cell so times never jiggle.
+// Arabic-Indic / Persian digits are only ever accepted as input; `shown` maps them to Latin.
+const INDIC = /[\u0660-\u0669\u06F0-\u06F9]/g;
 
-export function toArabicIndic(s) {
-  return String(s).replace(/[0-9]/g, (d) => INDIC[d.charCodeAt(0) - 48]);
+export function shown(s) {
+  return String(s).replace(INDIC, (d) => {
+    const c = d.charCodeAt(0);
+    return String(c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
+  });
 }
 
-const isDigit = (ch) => (ch >= '0' && ch <= '9') || INDIC.includes(ch);
+const isDigit = (ch) => (ch >= '0' && ch <= '9') || (ch >= '\u0660' && ch <= '\u0669') || (ch >= '\u06F0' && ch <= '\u06F9');
 
 /** Fills el with text nodes and one <span class="d"> per digit (never innerHTML). */
 export function cells(el, text) {

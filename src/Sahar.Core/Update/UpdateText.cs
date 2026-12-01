@@ -68,7 +68,7 @@ public static class UpdateText
     public static string ListTitle(SemVersion v) => $"سَحَر {v} ✨";
 
     public static string Downloading(int? percent) =>
-        percent is { } p ? $"عم نزّل النسخة الجديدة… {Digits.ToArabicIndic(p.ToString(CultureInfo.InvariantCulture))}٪ ⏳" : "عم نزّل النسخة الجديدة… ⏳";
+        percent is { } p ? $"عم نزّل النسخة الجديدة… {Digits.Shown(p.ToString(CultureInfo.InvariantCulture))}٪ ⏳" : "عم نزّل النسخة الجديدة… ⏳";
 
     public static string SetupFailed(int code) => $"ما زبط التحديث (رمز {code.ToString(CultureInfo.InvariantCulture)})، ضليت متل ما كنت 💜";
 

@@ -224,7 +224,7 @@ function Stage-MindTools {
             Answer-Yes
             # 0.20: inside the 30 s gap she says «لحظة…» and waits it out herself (no refusal), then asks Pollinations.
             Wait-Until { @(@(Chat-Her) | Where-Object { $_ -match 'عم حضّر الرسمة' }).Count -ge 1 } 20000 "no «لحظة» line: $(@(Chat-Her)[-1])"
-            Wait-Until { @(Chat-Her)[-1] -match '٣٠ ثانية' } 60000 "her line: $(@(Chat-Her)[-1])"
+            Wait-Until { @(Chat-Her)[-1] -match '30 ثانية' } 60000 "her line: $(@(Chat-Her)[-1])"
             if (@(Chat-Her)[-1] -match '\.،') { throw "her line joins a full stop and a comma: $(@(Chat-Her)[-1])" }
             if ((Tl-Count '/pollinations/prompt') -ne $n + 1) { throw "Pollinations asked $((Tl-Count '/pollinations/prompt') - $n) times" }
             if (@(Get-ChildItem $pictures -Filter 'sahar-image-*' | Where-Object { $before -notcontains $_.Name }).Count -ne 1) { throw 'a picture was saved after a 402' }

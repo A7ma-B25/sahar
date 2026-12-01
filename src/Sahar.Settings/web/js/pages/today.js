@@ -3,7 +3,7 @@
 // The lines come from her (mind-log); when she is off the settings app reads the encrypted log itself.
 import { h, title, sub, group, segmented, ghost, newId } from '../controls.js';
 import { chip, chips, item, meta, hand, HAND } from '../mind-ui.js';
-import { toArabicIndic } from '../digits.js';
+import { shown } from '../digits.js';
 import { getLang } from '../i18n.js';
 import '../strings/mind-autonomy.js';
 import { minutesLine } from './journal.js';   // 0.26: «فكّرت اليوم X دقيقة من Y»
@@ -11,15 +11,15 @@ import { minutesLine } from './journal.js';   // 0.26: «فكّرت اليوم X
 const DAYS = ['today', 'yesterday', 'all'];
 let day = 0;   // the chosen tab survives a re-render (the page is drawn again after a save)
 
-/** A count in her words: «٦ شغلات», «سألتك مرتين». */
+/** A count in her words: «6 شغلات», «سألتك مرتين». */
 export function countText(tx, n, keys) {
-  const num = getLang() === 'ar' ? toArabicIndic(n) : String(n);
+  const num = getLang() === 'ar' ? shown(n) : String(n);
   if (n === 1) return tx(keys[0]);
   if (n === 2) return tx(keys[1]);
   return tx(n > 10 && keys[3] ? keys[3] : keys[2], { n: num });
 }
 
-/** The line under an entry: when, and who asked or why (mockup: «١٠:١٢ · إنت طلبت: «…»»). */
+/** The line under an entry: when, and who asked or why (mockup: «10:12 · إنت طلبت: «…»»). */
 export function metaLine(tx, e, showDay = false) {
   const ar = getLang() === 'ar';
   const when = (showDay ? `${e.day} ` : '') + e.time;
@@ -33,7 +33,7 @@ export function metaLine(tx, e, showDay = false) {
   else if (e.outcome === 'undone') why = tx('todayUndone');
   else if (e.source === 'user') why = e.why ? tx('todayYouAskedQ', { why: e.why }) : tx('todayYouAsked');
   else why = e.why ? tx('todaySelfWhy', { why: e.why }) : tx('todaySelf');
-  return `${ar ? toArabicIndic(when) : when} · ${why}`;
+  return `${ar ? shown(when) : when} · ${why}`;
 }
 
 /** The icon for an entry (the mockup's set): asks wear the shield, Claude Code the terminal. */

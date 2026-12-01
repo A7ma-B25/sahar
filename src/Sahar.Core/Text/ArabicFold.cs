@@ -23,8 +23,8 @@ public static class ArabicFold
                 'ئ' => 'ي',
                 'ة' => 'ه',
                 'ى' => 'ي',
-                >= '٠' and <= '٩' => (char)('0' + (c - '٠')),
-                >= '۰' and <= '۹' => (char)('0' + (c - '۰')),
+                >= '\u0660' and <= '\u0669' => (char)('0' + (c - '\u0660')),
+                >= '\u06F0' and <= '\u06F9' => (char)('0' + (c - '\u06F0')),
                 _ => char.ToLowerInvariant(c),
             };
             if (char.IsWhiteSpace(c)) { space = b.Length > 0; continue; }

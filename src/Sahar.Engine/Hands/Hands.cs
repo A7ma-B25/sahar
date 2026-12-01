@@ -137,7 +137,7 @@ internal sealed class Hands(bool testMode, Func<nint> herWindow, Senses.Clipboar
             }
             var data = Encoding.UTF8.GetString(ms.ToArray());
             var summary = ids.Count == 0 ? "ما لقيت ملف بهالاسم."
-                : Digits.ToArabicIndic($"لقيت {ids.Count}: ") + string.Join("، ", best.Take(3).Select(b => ToolTemplates.Iso(ToolOutput.Sanitize(Path.GetFileName(b.Path))) + " (" + b.Label + ")"));
+                : Digits.Shown($"لقيت {ids.Count}: ") + string.Join("، ", best.Take(3).Select(b => ToolTemplates.Iso(ToolOutput.Sanitize(Path.GetFileName(b.Path))) + " (" + b.Label + ")"));
             return new ToolOutcome(true, summary, data);
         }, TaskScheduler.Default);
     }
@@ -205,7 +205,7 @@ internal sealed class Hands(bool testMode, Func<nint> herWindow, Senses.Clipboar
         }
         Log.Write($"hands: downloads.tidy {moved}/{plan.Count}");
         return moved == 0 && plan.Count > 0 ? No("failed", "ما قدرت انقل ولا ملف (يمكن مفتوحين).")
-            : Ok(c, moved == 0 ? "التنزيلات مرتّبة أصلاً." : Digits.ToArabicIndic($"رتّبت التنزيلات: نقلت {moved} ملف لمجلدات حسب النوع."));
+            : Ok(c, moved == 0 ? "التنزيلات مرتّبة أصلاً." : Digits.Shown($"رتّبت التنزيلات: نقلت {moved} ملف لمجلدات حسب النوع."));
     });
 
     // ---- the clipboard ----
@@ -235,7 +235,7 @@ internal sealed class Hands(bool testMode, Func<nint> herWindow, Senses.Clipboar
         if (Native.GetSystemPowerStatus(&s) == 0 || (s.BatteryFlag & 128) != 0 || s.BatteryLifePercent == 255)
             return Ok(c, "ما في بطارية، الجهاز عالكهربا.", """{"battery":false}""");
         bool charging = s.ACLineStatus == 1;
-        return Ok(c, Digits.ToArabicIndic($"البطارية {s.BatteryLifePercent}٪{(charging ? "، عم تشحن" : "")}"),
+        return Ok(c, Digits.Shown($"البطارية {s.BatteryLifePercent}٪{(charging ? "، عم تشحن" : "")}"),
             FormattableString.Invariant($$"""{"battery":true,"percent":{{s.BatteryLifePercent}},"charging":{{(charging ? "true" : "false")}}}"""));
     }
 

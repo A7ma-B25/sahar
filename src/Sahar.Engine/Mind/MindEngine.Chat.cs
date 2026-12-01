@@ -541,7 +541,7 @@ internal sealed partial class MindEngine
 
     /// <summary>Her words as he reads them: Arabic-Indic digits in Arabic (her Digits rule); the gender agreement is
     /// applied where they are drawn.</summary>
-    private string Words(string text) => Settings().Language == UiLanguage.English ? text : Digits.ToArabicIndic(text);
+    private string Words(string text) => Settings().Language == UiLanguage.English ? text : Digits.Shown(text);
 
     /// <summary>0.17 review I4: in the chat window her digits stay as written in code, links and Latin words (range(10),
     /// v1.2, gpt-4o); prose numbers still read Arabic.</summary>

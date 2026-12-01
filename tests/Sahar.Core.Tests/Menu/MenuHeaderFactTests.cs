@@ -12,22 +12,22 @@ public class MenuHeaderFactTests
     [Fact]
     public void Urgent_FollowsTheOrder()
     {
-        Assert.Equal(new HeaderFact("timer", "المؤقت: باقي ٢٤:١٠", "timer"), MenuHeaderFact.Pick(AllFacts, MenuHeader.Urgent));
+        Assert.Equal(new HeaderFact("timer", "المؤقت: باقي 24:10", "timer"), MenuHeaderFact.Pick(AllFacts, MenuHeader.Urgent));
         var f = AllFacts with { TimerLeft = null };
         Assert.Equal(new HeaderFact("claude", "Claude ناطر جوابك", null), MenuHeaderFact.Pick(f, MenuHeader.Urgent));
         f = f with { ClaudeWaiting = false };
-        Assert.Equal(new HeaderFact("prayer", "العصر بعد ٤٢ دقيقة", "prayer"), MenuHeaderFact.Pick(f, MenuHeader.Urgent));
+        Assert.Equal(new HeaderFact("prayer", "العصر بعد 42 دقيقة", "prayer"), MenuHeaderFact.Pick(f, MenuHeader.Urgent));
         f = f with { NextPrayer = null };
         Assert.Equal(new HeaderFact("quran", "عم نسمع قرآن", "listen"), MenuHeaderFact.Pick(f, MenuHeader.Urgent));
         f = f with { QuranPlaying = false };
-        Assert.Equal(new HeaderFact("hush", "رح ارجع احكي بعد ٢٠ دقيقة", null), MenuHeaderFact.Pick(f, MenuHeader.Urgent));
+        Assert.Equal(new HeaderFact("hush", "رح ارجع احكي بعد 20 دقيقة", null), MenuHeaderFact.Pick(f, MenuHeader.Urgent));
         Assert.Equal(new HeaderFact("hush", "ساكتة لحد ما تقلي", null), MenuHeaderFact.Pick(f with { HushLeft = null, HushUntilOff = true }, MenuHeader.Urgent));
         Assert.Null(MenuHeaderFact.Pick(f with { HushLeft = null }, MenuHeader.Urgent));
     }
 
     [Fact]
     public void Timer_FromAnHour_ShowsHours()
-        => Assert.Equal("المؤقت: باقي ١:٠٥:٠٩", MenuHeaderFact.Pick(AllFacts with { TimerLeft = new TimeSpan(1, 5, 9) }, MenuHeader.Urgent)!.Text);
+        => Assert.Equal("المؤقت: باقي 1:05:09", MenuHeaderFact.Pick(AllFacts with { TimerLeft = new TimeSpan(1, 5, 9) }, MenuHeader.Urgent)!.Text);
 
     [Fact]
     public void Prayer_And_None()

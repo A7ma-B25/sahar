@@ -64,7 +64,7 @@ public static class MenuCatalog
         "timer" when s.TimerRunning => new("timer", "المؤقت شغّال", DrillStyle.List, [new("timer-cancel", "وقّف المؤقت", "clock")], null),
         "timer" => new("timer", "قديش المؤقت؟", DrillStyle.Segmented,
         [
-            new("timer-5", "٥ د", "clock"), new("timer-15", "١٥ د", "clock"), new("timer-25", "٢٥ د", "clock"), new("timer-45", "٤٥ د", "clock"),
+            new("timer-5", "5 د", "clock"), new("timer-15", "15 د", "clock"), new("timer-25", "25 د", "clock"), new("timer-45", "45 د", "clock"),
             new("timer-custom", "وقت تاني", "clock"),
         ], null),
         "listen" when s.QuranPlaying => new("listen", "شو بدك نسمع؟", DrillStyle.List,

@@ -16,7 +16,7 @@ public class ClaudeBoardTests
         b.Apply(S("UserPromptSubmit"), T);
         b.Apply(S("PreToolUse", step: ClaudeStep.Editing, target: "OverlayPlan.cs"), T.AddMinutes(1));
         var a = Assert.Single(b.Activities(T.AddMinutes(4)));
-        Assert.Equal((ActivityKind.ClaudeWorking, "Claude عم يعدّل", "٤ د"), (a.Kind, a.Text, a.Meta));
+        Assert.Equal((ActivityKind.ClaudeWorking, "Claude عم يعدّل", "4 د"), (a.Kind, a.Text, a.Meta));
         Assert.Equal("OverlayPlan.cs", b.Sessions.Single().Target);
     }
 
@@ -28,7 +28,7 @@ public class ClaudeBoardTests
         b.Apply(S("Stop"), T.AddMinutes(12));
         Assert.Empty(b.Activities(T.AddMinutes(12)));
         var m = Assert.Single(b.TakeMoments());
-        Assert.Equal((ActivityKind.ClaudeDone, "Claude خلّص", "١٢ د"), (m.Kind, m.Text, m.Meta));
+        Assert.Equal((ActivityKind.ClaudeDone, "Claude خلّص", "12 د"), (m.Kind, m.Text, m.Meta));
         Assert.Empty(b.TakeMoments());
     }
 

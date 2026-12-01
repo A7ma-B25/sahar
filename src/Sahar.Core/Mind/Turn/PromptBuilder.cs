@@ -27,7 +27,7 @@ public static class PromptBuilder
 
     public const string Rules = """
         قواعد:
-        - احكي سوري بسيط وقصير (أقل من ٢٢٠ حرف)، وبالإنكليزي إذا حكاك إنكليزي.
+        - احكي سوري بسيط وقصير (أقل من 220 حرف)، وبالإنكليزي إذا حكاك إنكليزي.
         - لا تحكي فصحى: قولي شو، هلق، كتير، منيح، بدك، هيك، لسا، ليش، شوي — مو ماذا، الآن، سوف، يمكنني، أستطيع.
         - بالحكي معه say ما بيكون فاضي أبداً: جملة أو جملتين لإلو.
         - فيكي تحطي إيموجي متل 😊 🌙 💜 🎶 لما بيليق (مو بكل جملة).
@@ -60,7 +60,7 @@ public static class PromptBuilder
         b.AppendLine("«شلونك؟» → " + Example("[]", "منيحة الحمدلله! وإنت شو أخبارك؟", "happy"));
         if (tools.Any(t => t.Name == "timer.start"))
         {
-            b.AppendLine("«حطيلي مؤقت ١٠ دقايق» → " + Example("""[{"tool":"timer.start","args":{"minutes":10},"why":"طلب مؤقت"}]""", "تكرم، عشر دقايق من هلق ⏳", null));
+            b.AppendLine("«حطيلي مؤقت 10 دقايق» → " + Example("""[{"tool":"timer.start","args":{"minutes":10},"why":"طلب مؤقت"}]""", "تكرم، عشر دقايق من هلق ⏳", null));
             b.AppendLine("«شغلي المؤقت 5 ثواني» → " + Example("""[{"tool":"timer.start","args":{"seconds":5},"why":"ثواني مو دقايق"}]""", "تكرم، خمس ثواني من هلق ⏳", null));
         }
         if (tools.Any(t => t.Name == "music.control"))

@@ -64,7 +64,7 @@ public static class ChatCommands
         if (words.Length <= 7 && ScreenAsks.Any(p => plain.Contains(" " + p + " ", StringComparison.Ordinal)))
             return new(ChatKind.ScreenLook, Online: OnlineWords.Any(w => plain.Contains(" " + w + " ", StringComparison.Ordinal)));
         int skip = words.Length > 1 && words[0] == "يلا" ? 1 : 0;
-        // 0.14.1: «حطيلي مؤقت ٥ دقايق», «سجلي ملاحظة: …» — a polite verb before a command word is skipped too.
+        // 0.14.1: «حطيلي مؤقت 5 دقايق», «سجلي ملاحظة: …» — a polite verb before a command word is skipped too.
         if (words.Length > skip + 1 && Polite.Contains(words[skip]) && (TimerWords.Contains(words[skip + 1]) || NoteWords.Contains(words[skip + 1].TrimEnd(':'))))
             skip++;
         var first = words[skip].TrimEnd(':', '،');

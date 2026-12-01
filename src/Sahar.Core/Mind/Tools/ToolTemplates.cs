@@ -39,7 +39,7 @@ public static class ToolTemplates
     };
 
     // ---- 0.19: MCP and media tools (her lines; never the tool's own words) ----
-    public const string VoiceTooLong = "الملف الصوتي بياخد ٢٠٠ حرف بس، بدّك قصّرلك الكلام؟";
+    public const string VoiceTooLong = "الملف الصوتي بياخد 200 حرف بس، بدّك قصّرلك الكلام؟";
     public const string VoiceOut = "خلصت طلبات الصوت لليوم، بكرا منرجع.";
     public const string ToolChanged = "هالأداة تغيّرت، بدها موافقتك من جديد بصفحة «الأدوات».";
     public const string ToolTimeout = "الأداة ما ردّت بالوقت.";
@@ -133,7 +133,7 @@ public static class ToolTemplates
         return parts.Length == 3 ? (parts[1], parts[2]) : ("", name);
     }
 
-    public static string Num(int n) => Digits.ToArabicIndic(n.ToString(CultureInfo.InvariantCulture));
+    public static string Num(int n) => Digits.Shown(n.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>The line for a call that ran (data = a read tool's result, as the engine reports it).</summary>
     public static string Done(ToolCall call, string? data = null)
@@ -146,7 +146,7 @@ public static class ToolTemplates
             "timer.start" => $"شغّلت مؤقت {Sahar.Core.Tools.TimerInput.Words(ToolRegistry.TimerLength(a) ?? TimeSpan.Zero)}",
             "timer.cancel" => "وقّفت المؤقت",
             "reminder.set" when I("inMinutes") is { } m => $"رح ذكّرك بعد {Num(m)} دقيقة",
-            "reminder.set" => $"رح ذكّرك الساعة {Digits.ToArabicIndic(S("at") ?? "")}",
+            "reminder.set" => $"رح ذكّرك الساعة {Digits.Shown(S("at") ?? "")}",
             "note.save" => "حفظت ملاحظة",
             "note.open" => "فتحتلك الملاحظات",
             "hush.on" when I("minutes") is { } m => $"رح اسكت {Num(m)} دقيقة",
@@ -172,7 +172,7 @@ public static class ToolTemplates
             "shelf.open" => "فتحت رفّي",
             "shelf.tidy" => "رتّبت رفّي",
             "shelf.clear" => "فضّيت رفّي",
-            "prayer.next" or "music.now" or "weather.now" or "claude.status" => data is null ? "شفت" : Digits.ToArabicIndic(data),
+            "prayer.next" or "music.now" or "weather.now" or "claude.status" => data is null ? "شفت" : Digits.Shown(data),
             // 0.23 hands (the engine's own summary names what really opened; these are the fallbacks and the log's words)
             "app.open" => $"فتحتلك {Iso(S("name") ?? "البرنامج")}",
             "web.search" => "فتحتلك البحث 🔎",
@@ -197,7 +197,7 @@ public static class ToolTemplates
             "downloads.tidy" => "رتّبت التنزيلات",
             "system.lock" => "قفلت الجهاز 🔒",
             "system.sleep" => "رح نيّم الجهاز 💤",
-            "app.list" or "file.find" or "clipboard.read" or "system.battery" or "system.network" => data is null ? "شفت" : Digits.ToArabicIndic(data),
+            "app.list" or "file.find" or "clipboard.read" or "system.battery" or "system.network" => data is null ? "شفت" : Digits.Shown(data),
             "image.make" => "رسمتلك صورة",
             "voice.make" => "عملتلك ملف صوتي",
             _ when call.Tool.StartsWith("mcp.", StringComparison.Ordinal) => $"شغّلت {Iso(McpParts(call.Tool).Tool)}",

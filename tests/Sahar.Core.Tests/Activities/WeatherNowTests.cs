@@ -116,5 +116,5 @@ public class WeatherNowTests
     public void City_RoundedToHundredth(double deg, double expected) => Assert.Equal(expected, WeatherCity.Round(deg));
 
     [Fact]
-    public void Today_TempAndSky() => Assert.Equal("٢٤° صحو", ActivityText.WeatherToday(F() with { CodeNow = 0 }));
+    public void Today_TempAndSky() => Assert.Equal("24° صحو", ActivityText.WeatherToday(F() with { CodeNow = 0 }));
 }

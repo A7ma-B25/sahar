@@ -32,14 +32,14 @@ public sealed class PromptAndTemplateTests
     }
 
     [Theory]
-    [InlineData("timer.start", """{"minutes":25}""", "شغّلت مؤقت ٢٥ دقيقة")]
-    [InlineData("timer.start", """{"seconds":5}""", "شغّلت مؤقت ٥ ثواني")]
-    [InlineData("timer.start", """{"minutes":1,"seconds":30}""", "شغّلت مؤقت ١ دقيقة و٣٠ ثانية")]
+    [InlineData("timer.start", """{"minutes":25}""", "شغّلت مؤقت 25 دقيقة")]
+    [InlineData("timer.start", """{"seconds":5}""", "شغّلت مؤقت 5 ثواني")]
+    [InlineData("timer.start", """{"minutes":1,"seconds":30}""", "شغّلت مؤقت 1 دقيقة و30 ثانية")]
     [InlineData("music.control", """{"op":"pause"}""", "وقّفت الموسيقى")]
     [InlineData("note.save", """{"text":"x"}""", "حفظت ملاحظة")]
     [InlineData("settings.set", """{"key":"size","value":"large"}""", "كبّرت حجمي")]
     [InlineData("settings.set", """{"key":"weatherEnabled","value":true}""", "شغّلت الطقس")]
-    [InlineData("reminder.set", """{"at":"21:30","text":"x"}""", "رح ذكّرك الساعة ٢١:٣٠")]
+    [InlineData("reminder.set", """{"at":"21:30","text":"x"}""", "رح ذكّرك الساعة 21:30")]
     [InlineData("hush.on", """{}""", "سكتّ لحد ما تقلّي")]
     [InlineData("move.play", """{"move":"butterfly"}""", "عم الحق الفراشة 🦋")]
     [InlineData("move.play", """{"move":"moon"}""", "عم العب بالقمر 🌙")]

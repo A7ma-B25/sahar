@@ -3,7 +3,7 @@ using Sahar.Core.Text;
 
 namespace Sahar.Core.Tools;
 
-/// <summary>Minutes typed for a timer: Latin, Arabic-Indic (٢٥) or Persian (۲۵) digits, 1–600, an optional "د"/"m"/"min".</summary>
+/// <summary>Minutes typed for a timer: Latin, Arabic-Indic or Persian digits (accepted as typed; output is always Latin), 1–600, an optional "د"/"m"/"min".</summary>
 public static class TimerInput
 {
     public const int MaxMinutes = 600;
@@ -20,8 +20,8 @@ public static class TimerInput
             int d = ch switch
             {
                 >= '0' and <= '9' => ch - '0',
-                >= '٠' and <= '٩' => ch - '٠',
-                >= '۰' and <= '۹' => ch - '۰',
+                >= '\u0660' and <= '\u0669' => ch - '\u0660', // accepts-indic
+                >= '\u06F0' and <= '\u06F9' => ch - '\u06F0', // accepts-indic
                 _ => -1,
             };
             if (d < 0) return null;
@@ -42,7 +42,7 @@ public static class TimerInput
         ["hr"] = (3600, 1), ["hour"] = (3600, 1), ["hours"] = (3600, 1),
     };
 
-    /// <summary>0.15.0: a timer's length in any unit — «5 ثواني», «٢٥» (minutes), «ساعة», «ساعتين», «ربع ساعة»,
+    /// <summary>0.15.0: a timer's length in any unit — «5 ثواني», «25» (minutes), «ساعة», «ساعتين», «ربع ساعة»,
     /// «10 sec», «5د». 1 s to 600 min; null otherwise (owner: «شغلي المؤقت 5 ثواني» started five minutes).</summary>
     public static TimeSpan? ParseDuration(string text)
     {
@@ -70,11 +70,11 @@ public static class TimerInput
     private static int? Number(string s) =>
         s.Length is > 0 and <= 5 && s.All(char.IsAsciiDigit) ? int.Parse(s, CultureInfo.InvariantCulture) : null;
 
-    /// <summary>A length in her words: «٢٥ دقيقة», «٥ ثواني», «١ دقيقة و٣٠ ثانية».</summary>
+    /// <summary>A length in her words: «25 دقيقة», «5 ثواني», «1 دقيقة و30 ثانية».</summary>
     public static string Words(TimeSpan t)
     {
         int total = (int)Math.Round(t.TotalSeconds), m = total / 60, sec = total % 60;
-        static string N(int n) => Digits.ToArabicIndic(n.ToString(CultureInfo.InvariantCulture));
+        static string N(int n) => Digits.Shown(n.ToString(CultureInfo.InvariantCulture));
         string Sec(int n) => $"{N(n)} {(n is >= 3 and <= 10 ? "ثواني" : "ثانية")}";
         if (m == 0) return Sec(sec);
         return sec == 0 ? $"{N(m)} دقيقة" : $"{N(m)} دقيقة و{Sec(sec)}";

@@ -39,7 +39,7 @@ export const strings = {
     swLyrics: "الكلمات",
     swLyricsHint: "من lrclib.net. بيروح بس اسم الأغنية والفنان وطولها.",
     keepLabel: "لما توقف، خلّيها معي",
-    keeps: ["١٠ دقايق", "ساعة", "دايماً"],
+    keeps: ["10 دقايق", "ساعة", "دايماً"],
     weatherCityLabel: "المدينة",
     weatherSamePrayer: "نفس مدينة الصلاة: {city}",
     weatherNoCity: "ما في مدينة لسا: اختار مدينة للطقس أو للصلاة",

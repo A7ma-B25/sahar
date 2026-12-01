@@ -167,12 +167,13 @@ public sealed class ReviewFixTests
         Assert.Equal(text, History.Recent().Single().Her);
     }
 
-    // ---- I4: digits stay as written in code, links and numbers mixed with Latin ----
+    // ---- I4 (0.26.1): her chat words come out in Latin digits; code, links and versions stay as written ----
 
     [Theory]
-    [InlineData("بعد 5 دقايق", "بعد ٥ دقايق")]
+    [InlineData("بعد 5 دقايق", "بعد 5 دقايق")]
+    [InlineData("بعد \u0665 دقايق", "بعد 5 دقايق")]
     [InlineData("استعمل `range(10)` هون", "استعمل `range(10)` هون")]
-    [InlineData("شوف https://x.io/v2/a1 بكرا 3", "شوف https://x.io/v2/a1 بكرا ٣")]
+    [InlineData("شوف https://x.io/v2/a1 بكرا 3", "شوف https://x.io/v2/a1 بكرا 3")]
     [InlineData("نسخة v1.2.3 و gpt-4o", "نسخة v1.2.3 و gpt-4o")]
     [InlineData("```\nfor i in range(3):\n```", "```\nfor i in range(3):\n```")]
     public void I4_ChatDigits(string text, string want) => Assert.Equal(want, Digits.ForChat(text));

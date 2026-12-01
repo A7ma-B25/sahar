@@ -23,11 +23,11 @@ public static class ActivityText
     public const string Mic = "المايك شغّال";
     public const string ClaudeDone = "Claude خلّص";
 
-    public static string N(long n) => Digits.ToArabicIndic(n.ToString(CultureInfo.InvariantCulture));
+    public static string N(long n) => Digits.Shown(n.ToString(CultureInfo.InvariantCulture));
 
     public static string Percent(double p) => N((long)Math.Round(p)) + "٪";
 
-    /// <summary>«٤ د», «١ س ٣٥ د», «٢ س»; under a minute «أقل من دقيقة».</summary>
+    /// <summary>«4 د», «1 س 35 د», «2 س»; under a minute «أقل من دقيقة».</summary>
     public static string Duration(TimeSpan t)
     {
         long m = (long)Math.Floor(t.TotalMinutes);
@@ -36,7 +36,7 @@ public static class ActivityText
         return h == 0 ? $"{N(m)} د" : rest == 0 ? $"{N(h)} س" : $"{N(h)} س {N(rest)} د";
     }
 
-    /// <summary>«دقيقة», «٤ دقايق», «ساعة و١٠ دقايق», «٣ ساعات و٢٠ دقيقة» (the card headers).</summary>
+    /// <summary>«دقيقة», «4 دقايق», «ساعة و10 دقايق», «3 ساعات و20 دقيقة» (the card headers).</summary>
     public static string Long(TimeSpan t)
     {
         long m = Math.Max(0, (long)Math.Floor(t.TotalMinutes)), h = m / 60, rest = m % 60;
@@ -46,17 +46,17 @@ public static class ActivityText
         return rest == 0 ? Hours(h) : $"{Hours(h)} و{Minutes(rest)}";
     }
 
-    /// <summary>A time of day on a 12-hour clock («٣:٢٢»).</summary>
-    public static string Clock(DateTimeOffset t) => N(t.Hour % 12 == 0 ? 12 : t.Hour % 12) + ":" + N(t.Minute).PadLeft(2, '٠');
+    /// <summary>A time of day on a 12-hour clock («3:22»).</summary>
+    public static string Clock(DateTimeOffset t) => N(t.Hour % 12 == 0 ? 12 : t.Hour % 12) + ":" + N(t.Minute).PadLeft(2, '0');
 
-    /// <summary>An hour in the forecast row («٣م», «٩ص»).</summary>
+    /// <summary>An hour in the forecast row («3م», «9ص»).</summary>
     public static string Hour(DateTimeOffset t) => N(t.Hour % 12 == 0 ? 12 : t.Hour % 12) + (t.Hour < 12 ? "ص" : "م");
 
-    /// <summary>A song position («١:٢٤»; over an hour «١:٠١:٤٠»).</summary>
+    /// <summary>A song position («1:24»; over an hour «1:01:40»).</summary>
     public static string SongTime(TimeSpan t)
     {
         long s = Math.Max(0, (long)t.TotalSeconds);
-        return s >= 3600 ? $"{N(s / 3600)}:{N(s / 60 % 60).PadLeft(2, '٠')}:{N(s % 60).PadLeft(2, '٠')}" : $"{N(s / 60)}:{N(s % 60).PadLeft(2, '٠')}";
+        return s >= 3600 ? $"{N(s / 3600)}:{N(s / 60 % 60).PadLeft(2, '0')}:{N(s % 60).PadLeft(2, '0')}" : $"{N(s / 60)}:{N(s % 60).PadLeft(2, '0')}";
     }
 
     public static string Shelf(int n) => n switch
@@ -97,7 +97,7 @@ public static class ActivityText
         _ => "الهوا مو نضيف اليوم، خفّف الطلعات.",
     };
 
-    /// <summary>The card's line under an alert («لحد ٦٥ كم/س، سكّر الشبابيك»).</summary>
+    /// <summary>The card's line under an alert («لحد 65 كم/س، سكّر الشبابيك»).</summary>
     public static string AlertDetail(WeatherAlert a, Forecast f) => a switch
     {
         WeatherAlert.Wind => $"لحد {N((long)Math.Round(f.Hours.Take(3).Max(h => h.Gusts)))} كم/س، سكّر الشبابيك",
@@ -123,7 +123,7 @@ public static class ActivityText
 
     public static string Degrees(double c) => (c < 0 ? "-" : "") + N((long)Math.Abs(Math.Round(c))) + "°";
 
-    /// <summary>The resting tag «٢٤° صحو».</summary>
+    /// <summary>The resting tag «24° صحو».</summary>
     public static string WeatherToday(Forecast f) => $"{Degrees(f.TempNow)} {Sky(f.CodeNow)}".Trim();
 
     public static string WeatherCityLabel(WeatherPlace p) => p.FromPrayer ? $"نفس مدينة الصلاة: {p.Label}" : p.Label;
@@ -135,7 +135,7 @@ public static class ActivityText
         ActivityKind.ClaudeDone => count == 1 ? "Claude خلّص المهمة" : $"Claude خلّص {N(count)} مهمات",
         ActivityKind.CopyDone => "خلص النسخ",
         ActivityKind.WeatherAlert => "تحذير طقس",
-        ActivityKind.Charging => "الشحن صار ١٠٠٪",
+        ActivityKind.Charging => "الشحن صار 100٪",
         ActivityKind.BatteryLow => "البطارية ضعفت",
         ActivityKind.Screenshot => count == 1 ? "لقطة جديدة" : $"{N(count)} لقطات جديدة",
         ActivityKind.ClaudeAsk => "Claude سألك",

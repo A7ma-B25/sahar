@@ -4,7 +4,7 @@
 // Its words live in strings/mind-memory.js; the shared parts in mind-ui.js; its own rules in css/mind-memory.css.
 import { h, title, sub, section, group, row, segmented, switchRow, note, pri, ghost, dng, select } from '../controls.js';
 import { chip, chips, meta, hand, HAND } from '../mind-ui.js';
-import { toArabicIndic } from '../digits.js';
+import { shown } from '../digits.js';
 import { t, getLang } from '../i18n.js';
 import '../strings/mind-memory.js';
 
@@ -22,7 +22,7 @@ export function leave() {
   state.examples = null;
 }
 
-const num = (s) => (getLang() === 'ar' ? toArabicIndic(String(s)) : String(s));
+const num = (s) => (getLang() === 'ar' ? shown(String(s)) : String(s));
 
 export async function render({ S, tx, set, ask, render: rerender }) {
   const r = await ask('mind-profile');
@@ -40,14 +40,14 @@ export async function render({ S, tx, set, ask, render: rerender }) {
     for (const s of item.sources) n[s.kind] = (n[s.kind] || 0) + 1;
     return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || 'chats';
   }
-  /** «من حكينا · ٣ مرات هالأسبوع» (proposed). */
+  /** «من حكينا · 3 مرات هالأسبوع» (proposed). */
   function howOften(item) {
     const n = item.sources.length;
     const times = n === 1 ? tx('youOnce') : n === 2 ? tx('youTwice') : tx('youTimes', { n: num(n) });
     const week = n > 1 && item.sources.every((s) => Date.now() - new Date(s.at).getTime() <= WEEK);
     return `${kindText(mainKind(item))} · ${times}${week ? ' ' + tx('youThisWeek') : ''}`;
   }
-  /** «من حكينا · ٢ تشرين التاني» (confirmed). */
+  /** «من حكينا · 2 تشرين التاني» (confirmed). */
   function when(item) {
     const last = item.sources.length ? item.sources[item.sources.length - 1].at : item.createdAt;
     return `${kindText(mainKind(item))} · ${date(last)}`;

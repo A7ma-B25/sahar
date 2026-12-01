@@ -15,7 +15,7 @@ public static class SettingsPatch
     public const string BadValue = "bad-value";
     public const string NeedsCity = "needs-city";
 
-    /// <summary>The prayer reminder's choices on the page (٥ / ١٠ / ١٥ / ٢٠).</summary>
+    /// <summary>The prayer reminder's choices on the page (5 / 10 / 15 / 20).</summary>
     public static IReadOnlyList<int> ReminderMinutes { get; } = [5, 10, 15, 20];
 
     public static IReadOnlyList<string> Keys { get; } =

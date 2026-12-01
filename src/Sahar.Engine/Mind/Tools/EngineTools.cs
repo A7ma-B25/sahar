@@ -28,7 +28,7 @@ internal interface IEngineTool : ITool
 /// weather, Claude Code and shelf sources). Null members = not announced.</summary>
 internal interface IActivityTools
 {
-    /// <summary>A short weather summary («٢٢° غيم، مطر بعد ساعة»), or null when the weather is off.</summary>
+    /// <summary>A short weather summary («22° غيم، مطر بعد ساعة»), or null when the weather is off.</summary>
     string? WeatherNow();
     /// <summary>Claude Code sessions: working, waiting, done today (counts only; never a prompt's content).</summary>
     (int Working, int Waiting, int DoneToday)? ClaudeStatus();
@@ -146,7 +146,7 @@ internal sealed class EngineTools
             if (_m.Prayer.Next() is not { } p) return ToolOutcome.Fail("unavailable", "ما بعرف مدينتك لسا. خبّرني ياها.");
             int minutes = (int)Math.Ceiling(p.Left.TotalMinutes);
             var data = $$"""{"prayer":"{{p.Prayer.ToString().ToLowerInvariant()}}","inMinutes":{{minutes}}}""";
-            return new ToolOutcome(true, Digits.ToArabicIndic($"{PrayerNames.Arabic(p.Prayer)} بعد {PrayerText.Duration(p.Left)}"), data);
+            return new ToolOutcome(true, Digits.Shown($"{PrayerNames.Arabic(p.Prayer)} بعد {PrayerText.Duration(p.Left)}"), data);
         });
         Add("prayer.open", c => { _m.Menu.Close(); _m.Prayer.Open(); return Ok(c); });
         Add("music.now", c => new ToolOutcome(true, _m.Media.MusicPlaying ? "في شي عم يشتغل" : MusicTool.NothingPlaying,
@@ -200,7 +200,7 @@ internal sealed class EngineTools
             Add("weather.now", c => acts.WeatherNow() is { } w ? new ToolOutcome(true, w, JsonSerializer.Serialize(w, EngineToolsJson.Default.String))
                 : ToolOutcome.Fail("unavailable", "الطقس مطفى."));
             Add("claude.status", c => acts.ClaudeStatus() is { } s
-                ? new ToolOutcome(true, Digits.ToArabicIndic($"Claude: {s.Working} شغّال، {s.Waiting} ناطر"),
+                ? new ToolOutcome(true, Digits.Shown($"Claude: {s.Working} شغّال، {s.Waiting} ناطر"),
                     FormattableString.Invariant($$"""{"working":{{s.Working}},"waiting":{{s.Waiting}},"doneToday":{{s.DoneToday}}}"""))
                 : ToolOutcome.Fail("unavailable", ToolTemplates.Unavailable));
             if (acts.HasShelf)

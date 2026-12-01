@@ -101,7 +101,7 @@ internal sealed class QuranTool : IDisposable
         {
             Kind = "list", Name = "surah", Title = Address.ToYou("شو بدك تسمع؟"), Sub = "بصوت " + Q.ReciterName(reciter), SubAction = "reciter",
             Search = Address.ToYou("دوّر على سورة أو رقمها"), EnterHint = Address.ToYou("Enter لتشغّلها"), Rows = rows,
-            None = new PickBox("ما لقيت سورة بهالاسم", Address.ToYou("جرّب رقمها، مثلاً ٢٥، أو أول حرفين منها."), "book"),
+            None = new PickBox("ما لقيت سورة بهالاسم", Address.ToYou("جرّب رقمها، مثلاً 25، أو أول حرفين منها."), "book"),
             Now = Playing ? (Address.ToYou("عم تسمع ") + Q.SurahName(Surah), Q.ReciterName(reciter), "وقّف") : null, NowPaused = State == "paused",
         };
     }
@@ -280,11 +280,11 @@ internal sealed class QuranTool : IDisposable
 
     private Func<IRecitation>? _make;
 
-    /// <summary>SEAM with the look stream's surah picker: its resume row's meta for a surah («وقفت عند ١٢:٠٤»), or null.
+    /// <summary>SEAM with the look stream's surah picker: its resume row's meta for a surah («وقفت عند 12:04»), or null.
     /// (If feat/0.16-look declares this property too, keep one declaration.)</summary>
     public Func<int, string?> ResumeMeta { get; set; } = _ => null;
 
-    /// <summary>«وقفت عند ١٢:٠٤» when a place is kept for this surah with the chosen reciter.</summary>
+    /// <summary>«وقفت عند 12:04» when a place is kept for this surah with the chosen reciter.</summary>
     public string? ResumeLine(int surah) => QuranBar.ResumeLine(_get().QuranResume, surah, Valid(_get().QuranReciter));
 
     /// <summary>Review I6: the place «كمّل» goes to, while the stream could not seek yet (it opened unable to). Until it

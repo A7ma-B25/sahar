@@ -4,7 +4,7 @@
 // follows the approved settings pages (title, sub, cards, groups of rows) on the Porcelain tokens. Text via textContent.
 import { h, title, sub, section, group, note, segmented, ghost, newId } from '../controls.js';
 import { card, chip, chips, bar, meta } from '../mind-ui.js';
-import { toArabicIndic } from '../digits.js';
+import { shown } from '../digits.js';
 import { getLang } from '../i18n.js';
 import '../strings/heart.js';
 
@@ -16,7 +16,7 @@ const state = { status: null, statusKind: '' };
 export function away() { state.status = null; }
 
 const key = (w) => String(w).replace(/[.-]/g, '_');
-const num = (s) => (getLang() === 'ar' ? toArabicIndic(String(s)) : String(s));
+const num = (s) => (getLang() === 'ar' ? shown(String(s)) : String(s));
 const pct = (v) => Math.round(Math.max(0, Math.min(1, Number(v) || 0)) * 100);
 
 /** A word of the page for an id, or the id itself (a name the page does not know yet stays readable). */

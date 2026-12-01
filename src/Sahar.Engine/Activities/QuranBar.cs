@@ -20,7 +20,7 @@ namespace Sahar.Engine.Activities;
 
 /// <summary>
 /// The Quran on her tag, and the bar it grows into (0.16 Task 8; spec §10.3; boards V15Quran / V15QuranDark; owner
-/// ruling 7). While a recitation is on, the tag reads «الكهف ١٢:٠٤»; a click on it (or Space on the open bar's keys)
+/// ruling 7). While a recitation is on, the tag reads «الكهف 12:04»; a click on it (or Space on the open bar's keys)
 /// opens the bar under her on the same thread: 340 wide, radius 20, the menu colour and the card shadow, popping in
 /// (220 ms) and fading out (150 ms; reduced motion: none). Row 1 the book, the surah and the reciter (+ «واقفة» /
 /// «عم تفتح…»), × stops and closes; row 2 the times and a track that fills from the right; row 3, right to left: the
@@ -92,7 +92,7 @@ internal sealed class QuranBar : IDisposable
             Deactivated = () => Safe(Close),
             RawKey = (vk, ctrl) => Run(() => Key(vk, ctrl)),
         };
-        // The tag: «الكهف ١٢:٠٤» once a second while a recitation is on.
+        // The tag: «الكهف 12:04» once a second while a recitation is on.
         _tagTick = ui.CreateTimer();
         _tagTick.Interval = TimeSpan.FromSeconds(1);
         _tagTick.Tick += (_, _) => Safe(Tag);
@@ -102,7 +102,7 @@ internal sealed class QuranBar : IDisposable
         quran.Changed += () => Safe(Changed);
         quran.PlayingChanged += _ => Safe(Changed);
         hub.TagClicked += a => Safe(() => { if (a.Kind == ActivityKind.Quran) Open(); });
-        // The look stream's surah picker shows «وقفت عند ١٢:٠٤» on its resume row; the place is kept here.
+        // The look stream's surah picker shows «وقفت عند 12:04» on its resume row; the place is kept here.
         quran.ResumeMeta = quran.ResumeLine;
     }
 
@@ -440,7 +440,7 @@ internal sealed class QuranBar : IDisposable
             bool ten = b is BarButton.Back10 or BarButton.Forward10;
             if (!ten) { Icon(dc, icon, r, 20, B(t.Ink, a)); continue; }
             Icon(dc, icon, new RectF(r.X, r.Y + 4.5f, r.Width, 20), 20, B(t.Ink, a));
-            dc.TextLayout("١٠", 12, 400, D(new RectF(r.X, r.Y + 23.5f, r.Width, 13)), B(t.Text2, a), TextAlign.Centre, true);
+            dc.TextLayout("10", 12, 400, D(new RectF(r.X, r.Y + 23.5f, r.Width, 13)), B(t.Text2, a), TextAlign.Centre, true);
         }
         var play = buttons[BarButton.Toggle];
         float pa = Rules.Enabled(BarButton.Toggle, v) ? 1 : 0.38f;

@@ -62,6 +62,6 @@ public sealed class ChatCommandsTimerUnitsTests
 
     [Fact]
     public void Reply_SaysSeconds() =>
-        Assert.Equal("تمام! شغّلت مؤقت ٥ ثواني.", Sahar.Core.Chat.ChatReply.For(Sahar.Core.Chat.ChatCommands.Parse("شغلي المؤقت 5 ثواني"),
+        Assert.Equal("تمام! شغّلت مؤقت 5 ثواني.", Sahar.Core.Chat.ChatReply.For(Sahar.Core.Chat.ChatCommands.Parse("شغلي المؤقت 5 ثواني"),
             new Sahar.Core.Chat.ChatContext(null, 0), Sahar.Core.Settings.Gender.Male));
 }

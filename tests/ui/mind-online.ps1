@@ -63,7 +63,7 @@ function Stage-MindOnline {
             SType '#on-key-openrouter' 'good-openrouter'
             SClick '#on-save-openrouter'
             Wait-Until { (SText '#on-result-openrouter') -eq 'يشتغل ✓' } 20000 "the openrouter key test: $(SText '#on-result-openrouter')"
-            Wait-Until { (SText '#on-quota-openrouter') -match 'اليوم: ٣ من ٥٠' } 8000 "openrouter's counter: $(SText '#on-quota-openrouter')"
+            Wait-Until { (SText '#on-quota-openrouter') -match 'اليوم: 3 من 50' } 8000 "openrouter's counter: $(SText '#on-quota-openrouter')"
             foreach ($theme in 'light', 'dark') {
                 SOk 'emulate' ('{"theme":"' + $theme + '"}')
                 Start-Sleep -Milliseconds 600

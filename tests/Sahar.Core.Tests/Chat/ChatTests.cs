@@ -121,8 +121,8 @@ public class ChatTests
     [Fact]
     public void Replies()
     {
-        Assert.Equal("تمام! شغّلت مؤقت ٥ دقيقة.", Reply("مؤقت 5"));
-        Assert.Equal("بقدر شغّل مؤقت من ثانية لـ ٦٠٠ دقيقة.", Reply("مؤقت 601"));
+        Assert.Equal("تمام! شغّلت مؤقت 5 دقيقة.", Reply("مؤقت 5"));
+        Assert.Equal("بقدر شغّل مؤقت من ثانية لـ 600 دقيقة.", Reply("مؤقت 601"));
         Assert.Equal("حفظتها.", Reply("ملاحظة خبز"));
         Assert.Equal("اكتبلي ياها هون.", Reply("ملاحظة"));
         Assert.Equal("ماشي، رح اسكت…", Reply("اسكتي"));
@@ -133,8 +133,8 @@ public class ChatTests
         Assert.Equal("هيك؟", Reply("تمطّي"));
         Assert.Equal("هيك؟", Reply("ارقصي"));
         Assert.Equal("هيك؟", Reply("نطّي"));
-        Assert.Equal("العصر بعد ٤٢ دقيقة", Reply("الصلاة", new ChatContext((Sahar.Core.Prayer.Prayer.Asr, TimeSpan.FromMinutes(42)), 0)));
-        Assert.Equal("الضهر بعد ساعة و٥ دقايق", Reply("الصلاة", new ChatContext((Sahar.Core.Prayer.Prayer.Dhuhr, TimeSpan.FromMinutes(65)), 0)));
+        Assert.Equal("العصر بعد 42 دقيقة", Reply("الصلاة", new ChatContext((Sahar.Core.Prayer.Prayer.Asr, TimeSpan.FromMinutes(42)), 0)));
+        Assert.Equal("الضهر بعد ساعة و5 دقايق", Reply("الصلاة", new ChatContext((Sahar.Core.Prayer.Prayer.Dhuhr, TimeSpan.FromMinutes(65)), 0)));
         Assert.Equal("ما بعرف مدينتك لسا. خبّرني ياها.", Reply("الصلاة"));
         Assert.Equal("ما بعرف مدينتك لسا. خبّريني ياها.", Reply("الصلاة", to: Gender.Female));
         Assert.Equal("منيحة! وإنت كيفك؟", Reply("كيفك", new ChatContext(null, 0)));
@@ -149,7 +149,8 @@ public class ChatTests
     [Fact]
     public void Digits_RoundTrip()
     {
-        Assert.Equal("١٢:٠٥", Digits.ToArabicIndic("12:05"));
+        Assert.Equal("12:05", Digits.Shown("12:05"));
+        Assert.Equal("12:05", Digits.Shown("\u0661\u0662:\u0660\u0665"));
         Assert.Equal("25 و3", Digits.ToLatin("۲۵ و٣"));
     }
 

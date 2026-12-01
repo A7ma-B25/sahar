@@ -22,7 +22,7 @@ public static class ChatReply
     private static string Line(ChatCommand c, ChatContext ctx) => c.Kind switch
     {
         ChatKind.Empty => "",
-        ChatKind.Timer when c.OutOfRange || TimerLength(c) is null => "بقدر شغّل مؤقت من ثانية لـ ٦٠٠ دقيقة.",
+        ChatKind.Timer when c.OutOfRange || TimerLength(c) is null => "بقدر شغّل مؤقت من ثانية لـ 600 دقيقة.",
         ChatKind.Timer => $"تمام! شغّلت مؤقت {Sahar.Core.Tools.TimerInput.Words(TimerLength(c)!.Value)}.",
         ChatKind.TimerStop when ctx.TimerRunning => "وقّفت المؤقت.",
         ChatKind.TimerStop => "ما في مؤقت شغّال.",
@@ -32,7 +32,7 @@ public static class ChatReply
         ChatKind.Sleep => "تصبح على خير",
         ChatKind.Play or ChatKind.Game => "يلا!",
         ChatKind.Move => "هيك؟",
-        ChatKind.Prayer when ctx.NextPrayer is { } p => Digits.ToArabicIndic($"{PrayerNames.Arabic(p.Prayer)} بعد {PrayerText.Duration(p.Left)}"),
+        ChatKind.Prayer when ctx.NextPrayer is { } p => Digits.Shown($"{PrayerNames.Arabic(p.Prayer)} بعد {PrayerText.Duration(p.Left)}"),
         ChatKind.Prayer => "ما بعرف مدينتك لسا. خبّرني ياها.",
         ChatKind.ScreenLook => "خليني شوف… 👀",   // 0.24: her real answer comes once she looked
         ChatKind.Greeting => Greetings[((ctx.Turn % Greetings.Length) + Greetings.Length) % Greetings.Length],

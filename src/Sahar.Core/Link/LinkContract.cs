@@ -205,7 +205,7 @@ public static class LinkWords
     public const string Busy = "عم ينحكى معي هلق، جرّب بعد شوي";
     public const string Asking = "في سؤال عم يستنى جوابو منو، ما بكبس شي هلق";
     public const string NoCapture = "التصوير مسكّر من الخصوصية";
-    public const string TooSoon = "شوي شوي، جرّب كمان ٣ ثواني";
+    public const string TooSoon = "شوي شوي، جرّب كمان 3 ثواني";
     public const string HisOnly = "هالشي إلو هو، مو للتجربة";
     public const string Done = "تمام";
     public const string Tooltip = "Claude متصل بسحر";

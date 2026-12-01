@@ -3,7 +3,7 @@
 // (a Hugging Face link or name, or a local .gguf), and his models with their benchmark and the «حكي بس» badge.
 import { h, title, sub, section, group, note, ghost, pri, input } from '../controls.js';
 import { getLang } from '../i18n.js';
-import { toArabicIndic } from '../digits.js';
+import { shown } from '../digits.js';
 import { HAND, chip, chips, card, meta, item, bar, stats, iconBox } from '../mind-ui.js';
 import '../strings/mind-runtime.js';
 import { startPoll, stopPoll } from '../poll.js';
@@ -16,7 +16,7 @@ export function leave() {
   stopPoll('models');
 }
 
-const num = (n) => (getLang() === 'ar' ? toArabicIndic(String(n)).replace('.', '٫') : String(n));
+const num = (n) => (getLang() === 'ar' ? shown(String(n)).replace('.', '٫') : String(n));
 const gb = (bytes) => num(Math.round(bytes / 1e7) / 100);
 const ROLE = { default: ['roleDefault', 'recDefault'], challenger: ['roleChallenger', 'recChallenger'], light: ['roleLight', 'recLight'],
   gpu8: ['roleGpu8', 'recGpu8'], 'light-challenger': ['roleLightChallenger', 'recLightChallenger'], big: ['roleBig', 'recBig'] };

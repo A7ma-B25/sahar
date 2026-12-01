@@ -5,7 +5,7 @@
 // Text via textContent only; ids/paths/links left-to-right.
 import { h, title, sub, section, note, ghost, pri, dng, segmented, switchRow, select } from '../controls.js';
 import { getLang } from '../i18n.js';
-import { toArabicIndic } from '../digits.js';
+import { shown } from '../digits.js';
 import { card, chip } from '../mind-ui.js';
 import '../strings/mind-tools.js';
 import { startPoll, stopPoll } from '../poll.js';
@@ -17,7 +17,7 @@ export function leave() {
   stopPoll('tools');
 }
 
-const num = (n) => (getLang() === 'ar' ? toArabicIndic(String(n)) : String(n));
+const num = (n) => (getLang() === 'ar' ? shown(String(n)) : String(n));
 const STATE = { ok: 'tlStateOk', paused: 'tlStatePaused', 'exe-changed': 'tlStatePaused', oauth: 'tlStateOauth', missing: 'tlStateMissing',
   error: 'tlStateError', offline: 'tlStateError', timeout: 'tlStateError', unknown: 'tlStateUnknown' };
 const RESULT = { added: 'tlResultAdded', listed: 'tlResultListed', 'bad-url': 'tlResultBadUrl', 'bad-exe': 'tlResultBadExe', 'bad-name': 'tlResultBadName',

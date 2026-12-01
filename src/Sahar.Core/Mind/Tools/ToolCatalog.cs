@@ -44,7 +44,7 @@ public static class ToolCatalog
 
     public static IReadOnlyList<ToolSpec> Core { get; } =
     [
-        new("timer.start", "شغّلي مؤقت: بالدقايق (minutes) أو بالثواني (seconds) أو الاتنين؛ الساعة = ٦٠ دقيقة",
+        new("timer.start", "شغّلي مؤقت: بالدقايق (minutes) أو بالثواني (seconds) أو الاتنين؛ الساعة = 60 دقيقة",
             [Int("minutes", 0, 600, false), Int("seconds", 0, 3600, false), Str("label", 40, false)], ActionClass.A, Undoable: true),
         new("timer.cancel", "وقّفي المؤقت", [], ActionClass.A),
         new("reminder.set", "ذكّريه بشي: بعد كم دقيقة أو بساعة محددة", [Int("inMinutes", 1, 1440, false), new("at", ArgType.Time, false), Str("text", 80)],
@@ -53,7 +53,7 @@ public static class ToolCatalog
         new("note.open", "افتحي الملاحظات", [], ActionClass.A),
         new("hush.on", "اسكتي (بلا تعليقات) لمدة أو لحد ما يقلّك", [Int("minutes", 1, 600, false)], ActionClass.A, Undoable: true),
         new("hush.off", "رجعي احكي", [], ActionClass.A),
-        new("sleep.hide", "اختفي شوي (افتراضي ٦٠ دقيقة)", [Int("minutes", 5, 240, false)], ActionClass.A, Undoable: true),
+        new("sleep.hide", "اختفي شوي (افتراضي 60 دقيقة)", [Int("minutes", 5, 240, false)], ActionClass.A, Undoable: true),
         new("game.start", "لعبة معه هو (هو بيلعب بالماوس): chase=الحقني (هو بيلحقك بالماوس)، hide=الغميضة، ball=الطابة، stars=لقط النجوم. مو للفراشة ولا للقمر: هدول move.play",
             [En("game", true, "chase", "hide", "ball", "stars")], ActionClass.A),
         new("games.open", "افتحي قائمة الألعاب", [], ActionClass.A),

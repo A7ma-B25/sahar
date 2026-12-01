@@ -3,7 +3,7 @@
 // (their size, «امسح التسجيلات» — the audio only) and her hearing file. Text via textContent only.
 import { h, title, sub, section, radioRow, note, group, switchRow, select, ghost, dng, kbd } from '../controls.js';
 import { getLang } from '../i18n.js';
-import { toArabicIndic } from '../digits.js';
+import { shown } from '../digits.js';
 import { fromKeyEvent } from '../shortcut-recorder.js';
 import { startPoll, stopPoll } from '../poll.js';
 import '../strings/voice.js';
@@ -22,7 +22,7 @@ export function leave() {
   recorder = null;
 }
 
-const num = (s) => (getLang() === 'ar' ? toArabicIndic(String(s)) : String(s));
+const num = (s) => (getLang() === 'ar' ? shown(String(s)) : String(s));
 
 /** Bytes in his words (KB / MB / GB). */
 export function size(bytes) {

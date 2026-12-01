@@ -7,11 +7,11 @@ namespace Sahar.Core.Tests.Mind.Runtime;
 public sealed class RuntimeTextTests
 {
     [Fact]
-    public void Gb_ArabicDigitsAndSeparator() => Assert.Equal("٤٫٩٨", RuntimeText.Gb(4_977_171_584));
+    public void Gb_LatinDigitsAndArabicSeparator() => Assert.Equal("4٫98", RuntimeText.Gb(4_977_171_584));
 
     [Fact]
     public void Ask_SaysTheSize_AndOffline() =>
-        Assert.Equal("صار فيني فكّر وإحكي معك من جوّا جهازك، بلا نت وبلا ما يطلع شي لبرّا. بدي نزّل عقلي: حجمه تقريباً ٤٫٩٨ غيغا. بنزّله هلق؟",
+        Assert.Equal("صار فيني فكّر وإحكي معك من جوّا جهازك، بلا نت وبلا ما يطلع شي لبرّا. بدي نزّل عقلي: حجمه تقريباً 4٫98 غيغا. بنزّله هلق؟",
             RuntimeText.Ask(4_977_171_584));
 
     [Fact]
@@ -35,16 +35,16 @@ public sealed class RuntimeTextTests
     public void Milestone_SaidOnce() => Assert.Null(RuntimeText.Milestone(30, 100, lastSaid: 25));
 
     [Fact]
-    public void NoDisk_SaysHowMuch() => Assert.Equal("ما في مكان كفاية عالجهاز: لازمني كمان ١٫٦١ غيغا.", RuntimeText.NoDisk(1_610_612_736));
+    public void NoDisk_SaysHowMuch() => Assert.Equal("ما في مكان كفاية عالجهاز: لازمني كمان 1٫61 غيغا.", RuntimeText.NoDisk(1_610_612_736));
 
     [Fact]
-    public void Lines_NoLatinDigits() =>
-        Assert.All(new[] { RuntimeText.Ask(3_106_738_272), RuntimeText.Progress(50), RuntimeText.NoDisk(5L << 30) }, l => Assert.DoesNotMatch("[0-9]", l));
+    public void Lines_NoIndicDigits() =>
+        Assert.All(new[] { RuntimeText.Ask(3_106_738_272), RuntimeText.Progress(50), RuntimeText.NoDisk(5L << 30) }, l => Assert.DoesNotMatch("[\u0660-\u0669]", l));
 }
 
 public sealed class RetryingTextTests
 {
     [Fact]
     public void Retrying_SaysHowFar_AndThatItGoesOnByItself() =>
-        Assert.Equal("نزّلت ٤٢٪ من عقلي — النت وقف شوي، وبكمّل لحالي.", RuntimeText.Retrying(2_100_000_000, 4_977_171_584));
+        Assert.Equal("نزّلت 42٪ من عقلي — النت وقف شوي، وبكمّل لحالي.", RuntimeText.Retrying(2_100_000_000, 4_977_171_584));
 }

@@ -326,9 +326,9 @@ public static class HideSeekText
         _ => "برد… بعيد كتير",
     };
 
-    /// <summary>«لقيتني! بـ ١٢ ثانية» (a find under a second is still one).</summary>
+    /// <summary>«لقيتني! بـ 12 ثانية» (a find under a second is still one).</summary>
     public static string Found(double seconds) =>
-        $"لقيتني! بـ {Digits.ToArabicIndic(Math.Max(1, (int)Math.Round(seconds)).ToString(System.Globalization.CultureInfo.InvariantCulture))} ثانية";
+        $"لقيتني! بـ {Digits.Shown(Math.Max(1, (int)Math.Round(seconds)).ToString(System.Globalization.CultureInfo.InvariantCulture))} ثانية";
 
     /// <summary>The one-line result after three rounds, with «منعيدها؟».</summary>
     public static string End(int found) => found switch
@@ -339,6 +339,6 @@ public static class HideSeekText
         _ => "لقيتني بالتلاتة! منعيدها؟",
     };
 
-    /// <summary>The countdown disc's digit: «٣», «٢», «١».</summary>
-    public static string Count(int n) => Digits.ToArabicIndic(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    /// <summary>The countdown disc's digit: «3», «2», «1».</summary>
+    public static string Count(int n) => Digits.Shown(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
 }

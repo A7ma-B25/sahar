@@ -75,7 +75,7 @@ test('online page: a provider is one header — order, name, key chip, named up/
   for (const [i, r] of rows.entries()) {
     const head = all([r]).find((e) => has(e, 'on-head'));
     const [n, title, move] = head.children;
-    assert.ok(has(n, 'on-num') && n.textContent === '١٢٣'[i], 'the order badge leads the header');
+    assert.ok(has(n, 'on-num') && n.textContent === '123'[i], 'the order badge leads the header');
     assert.ok(has(title, 'on-title'));
     assert.ok(all([title]).some((e) => e.id === `on-keystate-${r.attrs['data-provider']}` && has(e, 'm-chip')), 'the key state is a chip beside the name');
     assert.ok(has(move, 'on-move'));

@@ -1,7 +1,7 @@
 // الصلاة (plan 0.10c Task 7; mockup PSettingsSoul, page «الصلاة»): today's five times (worked out on the PC), the next
 // one with a countdown, the city (searched through her) or Windows location, the method, Asr, and the reminder.
 import { h, title, sub, section, group, row, segmented, switchRow, input, select, note, newId } from '../controls.js';
-import { cells, toArabicIndic } from '../digits.js';
+import { cells, shown } from '../digits.js';
 import { getLang } from '../i18n.js';
 
 const ORDER = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
@@ -14,7 +14,7 @@ export function leave() {
   tick = 0;
 }
 
-const num = (s) => (getLang() === 'ar' ? toArabicIndic(s) : s);
+const num = (s) => (getLang() === 'ar' ? shown(s) : s);
 
 /** 14:41 → 2:41 (12-hour, as the mockup). */
 function clock(at) {

@@ -2,21 +2,28 @@ using System.Text;
 
 namespace Sahar.Core.Text;
 
-/// <summary>Digits in her text: Arabic-Indic for what she shows (as in the mockups), Latin for parsing what you type.</summary>
+/// <summary>Digits in her text (0.26.1, #6): Western 0-9 everywhere he reads; Arabic-Indic / Persian digits only ever come IN.</summary>
 public static class Digits
 {
-    /// <summary>0–9 → ٠–٩.</summary>
-    public static string ToArabicIndic(string s)
+    /// <summary>
+    /// What he reads: any Arabic-Indic (U+0660-0669) or Persian (U+06F0-06F9) digit becomes 0-9; everything else stays.
+    /// Her own strings are written in Latin digits already; this is the net under text that may carry the others
+    /// (a model's reply, a title, a typed value).
+    /// </summary>
+    public static string Shown(string s)
     {
         var b = new StringBuilder(s.Length);
-        foreach (var ch in s) b.Append(ch is >= '0' and <= '9' ? (char)('٠' + (ch - '0')) : ch);
+        foreach (var ch in s)
+            b.Append(ch switch
+            {
+                >= '\u0660' and <= '\u0669' => (char)('0' + (ch - '\u0660')),
+                >= '\u06F0' and <= '\u06F9' => (char)('0' + (ch - '\u06F0')),
+                _ => ch,
+            });
         return b.ToString();
     }
 
-    /// <summary>
-    /// 0.17 review I4: her chat words in Arabic digits, except where digits are not prose — inside `code` and ``` fences,
-    /// in links (http…, www.…), and in a word that mixes Latin letters and digits (v1.2.3, gpt-4o, range(10)).
-    /// </summary>
+    /// <summary>Her chat words as he reads them: Latin digits (a model may write the others), code and links untouched.</summary>
     public static string ForChat(string s)
     {
         var b = new StringBuilder(s.Length);
@@ -37,36 +44,19 @@ public static class Digits
                 if (end > 0) { b.Append(s, i, end + 1 - i); i = end + 1; continue; }
             }
             if (char.IsWhiteSpace(s[i])) { b.Append(s[i++]); continue; }
-            // one word (to the next space or backtick)
             int w = i;
             while (w < s.Length && !char.IsWhiteSpace(s[w]) && s[w] != '`') w++;
             var word = s[i..w];
-            bool keep = word.StartsWith("http", StringComparison.OrdinalIgnoreCase) || word.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
-                || word.Any(char.IsAsciiLetter);
-            b.Append(keep ? word : ToArabicIndic(word));
+            bool keep = word.StartsWith("http", StringComparison.OrdinalIgnoreCase) || word.StartsWith("www.", StringComparison.OrdinalIgnoreCase);
+            b.Append(keep ? word : Shown(word));
             i = w;
         }
         return b.ToString();
     }
 
-    /// <summary>Arabic-Indic (٠–٩) and Persian (۰–۹) digits → 0–9.</summary>
-    public static string ToLatin(string s)
-    {
-        var b = new StringBuilder(s.Length);
-        foreach (var ch in s)
-            b.Append(ch switch
-            {
-                >= '٠' and <= '٩' => (char)('0' + (ch - '٠')),
-                >= '۰' and <= '۹' => (char)('0' + (ch - '۰')),
-                _ => ch,
-            });
-        return b.ToString();
-    }
+    /// <summary>Arabic-Indic and Persian digits → 0-9 (for what he types; same mapping as <see cref="Shown"/>).</summary>
+    public static string ToLatin(string s) => Shown(s);
 
-    /// <summary>A number as she shows it: Latin digits in English, Arabic-Indic otherwise.</summary>
-    public static string Format(long n, Settings.UiLanguage language)
-    {
-        var s = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return language == Settings.UiLanguage.English ? s : ToArabicIndic(s);
-    }
+    /// <summary>A number as she shows it: Latin digits in every language.</summary>
+    public static string Format(long n, Settings.UiLanguage language) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

@@ -5,7 +5,7 @@
 // textContent only.
 import { h, title, sub, section, group, note, row, select } from '../controls.js';
 import { card, chip, chips, meta } from '../mind-ui.js';
-import { toArabicIndic } from '../digits.js';
+import { shown } from '../digits.js';
 import { getLang } from '../i18n.js';
 import '../strings/life.js';
 
@@ -13,9 +13,9 @@ const state = { day: null };   // the day on screen survives a re-render (a budg
 
 export function away() { state.day = null; }
 
-const num = (s) => (getLang() === 'ar' ? toArabicIndic(String(s)) : String(s));
+const num = (s) => (getLang() === 'ar' ? shown(String(s)) : String(s));
 
-/** «فكّرت اليوم ٧ دقايق من ٢٠» — her thinking minutes today against his limit, in her words (also on «شو عملت اليوم»). */
+/** «فكّرت اليوم 7 دقايق من 20» — her thinking minutes today against his limit, in her words (also on «شو عملت اليوم»). */
 export function minutesLine(tx, usedSeconds, limitMinutes) {
   const y = Number(limitMinutes) || 0;
   if (y <= 0) return tx('lifeOff');
@@ -27,13 +27,13 @@ export function minutesLine(tx, usedSeconds, limitMinutes) {
   return tx(n <= 10 ? 'lifeUsedFew' : 'lifeUsedMany', vars);
 }
 
-/** The time as she lived it ("…T14:05:00+03:00" → «١٤:٠٥»): the wall clock written in the stamp, whatever the zone now. */
+/** The time as she lived it ("…T14:05:00+03:00" → «14:05»): the wall clock written in the stamp, whatever the zone now. */
 function timeOf(iso) {
   const m = /T(\d\d:\d\d)/.exec(String(iso || ''));
   return m ? num(m[1]) : '';
 }
 
-/** «الأربعاء ١٠ كانون الأول ٢٠٢٦» / "Wednesday 10 December 2026" for "2026-12-10". */
+/** «الأربعاء 10 كانون الأول 2026» / "Wednesday 10 December 2026" for "2026-12-10". */
 function dayName(day) {
   const [y, m, d] = String(day).split('-').map(Number);
   const date = new Date(Date.UTC(y, (m || 1) - 1, d || 1));

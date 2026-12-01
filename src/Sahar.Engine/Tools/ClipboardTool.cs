@@ -49,18 +49,18 @@ internal sealed class ClipboardTool(Panel panel, ClipboardSense sense, Func<Date
 
     private static string Line(ClipItem i) => i.Secret ? "••••••" : i.Kind switch
     {
-        ClipKind.Image => Sahar.Core.Text.Digits.ToArabicIndic($"صورة {i.Width}×{i.Height}"),
+        ClipKind.Image => Sahar.Core.Text.Digits.Shown($"صورة {i.Width}×{i.Height}"),
         _ => Short(i.Text),
     };
 
-    /// <summary>«هلق», «٣ د», «١ س», «مبارح», or the date.</summary>
+    /// <summary>«هلق», «3 د», «1 س», «مبارح», or the date.</summary>
     public static string Age(TimeSpan ago)
     {
         if (ago.TotalMinutes < 1) return "هلق";
-        if (ago.TotalHours < 1) return Sahar.Core.Text.Digits.ToArabicIndic($"{(int)ago.TotalMinutes} د");
-        if (ago.TotalDays < 1) return Sahar.Core.Text.Digits.ToArabicIndic($"{(int)ago.TotalHours} س");
+        if (ago.TotalHours < 1) return Sahar.Core.Text.Digits.Shown($"{(int)ago.TotalMinutes} د");
+        if (ago.TotalDays < 1) return Sahar.Core.Text.Digits.Shown($"{(int)ago.TotalHours} س");
         if (ago.TotalDays < 2) return "مبارح";
-        return Sahar.Core.Text.Digits.ToArabicIndic($"{(int)ago.TotalDays} يوم");
+        return Sahar.Core.Text.Digits.Shown($"{(int)ago.TotalDays} يوم");
     }
 
     private static string Short(string? t)

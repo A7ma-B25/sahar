@@ -352,7 +352,7 @@ internal sealed class GamePlayer : IDisposable
         Scene.Clip(null);
         Scene.CloseAsk();
         Hush?.Invoke();
-        // The cover pose, with no words: paws over her eyes, a blush, «٣ ٢ ١» over her head, the pips under her.
+        // The cover pose, with no words: paws over her eyes, a blush, «3 2 1» over her head, the pips under her.
         _v.SetFace(Eyes.Closed, Mouth.Smile, ExpressionPlayer.Fade);
         _v.BlushLayer.Container.Opacity = 1f;
         Scene.Paws(true);

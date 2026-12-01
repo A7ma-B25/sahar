@@ -55,7 +55,7 @@ internal sealed class Drawer
     {
         var l = at.ToLocalTime();
         int h = l.Hour % 12 == 0 ? 12 : l.Hour % 12;
-        return Sahar.Core.Text.Digits.ToArabicIndic($"{h}:{l.Minute:00}");
+        return Sahar.Core.Text.Digits.Shown($"{h}:{l.Minute:00}");
     }
 
     /// <param name="live">Every activity now (ActivityStack.All), plus her own running things (timer, quiet, Quran).</param>

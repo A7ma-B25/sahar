@@ -68,7 +68,7 @@ public static class ActionLogView
         return Encoding.UTF8.GetString(ms.ToArray());
     }
 
-    /// <summary>The header fact once a day: «عملت ٣ شغلات اليوم» (what she did, not what she asked or refused).</summary>
+    /// <summary>The header fact once a day: «عملت 3 شغلات اليوم» (what she did, not what she asked or refused).</summary>
     public static int DoneToday(IActionLog log, DateTimeOffset now) =>
         log.Day(DateOnly.FromDateTime(now.ToLocalTime().DateTime)).Count(e => e.Outcome is ActionOutcome.Done or ActionOutcome.AskedYes or ActionOutcome.Undone);
 

@@ -134,7 +134,7 @@ test('tools page shows the Groq terms line', async () => {
 
 test('tools page names the real check outcome', async () => {
   const { roots } = await draw({ servers: [], announced: [], media: { ...media, imageTest: 'http-503', groqKey: true, voiceTest: 'network' } });
-  assert.match(text(byId(roots, 'tl-image-result')), /٥٠٣/);
+  assert.match(text(byId(roots, 'tl-image-result')), /503/);
   assert.equal(text(byId(roots, 'tl-voice-result')), tx('tlCheckOffline'));
   const { roots: first } = await draw({ servers: [], announced: [], media: { ...media, groqKey: true } });
   assert.equal(text(byId(first, 'tl-image-result')), tx('tlCheckingAuto'), 'before her first check: she is trying by herself');

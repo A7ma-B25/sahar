@@ -389,7 +389,7 @@ internal sealed class ChatHub
     }
 
     private bool Arabic => _settings().Language != UiLanguage.English;
-    private string Num(string s) => Arabic ? D.ToArabicIndic(s) : s;
+    private string Num(string s) => Arabic ? D.Shown(s) : s;
 
     private string Clock(DateTimeOffset at, bool suffix)
     {

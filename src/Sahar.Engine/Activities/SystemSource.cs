@@ -72,7 +72,7 @@ internal sealed unsafe class SystemSource
         bool mute = muted != 0;
         if (_level is { } old && (old != level || _muted != mute))
         {
-            _hub.Moment(new Activity("volume", ActivityKind.Volume, ActivityText.Volume, mute ? "٠" : ActivityText.N(level), "speaker", mute ? 0 : level / 100f), Card);
+            _hub.Moment(new Activity("volume", ActivityKind.Volume, ActivityText.Volume, mute ? "0" : ActivityText.N(level), "speaker", mute ? 0 : level / 100f), Card);
         }
         _level = level;
         _muted = mute;

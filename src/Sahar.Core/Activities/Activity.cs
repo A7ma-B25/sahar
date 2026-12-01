@@ -5,7 +5,7 @@ public enum ActivityKind
 {
     ClaudeAsk, WeatherAlert, Screenshot, CopyDone, ClaudeDone, Back, BatteryLow, Charging, Volume, Copy, Timer, ClaudeWorking,
     Music, CameraMic, Shelf, MusicPaused, WeatherToday, ScreenTime,
-    /// <summary>0.16: a recitation (playing, paused or opening): «الكهف ١٢:٠٤»; a click grows it into the Quran bar.</summary>
+    /// <summary>0.16: a recitation (playing, paused or opening): «الكهف 12:04»; a click grows it into the Quran bar.</summary>
     Quran,
 }
 

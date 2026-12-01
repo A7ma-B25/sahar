@@ -980,7 +980,7 @@ internal sealed unsafe class App
         Sahar.Engine.Surfaces.PanelSpec DrawerSpec()
         {
             var own = new List<(string, string, string?)>();
-            if (timerTool.Remaining is { } left) own.Add(("مؤقت", "clock", Sahar.Core.Text.Digits.ToArabicIndic($"{(int)left.TotalMinutes}:{left.Seconds:00}")));
+            if (timerTool.Remaining is { } left) own.Add(("مؤقت", "clock", Sahar.Core.Text.Digits.Shown($"{(int)left.TotalMinutes}:{left.Seconds:00}")));
             if (dndTool.On) own.Add((Address.ToYou("ما بزعجك"), "moon", null));
             if (quran.Playing) own.Add((Sahar.Core.Quran.Quran.SurahName(quran.Surah), "book", null));
             return drawer.Spec(acts.Stack.All(DateTimeOffset.Now), own, shelfSource.Items);

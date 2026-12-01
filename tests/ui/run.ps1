@@ -2044,7 +2044,7 @@ function Stage-Menu {
         $t = Kv 'debug-timer'
         if ($t.running -ne 'true' -or [int]$t.remaining -lt 290 -or [int]$t.remaining -gt 300) { throw "timer: running=$($t.running) remaining=$($t.remaining)" }
         $m = Menu
-        if ((Text64 $m.line64) -ne 'تمام! شغّلت مؤقت ٥ دقيقة.') { throw "reply: $(Text64 $m.line64)" }
+        if ((Text64 $m.line64) -ne 'تمام! شغّلت مؤقت 5 دقيقة.') { throw "reply: $(Text64 $m.line64)" }
         if ($m.draft -ne '0') { throw "the field still holds $($m.draft) characters" }
         if ([int](Kv 'debug-soul').hops -ne $hops + 1) { throw 'she did not hop' }
         Start-Sleep -Milliseconds 300
@@ -2061,7 +2061,7 @@ function Stage-Menu {
         Chat-Type (-join ([char[]](0x0645, 0x0624, 0x0642, 0x062A, 0x0020, 0x0665, 0x0020, 0x062B, 0x0648, 0x0627, 0x0646, 0x064A)))   # مؤقت ٥ ثواني
         $t = Kv 'debug-timer'
         if ($t.running -ne 'true' -or [int]$t.remaining -gt 5) { throw "5 s timer: running=$($t.running) remaining=$($t.remaining)" }
-        if ((Text64 (Menu).line64) -ne 'تمام! شغّلت مؤقت ٥ ثواني.') { throw "reply: $(Text64 (Menu).line64)" }
+        if ((Text64 (Menu).line64) -ne 'تمام! شغّلت مؤقت 5 ثواني.') { throw "reply: $(Text64 (Menu).line64)" }
         Start-Sleep -Milliseconds 6500
         if ((Kv 'debug-timer').running -ne 'false') { throw 'the 5 s timer did not end' }
         $log = Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Raw -Encoding UTF8
@@ -3238,7 +3238,7 @@ function Stage-Games {
         $g = Game
         if ($g.state -ne 'found-1' -or $g.score -ne '1') { throw "not found: $($g.state) score $($g.score)" }
         $said = Text64 $g.said64
-        if ($said -notmatch '^لقيتني! بـ [١-٩][٠-٩]* ثانية$') { throw "found line: '$said'" }
+        if ($said -notmatch '^لقيتني! بـ [1-9][0-9]* ثانية$') { throw "found line: '$said'" }
         if ((Text64 (Kv 'debug-comment').text64) -ne $said) { throw "the bubble says '$(Text64 (Kv 'debug-comment').text64)'" }
         Start-Sleep -Milliseconds 250
         Screenshot 'game-hide-found.png' | Out-Null
@@ -4441,9 +4441,9 @@ function Stage-Settings {
         Wait-Until { [int](Js "document.querySelectorAll('#prayer-today .time-cell').length") -eq 5 } 3000 'the today card has no five cells'
         $cells = Js "[...document.querySelectorAll('#prayer-today .time-at')].map(e => e.textContent).join(' ')"
         Write-Host "    times: $cells"
-        if ($cells -notmatch '^[٠-٩:\s]+$') { throw "times are not Arabic-Indic: $cells" }
+        if ($cells -notmatch '^[0-9:\s]+$') { throw "times are not Western digits: $cells" }
         $next = SText '#prayer-next'
-        if ($next -notmatch 'بعد\s*[٠-٩]+:[٠-٩]+') { throw "next: $next" }
+        if ($next -notmatch 'بعد\s*[0-9]+:[0-9]+') { throw "next: $next" }
         if ((SText '#prayer-today .row .label') -ne 'الصلاة الجاية') { throw 'no «الصلاة الجاية» row' }
         SOk 'eval' ('{"code64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("(() => { const s = document.getElementById('prayer-method'); s.value = 'muslimWorldLeague'; s.dispatchEvent(new Event('change')); return true; })()")) + '"}')
         Wait-Settings '"prayerMethod"\s*:\s*"muslimWorldLeague"' 3000 'method muslimWorldLeague'
