@@ -173,9 +173,9 @@ internal sealed class MindHost : ITurnIO
             case "life": StartLife(m); break;   // 0.26 «دفتري»: her diary and notes, local brain only
             case "job-op":
                 // 0.27 Jarvis: start | stop | finish | decide | deeper | shown | list | resume; Task 19: key | status | refresh (the «هيرمز» page —
-                // its polling never keeps her brain loaded). A new key or a changed switch tells the engine her tools again (research.start
-                // is announced only while a key exists and the switch is on).
-                if (m.Op is not ("status" or "refresh" or "key")) _lastUse = DateTimeOffset.UtcNow;
+                // its polling never keeps her brain loaded); final fix wave I2: check («افحص هلق»). A new key or a changed switch tells the
+                // engine her tools again (research.start is announced only while a key exists and the switch is on).
+                if (m.Op is not ("status" or "refresh" or "key" or "check")) _lastUse = DateTimeOffset.UtcNow;
                 _research.Handle(m);
                 if (m.Op is "key" or "refresh") _tools.SendStatus();
                 break;

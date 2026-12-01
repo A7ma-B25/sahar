@@ -1,4 +1,5 @@
-// 0.27 «شغلي» and «هيرمز» (spec §10, §11): the research jobs' page and the Hermes settings (ar source, en mirror). Her words in
+// 0.27 «شغلي» and «هيرمز» (spec §10, §11): the research jobs' page and the Hermes settings (on «العقل أونلاين» since the final
+// fix wave; ar source, en mirror). Her words in
 // Syrian Arabic; Western digits only; check and error codes get fixed words here — nothing from Hermes is ever shown.
 import { addStrings } from '../i18n.js';
 
@@ -11,6 +12,7 @@ addStrings({
     "jbEngineOff": "شغّلني أول لشوف أبحاثك.",
     "jbMindOff": "عقلي مو شغّال هلق، رح تبين القائمة لما يشتغل.",
     "jbLoading": "عم جيب القائمة…",
+    "jbHermesWhere": "تشغيل هيرمز ومفاتيحه وحصة اليوم والفحص صاروا بصفحة «العقل أونلاين».",
     "jbState_queued": "بالدور",
     "jbState_running": "عم تشتغل",
     "jbState_verifying": "عم تتأكد من المصادر",
@@ -69,7 +71,10 @@ addStrings({
     "hmBudgetHint": "أكتر عدد طلبات لهيرمز باليوم، من 5 لـ 50.",
     "hmBudgetBad": "الرقم لازم يكون بين 5 و50.",
     "hmToday": "اليوم: {used} من {total}",
-    "hmCheckLabel": "آخر فحص",
+    "hmCheckOnline": "آخر فحص للبحث الأونلاين",
+    "hmCheckLocal": "آخر فحص للبحث بعقلي الكبير",
+    "hmCheckNow": "افحص هلق",
+    "hmCheckAsked": "عم افحص، بتطلع النتيجة هون بعد شوي.",
     "hmCheck_ok": "✔ كل شي تمام",
     "hmCheck_none": "لسا ما انفحص",
     "hmCheck_key-bad": "المفتاح مرفوض",
@@ -88,6 +93,7 @@ addStrings({
     "jbEngineOff": "Start me first to see your research.",
     "jbMindOff": "My mind is not running right now; the list shows when it is.",
     "jbLoading": "Fetching the list…",
+    "jbHermesWhere": "Hermes' switch, keys, today's quota and the check are on the «Online brain» page now.",
     "jbState_queued": "Waiting its turn",
     "jbState_running": "Working",
     "jbState_verifying": "Checking the sources",
@@ -146,7 +152,10 @@ addStrings({
     "hmBudgetHint": "The most requests to Hermes a day, from 5 to 50.",
     "hmBudgetBad": "The number must be between 5 and 50.",
     "hmToday": "Today: {used} of {total}",
-    "hmCheckLabel": "Last check",
+    "hmCheckOnline": "Last check of the online research",
+    "hmCheckLocal": "Last check of the research on my big brain",
+    "hmCheckNow": "Check now",
+    "hmCheckAsked": "Checking, the result shows here in a moment.",
     "hmCheck_ok": "✔ All good",
     "hmCheck_none": "Not checked yet",
     "hmCheck_key-bad": "The key was refused",

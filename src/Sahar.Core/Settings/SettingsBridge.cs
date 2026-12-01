@@ -54,8 +54,24 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
     public const string WindowsLocation = "موقع الويندوز";
     public const string Unreadable = "unreadable";
 
-    /// <summary>The pages shown (plan Ruling 1: الأصوات and Claude Code stay hidden until they work).</summary>
+    /// <summary>Every page that can show (plan Ruling 1: الأصوات and Claude Code stay hidden until they work); «شغلي» only once
+    /// Hermes is set up (<see cref="PagesShown"/>).</summary>
     public static IReadOnlyList<string> Pages { get; } = ["sahar", "menu", "brain", "persona", "heart", "journal", "online", "tools", "jobs", "models", "you", "today", "prayer", "listen", "activities", "general", "privacy", "claude", "about"];
+
+    /// <summary>Final fix wave S1: whether Hermes is set up — a profile key in her mind's box, read from its file names alone (the
+    /// rule that gates research.start, <see cref="Sahar.Core.Jobs.Hermes.HermesProfiles.KeyPresence"/>). A seam for the tests.</summary>
+    public Func<bool> HermesSetUp { get; init; } = () =>
+        Sahar.Core.Jobs.Hermes.HermesProfiles.KeyPresence(Sahar.Core.Mind.MindPaths.Personal) is { } k && (k.Online || k.Local);
+
+    /// <summary>Final fix wave S1: «شغلي» shows in the sidebar only once Hermes is set up (like the other pages hidden until they
+    /// work); before that the sidebar is as it was. «هيرمز»'s settings (the keys) live on «العقل أونلاين», always reachable.</summary>
+    public static IReadOnlyList<string> PagesShown(bool hermesSetUp) => hermesSetUp ? Pages : [.. Pages.Where(p => p != "jobs")];
+
+    private bool HermesReady()
+    {
+        try { return HermesSetUp(); }
+        catch (Exception) { return false; }   // unreadable: hidden (the sidebar as before); the next «get» asks again
+    }
 
     /// <summary>0.13: the engine's exe (Claude Code's hooks run it) and Claude Code's settings file.</summary>
     public string? EnginePath { get; init; }
@@ -134,7 +150,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
             w.WriteBoolean("broken", broken);
             w.WriteBoolean("busy", health == SettingsHealth.Busy);   // held for a moment: the page keeps what it knew
             w.WriteStartArray("pages");
-            foreach (var p in Pages) w.WriteStringValue(p);
+            foreach (var p in PagesShown(HermesReady())) w.WriteStringValue(p);
             w.WriteEndArray();
             w.WriteStartArray("reciters");
             foreach (var r in Quran.Quran.Reciters)

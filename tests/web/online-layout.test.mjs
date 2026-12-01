@@ -63,9 +63,24 @@ test('online page: status, «محلي فقط» and the consent are spaced blocks
   assert.ok(!byId(roots, 'on-key-groq'), 'no key field before consent');
 });
 
-test('online page: «محلي فقط» hides everything below', async () => {
+test('online page: «محلي فقط» hides the providers below; «هيرمز» (its own switch) stays, last (final fix wave S1)', async () => {
   const { roots } = await draw({ mindLocalOnly: true });
-  assert.equal(roots.length, 4);
+  assert.equal(roots[4].tagName, 'H2');
+  assert.equal(roots[4].textContent, strings.ar.hmTitle);
+  assert.equal(all(roots).filter((e) => has(e, 'on-row')).length, 0);
+  assert.equal(byId(roots, 'on-consent'), undefined);
+  assert.ok(byId(roots, 'hm-key-online'));
+});
+
+test('online page: «هيرمز» is the last section on every branch — the keys are reachable before «شغلي» shows (S1)', async () => {
+  for (const value of [{}, { mindOnlineConsent: true, mindOnlineKeys: ['groq'] }, { mindLocalOnly: true }]) {
+    const { roots } = await draw(value, ['groq']);
+    const at = roots.findIndex((r) => r.tagName === 'H2' && r.textContent === strings.ar.hmTitle);
+    assert.ok(at > 0, JSON.stringify(value));
+    for (const id of ['hm-switch', 'hm-key-online', 'hm-key-local', 'hm-save-online', 'hm-relay-copy', 'hm-budget', 'hm-check-now', 'hm-check-online', 'hm-check-local'])
+      assert.ok(byId(roots.slice(at), id), `${id} in ${JSON.stringify(value)}`);
+    assert.ok(!all(roots.slice(at)).some((e) => has(e, 'on-row')), 'nothing of the providers after it');
+  }
 });
 
 test('online page: a provider is one header — order, name, key chip, named up/down icon buttons — then its quota', async () => {

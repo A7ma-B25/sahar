@@ -57,7 +57,8 @@ public static partial class MindBridges
                 if (kv is null) return MindBridgeReply.Fail(EngineOff);
                 return op == "open" && kv.GetValueOrDefault("ok") != "true" ? MindBridgeReply.Fail("no-card") : new MindBridgeReply(true, _ => { });
             };
-        // {} → {engine, enabled, budget, used, check, keys:{online, local}}: the settings, and the Mind's last facts (codes, numbers, yes/no)
+        // {} → {engine, enabled, budget, used, checks:{online, local}, keys:{online, local}}: the settings, and the Mind's last facts
+        // (codes, numbers, yes/no). Final fix wave I2: one check result per profile.
         t["hermes.status"] = async _ =>
         {
             // fails closed like the runner's switch: a file that cannot be read shows «off»; a missing one is a fresh install (on)
@@ -65,7 +66,7 @@ public static partial class MindBridges
             var s = SettingsStore.Readable(ctx.SettingsPath) ? SettingsStore.Load(ctx.SettingsPath) : new SaharSettings();
             var kv = await ctx.Engine.CommandAsync("hermes-status", new() { ["refresh"] = "true" });
             bool mind = kv?.GetValueOrDefault("mind") == "true";
-            string? check = null;
+            string? checkOnline = null, checkLocal = null;
             int? used = null;
             bool facts = false;   // her Mind's status has arrived since it started (before that «not checked» would be a guess)
             if (mind && Json64(kv) is { } json)
@@ -76,7 +77,11 @@ public static partial class MindBridges
                     if (r.ValueKind == JsonValueKind.Object)
                     {
                         facts = true;
-                        if (r.TryGetProperty("check", out var c) && c.ValueKind == JsonValueKind.String) check = HermesStatus.CheckCode(c.GetString());
+                        if (r.TryGetProperty("checks", out var c) && c.ValueKind == JsonValueKind.Object)
+                        {
+                            if (c.TryGetProperty("online", out var co) && co.ValueKind == JsonValueKind.String) checkOnline = HermesStatus.CheckCode(co.GetString());
+                            if (c.TryGetProperty("local", out var cl) && cl.ValueKind == JsonValueKind.String) checkLocal = HermesStatus.CheckCode(cl.GetString());
+                        }
                         if (r.TryGetProperty("used", out var u) && u.ValueKind == JsonValueKind.Number && u.TryGetInt32(out var n)) used = Math.Max(0, n);
                     }
                 }
@@ -90,7 +95,10 @@ public static partial class MindBridges
                 w.WriteBoolean("enabled", enabledNow);
                 w.WriteNumber("budget", s.HermesDailyBudget);
                 if (used is { } u2) w.WriteNumber("used", u2); else w.WriteNull("used");
-                w.WriteString("check", check);
+                w.WriteStartObject("checks");
+                w.WriteString("online", checkOnline);
+                w.WriteString("local", checkLocal);
+                w.WriteEndObject();
                 if (keys is { } k)
                 {
                     w.WriteStartObject("keys");
@@ -123,6 +131,13 @@ public static partial class MindBridges
             var key = Str(req, "key")?.Trim();
             if (string.IsNullOrEmpty(key) || key.Length > MaxKey || key.Any(c => char.IsControl(c) || char.IsWhiteSpace(c))) return MindBridgeReply.Fail("bad-key");
             var kv = await ctx.Engine.CommandAsync("hermes-op", new() { ["op"] = "key", ["profile"] = profile, ["key64"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(key)) });
+            return kv is null ? MindBridgeReply.Fail(EngineOff) : new MindBridgeReply(true, _ => { });
+        };
+        // {} → «افحص هلق» (final fix wave I2): her Mind runs the fixed check (health, capabilities, toolsets) for each profile with a
+        // key and keeps one result per profile; the page reads it back through hermes.status. Nothing from the request travels.
+        t["hermes.check"] = async _ =>
+        {
+            var kv = await ctx.Engine.CommandAsync("hermes-op", new() { ["op"] = "check" });
             return kv is null ? MindBridgeReply.Fail(EngineOff) : new MindBridgeReply(true, _ => { });
         };
         // {} → ok | error: locked | no-key | no-clipboard. The ENGINE (which owns the clipboard and reads the relay box) puts the local

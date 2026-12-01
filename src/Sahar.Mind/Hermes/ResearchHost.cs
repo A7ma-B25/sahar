@@ -43,6 +43,11 @@ internal sealed class ResearchHost : IDisposable
     // Task 20 ruling 1: jobs\pending (the count only) while a job is unfinished — the engine wakes her at boot to resume it.
     private readonly JobsPending _pending = new(MindPaths.Jobs);
     private readonly JobRunner _runner;
+    // Final fix wave I2: the last fixed check per profile — the runner's (before a job) and «افحص هلق»'s, one result each.
+    private readonly HermesChecks _checks = new();
+    /// <summary>One profile's on-demand check gets this long (three calls); longer = down.</summary>
+    private static readonly TimeSpan CheckLimit = TimeSpan.FromSeconds(60);
+    private bool _checking, _checkAgain;
     /// <summary>Spec §11: her line above the card gets this long, a load of her brain included; then the fixed words.</summary>
     private static readonly TimeSpan LineLimit = TimeSpan.FromSeconds(60);
     private readonly CancellationTokenSource _quit = new();
@@ -71,6 +76,7 @@ internal sealed class ResearchHost : IDisposable
         {
             Log = MindLog.Write,
             ReleaseBigModel = ReleaseBigAsync,
+            Checks = _checks,
         };
     }
 
@@ -148,13 +154,19 @@ internal sealed class ResearchHost : IDisposable
             case "list": List(); break;
             case "resume": Kick(); break;
             case "key": SaveKey(m.Id, m.Text); break;   // 0.27 Task 19: the «هيرمز» page's key (the switch and budget are settings)
-            case "status" or "refresh": SendHermesStatus(); break;
+            case "check": _ = CheckAsync(); break;      // final fix wave I2: «افحص هلق»
+            case "status": SendHermesStatus(); break;
+            case "refresh":
+                // the switch or the budget changed; final fix wave M3: back on, a waiting job goes on now (not in up to 2 minutes)
+                SendHermesStatus();
+                if (!Killed()) Kick();
+                break;
         }
     }
 
     /// <summary>Task 19: a profile's key from the «هيرمز» page, sealed in her mind's box under <see cref="HermesProfiles.KeyName"/>
     /// (the box the runner reads it from). Never logged: the line names the profile only. A refused or unwritable key says nothing
-    /// to the page but the next status (no key).</summary>
+    /// to the page but the next status (no key). Final fix wave: a saved key kicks the pump (M3) and runs the fixed check (I2).</summary>
     private void SaveKey(string? profile, string? key)
     {
         JobBrain? brain = profile switch { "online" => JobBrain.Online, "local" => JobBrain.Local, _ => null };
@@ -163,19 +175,60 @@ internal sealed class ResearchHost : IDisposable
             MindLog.Write("jobs: hermes key refused");
             return;
         }
+        bool saved = false;
         try
         {
             MindParts.SecretBox(MindPaths.Personal).Write(HermesProfiles.KeyName(b), Encoding.UTF8.GetBytes(key));
             MindLog.Write($"jobs: hermes key saved {profile}");
+            saved = true;
         }
         catch (Exception e) { MindLog.Write($"jobs: hermes key not saved ({e.GetType().Name})"); }   // any failure: the kind only, never a crash with the key in memory
         SendHermesStatus();
+        if (!saved) return;
+        if (!Killed()) Kick();
+        _ = CheckAsync();
+    }
+
+    /// <summary>Final fix wave I2 («افحص هلق», and after a key is saved): the fixed check (<see cref="HermesCheck"/>: health,
+    /// capabilities, toolsets) for each profile that has a key, one result per profile, then the status goes to the page. Codes
+    /// only in the log. One check at a time; an ask meanwhile runs it once more after.</summary>
+    private async Task CheckAsync()
+    {
+        lock (_gate)
+        {
+            if (_checking) { _checkAgain = true; return; }
+            _checking = true;
+        }
+        try
+        {
+            while (true)
+            {
+                lock (_gate) _checkAgain = false;
+                foreach (var brain in new[] { JobBrain.Online, JobBrain.Local })
+                {
+                    if (Key(brain) is null) continue;   // no key: nothing to check (the page says «ما في مفتاح»)
+                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(_quit.Token);
+                    cts.CancelAfter(CheckLimit);
+                    string code;
+                    try { code = await HermesCheck.RunAsync(Client(brain), cts.Token); }
+                    catch (OperationCanceledException) when (!_quit.IsCancellationRequested) { code = "down"; }
+                    _checks.Set(brain, code);
+                    MindLog.Write($"jobs: hermes check {(brain == JobBrain.Local ? "local" : "online")} {HermesStatus.CheckCode(code)}");
+                }
+                SendHermesStatus();
+                lock (_gate)
+                    if (!_checkAgain) return;
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { MindLog.Write($"jobs: hermes check failed ({e.GetType().Name})"); }
+        finally { lock (_gate) _checking = false; }
     }
 
     private const int MaxKey = 512;
 
-    /// <summary>Task 19 (spec §11): the last fixed check, today's used requests and whether each profile has a key — codes, numbers,
-    /// yes/no. The settings page reads it through the engine.</summary>
+    /// <summary>Task 19 (spec §11): the last fixed check per profile (final fix wave I2), today's used requests and whether each
+    /// profile has a key — codes, numbers, yes/no. The settings page reads it through the engine.</summary>
     public void SendHermesStatus()
     {
         bool online = false, local = false;
@@ -189,7 +242,7 @@ internal sealed class ResearchHost : IDisposable
         int? used;
         try { used = _budget.UsedToday; }   // null = unknown (the page then says nothing about the budget)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { used = null; }
-        _send(new MindMsg { T = "hermes-status", Data = HermesStatus.Json(_runner.LastCheck, used, online, local) });
+        _send(new MindMsg { T = "hermes-status", Data = HermesStatus.Json(_checks.Get(JobBrain.Online), _checks.Get(JobBrain.Local), used, online, local) });
     }
 
     /// <summary>«ابحثي أعمق بهاد» (spec §5.5): a new job in the parent's session, its goal the chosen option.

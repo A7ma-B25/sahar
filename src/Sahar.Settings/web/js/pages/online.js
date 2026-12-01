@@ -3,6 +3,8 @@
 // «جرّب عقلي» with a one-click way back to local. Text via textContent only; the key field is cleared once sent.
 // 0.17.1 layout (owner: «كتير متداخل»): the page's blocks spaced as the other pages, a provider is one header (order,
 // name, key chip, up/down icons) over its fields in a label/field grid, ids/URLs/keys left-to-right, «مخصّص» folded.
+// 0.27 final fix wave S1: «هيرمز»'s settings (js/hermes-ui.js) are the last section here, on every branch — always reachable,
+// also before Hermes is set up (only then does «شغلي» join the sidebar).
 import { h, title, sub, section, group, switchRow, note, ghost, pri } from '../controls.js';
 import { getLang } from '../i18n.js';
 import { shown } from '../digits.js';
@@ -10,12 +12,14 @@ import { icon } from '../icons.js';
 import { card, meta, chip, hand } from '../mind-ui.js';
 import { TEST_LINES } from '../strings/mind-online.js';
 import { startPoll, stopPoll } from '../poll.js';
+import { hermesSection, hermesLeave } from '../hermes-ui.js';
 
 let gen = 0;
 let customOpen = null;   // «مزوّد مخصّص (متقدّم)» unfolded by him (kept across a redraw); null: folded unless set up
 export function leave() {
   gen++;
   stopPoll('online');
+  hermesLeave();
 }
 
 const num = (n) => (getLang() === 'ar' ? shown(String(n)) : String(n));
@@ -27,11 +31,12 @@ const field = (labelText, forId, ...controls) => [
   h('label', { class: 'label on-flabel', for: forId, text: labelText }),
   h('div', { class: 'on-fctl' }, ...controls)];
 
-export async function render({ S, tx, set, ask, render: rerender }) {
+export async function render({ S, tx, set, ask, render: rerender, reload }) {
   leave();
   const myGen = gen;
   const v = S.value;
   let st = await ask('mind-online-status', { refresh: 'true' });
+  const hermes = await hermesSection({ S, tx, ask, reload });   // the last section on every branch
   const info = () => (st.ok && st.info ? st.info : null);
   const prov = (id) => (info()?.providers || []).find((p) => p.id === id) || { id, key: (v.mindOnlineKeys || []).includes(id), used: 0 };
   const usable = () => !v.mindLocalOnly && v.mindOnlineConsent && (v.mindOnlineKeys || []).length > 0;
@@ -48,7 +53,7 @@ export async function render({ S, tx, set, ask, render: rerender }) {
   const localGroup = group(local);
   localGroup.classList.add('on-local');
   const top = [title(tx('pageOnline')), sub(tx('onSub')), status, localGroup];
-  if (v.mindLocalOnly) return top;
+  if (v.mindLocalOnly) return [...top, ...hermes];
 
   if (!v.mindOnlineConsent) {
     const ok = pri(tx('onConsentOk'), async () => { await set('mindOnlineConsent', true); rerender(); }, { id: 'on-consent-ok' });
@@ -59,7 +64,7 @@ export async function render({ S, tx, set, ask, render: rerender }) {
       h('div', { class: 'btn-row on-consent-actions' }, ok));
     consent.id = 'on-consent';
     consent.setAttribute('aria-labelledby', 'on-consent-title');
-    return [...top, section(tx('onConsentTitle'), 'on-consent-title'), consent];
+    return [...top, section(tx('onConsentTitle'), 'on-consent-title'), consent, ...hermes];
   }
 
   // ---- the providers, in his order ----
@@ -226,5 +231,6 @@ export async function render({ S, tx, set, ask, render: rerender }) {
     note(tx('onProvidersNote')),
     list,
     note(tx('onKeyNote')),
-    benchBlock];
+    benchBlock,
+    ...hermes];
 }

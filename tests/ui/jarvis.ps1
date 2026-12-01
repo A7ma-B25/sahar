@@ -163,16 +163,26 @@ function Stage-Jarvis {
             finally { $tcp.Dispose() }
             if ($page -notmatch 'SquirrelMic A1') { throw 'the page did not come over TLS with the trusted certificate' }
         }
-        Step 'jarvis: «شغلي / هيرمز» — his key sealed by her Mind (never in settings.json), today''s budget 50' {
+        Step 'jarvis: «هيرمز» on «العقل أونلاين» — his key sealed by her Mind (never in settings.json), the check ✔, «شغلي» appears, today''s budget 50' {
             Write-Settings '{ "helloDone": true, "mindEnabled": true, "mindChatBrain": "local", "mindInitiative": "Off", "hermesEnabled": true }'
             Start-Engine
             Start-SettingsApp | Out-Null
-            SNav 'jobs'
-            Wait-Until { (Js "!!document.getElementById('hm-key-online')") -eq 'true' } 10000 'no key field on «شغلي»'
+            # final fix wave S1: before a key «شغلي» is not in the sidebar; «هيرمز»'s settings are on «العقل أونلاين»
+            if ((Js "!!document.getElementById('nav-jobs')") -eq 'true') { throw '«شغلي» is in the sidebar before Hermes is set up' }
+            SNav 'online'
+            Wait-Until { (Js "!!document.getElementById('hm-key-online')") -eq 'true' } 10000 'no key field on «العقل أونلاين»'
             SType '#hm-key-online' $jvKey
             SClick '#hm-save-online'
             Wait-Until { (SText '#hm-keystate-online') -eq 'في مفتاح' } 20000 "the key was not sealed: $(SText '#hm-keystate-online') / $(SText '#hm-result-online')"
             if ((Js "document.getElementById('hm-key-online').value") -ne '') { throw 'the key stayed in the page field' }
+            Wait-Until { (Js "!!document.getElementById('nav-jobs')") -eq 'true' } 15000 '«شغلي» did not join the sidebar once the key was saved'
+            # final fix wave I2 (and C1/I1 end to end): a saved key is checked at once against the fake's documented shapes —
+            # health, capabilities (run features, no «runs» key), toolsets (an array with a disabled «terminal» set)
+            Wait-Until { (SText '#hm-check-online') -eq '✔ كل شي تمام' } 30000 "the check after the key: $(SText '#hm-check-online')"
+            $checks = Jv-Count (Jv-MindLog) 'jobs: hermes check online ok'
+            SClick '#hm-check-now'
+            Wait-Until { (Jv-Count (Jv-MindLog) 'jobs: hermes check online ok') -gt $checks } 20000 '«افحص هلق» did not check again'
+            if ((SText '#hm-check-local') -ne '') { throw "a profile without a key shows a check: $(SText '#hm-check-local')" }
             if ((Settings-Json) -match [regex]::Escape($jvKey)) { throw 'the key is in settings.json' }
             Js "(() => { const b = document.getElementById('hm-budget'); b.value = '50'; b.dispatchEvent(new Event('change')); return true; })()" | Out-Null
             Wait-Settings '"hermesDailyBudget"\s*:\s*50' 5000 'the budget was not saved'
@@ -341,7 +351,7 @@ function Stage-Jarvis {
             $id = Jv-Ask
             Wait-Until { Start-Sleep -Milliseconds 300; $j = Jv-Job $id; $j.state -eq 'running' -and [int]$j.steps -eq 2 } 30000 'not running'
             Start-SettingsApp | Out-Null
-            SNav 'jobs'
+            SNav 'online'   # final fix wave S1: «هيرمز»'s switch lives on «العقل أونلاين»
             Wait-Until { (SText '#hm-state') -eq 'شغّال' } 5000 "the switch: $(SText '#hm-state')"
             $click = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
             SClick '#hm-switch'

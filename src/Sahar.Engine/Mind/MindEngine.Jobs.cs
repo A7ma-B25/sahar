@@ -43,7 +43,7 @@ internal sealed partial class MindEngine
         static string B64(string s) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s));
         Pipe.Register("jobs-list", r =>
         {
-            if (Arg(r, "refresh") == "true" && SendIfRunning(new MindMsg { T = "job-op", Op = "list" })) _board.ListRequested();   // opening the page never starts her brain
+            if (Arg(r, "refresh") == "true") AskList();   // opening the page never starts her brain
             return new PipeReply(true, $"json64={B64(_board.Json())} mind={MindUp.ToString().ToLowerInvariant()} listed={_board.Listed.ToString().ToLowerInvariant()}");
         });
         Pipe.Register("jobs-op", r =>
@@ -59,9 +59,16 @@ internal sealed partial class MindEngine
             if (Arg(r, "refresh") == "true") SendIfRunning(new MindMsg { T = "job-op", Op = "status" });
             return new PipeReply(true, $"json64={B64(_hermes ?? "null")} mind={MindUp.ToString().ToLowerInvariant()}");
         });
-        // the key goes once to her Mind, which seals it (never logged, never kept here)
+        // the key goes once to her Mind, which seals it (never logged, never kept here); «افحص هلق» (final fix wave I2): her Mind runs
+        // the fixed check for each profile with a key (he asked: it may start her Mind)
         Pipe.Register("hermes-op", r =>
         {
+            if (Arg(r, "op") == "check")
+            {
+                bool asked = Send(new MindMsg { T = "job-op", Op = "check" });
+                Log.Write($"mind: hermes check asked{(asked ? "" : ", no mind")}");
+                return new PipeReply(asked, asked ? "ok=true" : "no mind");
+            }
             var profile = Arg(r, "profile");
             if (Arg(r, "op") != "key" || profile is not ("online" or "local")) return new PipeReply(false, "bad hermes op");
             string key;
@@ -78,15 +85,33 @@ internal sealed partial class MindEngine
     internal string LinkJobs()
     {
         var text = Sahar.Core.Link.LinkJobs.Text(_board.Infos(), MindUp, _board.Listed);
-        if (SendIfRunning(new MindMsg { T = "job-op", Op = "list" })) _board.ListRequested();
+        AskList();
         return text;
+    }
+
+    /// <summary>Final fix wave M1: a running Mind is asked for its list. The board forgets «listed» BEFORE the ask goes out — her
+    /// answer can come back before this line returns, and marking it after would wipe that answer's end marker (the page stuck on
+    /// «عم جيب القائمة…»). Not sent (she went away meanwhile): still unlisted, the page asks again.</summary>
+    private void AskList()
+    {
+        if (!MindUp) return;
+        _board.ListRequested();
+        SendIfRunning(new MindMsg { T = "job-op", Op = "list" });
     }
 
     /// <summary>Task 19: her Mind (re)started — what it said before is stale (the page asks again and shows «unknown» until it answers).</summary>
     internal void MindStarted() { _hermes = null; _board.ListRequested(); }
 
-    /// <summary>Task 19: the switch or the budget changed on the «هيرمز» page — her Mind announces her tools again and says the status.</summary>
-    internal void HermesChanged() => SendIfRunning(new MindMsg { T = "job-op", Op = "refresh" });
+    /// <summary>Task 19: the switch or the budget changed on the «هيرمز» page — her Mind announces her tools again and says the status.
+    /// Final fix wave M3: her running Mind also kicks its pump on «refresh» (a job waiting since the switch was off goes on now); a
+    /// sleeping one is woken with <c>job-op resume</c> under the boot rule (her mind on, «هيرمز» on, a job unfinished).</summary>
+    internal void HermesChanged()
+    {
+        if (SendIfRunning(new MindMsg { T = "job-op", Op = "refresh" })) return;
+        if (!JobsPending.WakeAtBoot(Settings(), Sahar.Core.Mind.MindPaths.Jobs)) return;
+        bool sent = Send(new MindMsg { T = "job-op", Op = "resume" });
+        Log.Write($"mind: research pending, «هيرمز» changed, {(sent ? "her mind woken" : "no mind")}");
+    }
 
     private DispatcherQueueTimer? _bootResume;   // held: a timer nobody holds may be collected before it fires
 

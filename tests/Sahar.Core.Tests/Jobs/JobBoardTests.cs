@@ -132,15 +132,20 @@ public sealed class JobBoardTests
     [Fact]
     public void HermesStatus_Json_HasTheFactsOnly()
     {
-        using var d = JsonDocument.Parse(HermesStatus.Json("tools-extra", 12, true, false));
-        Assert.Equal("tools-extra", d.RootElement.GetProperty("check").GetString());
+        using var d = JsonDocument.Parse(HermesStatus.Json("tools-extra", "ok", 12, true, false));
+        Assert.Equal("tools-extra", d.RootElement.GetProperty("checks").GetProperty("online").GetString());   // one per profile (I2)
+        Assert.Equal("ok", d.RootElement.GetProperty("checks").GetProperty("local").GetString());
         Assert.Equal(12, d.RootElement.GetProperty("used").GetInt32());
         Assert.True(d.RootElement.GetProperty("keys").GetProperty("online").GetBoolean());
         Assert.False(d.RootElement.GetProperty("keys").GetProperty("local").GetBoolean());
-        using var none = JsonDocument.Parse(HermesStatus.Json(null, 0, false, false));
-        Assert.Equal(JsonValueKind.Null, none.RootElement.GetProperty("check").ValueKind);
-        using var unknown = JsonDocument.Parse(HermesStatus.Json("ok", null, true, true));
+        using var none = JsonDocument.Parse(HermesStatus.Json(null, null, 0, false, false));
+        Assert.Equal(JsonValueKind.Null, none.RootElement.GetProperty("checks").GetProperty("online").ValueKind);
+        Assert.Equal(JsonValueKind.Null, none.RootElement.GetProperty("checks").GetProperty("local").ValueKind);
+        using var unknown = JsonDocument.Parse(HermesStatus.Json("ok", null, null, true, true));
         Assert.Equal(JsonValueKind.Null, unknown.RootElement.GetProperty("used").ValueKind);   // unknown is not 0
+        using var odd = JsonDocument.Parse(HermesStatus.Json("Hermes said hi", "http-500", 0, true, true));
+        Assert.Equal("other", odd.RootElement.GetProperty("checks").GetProperty("online").GetString());
+        Assert.Equal("other", odd.RootElement.GetProperty("checks").GetProperty("local").GetString());
     }
 
     [Fact]

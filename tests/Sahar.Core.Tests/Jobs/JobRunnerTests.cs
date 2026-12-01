@@ -120,18 +120,34 @@ public sealed class JobRunnerTests : IDisposable
     [Fact]
     public async Task LastCheck_OkAfterAGoodCheck_ThenTheCodeOfTheNextFailure()
     {
-        Assert.Null(_runner.LastCheck);
+        Assert.Null(_runner.Checks.Get(JobBrain.Online));
         _online.Outputs.Add(GoodReport);
         _online.Script = (_, _) => [Started("web_search", "d1"), Completed("web_search"), Done];
         await RunNew();
-        Assert.Equal("ok", _runner.LastCheck);
+        Assert.Equal("ok", _runner.Checks.Get(JobBrain.Online));
 
         _online.Tools = ["web_search", "terminal"];
         await RunNew();
-        Assert.Equal("tools-extra", _runner.LastCheck);
+        Assert.Equal("tools-extra", _runner.Checks.Get(JobBrain.Online));
         _online.Tools = [];
         await RunNew();
-        Assert.Equal("tools-empty", _runner.LastCheck);
+        Assert.Equal("tools-empty", _runner.Checks.Get(JobBrain.Online));
+    }
+
+    /// <summary>Final fix wave I2: the check is kept per profile — a local job's check never overwrites the online one.</summary>
+    [Fact]
+    public async Task LastCheck_IsPerProfile()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [Started("web_search", "d1"), Completed("web_search"), Done];
+        await RunNew();
+        Assert.Equal("ok", _runner.Checks.Get(JobBrain.Online));
+        _online.StartError = new HermesQuota();             // the online quota is spent: the local profile is checked next
+        _bigReady = true;
+        _local.Tools = ["web_search", "terminal"];
+        await RunNew();
+        Assert.Equal("tools-extra", _runner.Checks.Get(JobBrain.Local));
+        Assert.Equal("ok", _runner.Checks.Get(JobBrain.Online));
     }
 
     [Theory]
@@ -140,7 +156,7 @@ public sealed class JobRunnerTests : IDisposable
     {
         _online.Health = health;
         await RunNew();
-        Assert.Equal(health, _runner.LastCheck);
+        Assert.Equal(health, _runner.Checks.Get(JobBrain.Online));
     }
 
     [Fact]

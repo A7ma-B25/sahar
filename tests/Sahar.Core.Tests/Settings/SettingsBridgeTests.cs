@@ -14,7 +14,8 @@ public sealed class SettingsBridgeTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
-    private SettingsBridge Bridge() => new(PathOf, _engine, _locator, () => _now, _dir);
+    private bool _hermesSetUp = true;
+    private SettingsBridge Bridge() => new(PathOf, _engine, _locator, () => _now, _dir) { HermesSetUp = () => _hermesSetUp };
 
     private async Task<JsonElement> Ask(string json)
     {
@@ -85,6 +86,34 @@ public sealed class SettingsBridgeTests : IDisposable
         Assert.Equal("الضهر", caps.GetProperty("prayerNames").GetProperty("dhuhr").GetString());
         Assert.Contains(r.GetProperty("pairs").EnumerateArray(), p => p[0].GetString() == "اكتب" && p[1].GetString() == "اكتبي");
     }
+
+    /// <summary>Final fix wave S1: «شغلي» is in the sidebar only once Hermes is set up (a profile key in her box — the rule that
+    /// gates research.start); before that the sidebar is the 0.26 one. «هيرمز»'s key fields stay on «العقل أونلاين».</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Get_JobsPage_OnlyOnceHermesIsSetUp(bool setUp)
+    {
+        _hermesSetUp = setUp;
+        var pages = (await Ask("""{"id":1,"type":"get"}""")).GetProperty("caps").GetProperty("pages").EnumerateArray().Select(p => p.GetString()!).ToList();
+        Assert.Equal(setUp, pages.Contains("jobs"));
+        Assert.Equal(setUp ? 19 : 18, pages.Count);
+        Assert.Contains("online", pages);
+        if (setUp) Assert.Equal(pages.IndexOf("tools") + 1, pages.IndexOf("jobs"));
+    }
+
+    [Fact]
+    public async Task Get_HermesUnreadable_JobsHidden_NeverAThrow()
+    {
+        var bridge = new SettingsBridge(PathOf, _engine, _locator, () => _now, _dir) { HermesSetUp = () => throw new IOException("box busy") };
+        var r = JsonDocument.Parse(await bridge.HandleAsync("""{"id":1,"type":"get"}""")).RootElement;
+        Assert.Equal("settings", r.GetProperty("type").GetString());
+        Assert.DoesNotContain("jobs", r.GetProperty("caps").GetProperty("pages").EnumerateArray().Select(p => p.GetString()));
+    }
+
+    [Fact]
+    public void PagesShown_DropsOnlyJobs() =>
+        Assert.Equal(SettingsBridge.Pages.Where(p => p != "jobs"), SettingsBridge.PagesShown(hermesSetUp: false));
 
     [Fact]
     public async Task Get_UnreadableFile_SaysBroken_AndShowsDefaults()

@@ -69,10 +69,10 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     private (string Id, Kind Ask)? _ask;
     private bool _bigHeld;   // loadBigModel was asked in this flow and not released yet
 
-    /// <summary>0.27 Task 19: the last fixed check's outcome — "ok", or the code it stopped on (key-bad, missing-profile, no-runs,
-    /// tools-extra, tools-empty, down); null before any job was checked. A code only (spec §11: «حالة آخر فحص»), never Hermes' text.</summary>
-    public string? LastCheck { get => Volatile.Read(ref _lastCheck); private set => Volatile.Write(ref _lastCheck, value); }
-    private string? _lastCheck;
+    /// <summary>0.27 Task 19, final fix wave I2: the last fixed check's outcome per profile — "ok", or the code it stopped on
+    /// (key-bad, missing-profile, no-runs, tools-extra, tools-empty, down); null before that profile was checked. A code only
+    /// (spec §11: «حالة آخر فحص»), never Hermes' text. Shared with her Mind's «افحص هلق» (<see cref="HermesCheck"/>).</summary>
+    public HermesChecks Checks { get; init; } = new();
 
     /// <summary>A job is being worked on right now.</summary>
     public bool Busy => Volatile.Read(ref _active) is not null;
@@ -264,22 +264,22 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         if (brain is not { } b) return await ParkAsync(job, JobState.PausedQuota, budget.QuotaHitToday ? "quota" : "quota-short");
         var h = hermes(b);
 
-        // the fixed check (spec §6), by code the agent cannot edit (lesson 15-08)
+        // the fixed check (spec §6), by code the agent cannot edit (lesson 15-08); its code is kept per profile (I2)
         try
         {
             // down keeps the job queued (any attempt it holds stays held: the same key on resume)
             if (await Call(h.HealthAsync, ct) is not "ok" and var health)
             {
-                LastCheck = health;
+                Checks.Set(b, health);
                 return health == "down" ? await MoveAsync(job, JobState.Queued, j => j with { Error = "down" }) : await FailAsync(job, health);
             }
-            if (!await Call(h.RunsSupportedAsync, ct)) { LastCheck = "no-runs"; return await FailAsync(job, "no-runs"); }
-            if (ToolsetInvariant.Problem(await Call(h.ToolsAsync, ct)) is { } problem) { LastCheck = "tools-" + problem; return await FailAsync(job, "tools-" + problem); }
-            LastCheck = "ok";
+            if (!await Call(h.RunsSupportedAsync, ct)) { Checks.Set(b, "no-runs"); return await FailAsync(job, "no-runs"); }
+            if (ToolsetInvariant.Problem(await Call(h.ToolsAsync, ct)) is { } problem) { Checks.Set(b, "tools-" + problem); return await FailAsync(job, "tools-" + problem); }
+            Checks.Set(b, "ok");
         }
         catch (HermesQuota) { budget.MarkQuotaHit(); return await RetryAsync(await SettleAsync(job), "quota", quota: true); }
-        catch (HermesException e) when (e.Code == "down") { LastCheck = "down"; return await MoveAsync(job, JobState.Queued, j => j with { Error = "down" }); }
-        catch (HermesException e) { LastCheck = e.Code; return await FailAsync(job, e.Code); }
+        catch (HermesException e) when (e.Code == "down") { Checks.Set(b, "down"); return await MoveAsync(job, JobState.Queued, j => j with { Error = "down" }); }
+        catch (HermesException e) { Checks.Set(b, e.Code); return await FailAsync(job, e.Code); }
 
         if (await GateAsync(job) is { } beforeLoad) return beforeLoad;
         // the 0.18 guard passed (chooser) but the load failed: «بكرا» like §7 case 3, with its own code so she can say why

@@ -4582,7 +4582,7 @@ function Stage-Settings {
         Reload-Settings | Out-Null
         Start-SettingsApp | Out-Null
         [Mouse]::Move([int]$Work.Right - 2, [int]$Work.Bottom - 2)   # no hover in the owner's pictures
-        $titles = [ordered]@{ sahar = 'سحورة'; menu = 'القائمة'; brain = 'عقلي'; persona = 'شخصية سحر'; heart = 'قلبها'; journal = 'دفتري'; online = 'العقل أونلاين'; tools = 'الأدوات'; jobs = 'شغلي'; models = 'النماذج'; you = 'شو فهمت عنك'; today = 'شو عملت اليوم'; prayer = 'الصلاة'; listen = 'الاستماع'; activities = 'النشاطات'; general = 'عام'; privacy = 'الخصوصية'; claude = 'باب Claude'; about = 'عن سحر' }
+        $titles = [ordered]@{ sahar = 'سحورة'; menu = 'القائمة'; brain = 'عقلي'; persona = 'شخصية سحر'; heart = 'قلبها'; journal = 'دفتري'; online = 'العقل أونلاين'; tools = 'الأدوات'; models = 'النماذج'; you = 'شو فهمت عنك'; today = 'شو عملت اليوم'; prayer = 'الصلاة'; listen = 'الاستماع'; activities = 'النشاطات'; general = 'عام'; privacy = 'الخصوصية'; claude = 'باب Claude'; about = 'عن سحر' }
         $order = @(Js "[...document.querySelectorAll('.nav-item, .nav-about')].map(e => e.dataset.page).join(',')") -split ','
         if (($order -join ',') -ne ($titles.Keys -join ',')) { throw "sidebar order: $($order -join ',')" }
         foreach ($theme in 'light', 'dark') {
@@ -4841,6 +4841,10 @@ function Stage-Settings {
             $r = SSend ('{"type":"cmd","name":"nav","args":{"page":"' + $page + '"}}')
             if ($r.ok) { throw "the hidden page '$page' opened" }
         }
+        # 0.27 final fix wave S1: «شغلي» shows only once Hermes is set up (a profile key saved; the jarvis stage proves it shows)
+        if ((Js "!!document.getElementById('nav-jobs')") -eq 'true') { throw '«شغلي» is in the sidebar before Hermes is set up' }
+        $r = SSend '{"type":"cmd","name":"nav","args":{"page":"jobs"}}'
+        if ($r.ok) { throw '«شغلي» opened before Hermes is set up' }
         $n = [int](Js "document.querySelectorAll('.nav-item, .nav-about').length")
         if ($n -ne 18) { throw "the sidebar has $n entries" }   # 0.13: «النشاطات»; 0.14: her brain's four; 0.16: «شخصية سحر»; 0.17: «العقل أونلاين»; 0.19: «الأدوات»; 0.21: «باب Claude»; 0.22: «قلبي»; 0.26: «دفتري»
         if ((Text64 (SKv 'state').title64) -ne 'إعدادات سَحَر') { throw 'window title' }
