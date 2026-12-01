@@ -121,7 +121,7 @@ class FakeHermesTests(unittest.TestCase):
         self.assertEqual("hermes.api_server.capabilities", b["object"])
         self.assertEqual({"type": "bearer", "required": True}, b["auth"])
         self.assertNotIn("runs", b["features"])
-        for f in self.DOCS_FEATURES:
+        for f in self.DOCS_FEATURES + ("run_unknown_resolution",):
             self.assertIs(True, b["features"][f], f)
         self.assertEqual(200, self.call("GET", "/p/sahar-research-local/v1/toolsets")[0])
 
@@ -221,19 +221,58 @@ class FakeHermesTests(unittest.TestCase):
         self.assertIn("rate limit", b["error"]["message"])
         self.assertEqual([], self.stats()["runs"])
 
-    def test_unknown_first_attempt_hangs_then_is_unknown_after_a_drop(self):
+    def unknown_run(self, key="sahar-dddddddddddd-1", session="sahar-dddddddddddd"):
+        """Attempt 1 of the «unknown» scenario: two steps, then the client goes away (a restart) and its status turns unknown."""
         self.scenario("unknown")
-        run = self.start(key="sahar-dddddddddddd-1")
-        events, _ = self.stream(run, max_s=3, stop_after="keepalive")   # the client goes away (a restart)
+        run = self.start(key=key, session=session)
+        events, _ = self.stream(run, max_s=3, stop_after="keepalive")
         self.assertEqual(["tool.started", "tool.completed"], [t for t, _ in events])
         deadline = time.time() + 5
         while time.time() < deadline and self.status(run)["status"] != "unknown":
             time.sleep(0.2)
-        self.assertEqual("unknown", self.status(run)["status"])
-        again = self.start(key="sahar-dddddddddddd-2")
+        return run
+
+    def test_unknown_first_attempt_hangs_then_is_unknown_after_a_drop(self):
+        run = self.unknown_run()
+        s = self.status(run)
+        self.assertEqual("unknown", s["status"])
+        self.assertIsInstance(s["admission_id"], str)          # the identity resolve-unknown echoes (the docs)
+        self.assertIsInstance(s["execution_generation"], int)
+        st, b = self.call("POST", P + f"runs/{run}/stop", b"")
+        self.assertEqual((409, "unknown_execution"), (st, b["error"]["code"]))   # plain stop is refused for an unknown run
+        again = self.start(key="sahar-dddddddddddd-2", session="sahar-dddddddddddd-2")   # a NEW session is never blocked
         events, _ = self.stream(again)
         self.assertEqual("run.completed", events[-1][0])
         self.assertEqual("completed", self.status(again)["status"])
+
+    def test_unknown_blocks_its_session_until_resolved(self):
+        run = self.unknown_run()
+        s = self.status(run)
+        again = self.start(key="sahar-dddddddddddd-2", session="sahar-dddddddddddd")   # the same session: it waits behind the unknown turn
+        events, keepalives = self.stream(again, max_s=2)
+        self.assertEqual([], events)
+        self.assertGreaterEqual(keepalives, 1)
+        path = P + f"runs/{run}/resolve-unknown"
+        ident = {"admission_id": s["admission_id"], "execution_generation": s["execution_generation"]}
+        st, b = self.call("POST", path, {**ident, "extra": 1})
+        self.assertEqual((400, "invalid_params"), (st, b["error"]["code"]))   # exactly the two fields
+        st, b = self.call("POST", path, {**ident, "execution_generation": ident["execution_generation"] + 1})
+        self.assertEqual((409, "stale_generation"), (st, b["error"]["code"]))
+        st, b = self.call("POST", path, {**ident, "admission_id": "adm_other"})
+        self.assertEqual((409, "not_found"), (st, b["error"]["code"]))
+        st, b = self.call("POST", path, ident)
+        self.assertEqual((200, {"outcome": "interrupted", "run_id": run}), (st, b))
+        self.assertEqual((200, {"outcome": "interrupted", "run_id": run}), self.call("POST", path, ident))   # an exact repeat: the same receipt
+        self.assertEqual("interrupted", self.status(run)["status"])
+        events, _ = self.stream(again)
+        self.assertEqual("run.completed", events[-1][0])
+        self.assertEqual([True, False], [r["resolved"] for r in self.stats()["runs"]])
+
+    def test_resolve_unknown_on_a_run_that_is_not_unknown_is_stale(self):
+        run = self.start()
+        self.stream(run)
+        st, b = self.call("POST", P + f"runs/{run}/resolve-unknown", {"admission_id": "adm_run-0001", "execution_generation": 1})
+        self.assertEqual((409, "stale_generation"), (st, b["error"]["code"]))
 
     def test_approval_waits_and_a_deny_fails_it(self):
         self.scenario("approval")

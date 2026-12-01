@@ -661,6 +661,116 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(1, _online.Listens("r9"));
     }
 
+    // ---- final fix wave I5: «unknown» blocks its Hermes session until resolve-unknown ----
+
+    private Job RunningSince(string run, string session, int steps = 1, string? finishRun = null)
+    {
+        var job = _ledger.Add("research", "سؤال", 10);
+        Assert.True(_budget.TryReserve(job.Id));
+        return _ledger.Move(job.Id, JobState.Running, j => j with
+        {
+            Brain = JobBrain.Online, RunId = run, SessionId = session, Reserved = JobBudget.Reserve, Steps = steps, Started = _now,
+            FinishRunId = finishRun,
+        });
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task Resume_Unknown_ResolvedWhenAdvertised_NewAttemptInTheSameSession()
+    {
+        var job = RunningSince("r9", "s9");
+        _online.ResolvesUnknown = true;
+        _online.StatusOf = run => run == "r9" ? new HermesRun("unknown", null, "s9", [], null, "adm_abc123", 7) : null;
+        _online.Outputs.Add(GoodReport);
+
+        await _runner.ResumeAsync(CancellationToken.None);
+
+        var after = _ledger.Get(job.Id)!;
+        Assert.Equal(JobState.Ready, after.State);
+        Assert.Equal([("r9", "adm_abc123", 7)], _online.Resolved);
+        var start = Assert.Single(_online.Starts);
+        Assert.Equal(($"sahar-{job.Id}-2", "s9"), (start.Key, start.Session));
+        Assert.Equal("s9", after.SessionId);
+    }
+
+    [Theory(Timeout = 20_000)]
+    [InlineData("not-advertised")]
+    [InlineData("refused")]
+    [InlineData("no-admission")]
+    public async Task Resume_Unknown_NotResolved_NewAttemptInANewSession(string why)
+    {
+        var job = RunningSince("r9", "s9");
+        _online.ResolvesUnknown = why != "not-advertised";
+        if (why == "refused") _online.ResolveError = new HermesException("http-409");
+        _online.StatusOf = run => run == "r9" ? new HermesRun("unknown", null, "s9", [], null, why == "no-admission" ? null : "adm_1", why == "no-admission" ? null : 3) : null;
+        _online.Outputs.Add(GoodReport);
+
+        await _runner.ResumeAsync(CancellationToken.None);
+
+        var after = _ledger.Get(job.Id)!;
+        Assert.Equal(JobState.Ready, after.State);
+        var start = Assert.Single(_online.Starts);
+        Assert.Equal($"sahar-{job.Id}-2", start.Key);
+        Assert.Equal($"sahar-{job.Id}-2", start.Session);   // a new session: never stuck behind the unknown turn
+        Assert.Equal(start.Session, after.SessionId);        // «ابحثي أعمق» follows it
+        Assert.Equal(why == "refused" ? 1 : 0, _online.Resolved.Count);
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task Watch_UnknownAfterTheStream_Resolved_ThenANewAttempt()
+    {
+        _online.ResolvesUnknown = true;
+        _online.Outputs.Add("");
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (run, _) => run == "r1" ? [Started("web_search", "d1"), Completed("web_search")] : [Done];
+        _online.StatusOf = run => run == "r1" ? new HermesRun("unknown", null, null, [], null, "adm_9", 2) : null;
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal([("r1", "adm_9", 2)], _online.Resolved);
+        Assert.Equal([$"sahar-{job.Id}-1", $"sahar-{job.Id}-2"], _online.Starts.Select(s => s.Key));
+        Assert.Equal(_online.Starts[0].Session, _online.Starts[1].Session);
+    }
+
+    // ---- final fix wave M4: a restart during «اكتب يلي عندك» asks the finish run again, never a whole new attempt ----
+
+    [Fact]
+    public async Task Finish_RunIdKeptOnTheJob()
+    {
+        var id = _runner.Start("سؤال", 10);
+        _online.OnStart = () => _runner.Finish(id);
+        _online.Outputs.Add("");
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (run, _) => run == "r1" ? [Started("web_search", "d1"), FakeHermes.Hang] : [Done];
+
+        var job = await _runner.RunAsync(id, CancellationToken.None);
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Contains(_changes, c => c.State == JobState.Running && c.RunId == "r1" && c.FinishRunId == "r2");
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task Resume_DuringFinish_AsksTheFinishRunAgain()
+    {
+        var job = RunningSince("r9", "s9", steps: 3, finishRun: "f9");
+        _online.StatusOf = run => run switch
+        {
+            "f9" => new HermesRun("completed", GoodReport, "s9", [], null),
+            "r9" => new HermesRun("cancelled", null, "s9", [], null),
+            _ => null,
+        };
+
+        await _runner.ResumeAsync(CancellationToken.None);
+
+        var after = _ledger.Get(job.Id)!;
+        Assert.Equal(JobState.Ready, after.State);
+        Assert.Empty(_online.Starts);                    // no new attempt, no second finish run
+        Assert.Equal(1, after.Attempt);
+        Assert.Equal(3 + 1 + 1, after.Used);             // the steps, the finish run, once
+        Assert.Equal(1, _online.Listens("f9"));
+        Assert.Equal(0, _online.Listens("r9"));
+    }
+
     [Fact]
     public async Task ThreeInterruptions_Failed()
     {
@@ -838,6 +948,15 @@ public sealed class JobRunnerTests : IDisposable
         public Action? OnTools, Hook;
         public Task<IReadOnlyList<string>> ToolsAsync(CancellationToken ct) { OnTools?.Invoke(); return Task.FromResult(Tools); }
         public Task<bool> RunsSupportedAsync(CancellationToken ct) => Task.FromResult(true);
+        public bool ResolvesUnknown;
+        public Exception? ResolveError;
+        public readonly List<(string Run, string Admission, int Generation)> Resolved = [];
+        public Task<bool> ResolvesUnknownAsync(CancellationToken ct) => Task.FromResult(ResolvesUnknown);
+        public Task ResolveUnknownAsync(string runId, string admissionId, int generation, CancellationToken ct)
+        {
+            lock (Starts) Resolved.Add((runId, admissionId, generation));
+            return ResolveError is { } e ? Task.FromException(e) : Task.CompletedTask;
+        }
 
         public Task<string> StartAsync(string input, string instructions, string? sessionId, string idempotencyKey, CancellationToken ct)
         {

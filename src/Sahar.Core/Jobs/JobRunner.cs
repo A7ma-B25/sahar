@@ -21,7 +21,9 @@ namespace Sahar.Core.Jobs;
 /// and is settled once at the attempt's end (tool steps + 1, plus one per extra run, capped at 12).</item>
 /// <item>A 429 marks the day's quota and moves on without using one of the 3 tries: local when the big brain can run, else
 /// <c>PausedQuota</c>, requeued once the budget day has turned. A run that failed, was cancelled, interrupted, unknown or 404 is a
-/// new attempt with a new key; after 3 the job fails.</item>
+/// new attempt with a new key; after 3 the job fails. An <c>unknown</c> run blocks its Hermes session: it is resolved first when
+/// the profile advertises it, else the new attempt gets a new session (final fix wave I5). A restart during «اكتب يلي عندك» asks
+/// that finish run again (<see cref="Job.FinishRunId"/>, M4).</item>
 /// </list>
 /// The ledger and the budget may be locked or unwritable: the loop retries a write a few times, then leaves the job in its last
 /// written state for the next resume, and never throws for it. Logs (<see cref="Log"/>) carry the job id, states, counts and
@@ -308,6 +310,13 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     private async Task<Job> ContinueAsync(Job job, string run, CancellationToken ct)
     {
         var h = hermes(job.Brain ?? JobBrain.Online);
+        if (job.FinishRunId is { } finishing)
+        {
+            // final fix wave M4: she restarted during «اكتب يلي عندك» — that finish run is asked about again (same key, same run),
+            // never a whole new attempt
+            var (f, output, ok) = await FollowUpAsync(job, h, ResearchReport.FinishPrompt, "finish", ct, finishing);
+            return ok ? await ReportAsync(f, h, output, 1, ct) : f;
+        }
         if (Check(job.Id, DateTimeOffset.MaxValue, main: true) is { Kind: Kind.Kill or Kind.Stop } early) return await EndAsync(job, h, run, early, ct);
         HermesRun st;
         try
@@ -329,6 +338,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             case "started" or "running" or "stopping" or "waiting_for_approval" or "queued" or "pending":
                 if (job.Brain == JobBrain.Local) await LoadBigAsync(ct);   // only when it will be watched
                 return await WatchMainAsync(job, h, run, ct);
+            case "unknown":
+                return await UnknownAsync(job, h, run, st, ct);
             default:
                 return await RetryAsync(await SettleAsync(job), "interrupted");
         }
@@ -403,17 +414,24 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
 
     /// <summary>The finish or repair run: same session, its own key, a short limit. Ok: the job is still <c>Running</c> and
     /// the output is the run's; else the job was already moved (stopped, failed, a new attempt).</summary>
-    private async Task<(Job Job, string? Output, bool Ok)> FollowUpAsync(Job job, IHermes h, string prompt, string tag, CancellationToken ct)
+    /// <param name="existing">final fix wave M4: the finish run already started before a restart — watched again, not started.</param>
+    private async Task<(Job Job, string? Output, bool Ok)> FollowUpAsync(Job job, IHermes h, string prompt, string tag, CancellationToken ct, string? existing = null)
     {
         // the main run is already over: a kill or his stop here ends the job (no later attempt, nothing queued)
         if (Killed(strict: true)) return (await ParkAsync(job, JobState.Stopped, "killed"), null, false);
         if (Asked(job.Id) == Kind.Stop) return (await ParkAsync(job, JobState.Stopped, null), null, false);
         if (job.Brain == JobBrain.Local && !_bigHeld) await LoadBigAsync(ct);   // a resumed local job: only now it needs the brain
         string run;
-        try { run = await Call(c => h.StartAsync(prompt, ResearchReport.Instructions, job.SessionId, job.IdempotencyKey + "-" + tag, c), ct); }
-        catch (HermesQuota) { budget.MarkQuotaHit(); return (await RetryAsync(await SettleAsync(job), "quota", quota: true), null, false); }
-        catch (HermesException e) when (e.Code is "key-bad" or "missing-profile") { return (await FailAsync(job, e.Code), null, false); }
-        catch (HermesException) { return (await RetryAsync(await SettleAsync(job), "interrupted"), null, false); }   // down too: settled, never left unwatched
+        if (existing is not null) run = existing;
+        else
+        {
+            try { run = await Call(c => h.StartAsync(prompt, ResearchReport.Instructions, job.SessionId, job.IdempotencyKey + "-" + tag, c), ct); }
+            catch (HermesQuota) { budget.MarkQuotaHit(); return (await RetryAsync(await SettleAsync(job), "quota", quota: true), null, false); }
+            catch (HermesException e) when (e.Code is "key-bad" or "missing-profile") { return (await FailAsync(job, e.Code), null, false); }
+            catch (HermesException) { return (await RetryAsync(await SettleAsync(job), "interrupted"), null, false); }   // down too: settled, never left unwatched
+            // M4: the finish run's id is written before it is watched (a restart from here asks it again)
+            if (tag == "finish") job = await MoveAsync(job, JobState.Running, j => j with { FinishRunId = run });
+        }
         if (Killed(strict: true)) { await StopRunAsync(h, run, ct); return (await MoveAsync(job, JobState.Stopped, j => Settled(j, 1, job.Steps) with { Error = "killed" }), null, false); }
         var (o, watched) = await WatchAsync(job, h, run, now() + FollowUpLimit, main: false, ct);
         if (o.Kind == Kind.Completed) return (watched, o.Output, true);
@@ -452,6 +470,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             case Kind.Denied:
                 await StopRunAsync(h, run, ct);
                 return await FailAsync(job, o.Code ?? "key-bad");
+            case Kind.Unknown:
+                return await UnknownAsync(job, h, run, o.Run!, ct);
             default:
                 return await RetryAsync(await SettleAsync(job), "interrupted");
         }
@@ -459,9 +479,35 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
 
     // ---- watching a run ----
 
-    private enum Kind { None, Completed, Kill, Stop, Finish, Timeout, Cap, Loop, Velocity, Approval, Quota, Denied, Interrupted }
+    private enum Kind { None, Completed, Kill, Stop, Finish, Timeout, Cap, Loop, Velocity, Approval, Quota, Denied, Interrupted, Unknown }
 
-    private sealed record Outcome(Kind Kind, string? Output = null, IReadOnlyList<HermesControl>? Pending = null, string? Code = null);
+    private sealed record Outcome(Kind Kind, string? Output = null, IReadOnlyList<HermesControl>? Pending = null, string? Code = null, HermesRun? Run = null);
+
+    /// <summary>Final fix wave I5 (the docs: <c>unknown</c> is not terminal, and later turns in its session wait until it is
+    /// acknowledged): before the new attempt (spec §8), <c>POST …/resolve-unknown</c> with the run's exact admission id and
+    /// generation when the profile advertises <c>run_unknown_resolution</c> (best effort, codes only) — the attempt then stays in
+    /// its session; otherwise (not advertised, no identity, refused) the new attempt starts in a NEW session id, so it and
+    /// «ابحثي أعمق» are never stuck behind the lost turn.</summary>
+    private async Task<Job> UnknownAsync(Job job, IHermes h, string run, HermesRun st, CancellationToken ct)
+    {
+        string how = "no-admission";
+        if (st.AdmissionId is { Length: > 0 } admission && st.Generation is { } generation)
+        {
+            try
+            {
+                if (await Call(h.ResolvesUnknownAsync, ct))
+                {
+                    await Call(async c => { await h.ResolveUnknownAsync(run, admission, generation, c); return true; }, ct);
+                    how = "resolved";
+                }
+                else how = "not-advertised";
+            }
+            catch (HermesException e) { how = e.Code; }
+        }
+        var resolved = how == "resolved";
+        Log?.Invoke($"job: {job.Id} unknown {(resolved ? "resolved" : "new-session " + how)}");
+        return await RetryAsync(await SettleAsync(job), "interrupted", newSession: !resolved);
+    }
 
     /// <summary>Consumes the run's events with the caps while the watchdog checks the switch, his stop and the time every tick.
     /// A stream that ends or drops (IO error, Hermes away) is followed by the run's status: listen again while it runs, a
@@ -538,6 +584,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             {
                 case "completed": return (new(Kind.Completed, st.Output), job);
                 case "started" or "running" or "stopping" or "waiting_for_approval" or "queued" or "pending": await Delay(Tick, ct); continue;   // listen again
+                case "unknown": return (new(Kind.Unknown, Run: st), job);   // non-terminal, and it blocks its session (I5)
                 default: return (new(Kind.Interrupted), job);
             }
         }
@@ -726,14 +773,16 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     private Task<Job> ParkAsync(Job job, JobState to, string? code) => MoveAsync(job, to, j => Settled(j, 0, job.Steps) with { Error = code });
 
     /// <summary>A new attempt with a new key (spec §8). A spent quota moving on (<paramref name="quota"/>) is not one of the 3
-    /// tries; a 4th real try is never made: the job fails.</summary>
-    private Task<Job> RetryAsync(Job job, string code, bool quota = false)
+    /// tries; a 4th real try is never made: the job fails. <paramref name="newSession"/> (I5): the attempt gets its own Hermes
+    /// session (<c>sahar-&lt;job&gt;-&lt;attempt&gt;</c>), its follow-ups too.</summary>
+    private Task<Job> RetryAsync(Job job, string code, bool quota = false, bool newSession = false)
     {
-        if (!quota && job.Attempt - job.QuotaRetries + 1 > MaxAttempts) return MoveAsync(job, JobState.Failed, j => j with { Error = code });
+        if (!quota && job.Attempt - job.QuotaRetries + 1 > MaxAttempts) return MoveAsync(job, JobState.Failed, j => j with { Error = code, FinishRunId = null });
         return MoveAsync(job, JobState.Queued, j => j with
         {
             Attempt = j.Attempt + 1, QuotaRetries = j.QuotaRetries + (quota ? 1 : 0),
-            RunId = null, Started = null, Steps = 0, Reserved = 0, Brain = null, Error = code,
+            RunId = null, FinishRunId = null, Started = null, Steps = 0, Reserved = 0, Brain = null, Error = code,
+            SessionId = newSession ? $"sahar-{j.Id}-{j.Attempt + 1}" : j.SessionId,
         });
     }
 

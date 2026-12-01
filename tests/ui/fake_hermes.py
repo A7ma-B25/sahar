@@ -14,7 +14,11 @@ Hermes (http://127.0.0.1:<port>; every /p/... request needs "Authorization: Bear
   GET  /p/<profile>/v1/runs/<id>             {"object":"hermes.run","run_id","status","output","session_id","pending_controls":[...]}
   GET  /p/<profile>/v1/runs/<id>/events      SSE: "event: <type>" + "data: {json}" per event, ": keepalive" while it waits;
                                              tool.started carries «tool» and «preview» (an argument preview), never «args»
-  POST /p/<profile>/v1/runs/<id>/stop        the run is cancelled (its stream ends)
+  POST /p/<profile>/v1/runs/<id>/stop        the run is cancelled (its stream ends); 409 unknown_execution for an unknown run
+  POST /p/<profile>/v1/runs/<id>/resolve-unknown  {"admission_id","execution_generation"} exactly (else 400 invalid_params):
+                                             an unknown run becomes interrupted and its session's waiting turns go on;
+                                             200 {"outcome":"interrupted","run_id"} (the same receipt again on an exact repeat);
+                                             409 stale_generation (not unknown / another generation), 409 not_found (another admission)
   POST /p/<profile>/v1/runs/<id>/approval    {"request_id","execution_generation","choice"}: a deny clears the control
   Profiles: sahar-research and sahar-research-local; any other is 404 (missing-profile).
 The page (https://<page-host>:<page-port>/usb-mics with --cert/--key; plain http without them, for the unit tests): the stage
@@ -28,8 +32,10 @@ Scenarios (env FAKE_HERMES=ok|loop|quota|unknown|extra-tool|approval, default ok
   ok          two tool steps, then a valid report (spec §5.3)
   loop        the same web_search call, 5 times in a row (her 5th identical start must stop the run)
   quota       POST runs is 429 (today's free quota is spent)
-  unknown     attempt 1 (Idempotency-Key ending «-1») never ends; once its stream drops (she restarted) its status is «unknown»;
-              a later attempt runs as ok
+  unknown     attempt 1 (Idempotency-Key ending «-1») never ends; once its stream drops (she restarted) its status is «unknown»
+              (with its admission_id and execution_generation); as the docs say, a later run in the SAME session waits (only
+              keepalives) until resolve-unknown; a later attempt in another session, or after the resolve, runs as ok.
+              capabilities advertise run_unknown_resolution.
   extra-tool  the profile also has «terminal» (her fixed check refuses before any run)
   approval    the run asks an approval (approval.request; status waiting_for_approval) and waits; a deny ends it
 Nothing is written to disk. A run keeps its input only to compare an Idempotency-Key's body; /_stats never returns a body,
@@ -73,7 +79,7 @@ def capabilities():
     return {"object": "hermes.api_server.capabilities", "platform": "hermes-agent", "model": "hermes-agent",
             "auth": {"type": "bearer", "required": True},
             "features": {"chat_completions": True, "responses_api": True, "run_submission": True, "run_status": True,
-                         "run_events_sse": True, "run_stop": True, "reasoning_streaming": True}}
+                         "run_events_sse": True, "run_stop": True, "reasoning_streaming": True, "run_unknown_resolution": True}}
 
 
 def page_url():
@@ -131,19 +137,28 @@ def new_run(profile, key, session, body):
         "id": rid, "profile": profile, "key": key, "session": session, "body": body, "scenario": scenario,
         "status": "running", "events": events, "delivered": 0, "started": now_ms(), "stops": [], "streams": 0,
         "dropped": False, "pending": [], "denied": [], "output": None,
+        "admission": "adm_" + rid, "generation": 1, "resolved": False,
     }
     RUNS[rid] = run
     BY_KEY[key] = rid
     return run
 
 
+def blocked(run):
+    """The docs: an unknown turn holds its session — a later run there waits until it is resolved."""
+    return run["session"] is not None and any(
+        o is not run and o["session"] == run["session"] and o["started"] <= run["started"] and status_of(o) == "unknown"
+        for o in RUNS.values())
+
+
 def public(run):
     """What /_stats tells about a run: ids, the key (sahar-<job>-<attempt>[-tag]), the session, counts, times. Never the input."""
-    return {k: run[k] for k in ("id", "profile", "key", "session", "scenario", "status", "delivered", "started", "stops", "streams", "dropped", "denied")}
+    return {k: run[k] for k in ("id", "profile", "key", "session", "scenario", "status", "delivered", "started", "stops", "streams", "dropped",
+                                "denied", "resolved")}
 
 
 def status_of(run):
-    if run["scenario"] == "unknown" and run["dropped"] and run["status"] == "running":
+    if run["scenario"] == "unknown" and run["dropped"] and run["status"] == "running" and not run["resolved"]:
         return "unknown"
     if run["status"] == "running" and run["pending"]:
         return "waiting_for_approval"
@@ -222,10 +237,13 @@ class Hermes(BaseHTTPRequestHandler):
             if len(rest) == 2:
                 with LOCK:
                     st = status_of(run)
-                    return self._send(200, {"object": "hermes.run", "run_id": run["id"], "status": st,
-                                            "output": run["output"] if st == "completed" else None,
-                                            "session_id": run["session"],
-                                            "pending_controls": [dict(p) for p in run["pending"]]})
+                    body = {"object": "hermes.run", "run_id": run["id"], "status": st,
+                            "output": run["output"] if st == "completed" else None,
+                            "session_id": run["session"],
+                            "pending_controls": [dict(p) for p in run["pending"]]}
+                    if st == "unknown":
+                        body.update(admission_id=run["admission"], execution_generation=run["generation"])
+                    return self._send(200, body)
             if len(rest) == 3 and rest[2] == "events":
                 return self._events(run)
         self._send(404, {"error": "not found"})
@@ -243,13 +261,14 @@ class Hermes(BaseHTTPRequestHandler):
             while True:
                 with LOCK:
                     status = run["status"]
-                    pending = run["delivered"] < len(run["events"])
+                    held = status == "running" and blocked(run)   # waits behind an unknown turn in its session
+                    pending = not held and run["delivered"] < len(run["events"])
                     ev = run["events"][run["delivered"]] if pending else None
                     if pending:
                         run["delivered"] += 1
                         if ev[0].startswith("approval"):
                             run["pending"] = [{"prompt_id": ev[1]["prompt_id"], "execution_generation": ev[1]["execution_generation"]}]
-                    finish = (not pending and status == "running" and run["scenario"] in ("ok",) and not STATE["hold"])
+                    finish = (not held and not pending and status == "running" and run["scenario"] in ("ok",) and not STATE["hold"])
                     if finish:
                         run["status"] = "completed"
                         run["output"] = report()
@@ -310,7 +329,12 @@ class Hermes(BaseHTTPRequestHandler):
                 run = RUNS.get(rest[1])
             if run is None or run["profile"] != profile:
                 return self._send(404, {"error": "no such run"})
+            if rest[2] == "resolve-unknown":
+                return self._resolve(run, body)
             if rest[2] == "stop":
+                with LOCK:
+                    if status_of(run) == "unknown":
+                        return self._send(409, {"error": {"code": "unknown_execution"}})
                 with CHANGED:
                     run["stops"].append(now_ms())
                     if run["status"] == "running":
@@ -335,6 +359,27 @@ class Hermes(BaseHTTPRequestHandler):
                     CHANGED.notify_all()
                 return self._send(200, {"ok": True})
         self._send(404, {"error": "not found"})
+
+    def _resolve(self, run, body):
+        try:
+            a = json.loads(body or b"{}")
+        except ValueError:
+            a = None
+        if not isinstance(a, dict) or set(a) != {"admission_id", "execution_generation"}:
+            return self._send(400, {"error": {"code": "invalid_params"}})
+        with CHANGED:
+            if a["admission_id"] != run["admission"]:
+                return self._send(409, {"error": {"code": "not_found"}})
+            gen = a["execution_generation"]
+            exact = isinstance(gen, int) and not isinstance(gen, bool) and gen == run["generation"]
+            if run["resolved"] and exact:
+                return self._send(200, {"outcome": "interrupted", "run_id": run["id"]})   # an exact repeat: the same receipt
+            if not exact or status_of(run) != "unknown":
+                return self._send(409, {"error": {"code": "stale_generation"}})
+            run["resolved"] = True
+            run["status"] = "interrupted"
+            CHANGED.notify_all()
+        return self._send(200, {"outcome": "interrupted", "run_id": run["id"]})
 
     def _start(self, profile, body):
         try:

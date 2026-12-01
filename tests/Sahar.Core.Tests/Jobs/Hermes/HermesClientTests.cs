@@ -389,4 +389,50 @@ public sealed class HermesClientTests
         Assert.Equal(("completed", "Done.", "space-session"), (r.Status, r.Output, r.SessionId));
         Assert.Empty(r.Pending);
     }
+
+    // ---- final fix wave I5: «unknown» is non-terminal and blocks its session until resolve-unknown ----
+
+    [Fact]
+    public async Task Status_Unknown_CarriesAdmissionAndGeneration()
+    {
+        var f = new FakeProvider(Json("{\"object\":\"hermes.run\",\"run_id\":\"run_abc123\",\"status\":\"unknown\",\"session_id\":\"s\",\"admission_id\":\"adm_abc123\",\"execution_generation\":7}"));
+        var r = await Client(f).StatusAsync("run_abc123", default);
+        Assert.Equal(("unknown", "adm_abc123", 7), (r.Status, r.AdmissionId, r.Generation));
+        Assert.DoesNotContain("adm_", r.ToString());
+    }
+
+    [Fact]
+    public async Task Status_Unknown_GenerationNotAnInteger_Null()
+    {
+        var f = new FakeProvider(Json("{\"status\":\"unknown\",\"admission_id\":\"adm_1\",\"execution_generation\":\"7\"}"));
+        var r = await Client(f).StatusAsync("r", default);
+        Assert.Null(r.Generation);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task ResolvesUnknown_FromTheFeatures(bool advertised, bool expected)
+    {
+        var body = advertised ? DocsCapabilities.Replace("\"run_stop\": true,", "\"run_stop\": true,    \"run_unknown_resolution\": true,", StringComparison.Ordinal) : DocsCapabilities;
+        Assert.Equal(expected, await Client(new FakeProvider(Json(body))).ResolvesUnknownAsync(default));
+    }
+
+    [Fact]
+    public async Task ResolveUnknown_PostsExactlyTheTwoFields()
+    {
+        var f = new FakeProvider(Json("{\"outcome\":\"interrupted\",\"run_id\":\"run_abc123\"}"));
+        await Client(f).ResolveUnknownAsync("run_abc123", "adm_abc123", 7, default);
+        Assert.Equal(HttpMethod.Post, f.Seen[0].Req.Method);
+        Assert.Equal("http://127.0.0.1:8642/p/sahar-research/v1/runs/run_abc123/resolve-unknown", f.Seen[0].Url);
+        Assert.Equal("{\"admission_id\":\"adm_abc123\",\"execution_generation\":7}", f.Seen[0].Body);
+    }
+
+    [Fact]
+    public async Task ResolveUnknown_Stale409_ThrowsACode()
+    {
+        var f = new FakeProvider(Json("{\"error\":{\"code\":\"stale_generation\",\"message\":\"SECRET\"}}", 409));
+        var e = await Assert.ThrowsAsync<HermesException>(() => Client(f).ResolveUnknownAsync("r", "a", 1, default));
+        Assert.Equal("http-409", e.Code);
+    }
 }

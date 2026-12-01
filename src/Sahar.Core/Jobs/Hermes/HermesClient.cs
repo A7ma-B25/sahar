@@ -9,8 +9,11 @@ namespace Sahar.Core.Jobs.Hermes;
 /// <summary>A run's pending approval: <c>prompt_id</c> + <c>execution_generation</c> (spec §3).</summary>
 public sealed record HermesControl(string PromptId, int Generation);
 
-/// <summary>A run's status object (<c>GET /v1/runs/{id}</c>). <see cref="Error"/> is Hermes' own text: never log it.</summary>
-public sealed record HermesRun(string Status, string? Output, string? SessionId, IReadOnlyList<HermesControl> Pending, string? Error)
+/// <summary>A run's status object (<c>GET /v1/runs/{id}</c>). <see cref="Error"/> is Hermes' own text: never log it.
+/// <see cref="AdmissionId"/> / <see cref="Generation"/> (final fix wave I5): an <c>unknown</c> run's identity, echoed exactly to
+/// <c>POST /v1/runs/{id}/resolve-unknown</c>; null when absent or not of the documented kind.</summary>
+public sealed record HermesRun(string Status, string? Output, string? SessionId, IReadOnlyList<HermesControl> Pending, string? Error,
+    string? AdmissionId = null, int? Generation = null)
 {
     /// <summary>Status only: Hermes' text (output, error) must never reach a log through the generated ToString.</summary>
     public override string ToString() => $"HermesRun {{ Status = {Status} }}";
@@ -30,6 +33,10 @@ public interface IHermes
     Task<string> HealthAsync(CancellationToken ct);
     Task<IReadOnlyList<string>> ToolsAsync(CancellationToken ct);
     Task<bool> RunsSupportedAsync(CancellationToken ct);
+    /// <summary>Final fix wave I5: the profile advertises <c>run_unknown_resolution</c>.</summary>
+    Task<bool> ResolvesUnknownAsync(CancellationToken ct);
+    /// <summary>Final fix wave I5: acknowledges an <c>unknown</c> run (its session's later turns stop waiting on it).</summary>
+    Task ResolveUnknownAsync(string runId, string admissionId, int generation, CancellationToken ct);
     Task<string> StartAsync(string input, string instructions, string? sessionId, string idempotencyKey, CancellationToken ct);
     Task<HermesRun> StatusAsync(string runId, CancellationToken ct);
     IAsyncEnumerable<HermesEvent> EventsAsync(string runId, CancellationToken ct);
@@ -129,6 +136,36 @@ public sealed partial class HermesClient(HttpClient http, Uri baseUri, string pr
         }
     }
 
+    /// <summary>Final fix wave I5: <c>features.run_unknown_resolution</c> (or the same name among <c>endpoints</c>) — the docs
+    /// advertise it only while the canonical session authority is active.</summary>
+    public async Task<bool> ResolvesUnknownAsync(CancellationToken ct)
+    {
+        using var doc = await GetJsonAsync("capabilities", ct, "missing-profile");
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object) return false;
+        if (root.TryGetProperty("features", out var f) && f.ValueKind == JsonValueKind.Object
+            && f.TryGetProperty("run_unknown_resolution", out var v) && v.ValueKind == JsonValueKind.True) return true;
+        return root.TryGetProperty("endpoints", out var e) && e.ValueKind == JsonValueKind.Object
+            && e.TryGetProperty("run_unknown_resolution", out var x) && x.ValueKind is not (JsonValueKind.False or JsonValueKind.Null);
+    }
+
+    /// <summary><c>POST /v1/runs/{id}/resolve-unknown</c> with exactly <c>admission_id</c> and <c>execution_generation</c> (any other
+    /// shape is a 400). A 409 (stale generation, not unknown any more, a foreign admission) is a code like any other error.</summary>
+    public async Task ResolveUnknownAsync(string runId, string admissionId, int generation, CancellationToken ct)
+    {
+        var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteString("admission_id", admissionId);
+            w.WriteNumber("execution_generation", generation);
+            w.WriteEndObject();
+        }
+        using var req = Req(HttpMethod.Post, "runs/" + Uri.EscapeDataString(runId) + "/resolve-unknown", ms.ToArray());
+        using var r = await SendAsync(req, ct);
+        Check(r);
+    }
+
     public async Task<string> StartAsync(string input, string instructions, string? sessionId, string idempotencyKey, CancellationToken ct)
     {
         var ms = new MemoryStream();
@@ -173,7 +210,7 @@ public sealed partial class HermesClient(HttpClient http, Uri baseUri, string pr
                 : er.ValueKind == JsonValueKind.Object ? Str(er, "message") ?? er.GetRawText() : null;
         if (error is not null && QuotaText().IsMatch(error))
             throw new HermesQuota();
-        return new HermesRun(status, Str(o, "output"), Str(o, "session_id"), pending, error);
+        return new HermesRun(status, Str(o, "output"), Str(o, "session_id"), pending, error, Str(o, "admission_id"), Int(o, "execution_generation"));
     }
 
     public async IAsyncEnumerable<HermesEvent> EventsAsync(string runId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)

@@ -8,8 +8,8 @@
 # Proves (spec §1, §5, §7, §8, §10–§13, §15): the start line in < 3 s, the searching face, «شغلي» with the job and its steps,
 # the card with ✔ / ✖ under «خلصت وتأكدت», «اختار هاد» → decided, «احفظ التقرير» → Documents\Sahar\بحث\<date time>.md,
 # «ابحثي أعمق بهاد» → one start line and a job in the same Hermes session; the door's sahar_jobs (codes and numbers only);
-# a restart mid-run resumes the same run, charged once, and a shown result is not sent again; «unknown» after a restart is a
-# new attempt; the kill switch stops a run within 2 s; a loop (5th identical call), an approval (denied) and an extra tool
+# a restart mid-run resumes the same run, charged once, and a shown result is not sent again; «unknown» after a restart is
+# resolved (resolve-unknown) and a new attempt in the same session; the kill switch stops a run within 2 s; a loop (5th identical call), an approval (denied) and an extra tool
 # (refused before any run) fail; Hermes down while queued stays quiet and «وقّف» stops it; with her mind asleep «شغلي» says
 # so; a spent quota pauses with «إي بكرا» / «لأ» (no big model in CI: never local); no log holds his question, the host, a
 # title, a quote or the key.
@@ -326,8 +326,14 @@ function Stage-Jarvis {
             Jv-Scenario 'ok'
             Start-Engine   # the pending marker wakes her Mind (ruling 1)
             Wait-Until { Start-Sleep -Milliseconds 300; (Jv-Job $id).state -eq 'ready' } 60000 "not ready after «unknown»: $((Jv-Job $id) | ConvertTo-Json -Compress)"
-            $keys = @(Jv-Runs $id | ForEach-Object key)
+            $runs = @(Jv-Runs $id)
+            $keys = @($runs | ForEach-Object key)
             if (($keys -join ',') -ne "sahar-$id-1,sahar-$id-2") { throw "attempts: $($keys -join ',')" }
+            # final fix wave I5: «unknown» blocks its session (the docs) — the fake advertises run_unknown_resolution, so her Mind
+            # resolves it first and the new attempt stays in the same session (a new session is the fallback, Core-tested)
+            if (-not $runs[0].resolved) { throw 'the unknown run was not resolved before the new attempt' }
+            if ($runs[1].session -ne $runs[0].session) { throw "the new attempt left the session: $($runs[1].session)" }
+            if ((Jv-MindLog) -notmatch "job: $id unknown resolved") { throw 'no «unknown resolved» line in mind.log' }
         }
         Step 'jarvis §10: «هيرمز» off in the settings mid-run — the run is stopped within 2 s; nothing new starts' {
             Jv-Hold $true
