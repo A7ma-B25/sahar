@@ -23,7 +23,6 @@ public sealed record ChangeItem(DateTimeOffset At, string Kind, string Line, str
 public sealed class JournalStore(ISecretBox diary, ISecretBox life)
 {
     public const string DayPrefix = "day-", BudgetName = "budget", ChangesName = "changes";
-    public const int NotesPerDay = 3;
     public const string NewBookArabic = "بلّشت دفتر جديد اليوم.", NewBookEnglish = "I started a new diary today.";
 
     /// <summary>The diary's own box inside her life folder (<c>life\journal</c>).</summary>
@@ -47,13 +46,18 @@ public sealed class JournalStore(ISecretBox diary, ISecretBox life)
         return true;
     });
 
-    /// <summary>A short note on a strong moment; at most <see cref="NotesPerDay"/> a day.</summary>
+    /// <summary>A short note on a strong moment. No daily cap (0.26.1 #7: her thinking-time budget is the only limit); a note
+    /// identical to one already written that day (trimmed, whitespace collapsed) is refused.</summary>
     public bool AddNote(DateOnly day, DateTimeOffset at, string text) => Change(day, d =>
     {
-        if (d.Notes.Count >= NotesPerDay || string.IsNullOrWhiteSpace(text)) return false;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var key = Squash(text);
+        if (d.Notes.Any(n => Squash(n.Text) == key)) return false;
         d.Notes.Add(new NoteRow(at, text));
         return true;
     });
+
+    private static string Squash(string t) => string.Join(' ', t.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>After «انسي كل شي»: the new diary's first page, the fixed line only (owner 30/11).</summary>
     public bool NewBook(DateOnly day, DateTimeOffset at, bool english) => Change(day, d =>

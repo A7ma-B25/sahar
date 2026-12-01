@@ -99,7 +99,16 @@ public static class PromptBuilder
     /// <summary>0.26.1 (#3): «كاتبة اليوم N ملاحظات بدفتري، والدفتر إلو هو بس يفتحه» — the diary's count and who may open it, nothing
     /// of its text; empty when she wrote nothing today. Both brains get this same line.</summary>
     public static string DiaryLine(Situation? s) =>
-        s is { DiaryNotesToday: > 0 and var n } ? $"كاتبة اليوم {n.ToString(System.Globalization.CultureInfo.InvariantCulture)} ملاحظات بدفتري، والدفتر إلو هو بس يفتحه" : "";
+        s is { DiaryNotesToday: > 0 and var n } ? $"كاتبة اليوم {DiaryCountWords(n)} بدفتري، والدفتر إلو هو بس يفتحه" : "";
+
+    /// <summary>The count worded for an open N (0.26.1 #7): 1 «ملاحظة وحدة», 2 «ملاحظتين», 3–10 «N ملاحظات», 11+ «N ملاحظة» (Latin digits).</summary>
+    private static string DiaryCountWords(int n) => n switch
+    {
+        1 => "ملاحظة وحدة",
+        2 => "ملاحظتين",
+        <= 10 => $"{n.ToString(System.Globalization.CultureInfo.InvariantCulture)} ملاحظات",
+        _ => $"{n.ToString(System.Globalization.CultureInfo.InvariantCulture)} ملاحظة",
+    };
 
     public static string SituationBlock(Situation? s)
     {

@@ -51,6 +51,27 @@ public sealed class JournalStoreTests : IDisposable
     }
 
     [Fact]
+    public void FiveNotesInADay_AllKept()
+    {
+        var s = Store();
+        for (var i = 1; i <= 5; i++) Assert.True(s.AddNote(D10, At(10, 8 + i), "ملاحظة " + i));
+        Assert.Equal(5, s.Day(D10)!.Notes.Count);
+        Assert.Equal(5, s.NoteCount(D10));
+    }
+
+    [Fact]
+    public void DuplicateNote_Refused()
+    {
+        var s = Store();
+        Assert.True(s.AddNote(D10, At(10, 9), "فرحانة اليوم"));
+        Assert.False(s.AddNote(D10, At(10, 10), "فرحانة اليوم"));
+        Assert.False(s.AddNote(D10, At(10, 11), "  فرحانة   اليوم \n"));   // trimmed + whitespace collapsed
+        Assert.True(s.AddNote(D10, At(10, 12), "فرحانة اليوم كتير"));
+        Assert.True(s.AddNote(D10.AddDays(1), At(11, 9), "فرحانة اليوم"));   // another day is fine
+        Assert.Equal(2, s.Day(D10)!.Notes.Count);
+    }
+
+    [Fact]
     public void Notes_AppendInOrder()
     {
         var s = Store();
@@ -58,7 +79,6 @@ public sealed class JournalStoreTests : IDisposable
         Assert.True(s.AddNote(D10, At(10, 12), "تاني"));
         Assert.True(s.Write(D10, Out("صفحة"), At(10, 21), false));   // a page after notes keeps them
         Assert.True(s.AddNote(D10, At(10, 22), "تالت"));
-        Assert.False(s.AddNote(D10, At(10, 23), "رابع"));   // at most 3 a day, here too
         var d = s.Day(D10)!;
         Assert.Equal(["أول", "تاني", "تالت"], d.Notes.Select(n => n.Text));
         Assert.Equal(At(10, 9), d.Notes[0].At);

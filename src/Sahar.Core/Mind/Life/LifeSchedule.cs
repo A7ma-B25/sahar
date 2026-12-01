@@ -18,7 +18,6 @@ public static class LifeSchedule
 {
     public const int JournalHour = 21;
     public const int MinBatteryPercent = 50;
-    public const int NotesPerDay = 3;
     public const float NoteAt = 0.7f;
 
     public static DateOnly Today(DateTimeOffset now) => DateOnly.FromDateTime(now.DateTime);
@@ -39,7 +38,7 @@ public static class LifeSchedule
     public static DateOnly DayFor(LifeJob job, DateTimeOffset now) =>
         job == LifeJob.CatchUp ? Today(now).AddDays(-1) : Today(now);
 
-    /// <summary>A short note on a strong moment: at most 3 a day, at or above 0.7, never the same family twice in a row.</summary>
+    /// <summary>A short note on a strong moment: no daily cap (0.26.1 #7), at or above 0.7, never the same family twice in a row.</summary>
     public static bool NoteWorthy(LifeMoment m, string family, float value) =>
-        value >= NoteAt && m.NotesToday < NotesPerDay && family != m.LastNoteFamily;
+        value >= NoteAt && family != m.LastNoteFamily;
 }

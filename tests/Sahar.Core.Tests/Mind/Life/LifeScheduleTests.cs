@@ -56,11 +56,11 @@ public class LifeScheduleTests
     }
 
     [Fact]
-    public void NoteWorthy_ThreeADayStrongNewFamily()
+    public void NoteWorthy_NoDailyCap_StrongNewFamily()
     {
         Assert.False(LifeSchedule.NoteWorthy(M(), "warm", 0.69f));
         Assert.True(LifeSchedule.NoteWorthy(M(), "warm", 0.7f));
-        Assert.False(LifeSchedule.NoteWorthy(M(notes: 3), "warm", 0.9f));
+        Assert.True(LifeSchedule.NoteWorthy(M(notes: 12), "warm", 0.9f));   // no daily cap
         Assert.False(LifeSchedule.NoteWorthy(M(notes: 1, lastFamily: "warm"), "warm", 0.9f));
         Assert.True(LifeSchedule.NoteWorthy(M(notes: 2, lastFamily: "heat"), "warm", 0.9f));
     }
