@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>سحورة الحيّة — 3 نسخ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;font-family:'Rubik',system-ui,sans-serif}
+@keyframes sl-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.025,0.975)}}
+@keyframes sl-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes sl-spin{to{transform:rotate(360deg)}}
+@keyframes sl-twinkle{0%,100%{opacity:1}50%{opacity:0.35}}
+@keyframes sl-squish{0%{transform:scale(1,1)}25%{transform:scale(1.14,0.86)}55%{transform:scale(0.94,1.07)}80%{transform:scale(1.03,0.98)}100%{transform:scale(1,1)}}
+.sl-leaf{transform-box:view-box;transform-origin:60px 22px;animation:sl-sway 3.8s ease-in-out infinite}
+@keyframes sl-sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+.sl-float{animation:sl-float 4.2s ease-in-out infinite}
+.sl-breathe{transform-box:fill-box;transform-origin:50% 100%;animation:sl-breathe 3.4s ease-in-out infinite}
+.sl-squish{transform-box:fill-box;transform-origin:50% 100%;animation:sl-squish .55s cubic-bezier(0.3,0.7,0.2,1)}
+.sl-orbit{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 120s linear infinite}
+.sl-moon{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 22s linear infinite}
+.sl-tw{animation:sl-twinkle 2.6s ease-in-out infinite}
+.sl-tw2{animation:sl-twinkle 3.4s ease-in-out infinite .8s}
+.sl-tw3{animation:sl-twinkle 2.2s ease-in-out infinite 1.5s}
+@media (prefers-reduced-motion: reduce){.sl-leaf,.sl-float,.sl-breathe,.sl-orbit,.sl-moon,.sl-tw,.sl-tw2,.sl-tw3,.sl-squish{animation:none}}
+</style>
+</helmet>
+<div style="width: 1240px; height: 620px; box-sizing: border-box; padding: 32px 40px; background: #F5F4F8; color: #24212B; font-family: Rubik, system-ui, sans-serif; display: flex; flex-direction: column; gap: 20px">
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <span style="font-size: 22px; font-weight: 600">سحورة الطرية: نفس شكلها الأصلي، وجسمها بيتنفس وبيتمطّى</span>
+    <span style="font-size: 14px; color: #5C5867">كبّس على أي وحدة لتتهزهز متل الجيلي. كل وحدة نصها فوق أبيض ونصها فوق غامق، لتشوف كيف بتبيّن فوق النوافذ.</span>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px">
+    <sc-for list="{{cells}}" as="c" hint-placeholder-count="3">
+      <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+        <div style="height: 380px; border-radius: 16px; overflow: hidden; position: relative; display: flex; align-items: center; justify-content: center; background: linear-gradient(to left, #FFFFFF 50%, #1E1C22 50%)">
+          <dc-import name="SaharLive" variant="{{c.variant}}" size="230" hint-size="230px,238px"></dc-import>
+        </div>
+        <figcaption style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 16px; font-weight: 600">{{c.title}}</span>
+          <span style="font-size: 13px; line-height: 1.6; color: #5C5867">{{c.note}}</span>
+        </figcaption>
+      </figure>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":620}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { cells: [
+      { variant: 'around', title: '١ · النجوم حواليها', note: 'شكلها الأصلي نفسه، نجوم حواليها والقمر بيلف، بلا توهّج وبلا خط حواليها.' },
+      { variant: 'inside', title: '٢ · النجوم حواليها وبقلبها (مقترح)', note: 'نفس الأولى، وزيادة سما ليل صغيرة بنجومها تحت جسمها.' },
+      { variant: 'volume', title: '٣ · بإحساس حجم', note: 'متل التانية، بس فيها ضو وظل كأنها دمية طرية، وظل خفيف تحتها.' }
+    ] };
+  }
+}
+</script>
+</body>
+</html>

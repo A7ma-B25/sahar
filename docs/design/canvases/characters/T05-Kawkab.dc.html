@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>كوكب</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#B7A8FF}a:hover{color:#D7CEFF}
+</style>
+</helmet>
+<div dir="rtl" style="width: 720px; height: 480px; box-sizing: border-box; position: relative; overflow: hidden; background: #131733; font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif; color: #FFFFFF">
+<svg style="position: absolute; inset: 0" width="720" height="480" aria-hidden="true">
+<circle cx="440" cy="40" r="1.5" fill="#FFFFFF" opacity="0.7"/><circle cx="600" cy="130" r="1.2" fill="#FFFFFF" opacity="0.5"/><circle cx="330" cy="400" r="1.4" fill="#FFFFFF" opacity="0.5"/><circle cx="690" cy="300" r="1.2" fill="#FFFFFF" opacity="0.5"/><circle cx="20" cy="90" r="1.5" fill="#FFFFFF" opacity="0.6"/><circle cx="260" cy="20" r="1.1" fill="#FFFFFF" opacity="0.5"/>
+</svg>
+<div style="position: absolute; top: 32px; right: 40px; display: flex; flex-direction: column; gap: 4px">
+<h2 style="margin: 0; font-size: 40px; font-weight: 600; line-height: 1.1">كوكب</h2>
+<p style="margin: 0; font-size: 14px; color: #B4B8E0" dir="ltr">Tiny planet with a pet moon</p>
+<p style="margin: 6px 0 0; font-size: 16px; color: #DADCF5">كوكب صغير، وقمره الصغير بيلحقه</p>
+</div>
+<svg style="position: absolute; left: 40px; top: 66px" width="310" height="310" viewBox="0 0 200 200" role="img" aria-label="كوكب بحلقة وقمر بيدور حوله">
+<defs>
+<radialGradient id="kwBody" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#C9BEFF"/><stop offset="0.55" stop-color="#8E7CFF"/><stop offset="1" stop-color="#5040C8"/></radialGradient>
+<filter id="kwGlow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="10"/></filter>
+<clipPath id="kwClip"><circle cx="100" cy="102" r="52"/></clipPath>
+</defs>
+<g id="kwHero">
+<circle cx="100" cy="102" r="60" fill="#8E7CFF" opacity="0.4" filter="url(#kwGlow)"/>
+<g>
+<animateTransform attributeName="transform" type="translate" values="0 0;0 -5;0 0" dur="5s" repeatCount="indefinite"/>
+<path d="M30 112 A72 22 -12 0 1 170 90" fill="none" stroke="#FFC9E5" stroke-width="8" stroke-linecap="round" opacity="0.9"/>
+<circle cx="100" cy="102" r="52" fill="url(#kwBody)"/>
+<g clip-path="url(#kwClip)" opacity="0.35">
+<path d="M40 86 C 80 78, 120 78, 160 86" fill="none" stroke="#FFFFFF" stroke-width="7"/>
+<path d="M40 124 C 80 132, 120 132, 160 124" fill="none" stroke="#3A2E9A" stroke-width="9"/>
+</g>
+<ellipse cx="80" cy="74" rx="14" ry="7" fill="#FFFFFF" opacity="0.7" transform="rotate(-25 80 74)"/>
+<ellipse cx="84" cy="104" rx="6" ry="8" fill="#1E1650"><animate attributeName="ry" values="8;8;1;8" keyTimes="0;0.9;0.95;1" dur="4.4s" repeatCount="indefinite"/></ellipse>
+<ellipse cx="116" cy="104" rx="6" ry="8" fill="#1E1650"><animate attributeName="ry" values="8;8;1;8" keyTimes="0;0.9;0.95;1" dur="4.4s" repeatCount="indefinite"/></ellipse>
+<circle cx="86" cy="101" r="2.2" fill="#FFFFFF"/><circle cx="118" cy="101" r="2.2" fill="#FFFFFF"/>
+<path d="M95 117 q5 4 10 0" fill="none" stroke="#1E1650" stroke-width="2.5" stroke-linecap="round"/>
+<ellipse cx="72" cy="118" rx="8" ry="4" fill="#FF9DD0" opacity="0.6"/><ellipse cx="128" cy="118" rx="8" ry="4" fill="#FF9DD0" opacity="0.6"/>
+<path d="M30 112 A72 22 -12 0 0 170 90" fill="none" stroke="#FFC9E5" stroke-width="8" stroke-linecap="round" opacity="0.95"/>
+</g>
+<g>
+<animateTransform attributeName="transform" type="rotate" values="0 100 102;360 100 102" dur="9s" repeatCount="indefinite"/>
+<circle cx="100" cy="24" r="10" fill="#E9E5FF"/>
+<circle cx="97" cy="23" r="1.6" fill="#1E1650"/><circle cx="103" cy="23" r="1.6" fill="#1E1650"/>
+</g>
+</g>
+</svg>
+<div style="position: absolute; right: 40px; top: 186px; display: flex; gap: 12px">
+<div style="width: 100px; height: 124px; border-radius: 20px; background: #232858; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px">
+<svg width="80" height="80" viewBox="0 0 200 200" aria-hidden="true">
+<circle cx="100" cy="104" r="56" fill="#9A8AFF"/>
+<path d="M28 116 A76 22 -12 0 0 172 92" fill="none" stroke="#FFC9E5" stroke-width="9" stroke-linecap="round"/>
+<path d="M74 104 q10 -14 20 0 M106 104 q10 -14 20 0" fill="none" stroke="#1E1650" stroke-width="6" stroke-linecap="round"/>
+<path transform="translate(40 40)" d="M0 -12 L3 -3 L12 0 L3 3 L0 12 L-3 3 L-12 0 L-3 -3Z" fill="#FFE29A"/>
+<path transform="translate(166 46)" d="M0 -9 L2.4 -2.4 L9 0 L2.4 2.4 L0 9 L-2.4 2.4 L-9 0 L-2.4 -2.4Z" fill="#FFE29A"/>
+</svg>
+<span style="font-size: 13px; color: #DADCF5">مبسوط</span>
+</div>
+<div style="width: 100px; height: 124px; border-radius: 20px; background: #232858; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px">
+<svg width="80" height="80" viewBox="0 0 200 200" aria-hidden="true">
+<circle cx="100" cy="104" r="56" fill="#6E5ED6"/>
+<path d="M50 70 C 70 50, 130 50, 150 70" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" opacity="0.6"/>
+<path d="M60 88 C 80 78, 120 78, 140 88" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" opacity="0.5"/>
+<ellipse cx="84" cy="114" rx="7" ry="9" fill="#1E1650"/><ellipse cx="116" cy="114" rx="7" ry="9" fill="#1E1650"/>
+<ellipse cx="100" cy="136" rx="7" ry="8" fill="#1E1650"/>
+</svg>
+<span style="font-size: 13px; color: #DADCF5">عاصفة (مشغول)</span>
+</div>
+<div style="width: 100px; height: 124px; border-radius: 20px; background: #232858; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px">
+<svg width="80" height="80" viewBox="0 0 200 200" aria-hidden="true">
+<circle cx="100" cy="110" r="54" fill="#4E4398"/>
+<path d="M30 122 A74 20 -12 0 0 170 98" fill="none" stroke="#B89AC8" stroke-width="8" stroke-linecap="round"/>
+<path d="M76 112 q8 6 16 0 M108 112 q8 6 16 0" fill="none" stroke="#14103A" stroke-width="5" stroke-linecap="round"/>
+<text x="146" y="58" font-size="34" font-weight="600" fill="#8A8FC0" font-family="system-ui, sans-serif">z</text>
+</svg>
+<span style="font-size: 13px; color: #DADCF5">نايم</span>
+</div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 52px; background: #0A0C1E; display: flex; justify-content: center; align-items: center; gap: 10px">
+<div style="width: 28px; height: 28px; border-radius: 7px; background: #20244A"></div>
+<div style="width: 28px; height: 28px; border-radius: 7px; background: #20244A"></div>
+<div style="width: 28px; height: 28px; border-radius: 7px; background: #2E3462"></div>
+<div style="width: 28px; height: 28px; border-radius: 7px; background: #20244A"></div>
+<div style="width: 28px; height: 28px; border-radius: 7px; background: #20244A"></div>
+</div>
+<svg style="position: absolute; left: 44px; bottom: 50px" width="64" height="64" viewBox="20 10 160 170" aria-hidden="true"><use href="#kwHero"/></svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":720,"height":480}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>كل الشاشات البيضا يلي لقيتها — غامق</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;font-family:'Rubik',system-ui,sans-serif;background:#18161C}
+@keyframes sl-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.025,0.975)}}
+@keyframes sl-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes sl-spin{to{transform:rotate(360deg)}}
+@keyframes sl-twinkle{0%,100%{opacity:1}50%{opacity:0.35}}
+@keyframes sl-squish{0%{transform:scale(1,1)}25%{transform:scale(1.14,0.86)}55%{transform:scale(0.94,1.07)}80%{transform:scale(1.03,0.98)}100%{transform:scale(1,1)}}
+.sl-leaf{transform-box:view-box;transform-origin:60px 22px;animation:sl-sway 3.8s ease-in-out infinite}
+@keyframes sl-sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+.sl-float{animation:sl-float 4.2s ease-in-out infinite}
+.sl-breathe{transform-box:fill-box;transform-origin:50% 100%;animation:sl-breathe 3.4s ease-in-out infinite}
+.sl-squish{transform-box:fill-box;transform-origin:50% 100%;animation:sl-squish .55s cubic-bezier(0.3,0.7,0.2,1)}
+.sl-orbit{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 120s linear infinite}
+.sl-moon{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 22s linear infinite}
+.sl-tw{animation:sl-twinkle 2.6s ease-in-out infinite}
+.sl-tw2{animation:sl-twinkle 3.4s ease-in-out infinite .8s}
+.sl-tw3{animation:sl-twinkle 2.2s ease-in-out infinite 1.5s}
+@media (prefers-reduced-motion: reduce){.sl-leaf,.sl-float,.sl-breathe,.sl-orbit,.sl-moon,.sl-tw,.sl-tw2,.sl-tw3,.sl-squish{animation:none}}
+@keyframes so-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.02,0.98)}}
+@keyframes so-squish{0%{transform:scale(1,1)}25%{transform:scale(1.12,0.88)}55%{transform:scale(0.95,1.06)}80%{transform:scale(1.02,0.99)}100%{transform:scale(1,1)}}
+.so-breathe{transform-box:fill-box;transform-origin:50% 100%;animation:so-breathe 3.6s ease-in-out infinite}
+.so-squish{transform-box:fill-box;transform-origin:50% 100%;animation:so-squish .55s cubic-bezier(0.3,0.7,0.2,1)}
+@media (prefers-reduced-motion: reduce){.so-breathe,.so-squish{animation:none}}
+.v5{font-family:Rubik,system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.5}
+.v5[data-theme=light]{--scene:#DCD9E3;--bg:#F5F4F8;--win:#FFFFFF;--menu:#FFFFFF;--surface:#FFFFFF;--ink:#24212B;--t2:#5C5867;--t3:#6B6776;--sunken:#ECEAF2;--hover:#F1EFF6;--pressed:#E8E5F0;--line:#E6E3EC;--boundary:#8F8A9B;--accent:#5B47C4;--accentHover:#4F3CB4;--onAccent:#FFFFFF;--soft:#ECE7FF;--softInk:#4636A6;--gold:#7A5A1C;--goldDot:#F2C86A;--warn:#9A5418;--warnTint:#FFF0E6;--tint:#EEE8FF;--taskbar:#EAE8EF;--cold:#2F5F96;--coldTint:#E6EEF8;--warmTint:#FBF1DC;--shadow:0 1px 2px rgba(0,0,0,.08),0 8px 24px rgba(0,0,0,.12);--shadowSm:0 1px 2px rgba(0,0,0,.08),0 4px 14px rgba(0,0,0,.10);--drop:drop-shadow(0 1px 1px rgba(0,0,0,.08)) drop-shadow(0 4px 9px rgba(0,0,0,.10));--outline:rgba(0,0,0,.10)}
+.v5[data-theme=dark]{--scene:#0F0E12;--bg:#18161C;--win:#1E1C22;--menu:#2A2630;--surface:#221F27;--ink:#EFECF4;--t2:#B8B3C2;--t3:#A29DAD;--sunken:#1C1A20;--hover:#353140;--pressed:#3D3848;--line:#36323D;--boundary:#7D7889;--accent:#B6A9FF;--accentHover:#C5BAFF;--onAccent:#1C1733;--soft:#3A3354;--softInk:#D2C9FF;--gold:#F2C86A;--goldDot:#F2C86A;--warn:#F2A06E;--warnTint:#4C4043;--tint:#3A3450;--taskbar:#141217;--cold:#9CC2EE;--coldTint:#26303D;--warmTint:#3E3524;--shadow:0 1px 2px rgba(0,0,0,.45),0 12px 32px rgba(0,0,0,.5);--shadowSm:0 1px 2px rgba(0,0,0,.5),0 6px 18px rgba(0,0,0,.42);--drop:drop-shadow(0 1px 1px rgba(0,0,0,.5)) drop-shadow(0 5px 10px rgba(0,0,0,.42));--outline:rgba(255,255,255,.10)}
+.v5 h1,.v5 h2,.v5 h3,.v5 p{margin:0}
+.v5 h1,.v5 h2,.v5 h3,.v5 .bal{text-wrap:balance}
+.v5 p,.v5 .pr{text-wrap:pretty}
+.v5 .num{font-variant-numeric:tabular-nums}
+.v5 .ell{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.v5 button{font:inherit;color:inherit;border:0;background:transparent;cursor:pointer;transition-property:background-color,color,transform;transition-duration:.12s,.12s,.16s;transition-timing-function:ease,ease,cubic-bezier(0.2,0.9,0.3,1)}
+.v5 button:active{transform:scale(0.97);transition-duration:.06s}
+.v5 .hv:hover{background:var(--hover)}
+.v5 .pri{background:var(--accent);color:var(--onAccent)}
+.v5 .pri:hover{background:var(--accentHover)}
+.v5 .sec{background:var(--sunken);color:var(--ink)}
+.v5 .sec:hover{background:var(--pressed)}
+.v5 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.v5 ::selection{background:var(--soft);color:var(--softInk)}
+.v5 input{font:inherit;color:var(--ink);caret-color:var(--accent);background:transparent;border:0;outline:0}
+.v5 input::placeholder{color:var(--t3);opacity:1}
+.v5 .scr{scrollbar-width:thin;scrollbar-color:var(--boundary) transparent}
+.v5 .scr::-webkit-scrollbar{width:10px}
+.v5 .scr::-webkit-scrollbar-thumb{background:var(--boundary);border-radius:8px;border:3px solid transparent;background-clip:content-box}
+.v5 .scr::-webkit-scrollbar-track{background:transparent}
+.v5 img{outline:1px solid var(--outline);outline-offset:-1px}
+@keyframes v5-dot{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-3px);opacity:1}}
+.v5 .dot1,.v5 .dot2,.v5 .dot3{animation:v5-dot 1.2s ease-in-out infinite}
+.v5 .dot2{animation-delay:.15s}.v5 .dot3{animation-delay:.3s}
+@keyframes v5-in{from{opacity:0;transform:translateY(4px) scale(0.98)}to{opacity:1;transform:none}}
+.v5 .pop{animation:v5-in .22s cubic-bezier(0.2,0.9,0.3,1) both}
+@keyframes v5-breath{0%,100%{opacity:1}50%{opacity:.45}}
+.v5 .live{animation:v5-breath 2.4s ease-in-out infinite}
+@keyframes v5-sway{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
+.v5 .sway{transform-origin:50% 100%;animation:v5-sway 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.v5 button{transition:none}.v5 button:active{transform:none}.v5 .dot1,.v5 .dot2,.v5 .dot3,.v5 .pop,.v5 .live,.v5 .sway{animation:none}}
+</style>
+</helmet>
+<div style="width: 1400px; height: 1048px">
+  <dc-import name="V15Audit" theme="dark" hint-size="1400px,1048px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1400, "height": 1048}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

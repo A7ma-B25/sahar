@@ -1,0 +1,1178 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-07T20:50:00Z"
+  },
+  "title": "سحورة — القائمة والإعدادات الجديدة",
+  "launch": {
+    "view": "canvas",
+    "page": "v15"
+  },
+  "pages": [
+    {
+      "id": "v15",
+      "name": "الإصدار 15 — الشكل والحكي"
+    },
+    {
+      "id": "v14",
+      "name": "الإصدار 14 — الذكاء"
+    },
+    {
+      "id": "v13",
+      "name": "الإصدار 13 — نشاطات حيّة"
+    },
+    {
+      "id": "porcelain",
+      "name": "بورسلان — الاقتراح الجديد"
+    },
+    {
+      "id": "settings-new",
+      "name": "الإعدادات — صفحات جديدة"
+    },
+    {
+      "id": "char",
+      "name": "شكل سحورة"
+    },
+    {
+      "id": "dirs",
+      "name": "الاتجاهات الأربعة"
+    },
+    {
+      "id": "v1",
+      "name": "التصميم الأول (ما عجبك)"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 560,
+      "h": 600,
+      "title": "القائمة A — هالة زجاج حواليها",
+      "page": "v1"
+    },
+    "MenuCard.dc.html": {
+      "x": 640,
+      "y": 0,
+      "w": 560,
+      "h": 600,
+      "title": "القائمة B — بطاقة زجاج جنبها (مقترح)",
+      "is_interactive": true,
+      "page": "v1"
+    },
+    "MenuDock.dc.html": {
+      "x": 1280,
+      "y": 0,
+      "w": 560,
+      "h": 600,
+      "title": "القائمة C — قوس متل الدوك",
+      "page": "v1"
+    },
+    "Settings.dc.html": {
+      "x": 0,
+      "y": 900,
+      "w": 1280,
+      "h": 1100,
+      "title": "الإعدادات — صفحة سحورة",
+      "is_interactive": true,
+      "expand": "fill",
+      "page": "v1"
+    },
+    "SettingsPrayer.dc.html": {
+      "x": 1360,
+      "y": 900,
+      "w": 1280,
+      "h": 980,
+      "title": "الإعدادات — صفحة الصلاة",
+      "expand": "fill",
+      "page": "v1"
+    },
+    "Tokens.dc.html": {
+      "x": 0,
+      "y": 2460,
+      "w": 1100,
+      "h": 620,
+      "title": "ألوان وخطوط سحورة الجديدة",
+      "page": "v1"
+    },
+    "DirAgenda.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1000,
+      "h": 600,
+      "title": "١ · أجندة سحورة",
+      "page": "dirs"
+    },
+    "DirDevice.dc.html": {
+      "x": 1080,
+      "y": 0,
+      "w": 1000,
+      "h": 600,
+      "title": "٢ · جهاز سحورة",
+      "page": "dirs"
+    },
+    "DirCatalog.dc.html": {
+      "x": 0,
+      "y": 720,
+      "w": 1000,
+      "h": 600,
+      "title": "٣ · كتالوج سحورة",
+      "page": "dirs"
+    },
+    "DirManual.dc.html": {
+      "x": 1080,
+      "y": 720,
+      "w": 1000,
+      "h": 600,
+      "title": "٤ · دليل سحورة",
+      "page": "dirs"
+    },
+    "PMenu.dc.html": {
+      "x": 0,
+      "y": 520,
+      "w": 640,
+      "h": 560,
+      "title": "القائمة — فاتح (جرّب «اسكتي»)",
+      "page": "porcelain",
+      "is_interactive": true
+    },
+    "PMenuDark.dc.html": {
+      "x": 720,
+      "y": 520,
+      "w": 640,
+      "h": 560,
+      "title": "القائمة — غامق",
+      "page": "porcelain",
+      "is_interactive": true
+    },
+    "PSettings.dc.html": {
+      "x": 0,
+      "y": 1420,
+      "w": 1100,
+      "h": 980,
+      "title": "الإعدادات — فاتح (كبّس عالقائمة الجانبية)",
+      "page": "porcelain",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsDark.dc.html": {
+      "x": 1180,
+      "y": 1420,
+      "w": 1100,
+      "h": 980,
+      "title": "الإعدادات — غامق",
+      "page": "porcelain",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "CharVariants.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1160,
+      "h": 560,
+      "title": "شكل سحورة: اليوم و A و B و C",
+      "page": "char"
+    },
+    "CharSmall.dc.html": {
+      "x": 0,
+      "y": 680,
+      "w": 980,
+      "h": 520,
+      "title": "وجهها بالحجم الصغير",
+      "page": "char"
+    },
+    "SaharAlive.dc.html": {
+      "x": 0,
+      "y": -1560,
+      "w": 1240,
+      "h": 620,
+      "title": "(مرفوضة) نسخ مرسومة من جديد",
+      "page": "char",
+      "is_interactive": true
+    },
+    "SaharLive.dc.html": {
+      "x": 1320,
+      "y": -1560,
+      "w": 240,
+      "h": 250,
+      "title": "قطعة سحورة الحيّة (بتنعاد استعمالها)",
+      "page": "char",
+      "is_interactive": true
+    },
+    "PMenuSoul.dc.html": {
+      "x": 0,
+      "y": -760,
+      "w": 660,
+      "h": 620,
+      "title": "القائمة — فاتح (جرّب تكتبلها أو تكبس المايك)",
+      "page": "porcelain",
+      "is_interactive": true
+    },
+    "PMenuSoulDark.dc.html": {
+      "x": 740,
+      "y": -760,
+      "w": 660,
+      "h": 620,
+      "title": "القائمة بروح — غامق",
+      "page": "porcelain",
+      "is_interactive": true
+    },
+    "PSettingsSoul.dc.html": {
+      "x": 1480,
+      "y": -760,
+      "w": 1100,
+      "h": 1040,
+      "title": "الإعدادات — فاتح (فيها صفحة «القائمة»)",
+      "page": "porcelain",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsSoulDark.dc.html": {
+      "x": 2660,
+      "y": -760,
+      "w": 1100,
+      "h": 1040,
+      "title": "الإعدادات بروح — غامق",
+      "page": "porcelain",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "SaharOriginalShow.dc.html": {
+      "x": 0,
+      "y": -760,
+      "w": 1240,
+      "h": 600,
+      "title": "سحورة الأصلية — قبل وبعد (كبّس عليها)",
+      "page": "char",
+      "is_interactive": true
+    },
+    "SaharOriginal.dc.html": {
+      "x": 1320,
+      "y": -760,
+      "w": 240,
+      "h": 240,
+      "title": "قطعة سحورة الأصلية",
+      "page": "char",
+      "is_interactive": true
+    },
+    "PSettingsGeneral.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1100,
+      "h": 760,
+      "title": "عام — فاتح (جرّب «غامق» و«English»)",
+      "page": "settings-new",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsPrivacy.dc.html": {
+      "x": 1180,
+      "y": 0,
+      "w": 1100,
+      "h": 860,
+      "title": "الخصوصية — فاتح (جرّب «امسح»)",
+      "page": "settings-new",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsListening.dc.html": {
+      "x": 2360,
+      "y": 0,
+      "w": 1100,
+      "h": 760,
+      "title": "الاستماع — فاتح",
+      "page": "settings-new",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsAbout.dc.html": {
+      "x": 3540,
+      "y": 0,
+      "w": 1100,
+      "h": 760,
+      "title": "عن سحورة — فاتح",
+      "page": "settings-new",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsGeneralDark.dc.html": {
+      "x": 0,
+      "y": 980,
+      "w": 1100,
+      "h": 760,
+      "title": "عام — غامق",
+      "page": "settings-new",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsPrivacyDark.dc.html": {
+      "x": 1180,
+      "y": 980,
+      "w": 1100,
+      "h": 860,
+      "title": "الخصوصية — غامق",
+      "page": "settings-new",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsListeningDark.dc.html": {
+      "x": 2360,
+      "y": 980,
+      "w": 1100,
+      "h": 760,
+      "title": "الاستماع — غامق",
+      "page": "settings-new",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsAboutDark.dc.html": {
+      "x": 3540,
+      "y": 980,
+      "w": 1100,
+      "h": 760,
+      "title": "عن سحورة — غامق",
+      "page": "settings-new",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsReset.dc.html": {
+      "x": 0,
+      "y": 2240,
+      "w": 1100,
+      "h": 760,
+      "title": "لما ملف الإعدادات ما بينقرا — فاتح (جرّب «ابدأ من جديد»)",
+      "page": "settings-new",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsResetDark.dc.html": {
+      "x": 1180,
+      "y": 2240,
+      "w": 1100,
+      "h": 760,
+      "title": "لما ملف الإعدادات ما بينقرا — غامق",
+      "page": "settings-new",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "ActDirections.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1400,
+      "h": 730,
+      "title": "٣ طرق — اقتراحي الأولى",
+      "page": "v13"
+    },
+    "ActRules.dc.html": {
+      "x": 1480,
+      "y": 0,
+      "w": 1400,
+      "h": 750,
+      "title": "القواعد: الترتيب، أكتر من نشاط، الشاشة الكاملة، تعابيرها",
+      "page": "v13"
+    },
+    "ActMusic.dc.html": {
+      "x": 0,
+      "y": 1240,
+      "w": 660,
+      "h": 560,
+      "title": "الموسيقى — التعليقة وهي بتسمع",
+      "page": "v13",
+      "is_interactive": true
+    },
+    "ActMusicDark.dc.html": {
+      "x": 0,
+      "y": 1880,
+      "w": 660,
+      "h": 560,
+      "title": "الموسيقى — التعليقة وهي بتسمع — غامق",
+      "page": "v13",
+      "is_interactive": true
+    },
+    "ActClaudeAsk.dc.html": {
+      "x": 740,
+      "y": 1240,
+      "w": 660,
+      "h": 560,
+      "title": "Claude بدّه إذنك (جرّب «اسمحله»)",
+      "page": "v13",
+      "is_interactive": true
+    },
+    "ActClaudeAskDark.dc.html": {
+      "x": 740,
+      "y": 1880,
+      "w": 660,
+      "h": 560,
+      "title": "Claude بدّه إذنك — غامق",
+      "page": "v13",
+      "is_interactive": true
+    },
+    "ActShelf.dc.html": {
+      "x": 1480,
+      "y": 1240,
+      "w": 660,
+      "h": 560,
+      "title": "الرف فيه ملفات (كبّس عالملفات)",
+      "page": "v13",
+      "is_interactive": true
+    },
+    "ActShelfDark.dc.html": {
+      "x": 1480,
+      "y": 1880,
+      "w": 660,
+      "h": 560,
+      "title": "الرف فيه ملفات — غامق",
+      "page": "v13",
+      "is_interactive": true
+    },
+    "ActWeatherAlert.dc.html": {
+      "x": 2220,
+      "y": 1240,
+      "w": 660,
+      "h": 560,
+      "title": "تحذير الطقس — البالون والتعليقة",
+      "page": "v13",
+      "is_interactive": true
+    },
+    "ActWeatherAlertDark.dc.html": {
+      "x": 2220,
+      "y": 1880,
+      "w": 660,
+      "h": 560,
+      "title": "تحذير الطقس — البالون والتعليقة — غامق",
+      "page": "v13",
+      "is_interactive": true
+    },
+    "ActAway.dc.html": {
+      "x": 2960,
+      "y": 1240,
+      "w": 660,
+      "h": 560,
+      "title": "وإنت غايب — لما تفتح القفل",
+      "page": "v13",
+      "is_interactive": true
+    },
+    "ActAwayDark.dc.html": {
+      "x": 2960,
+      "y": 1880,
+      "w": 660,
+      "h": 560,
+      "title": "وإنت غايب — لما تفتح القفل — غامق",
+      "page": "v13",
+      "is_interactive": true
+    },
+    "ActRest.dc.html": {
+      "x": 0,
+      "y": 2760,
+      "w": 1324,
+      "h": 1040,
+      "title": "التعليقات — فاتح",
+      "page": "v13"
+    },
+    "ActRestDark.dc.html": {
+      "x": 1404,
+      "y": 2760,
+      "w": 1324,
+      "h": 1040,
+      "title": "التعليقات — غامق",
+      "page": "v13"
+    },
+    "ActCards.dc.html": {
+      "x": 0,
+      "y": 4160,
+      "w": 1352,
+      "h": 940,
+      "title": "الكروت — فاتح (جرّب «الكلمات» و«شغّل»)",
+      "page": "v13",
+      "is_interactive": true
+    },
+    "ActCardsDark.dc.html": {
+      "x": 1432,
+      "y": 4160,
+      "w": 1352,
+      "h": 940,
+      "title": "الكروت — غامق",
+      "page": "v13",
+      "is_interactive": true
+    },
+    "PSettingsActivities.dc.html": {
+      "x": 0,
+      "y": 5460,
+      "w": 1100,
+      "h": 1690,
+      "title": "النشاطات — فاتح (جرّب المفاتيح)",
+      "page": "v13",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsActivitiesDark.dc.html": {
+      "x": 1180,
+      "y": 5460,
+      "w": 1100,
+      "h": 1690,
+      "title": "النشاطات — غامق",
+      "page": "v13",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "ActTag.dc.html": {
+      "x": 0,
+      "y": 7510,
+      "w": 240,
+      "h": 80,
+      "title": "التعليقة",
+      "page": "v13"
+    },
+    "ActCard.dc.html": {
+      "x": 320,
+      "y": 7510,
+      "w": 296,
+      "h": 420,
+      "title": "الكرت",
+      "page": "v13",
+      "is_interactive": true
+    },
+    "ActScene.dc.html": {
+      "x": 700,
+      "y": 7510,
+      "w": 660,
+      "h": 560,
+      "title": "المشهد",
+      "page": "v13"
+    },
+    "PSettingsBrain.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1100,
+      "h": 1510,
+      "title": "عقلي — كيف بفكّر وشو بعمل لحالي — فاتح",
+      "page": "v14",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsBrainDark.dc.html": {
+      "x": 1180,
+      "y": 0,
+      "w": 1100,
+      "h": 1510,
+      "title": "عقلي — كيف بفكّر وشو بعمل لحالي — غامق",
+      "page": "v14",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsModels.dc.html": {
+      "x": 0,
+      "y": 1630,
+      "w": 1100,
+      "h": 1260,
+      "title": "النماذج — التنزيل، المقترحة، زيدي نموذج، التجربة — فاتح",
+      "page": "v14",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsModelsDark.dc.html": {
+      "x": 1180,
+      "y": 1630,
+      "w": 1100,
+      "h": 1260,
+      "title": "النماذج — التنزيل، المقترحة، زيدي نموذج، التجربة — غامق",
+      "page": "v14",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsModelsBlocked.dc.html": {
+      "x": 2360,
+      "y": 1630,
+      "w": 1100,
+      "h": 1240,
+      "title": "النماذج — Hugging Face مسكّر (اقتراح الـ VPN)",
+      "page": "v14",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsYou.dc.html": {
+      "x": 0,
+      "y": 3010,
+      "w": 1100,
+      "h": 1360,
+      "title": "شو فهمت عنك — بتأكّدلي ياه قبل ما يأثّر — فاتح",
+      "page": "v14",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsYouDark.dc.html": {
+      "x": 1180,
+      "y": 3010,
+      "w": 1100,
+      "h": 1360,
+      "title": "شو فهمت عنك — بتأكّدلي ياه قبل ما يأثّر — غامق",
+      "page": "v14",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsToday.dc.html": {
+      "x": 0,
+      "y": 4490,
+      "w": 1100,
+      "h": 760,
+      "title": "شو عملت اليوم — مع رجّعيها — فاتح",
+      "page": "v14",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "PSettingsTodayDark.dc.html": {
+      "x": 1180,
+      "y": 4490,
+      "w": 1100,
+      "h": 760,
+      "title": "شو عملت اليوم — مع رجّعيها — غامق",
+      "page": "v14",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "V15Audit.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1400,
+      "h": 1048,
+      "title": "٠ · الشاشات البيضا",
+      "page": "v15"
+    },
+    "V15Talk.dc.html": {
+      "x": 0,
+      "y": 1448,
+      "w": 1740,
+      "h": 1250,
+      "title": "١ · البالون والتعليقة",
+      "page": "v15"
+    },
+    "V15TalkDark.dc.html": {
+      "x": 1820,
+      "y": 1448,
+      "w": 1740,
+      "h": 1250,
+      "title": "١ · البالون والتعليقة — غامق",
+      "page": "v15"
+    },
+    "V15Chats.dc.html": {
+      "x": 0,
+      "y": 3098,
+      "w": 1184,
+      "h": 1684,
+      "title": "٥ · الحكي",
+      "page": "v15"
+    },
+    "V15ChatsDark.dc.html": {
+      "x": 1264,
+      "y": 3098,
+      "w": 1184,
+      "h": 1684,
+      "title": "٥ · الحكي — غامق",
+      "page": "v15"
+    },
+    "V15Seek.dc.html": {
+      "x": 0,
+      "y": 5182,
+      "w": 1912,
+      "h": 947,
+      "title": "٦ · الغميضة",
+      "page": "v15"
+    },
+    "V15SeekDark.dc.html": {
+      "x": 1992,
+      "y": 5182,
+      "w": 1912,
+      "h": 947,
+      "title": "٦ · الغميضة — غامق",
+      "page": "v15"
+    },
+    "V15Pickers.dc.html": {
+      "x": 0,
+      "y": 6529,
+      "w": 2072,
+      "h": 989,
+      "title": "٢ · السور والقرّاء",
+      "page": "v15"
+    },
+    "V15PickersDark.dc.html": {
+      "x": 2152,
+      "y": 6529,
+      "w": 2072,
+      "h": 989,
+      "title": "٢ · السور والقرّاء — غامق",
+      "page": "v15"
+    },
+    "V15Lists.dc.html": {
+      "x": 0,
+      "y": 7918,
+      "w": 2072,
+      "h": 1469,
+      "title": "٣ · الحافظة والصلاة والأسئلة",
+      "page": "v15"
+    },
+    "V15ListsDark.dc.html": {
+      "x": 2152,
+      "y": 7918,
+      "w": 2072,
+      "h": 1469,
+      "title": "٣ · الحافظة والصلاة والأسئلة — غامق",
+      "page": "v15"
+    },
+    "V15Inputs.dc.html": {
+      "x": 0,
+      "y": 9787,
+      "w": 1508,
+      "h": 1305,
+      "title": "٤ · الكتابة جنبها",
+      "page": "v15"
+    },
+    "V15InputsDark.dc.html": {
+      "x": 1588,
+      "y": 9787,
+      "w": 1508,
+      "h": 1305,
+      "title": "٤ · الكتابة جنبها — غامق",
+      "page": "v15"
+    },
+    "V15Trays.dc.html": {
+      "x": 0,
+      "y": 11492,
+      "w": 1184,
+      "h": 766,
+      "title": "٧ · قائمة الإشعارات",
+      "page": "v15"
+    },
+    "V15TraysDark.dc.html": {
+      "x": 1264,
+      "y": 11492,
+      "w": 1184,
+      "h": 766,
+      "title": "٧ · قائمة الإشعارات — غامق",
+      "page": "v15"
+    },
+    "V15Pose.dc.html": {
+      "x": 0,
+      "y": 14225,
+      "w": 160,
+      "h": 160,
+      "title": "قطعة: سحورة بوضعيات الغميضة",
+      "page": "v15"
+    },
+    "V15Bubble.dc.html": {
+      "x": 240,
+      "y": 14225,
+      "w": 300,
+      "h": 240,
+      "title": "قطعة: البالون",
+      "page": "v15"
+    },
+    "V15Tag.dc.html": {
+      "x": 620,
+      "y": 14225,
+      "w": 240,
+      "h": 48,
+      "title": "قطعة: التعليقة",
+      "page": "v15"
+    },
+    "V15Picker.dc.html": {
+      "x": 940,
+      "y": 14225,
+      "w": 320,
+      "h": 600,
+      "title": "قطعة: اللوح",
+      "page": "v15"
+    },
+    "V15Input.dc.html": {
+      "x": 1340,
+      "y": 14225,
+      "w": 300,
+      "h": 340,
+      "title": "قطعة: كرت الكتابة",
+      "page": "v15"
+    },
+    "V15Chat.dc.html": {
+      "x": 1720,
+      "y": 14225,
+      "w": 400,
+      "h": 620,
+      "title": "قطعة: نافذة الحكي",
+      "page": "v15"
+    },
+    "V15Game.dc.html": {
+      "x": 2200,
+      "y": 14225,
+      "w": 440,
+      "h": 300,
+      "title": "قطعة: مشهد الغميضة",
+      "page": "v15"
+    },
+    "V15Tray.dc.html": {
+      "x": 2720,
+      "y": 14225,
+      "w": 520,
+      "h": 520,
+      "title": "قطعة: قائمة الإشعارات",
+      "page": "v15"
+    },
+    "V15Quran.dc.html": {
+      "x": 0,
+      "y": 12658,
+      "w": 1328,
+      "h": 1167,
+      "title": "٨ · مشغّل القرآن",
+      "page": "v15"
+    },
+    "V15QuranDark.dc.html": {
+      "x": 1408,
+      "y": 12658,
+      "w": 1328,
+      "h": 1167,
+      "title": "٨ · مشغّل القرآن — غامق",
+      "page": "v15"
+    },
+    "V15QuranBar.dc.html": {
+      "x": 3320,
+      "y": 14225,
+      "w": 340,
+      "h": 200,
+      "title": "قطعة: مشغّل القرآن",
+      "page": "v15"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "MenuCard.dc.html",
+    "MenuDock.dc.html",
+    "Settings.dc.html",
+    "SettingsPrayer.dc.html",
+    "Tokens.dc.html",
+    "DirAgenda.dc.html",
+    "DirDevice.dc.html",
+    "DirCatalog.dc.html",
+    "DirManual.dc.html",
+    "PMenu.dc.html",
+    "PMenuDark.dc.html",
+    "PSettings.dc.html",
+    "PSettingsDark.dc.html",
+    "CharVariants.dc.html",
+    "CharSmall.dc.html",
+    "SaharLive.dc.html",
+    "SaharAlive.dc.html",
+    "PMenuSoul.dc.html",
+    "PMenuSoulDark.dc.html",
+    "PSettingsSoul.dc.html",
+    "PSettingsSoulDark.dc.html",
+    "SaharOriginal.dc.html",
+    "SaharOriginalShow.dc.html",
+    "PSettingsGeneral.dc.html",
+    "PSettingsPrivacy.dc.html",
+    "PSettingsListening.dc.html",
+    "PSettingsAbout.dc.html",
+    "PSettingsGeneralDark.dc.html",
+    "PSettingsPrivacyDark.dc.html",
+    "PSettingsListeningDark.dc.html",
+    "PSettingsAboutDark.dc.html",
+    "PSettingsReset.dc.html",
+    "PSettingsResetDark.dc.html",
+    "ActDirections.dc.html",
+    "ActRules.dc.html",
+    "ActMusic.dc.html",
+    "ActMusicDark.dc.html",
+    "ActClaudeAsk.dc.html",
+    "ActClaudeAskDark.dc.html",
+    "ActShelf.dc.html",
+    "ActShelfDark.dc.html",
+    "ActWeatherAlert.dc.html",
+    "ActWeatherAlertDark.dc.html",
+    "ActAway.dc.html",
+    "ActAwayDark.dc.html",
+    "ActRest.dc.html",
+    "ActRestDark.dc.html",
+    "ActCards.dc.html",
+    "ActCardsDark.dc.html",
+    "PSettingsActivities.dc.html",
+    "PSettingsActivitiesDark.dc.html",
+    "ActTag.dc.html",
+    "ActCard.dc.html",
+    "ActScene.dc.html",
+    "PSettingsBrain.dc.html",
+    "PSettingsBrainDark.dc.html",
+    "PSettingsModels.dc.html",
+    "PSettingsModelsDark.dc.html",
+    "PSettingsModelsBlocked.dc.html",
+    "PSettingsYou.dc.html",
+    "PSettingsYouDark.dc.html",
+    "PSettingsToday.dc.html",
+    "PSettingsTodayDark.dc.html",
+    "V15Audit.dc.html",
+    "V15Talk.dc.html",
+    "V15TalkDark.dc.html",
+    "V15Chats.dc.html",
+    "V15ChatsDark.dc.html",
+    "V15Seek.dc.html",
+    "V15SeekDark.dc.html",
+    "V15Pickers.dc.html",
+    "V15PickersDark.dc.html",
+    "V15Lists.dc.html",
+    "V15ListsDark.dc.html",
+    "V15Inputs.dc.html",
+    "V15InputsDark.dc.html",
+    "V15Trays.dc.html",
+    "V15TraysDark.dc.html",
+    "V15Pose.dc.html",
+    "V15Bubble.dc.html",
+    "V15Tag.dc.html",
+    "V15Picker.dc.html",
+    "V15Input.dc.html",
+    "V15Chat.dc.html",
+    "V15Game.dc.html",
+    "V15Tray.dc.html",
+    "V15Quran.dc.html",
+    "V15QuranDark.dc.html",
+    "V15QuranBar.dc.html"
+  ],
+  "notes": {
+    "t1": {
+      "x": 0,
+      "y": -260,
+      "text": "القائمة لما تكبس على سحورة — 3 أشكال لتختار",
+      "kind": "title1",
+      "maxW": 1840,
+      "page": "v1"
+    },
+    "t2": {
+      "x": 0,
+      "y": 640,
+      "text": "برنامج الإعدادات — زجاج حديث بألوان سحورة",
+      "kind": "title1",
+      "maxW": 2640,
+      "page": "v1"
+    },
+    "t3": {
+      "x": 0,
+      "y": 2200,
+      "text": "ملف التصميم: الألوان والخط والزجاج والحركة",
+      "kind": "title1",
+      "maxW": 1100,
+      "page": "v1"
+    },
+    "d1": {
+      "x": 0,
+      "y": -260,
+      "text": "4 أشكال مختلفة لسحورة — اختار واحد",
+      "kind": "title1",
+      "maxW": 2080,
+      "page": "dirs"
+    },
+    "p1": {
+      "x": 0,
+      "y": 260,
+      "text": "بورسلان (النسخة الأولى بلا روح)",
+      "kind": "title1",
+      "maxW": 1360,
+      "page": "porcelain"
+    },
+    "p2": {
+      "x": 0,
+      "y": 1160,
+      "text": "بورسلان: برنامج الإعدادات",
+      "kind": "title1",
+      "maxW": 2280,
+      "page": "porcelain"
+    },
+    "p0": {
+      "x": 0,
+      "y": -1020,
+      "text": "بورسلان بروح: سحورة الحيّة جوّا الواجهة",
+      "kind": "title1",
+      "maxW": 3760,
+      "page": "porcelain"
+    },
+    "sn1": {
+      "x": 0,
+      "y": -300,
+      "text": "الإعدادات: عام، الخصوصية، الاستماع، عن سحورة",
+      "kind": "title1",
+      "maxW": 4640,
+      "page": "settings-new"
+    },
+    "sn2": {
+      "x": 0,
+      "y": 1960,
+      "text": "إذا ملف الإعدادات ما بينقرا",
+      "kind": "title1",
+      "maxW": 2280,
+      "page": "settings-new"
+    },
+    "sn3": {
+      "x": 2360,
+      "y": 2240,
+      "w": 420,
+      "text": "هالملاحظة بتطلع فوق أي صفحة بس لما ملف الإعدادات يخرب. وقتها ما بينحفظ شي، فبتقلك بهدوء وبتعطيك «ابدأ من جديد» مع سؤال «أكيد؟». النسخة القديمة بتضل مخبّاية، وملاحظاتك ما بتنمسح.",
+      "page": "settings-new",
+      "color": "purple"
+    },
+    "a0": {
+      "x": 0,
+      "y": -260,
+      "text": "نشاطات حيّة: كيف بتعيش النشاطات معها؟ ٣ طرق",
+      "page": "v13",
+      "kind": "title1",
+      "maxW": 2880
+    },
+    "n0": {
+      "x": 2960,
+      "y": 0,
+      "text": "بدها قرارك: ١) التعليقة (الطريقة ١) ولا وحدة من التانيات؟ ٢) الشغلات الجديدة: الصوت والبطارية، المايك والكاميرا، النسخ، وإنت غايب، وقت الشاشة — أي وحدة بدك؟ ٣) الطقس ياخد مدينة الصلاة إذا ما كتبت غيرها؟ ٤) إذن Claude يتجاوب من سحورة (اسمحله / لا)، وقديش تستنى؟ ٥) الشي يلي بيفوتك بالشاشة الكاملة يروح لـ «وإنت غايب»؟ ٦) سماعات وهالة بلون الغلاف والتمايل مع الموسيقى، وورقتها بتصير شمسية بالمطر: تمام؟",
+      "page": "v13",
+      "w": 440,
+      "color": "purple"
+    },
+    "a1": {
+      "x": 0,
+      "y": 1000,
+      "text": "الطريقة الأولى بمشاهد: فاتح وغامق",
+      "page": "v13",
+      "kind": "title1",
+      "maxW": 3620
+    },
+    "a2": {
+      "x": 0,
+      "y": 2520,
+      "text": "كل نشاط وهي مرتاحة: التعليقة",
+      "page": "v13",
+      "kind": "title1",
+      "maxW": 2808
+    },
+    "n1": {
+      "x": 2808,
+      "y": 2760,
+      "text": "الشغلات يلي عليها «بدها موافقتك» (النسخ، الصوت، البطارية، الشحن، الكاميرا والمايك، وإنت غايب، وقت الشاشة) هي اقتراحاتي لما طلبت «ميزات أكتر». ما بتنعمل إلا إذا وافقت. الكورة وسماعات Galaxy وتنزيلات الألعاب تركتهن.",
+      "page": "v13",
+      "w": 420,
+      "color": "purple"
+    },
+    "a3": {
+      "x": 0,
+      "y": 3920,
+      "text": "الكروت لما تكبس عالتعليقة",
+      "page": "v13",
+      "kind": "title1",
+      "maxW": 2808
+    },
+    "n2": {
+      "x": 2864,
+      "y": 4160,
+      "text": "الكلمات ما بتطلع عالإنترنت إلا بعد ما تقول «شغّلها» مرة. الطقس كمان بيضل بإذن الخصوصية يلي عندك. بالسجل ما بينكتب ولا اسم أغنية ولا اسم ملف ولا أمر.",
+      "page": "v13",
+      "w": 420,
+      "color": "purple"
+    },
+    "a4": {
+      "x": 0,
+      "y": 5220,
+      "text": "الإعدادات: صفحة «النشاطات» الجديدة",
+      "page": "v13",
+      "kind": "title1",
+      "maxW": 2280
+    },
+    "a5": {
+      "x": 0,
+      "y": 7270,
+      "text": "القطع (بتنعاد استعمالها)",
+      "page": "v13",
+      "kind": "title1",
+      "maxW": 1800
+    },
+    "v15t0": {
+      "x": 0,
+      "y": -260,
+      "text": "٠ · الشاشات البيضا",
+      "kind": "title1",
+      "maxW": 2400,
+      "page": "v15"
+    },
+    "v15t1": {
+      "x": 0,
+      "y": 1188,
+      "text": "١ · البالون والتعليقة",
+      "kind": "title1",
+      "maxW": 2400,
+      "page": "v15"
+    },
+    "v15t2": {
+      "x": 0,
+      "y": 2838,
+      "text": "٥ · الحكي",
+      "kind": "title1",
+      "maxW": 2400,
+      "page": "v15"
+    },
+    "v15t3": {
+      "x": 0,
+      "y": 4922,
+      "text": "٦ · الغميضة",
+      "kind": "title1",
+      "maxW": 2400,
+      "page": "v15"
+    },
+    "v15t4": {
+      "x": 0,
+      "y": 6269,
+      "text": "٢ · السور والقرّاء",
+      "kind": "title1",
+      "maxW": 2400,
+      "page": "v15"
+    },
+    "v15t5": {
+      "x": 0,
+      "y": 7658,
+      "text": "٣ · الحافظة والصلاة والأسئلة",
+      "kind": "title1",
+      "maxW": 2400,
+      "page": "v15"
+    },
+    "v15t6": {
+      "x": 0,
+      "y": 9527,
+      "text": "٤ · الكتابة جنبها",
+      "kind": "title1",
+      "maxW": 2400,
+      "page": "v15"
+    },
+    "v15t7": {
+      "x": 0,
+      "y": 11232,
+      "text": "٧ · قائمة الإشعارات",
+      "kind": "title1",
+      "maxW": 2400,
+      "page": "v15"
+    },
+    "v15parts": {
+      "x": 0,
+      "y": 13965,
+      "text": "القطع",
+      "kind": "title1",
+      "maxW": 2400,
+      "page": "v15"
+    },
+    "v15ask": {
+      "x": 1520,
+      "y": 0,
+      "w": 460,
+      "color": "purple",
+      "page": "v15",
+      "text": "بدها قرارك: ١) الحكي بنافذة WebView2 (غني، بيفتح بنص ثانية) ولا مرسوم متل القائمة (فوري، شغل أكتر)؟ ٢) إنت عاليسار وهي عاليمين متل واتساب العربي، تمام؟ ٣) الحكي ينحفظ حتى لو «تعلّم مني» مسكّر؟ ٤) نخلّي ضحكة «هِهِ» بصوت إذا الأصوات شغّالة؟ ٥) قائمة الإشعارات بورسلان ولا نخلّيها متل ويندوز؟ ٦) نشيل الإيموجي من كل حكيها؟"
+    },
+    "v15t8": {
+      "x": 0,
+      "y": 12398,
+      "text": "٨ · مشغّل القرآن",
+      "kind": "title1",
+      "maxW": 2400,
+      "page": "v15"
+    }
+  },
+  "designSystems": []
+}

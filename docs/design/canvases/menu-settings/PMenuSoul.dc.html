@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>بورسلان بروح — القائمة</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;font-family:'Rubik',system-ui,sans-serif}
+@keyframes sl-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.025,0.975)}}
+@keyframes sl-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes sl-spin{to{transform:rotate(360deg)}}
+@keyframes sl-twinkle{0%,100%{opacity:1}50%{opacity:0.35}}
+@keyframes sl-squish{0%{transform:scale(1,1)}25%{transform:scale(1.14,0.86)}55%{transform:scale(0.94,1.07)}80%{transform:scale(1.03,0.98)}100%{transform:scale(1,1)}}
+.sl-leaf{transform-box:view-box;transform-origin:60px 22px;animation:sl-sway 3.8s ease-in-out infinite}
+@keyframes sl-sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+.sl-float{animation:sl-float 4.2s ease-in-out infinite}
+.sl-breathe{transform-box:fill-box;transform-origin:50% 100%;animation:sl-breathe 3.4s ease-in-out infinite}
+.sl-squish{transform-box:fill-box;transform-origin:50% 100%;animation:sl-squish .55s cubic-bezier(0.3,0.7,0.2,1)}
+.sl-orbit{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 120s linear infinite}
+.sl-moon{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 22s linear infinite}
+.sl-tw{animation:sl-twinkle 2.6s ease-in-out infinite}
+.sl-tw2{animation:sl-twinkle 3.4s ease-in-out infinite .8s}
+.sl-tw3{animation:sl-twinkle 2.2s ease-in-out infinite 1.5s}
+@media (prefers-reduced-motion: reduce){.sl-leaf,.sl-float,.sl-breathe,.sl-orbit,.sl-moon,.sl-tw,.sl-tw2,.sl-tw3,.sl-squish{animation:none}}
+.pm button{font:inherit;cursor:pointer;transition:background-color .12s ease, transform .16s cubic-bezier(0.2,0.9,0.3,1)}
+.pm button:active{transform:scale(0.97);transition-duration:.06s}
+.pm[data-theme=light] .hv:hover{background:#F1EFF6}
+.pm[data-theme=dark] .hv:hover{background:#353140}
+.pm input::placeholder{opacity:1}
+.pm[data-theme=light] input::placeholder{color:#6B6776}
+.pm[data-theme=dark] input::placeholder{color:#A29DAD}
+.pm[data-theme=light] button:focus-visible{outline:2px solid #5B47C4;outline-offset:2px}
+.pm[data-theme=dark] button:focus-visible{outline:2px solid #B6A9FF;outline-offset:2px}
+@keyframes pm-in{from{opacity:0;transform:scale(0.96)}to{opacity:1;transform:none}}
+.pm-card{transform-origin:100% 0;animation:pm-in .18s cubic-bezier(0.2,0.9,0.3,1)}
+@media (prefers-reduced-motion: reduce){.pm-card{animation:none}}
+@keyframes so-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.02,0.98)}}
+@keyframes so-squish{0%{transform:scale(1,1)}25%{transform:scale(1.12,0.88)}55%{transform:scale(0.95,1.06)}80%{transform:scale(1.02,0.99)}100%{transform:scale(1,1)}}
+.so-breathe{transform-box:fill-box;transform-origin:50% 100%;animation:so-breathe 3.6s ease-in-out infinite}
+.so-squish{transform-box:fill-box;transform-origin:50% 100%;animation:so-squish .55s cubic-bezier(0.3,0.7,0.2,1)}
+@media (prefers-reduced-motion: reduce){.so-breathe,.so-squish{animation:none}}
+</style>
+</helmet>
+<div class="pm" data-theme="{{theme}}" style="{{sceneStyle}}">
+  <svg aria-hidden="true" width="0" height="0" style="position: absolute"><filter id="pmsHand"><feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="1" seed="4" result="n"></feTurbulence><feDisplacementMap in="SourceGraphic" in2="n" scale="1.1" xChannelSelector="R" yChannelSelector="G"></feDisplacementMap></filter></svg>
+  <div aria-hidden="true" style="{{windowStyle}}"></div>
+  <div style="position: absolute; right: 18px; top: 100px">
+    <dc-import name="SaharOriginal" variant="fixed" size="170" moon="false" pulse="{{pulse}}" hint-size="170px,170px"></dc-import>
+  </div>
+
+  <div role="menu" aria-label="قائمة سحورة" class="pm-card" style="{{cardStyle}}">
+    <div style="{{headerStyle}}">
+      <span aria-hidden="true" style="position: absolute; left: 18px; top: 16px; width: 3px; height: 3px; border-radius: 50%; background: {{starDot}}"></span>
+      <span aria-hidden="true" style="position: absolute; left: 34px; top: 30px; width: 2px; height: 2px; border-radius: 50%; background: {{starDot}}"></span>
+      <span aria-hidden="true" style="position: absolute; left: 26px; top: 50px; width: 2.5px; height: 2.5px; border-radius: 50%; background: {{starDot}}"></span>
+      <span style="font-size: 17px; font-weight: 600; line-height: 1.5">{{greeting}}</span>
+      <span style="{{factStyle}}"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #F2C86A"></span>العصر بعد ٤٢ دقيقة</span>
+    </div>
+
+
+    <form onSubmit="{{send}}" style="{{chatStyle}}">
+      <label for="pmsChat" style="position: absolute; width: 1px; height: 1px; overflow: hidden">احكي مع سحورة</label>
+      <input id="pmsChat" value="{{draft}}" onInput="{{typing}}" placeholder="{{chatPh}}" autocomplete="off" style="{{chatInputStyle}}">
+      <button type="button" aria-label="احكي بصوتك" aria-pressed="{{listening}}" onClick="{{mic}}" class="hv" style="{{micStyle}}">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#pmsHand)"><path d="M9 6.5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z"></path><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21"></path></svg>
+      </button>
+      <button type="submit" aria-label="ابعت" class="hv" style="{{sendStyle}}">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#pmsHand)"><path d="M19 12H6M11 7l-5 5 5 5"></path></svg>
+      </button>
+    </form>
+    <sc-if value="{{isMain}}" hint-placeholder-val="{{ true }}">
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 0 4px">
+        <button role="menuitem" class="hv" onClick="{{go0}}" aria-pressed="{{p0}}" style="{{t0}}">
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#pmsHand)"><circle cx="12" cy="12" r="8"></circle><path d="M4.6 9.4c4.6 1.6 10.2 1.6 14.8 0M4.8 14.8c4.6-1.4 9.8-1.4 14.4 0"></path></svg>
+          <span style="font-size: 14px; font-weight: 500">نلعب؟</span>
+        </button>
+        <button role="menuitem" class="hv" onClick="{{go1}}" aria-pressed="{{p1}}" style="{{t1}}">
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#pmsHand)"><path d="M12 19.5c-4.2-1.6-6.4-5.6-5.6-10.2 2.2.6 4.4 1.6 5.6 3.6 1.2-2 3.4-3 5.6-3.6.8 4.6-1.4 8.6-5.6 10.2z"></path><path d="M12 19.5V22"></path></svg>
+          <span style="font-size: 14px; font-weight: 500">{{hushLabel}}</span>
+        </button>
+        <button role="menuitem" class="hv" onClick="{{go2}}" aria-pressed="{{p2}}" style="{{t2}}">
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#pmsHand)"><path d="M14.5 5.2a7.6 7.6 0 1 0 4.8 12.4 6.6 6.6 0 0 1-4.8-12.4z"></path><path d="M17 3.5h3.2l-3.2 3.4h3.2"></path></svg>
+          <span style="font-size: 14px; font-weight: 500">بغفى شوي</span>
+        </button>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 2px 0 6px">
+        <button role="menuitem" class="hv" style="{{toolStyle}}">
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#pmsHand)"><circle cx="12" cy="13" r="7.5"></circle><path d="M12 9.5v3.8l2.4 1.6M10 3h4"></path></svg>
+          <span style="font-size: 13px">مؤقت</span>
+        </button>
+        <button role="menuitem" class="hv" style="{{toolStyle}}">
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#pmsHand)"><path d="M6 3.5h8.5l3.5 3.5v13.5H6z"></path><path d="M9 11.5h6M9 15h4"></path></svg>
+          <span style="font-size: 13px">ملاحظة</span>
+        </button>
+        <button role="menuitem" class="hv" style="{{toolStyle}}">
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#pmsHand)"><path d="M4.5 15.5v-3a7.5 7.5 0 0 1 15 0v3"></path><path d="M4.5 14.5h3v5.5h-3zM16.5 14.5h3v5.5h-3z"></path></svg>
+          <span style="font-size: 13px">استماع</span>
+        </button>
+        <button role="menuitem" class="hv" style="{{toolStyle}}">
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#pmsHand)"><path d="M7 5h10v15.5H7z"></path><path d="M9.5 3.5h5v3h-5z"></path></svg>
+          <span style="font-size: 13px">الحافظة</span>
+        </button>
+      </div>
+      <div style="{{footerStyle}}">
+        <button role="menuitem" class="hv" style="{{settingsBtnStyle}}">
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#pmsHand)"><circle cx="12" cy="12" r="3"></circle><path d="M12 3.5v2.5M12 18v2.5M3.5 12H6M18 12h2.5M6 6l1.8 1.8M16.2 16.2 18 18M18 6l-1.8 1.8M7.8 16.2 6 18"></path></svg>
+          <span>إعداداتي</span>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>
+        </button>
+        <span style="{{hintStyle}}">Esc لسكّر</span>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isHush}}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 12px; padding: 12px 8px 10px">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <button aria-label="رجوع" class="hv" onClick="{{back}}" style="{{backBtnStyle}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg></button>
+          <span style="font-size: 16px; font-weight: 600">قديش بدك ياني اسكت؟</span>
+        </div>
+        <div role="radiogroup" aria-label="قديش تسكت" style="{{trackStyle}}">
+          <sc-for list="{{durations}}" as="d" hint-placeholder-count="4">
+            <button role="radio" aria-checked="{{d.on}}" onClick="{{d.pick}}" style="{{d.style}}">{{d.label}}</button>
+          </sc-for>
+        </div>
+        <p style="{{descStyle}}">رح وقّف تعليقاتي، بس بضل ذكّرك بالصلاة والمؤقت.</p>
+      </div>
+    </sc-if>
+  </div>
+  <div aria-hidden="true" style="{{clampStyle}}"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":660,"height":620}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { view: 'main', hush: -1, pulse: 0, draft: '', reply: '', listening: false }; }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const T = dark
+      ? { scene: '#0F0E12', win: '#1E1C22', menu: '#2A2630', ink: '#EFECF4', t2: '#B8B3C2', t3: '#A29DAD', sunken: '#1C1A20', accent: '#B6A9FF', onAccent: '#1C1733', soft: '#3A3354', softInk: '#D2C9FF', moon: '#F2C86A', tint: '#3A3450', star: '#E9D9A6', shadow: '0 1px 2px rgba(0,0,0,.45), 0 12px 32px rgba(0,0,0,.5)', thumbShadow: 'none', thumb: '#353140' }
+      : { scene: '#DCD9E3', win: '#FFFFFF', menu: '#FFFFFF', ink: '#24212B', t2: '#5C5867', t3: '#6B6776', sunken: '#ECEAF2', accent: '#5B47C4', onAccent: '#FFFFFF', soft: '#ECE7FF', softInk: '#4636A6', moon: '#7A5A1C', tint: '#EEE8FF', star: '#B9A4F0', shadow: '0 1px 2px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.12)', thumbShadow: '0 1px 2px rgba(0,0,0,.10)', thumb: '#FFFFFF' };
+    const s = this.state;
+    const hushOn = s.hush >= 0;
+    const tile = (active) => 'height: 86px; border: 0; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: ' + (active ? T.soft : 'transparent') + '; color: ' + (active ? T.softInk : T.ink);
+    const durations = ['نص ساعة', 'ساعة', 'ساعتين', 'لحد ما تقلي'].map((label, i) => ({
+      label, on: s.hush === i ? 'true' : 'false',
+      pick: () => this.setState({ hush: i, view: 'main', pulse: s.pulse + 1 }),
+      style: 'height: 30px; border: 0; border-radius: 9px; font-size: 13px; font-weight: ' + (s.hush === i ? '500' : '400') + '; color: ' + (s.hush === i ? T.ink : T.t2) + '; background: ' + (s.hush === i ? T.thumb : 'transparent') + '; box-shadow: ' + (s.hush === i ? T.thumbShadow : 'none')
+    }));
+    return {
+      theme: dark ? 'dark' : 'light', pulse: s.pulse,
+      isMain: s.view === 'main', isHush: s.view === 'hush',
+      greeting: s.listening ? 'عم اسمعك…' : (s.reply || (hushOn ? 'عم اسكت هلق' : 'شو بدك نعمل؟')),
+      hushLabel: hushOn ? 'رجّعيني احكي' : 'بسكت شوي',
+      go0: () => this.setState({ pulse: s.pulse + 1 }),
+      go1: () => hushOn ? this.setState({ hush: -1, pulse: s.pulse + 1 }) : this.setState({ view: 'hush' }),
+      go2: () => this.setState({ pulse: s.pulse + 1 }),
+      p0: 'false', p1: hushOn ? 'true' : 'false', p2: 'false',
+      t0: tile(false), t1: tile(hushOn), t2: tile(false),
+      back: () => this.setState({ view: 'main' }),
+      durations, starDot: T.star,
+      draft: s.draft, listening: s.listening ? 'true' : 'false',
+      chatPh: s.listening ? 'عم اسمعك… احكي' : 'احكي معي…',
+      typing: (e) => this.setState({ draft: e.target.value }),
+      send: (e) => { e.preventDefault(); const q = (s.draft || '').trim(); if (!q) return; const r = /مؤقت|دقيقة|دقايق/.test(q) ? 'تمام! شغّلت مؤقت ٢٥ دقيقة.' : (/كيفك|شلونك/.test(q) ? 'منيحة! وإنت كيفك؟' : 'سمعتك! لسا عم اتعلّم الحكي، وقريباً بجاوبك على كل شي.'); this.setState({ draft: '', reply: r, pulse: s.pulse + 1 }); clearTimeout(this.rT); this.rT = setTimeout(() => this.setState({ reply: '' }), 6000); },
+      mic: () => { if (s.listening) { this.setState({ listening: false }); return; } this.setState({ listening: true }); clearTimeout(this.mT); this.mT = setTimeout(() => this.setState({ listening: false, reply: 'سمعتك! الحكي بالصوت جاي بمرحلة الصوت.', pulse: this.state.pulse + 1 }), 2500); },
+      chatStyle: 'position: relative; display: flex; align-items: center; gap: 4px; margin: 8px 0 2px; padding: 4px 4px 4px 4px; border-radius: 14px; background: ' + T.sunken + '; box-shadow: inset 0 0 0 1px ' + (s.listening ? T.accent : 'transparent'),
+      chatInputStyle: 'flex: 1; min-width: 0; height: 36px; border: 0; outline: 0; background: transparent; color: ' + T.ink + '; font: inherit; font-size: 14px; padding: 0 10px',
+      micStyle: 'width: 36px; height: 36px; border: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: ' + (s.listening ? T.onAccent : T.t2) + '; background: ' + (s.listening ? T.accent : 'transparent'),
+      sendStyle: 'width: 36px; height: 36px; border: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: transparent; color: ' + T.t2,
+      toolStyle: 'height: 58px; border: 0; border-radius: 10px; background: transparent; color: ' + T.t2 + '; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px',
+      sceneStyle: 'width: 660px; height: 620px; position: relative; overflow: hidden; background: ' + T.scene + '; font-family: Rubik, system-ui, sans-serif; color: ' + T.ink,
+      windowStyle: 'position: absolute; left: 28px; top: 40px; width: 330px; height: 300px; border-radius: 10px; background: ' + T.win + '; box-shadow: ' + T.shadow,
+      cardStyle: 'position: absolute; right: 190px; top: 132px; width: 296px; box-sizing: border-box; padding: 8px; border-radius: 22px; background: ' + T.menu + '; box-shadow: ' + T.shadow + '; color: ' + T.ink,
+      headerStyle: 'position: relative; min-height: 84px; box-sizing: border-box; padding: 14px 16px; border-radius: 14px; background: ' + T.tint + '; display: flex; flex-direction: column; justify-content: center; gap: 6px',
+      factStyle: 'display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: ' + T.moon + '; font-variant-numeric: tabular-nums',
+      footerStyle: 'display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 2px',
+      settingsBtnStyle: 'height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: ' + T.ink + '; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500',
+      hintStyle: 'font-size: 13px; color: ' + T.t3,
+      backBtnStyle: 'width: 32px; height: 32px; border: 0; border-radius: 10px; background: transparent; color: ' + T.ink + '; display: flex; align-items: center; justify-content: center',
+      trackStyle: 'display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 3px; border-radius: 12px; background: ' + T.sunken,
+      descStyle: 'margin: 0; font-size: 13px; line-height: 1.65; color: ' + T.t2,
+      clampStyle: 'position: absolute; right: 182px; top: 122px; width: 20px; height: 20px; border-radius: 50%; background: #F2C86A'
+    };
+  }
+}
+</script>
+</body>
+</html>

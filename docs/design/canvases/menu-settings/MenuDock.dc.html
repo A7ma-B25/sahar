@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>القائمة C — قوس دوك</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif}
+a{color:#C9C2FF}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="width: 560px; height: 600px; position: relative; overflow: hidden; background: #15123A; font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif; color: #FFFFFF">
+  <div aria-hidden="true" style="position: absolute; left: 60px; top: 70px; width: 300px; height: 220px; border-radius: 12px; background: #EEF0F7; box-shadow: 0 20px 50px rgba(0,0,0,0.35)">
+    <div style="height: 30px; border-radius: 12px 12px 0 0; background: #DADDEA"></div>
+    <div style="margin: 18px; display: flex; flex-direction: column; gap: 10px">
+      <div style="height: 12px; width: 60%; border-radius: 6px; background: #C3C7DA"></div>
+      <div style="height: 70px; width: 100%; border-radius: 8px; background: #8FD0A0"></div>
+      <div style="height: 12px; width: 80%; border-radius: 6px; background: #D2D5E4"></div>
+    </div>
+  </div>
+
+  <div aria-hidden="true" style="position: absolute; left: 80px; top: 230px; width: 400px; height: 400px; border-radius: 50%; border: 22px solid rgba(255,255,255,0.06)"></div>
+
+  <button aria-label="مؤقت" style="position: absolute; left: 444px; top: 338px; width: 48px; height: 48px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.32); background: rgba(255,255,255,0.13); backdrop-filter: blur(18px) saturate(170%); box-shadow: 0 8px 22px rgba(10,8,40,0.4), inset 0 1px 0 rgba(255,255,255,0.45); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0">
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2.5M9 2h6"></path></svg>
+  </button>
+  <button aria-label="ملاحظة سريعة" style="position: absolute; left: 402px; top: 269px; width: 48px; height: 48px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.32); background: rgba(255,255,255,0.13); backdrop-filter: blur(18px) saturate(170%); box-shadow: 0 8px 22px rgba(10,8,40,0.4), inset 0 1px 0 rgba(255,255,255,0.45); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0">
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h10l4 4v12H5z"></path><path d="M8 12h8M8 16h5"></path></svg>
+  </button>
+  <button aria-label="استماع" style="position: absolute; left: 331px; top: 218px; width: 56px; height: 56px; border-radius: 18px; border: 1px solid rgba(255,255,255,0.4); background: rgba(255,255,255,0.17); backdrop-filter: blur(18px) saturate(170%); box-shadow: 0 10px 26px rgba(10,8,40,0.42), inset 0 1px 0 rgba(255,255,255,0.5); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0">
+    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"></path><rect x="3" y="14" width="4" height="6" rx="1.5"></rect><rect x="17" y="14" width="4" height="6" rx="1.5"></rect></svg>
+  </button>
+  <button aria-label="أوقات الصلاة" style="position: absolute; left: 246px; top: 186px; width: 68px; height: 68px; border-radius: 22px; border: 1px solid rgba(255,255,255,0.6); background: rgba(185,176,255,0.36); backdrop-filter: blur(18px) saturate(170%); box-shadow: 0 0 0 6px rgba(185,176,255,0.2), 0 14px 32px rgba(10,8,40,0.45), inset 0 1px 0 rgba(255,255,255,0.6); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0">
+    <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg>
+  </button>
+  <div style="position: absolute; left: 190px; top: 128px; width: 180px; box-sizing: border-box; padding: 8px 12px; border-radius: 14px; background: rgba(20,17,58,0.78); backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,0.22); text-align: center; display: flex; flex-direction: column; gap: 2px">
+    <span style="font-size: 14px; font-weight: 700">الصلاة</span>
+    <span style="font-size: 12px; color: #C9C2FF">العصر بعد ٤٢ دقيقة</span>
+  </div>
+  <button aria-label="الحافظة" style="position: absolute; left: 173px; top: 218px; width: 56px; height: 56px; border-radius: 18px; border: 1px solid rgba(255,255,255,0.4); background: rgba(255,255,255,0.17); backdrop-filter: blur(18px) saturate(170%); box-shadow: 0 10px 26px rgba(10,8,40,0.42), inset 0 1px 0 rgba(255,255,255,0.5); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0">
+    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="17" rx="2"></rect><path d="M9 4h6v3H9z"></path></svg>
+  </button>
+  <button aria-label="العبي" style="position: absolute; left: 110px; top: 269px; width: 48px; height: 48px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.32); background: rgba(255,255,255,0.13); backdrop-filter: blur(18px) saturate(170%); box-shadow: 0 8px 22px rgba(10,8,40,0.4), inset 0 1px 0 rgba(255,255,255,0.45); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0">
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"></rect><circle cx="9" cy="9" r="1"></circle><circle cx="15" cy="15" r="1"></circle><circle cx="15" cy="9" r="1"></circle><circle cx="9" cy="15" r="1"></circle></svg>
+  </button>
+  <button aria-label="الإعدادات" style="position: absolute; left: 68px; top: 338px; width: 48px; height: 48px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.32); background: rgba(255,255,255,0.13); backdrop-filter: blur(18px) saturate(170%); box-shadow: 0 8px 22px rgba(10,8,40,0.4), inset 0 1px 0 rgba(255,255,255,0.45); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0">
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>
+  </button>
+
+  <div aria-hidden="true" style="position: absolute; left: 210px; top: 370px; width: 140px; height: 140px; border-radius: 50%; background: rgba(185,176,255,0.25); filter: blur(28px)"></div>
+  <svg aria-hidden="true" width="120" height="130" viewBox="0 0 120 130" style="position: absolute; left: 220px; top: 372px">
+    <defs>
+      <linearGradient id="bodyC" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#FFFFFF"></stop>
+        <stop offset="0.55" stop-color="#F1ECFF"></stop>
+        <stop offset="1" stop-color="#CBC1F0"></stop>
+      </linearGradient>
+    </defs>
+    <path d="M60 22 C 94 22 106 50 106 78 L106 108 Q 99 120 91 110 Q 83 120 75 110 Q 67 120 60 110 Q 53 120 45 110 Q 37 120 29 110 Q 21 120 14 108 L14 78 C14 50 26 22 60 22 Z" fill="url(#bodyC)"></path>
+    <path d="M60 22 C 58 12 62 6 70 4 C 72 12 68 18 60 22 Z" fill="#7BC98A"></path>
+    <path d="M60 22 C 56 14 50 12 44 13 C 46 20 52 23 60 22 Z" fill="#9AD9A6"></path>
+    <ellipse cx="45" cy="66" rx="5" ry="6.5" fill="#1E2350"></ellipse>
+    <ellipse cx="75" cy="66" rx="5" ry="6.5" fill="#1E2350"></ellipse>
+    <ellipse cx="36" cy="82" rx="7" ry="4" fill="#FFB8A0" opacity="0.8"></ellipse>
+    <ellipse cx="84" cy="82" rx="7" ry="4" fill="#FFB8A0" opacity="0.8"></ellipse>
+    <ellipse cx="60" cy="84" rx="4" ry="3.5" fill="#1E2350"></ellipse>
+  </svg>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 22px; display: flex; justify-content: center">
+    <div style="font-size: 13px; color: #C9C2FF; padding: 6px 14px; border-radius: 999px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14)">الزر بيكبر لما تقرّبله الماوس، وجيرانه بيكبروا شوي</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":560,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

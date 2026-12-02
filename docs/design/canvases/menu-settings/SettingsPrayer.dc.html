@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>الإعدادات — الصلاة</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;background:#120F33}
+a{color:#C9C2FF}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 820px; box-sizing: border-box; background: #120F33; color: #FFFFFF; font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif; display: flex; flex-wrap: wrap; align-items: stretch">
+  <nav aria-label="أقسام الإعدادات" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 24px 16px; background: rgba(255,255,255,0.04); border-inline-start: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 4px">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 4px 8px 20px">
+      <svg aria-hidden="true" width="40" height="44" viewBox="0 0 120 130">
+        <defs><linearGradient id="bodyQ" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"></stop><stop offset="0.55" stop-color="#F1ECFF"></stop><stop offset="1" stop-color="#CBC1F0"></stop></linearGradient></defs>
+        <path d="M60 22 C 94 22 106 50 106 78 L106 108 Q 99 120 91 110 Q 83 120 75 110 Q 67 120 60 110 Q 53 120 45 110 Q 37 120 29 110 Q 21 120 14 108 L14 78 C14 50 26 22 60 22 Z" fill="url(#bodyQ)"></path>
+        <path d="M60 22 C 58 12 62 6 70 4 C 72 12 68 18 60 22 Z" fill="#7BC98A"></path>
+        <ellipse cx="45" cy="70" rx="6" ry="7.5" fill="#1E2350"></ellipse><ellipse cx="75" cy="70" rx="6" ry="7.5" fill="#1E2350"></ellipse>
+      </svg>
+      <div style="display: flex; flex-direction: column">
+        <span style="font-size: 18px; font-weight: 700">سَحَر</span>
+        <span style="font-size: 12px; color: #A9A2E6">النسخة 0.9.0</span>
+      </div>
+    </div>
+    <sc-for list="{{nav}}" as="n" hint-placeholder-count="8">
+      <a href="{{n.href}}" aria-current="{{n.current}}" style="{{n.style}}">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{n.icon}}"></path></svg>
+        <span>{{n.label}}</span>
+      </a>
+    </sc-for>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px clamp(20px, 4vw, 56px); display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-direction: column; gap: 4px">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700">الصلاة</h1>
+      <p style="margin: 0; font-size: 15px; color: #B9B3EE">الأوقات بتنحسب عالجهاز بلا إنترنت. الأوقات هون للتوضيح بس.</p>
+    </header>
+
+    <section aria-label="الصلاة الجاية" style="display: flex; flex-wrap: wrap; align-items: center; gap: 28px; padding: 28px; border-radius: 24px; background: rgba(156,143,255,0.16); border: 1px solid rgba(185,176,255,0.3); box-shadow: inset 0 1px 0 rgba(255,255,255,0.15)">
+      <svg aria-hidden="true" width="120" height="120" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="10"></circle>
+        <circle cx="60" cy="60" r="50" fill="none" stroke="#E9E4FF" stroke-width="10" stroke-linecap="round" stroke-dasharray="314" stroke-dashoffset="90" transform="rotate(-90 60 60)"></circle>
+        <path d="M74 66A16 16 0 1 1 53 45a13 13 0 0 0 21 21z" fill="#E9E4FF"></path>
+      </svg>
+      <div style="flex: 1 1 220px; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 14px; color: #D6D1FF">الصلاة الجاية</span>
+        <span style="font-size: 40px; font-weight: 700; line-height: 1.2">العصر</span>
+        <span style="font-size: 17px; color: #E9E4FF">بعد ٤٢ دقيقة</span>
+      </div>
+      <ol aria-label="أوقات اليوم" style="flex: 1 1 280px; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px">
+        <sc-for list="{{times}}" as="p" hint-placeholder-count="5">
+          <li style="{{p.style}}">
+            <span style="font-size: 13px">{{p.name}}</span>
+            <span style="font-size: 15px; font-weight: 600">{{p.time}}</span>
+          </li>
+        </sc-for>
+      </ol>
+    </section>
+
+    <section aria-labelledby="where" style="display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: 24px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12)">
+      <h2 id="where" style="margin: 0; font-size: 17px; font-weight: 600">المكان والطريقة</h2>
+      <div style="display: flex; flex-wrap: wrap; gap: 16px">
+        <label style="flex: 1 1 220px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: #D6D1FF">المدينة
+          <input placeholder="اكتب اسم مدينتك" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.25); color: #FFFFFF; font: inherit; font-size: 15px">
+        </label>
+        <label style="flex: 1 1 220px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: #D6D1FF">طريقة الحساب
+          <select style="height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2); background: #1F1A52; color: #FFFFFF; font: inherit; font-size: 15px">
+            <option>رابطة العالم الإسلامي</option>
+            <option>أم القرى</option>
+            <option>الهيئة المصرية</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <section aria-labelledby="remind" style="display: flex; flex-direction: column; padding: 8px 24px; border-radius: 24px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12)">
+      <h2 id="remind" style="margin: 16px 0 4px; font-size: 17px; font-weight: 600">التذكير والأذان</h2>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid rgba(255,255,255,0.08)">
+        <label for="mins" style="display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 15px; font-weight: 500">ذكّرني قبل</span>
+          <span style="font-size: 13px; color: #B9B3EE">١٠ دقايق</span>
+        </label>
+        <input id="mins" type="range" min="0" max="30" value="10" style="flex: 0 1 280px; accent-color: #9C8FFF">
+      </div>
+      <sc-for list="{{toggles}}" as="t" hint-placeholder-count="2">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid rgba(255,255,255,0.08)">
+          <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+            <span style="font-size: 15px; font-weight: 500">{{t.label}}</span>
+            <span style="font-size: 13px; color: #B9B3EE">{{t.hint}}</span>
+          </div>
+          <button role="switch" aria-checked="{{t.on}}" aria-label="{{t.label}}" style="{{t.track}}">
+            <span style="width: 24px; height: 24px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 2px 6px rgba(0,0,0,0.3)"></span>
+          </button>
+        </div>
+      </sc-for>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const icons = {
+      sahar: 'M12 3c4 0 6 3 6 7v9l-1.5-1.5L15 19l-1.5-1.5L12 19l-1.5-1.5L9 19l-1.5-1.5L6 19v-9c0-4 2-7 6-7z',
+      general: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
+      sound: 'M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6',
+      prayer: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
+      listen: 'M4 15v-3a8 8 0 0 1 16 0v3M3 14h4v6H3zM17 14h4v6h-4z',
+      privacy: 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z',
+      claude: 'M8 9l-4 3 4 3M16 9l4 3-4 3M13 6l-2 12',
+      about: 'M12 8h.01M11 12h1v5h1M12 3a9 9 0 1 0 0.01 0'
+    };
+    const navItems = [['سحورة','sahar','Settings.dc.html'],['عام','general','#'],['الأصوات','sound','#'],['الصلاة','prayer','SettingsPrayer.dc.html'],['الاستماع','listen','#'],['الخصوصية','privacy','#'],['Claude Code','claude','#'],['حول','about','#']];
+    const nav = navItems.map(([label, ic, href], i) => ({
+      label, href, icon: icons[ic],
+      current: i === 3 ? 'page' : 'false',
+      style: 'display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 12px; text-decoration: none; font-size: 15px; font-weight: ' + (i === 3 ? '600' : '500') + '; color: ' + (i === 3 ? '#FFFFFF' : '#C9C2FF') + '; background: ' + (i === 3 ? 'rgba(185,176,255,0.2)' : 'transparent') + '; box-shadow: ' + (i === 3 ? 'inset 0 0 0 1px rgba(185,176,255,0.35)' : 'none')
+    }));
+    const list = [['الفجر','٥:٠٢'],['الضهر','١١:٤٨'],['العصر','٢:٤٥'],['المغرب','٥:٠٩'],['العشا','٦:٣٢']];
+    const times = list.map(([name, time], i) => ({
+      name, time,
+      style: 'display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border-radius: 14px; color: ' + (i === 2 ? '#1E2350' : '#FFFFFF') + '; background: ' + (i === 2 ? '#E9E4FF' : 'rgba(0,0,0,0.2)')
+    }));
+    const toggles = [
+      { label: 'بتسكت كلياً وقت الأذان', hint: 'بتوقف حركاتها وأصواتها وتعليقاتها', on: true },
+      { label: 'عصر حنفي', hint: 'بيأخّر وقت العصر حسب المذهب الحنفي', on: false }
+    ].map((t) => ({ ...t, on: t.on ? 'true' : 'false', track: 'flex: none; width: 52px; height: 30px; border-radius: 999px; border: 0; padding: 3px; cursor: pointer; display: flex; justify-content: ' + (t.on ? 'flex-start' : 'flex-end') + '; background: ' + (t.on ? '#9C8FFF' : 'rgba(255,255,255,0.18)') }));
+    return { nav, times, toggles };
+  }
+}
+</script>
+</body>
+</html>

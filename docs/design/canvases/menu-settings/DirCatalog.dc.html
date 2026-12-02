@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>اتجاه ٣ — كتالوج سحورة</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@500;700;800&amp;family=Readex+Pro:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;font-family:'Readex Pro',system-ui,sans-serif}
+a{color:#7A3FB8}a:hover{color:#4C1F7A}
+</style>
+</helmet>
+<div style="width: 1000px; height: 600px; position: relative; overflow: hidden; background: #FFF7F2; font-family: 'Readex Pro', system-ui, sans-serif; color: #33263F">
+  <div style="position: absolute; right: 36px; top: 24px; font-family: 'Baloo Bhaijaan 2', sans-serif; font-size: 26px; font-weight: 800">٣ · كتالوج سحورة</div>
+
+  <div style="position: absolute; right: 36px; top: 84px; width: 260px; display: flex; flex-direction: column; gap: 12px">
+    <span style="font-size: 13px; color: #7D6F88">القائمة: كبسة على شو بدك تعمل معها</span>
+    <sc-for list="{{menu}}" as="m" hint-placeholder-count="3">
+      <button style="{{m.style}}">
+        <svg aria-hidden="true" width="44" height="48" viewBox="0 0 120 130"><path d="M60 22 C 94 22 106 50 106 78 L106 108 Q 99 120 91 110 Q 83 120 75 110 Q 67 120 60 110 Q 53 120 45 110 Q 37 120 29 110 Q 21 120 14 108 L14 78 C14 50 26 22 60 22 Z" fill="{{m.body}}" stroke="#FFFFFF" stroke-width="6"></path><ellipse cx="45" cy="70" rx="6" ry="7" fill="#33263F"></ellipse><ellipse cx="75" cy="70" rx="6" ry="7" fill="#33263F"></ellipse></svg>
+        <span style="display: flex; flex-direction: column; align-items: flex-start; gap: 0">
+          <span style="font-family: 'Baloo Bhaijaan 2', sans-serif; font-size: 20px; font-weight: 700; line-height: 1.2">{{m.name}}</span>
+          <span style="font-size: 12px; color: #6E6078">{{m.note}}</span>
+        </span>
+      </button>
+    </sc-for>
+  </div>
+
+  <div style="position: absolute; left: 36px; top: 84px; width: 620px; display: flex; flex-direction: column; gap: 12px">
+    <span style="font-size: 13px; color: #7D6F88">الإعدادات ◂ أمزجتها: كبسة على البطاقة بتشغّل أو بتوقف المزاج</span>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px">
+      <sc-for list="{{moods}}" as="c" hint-placeholder-count="6">
+        <div style="{{c.card}}">
+          <div style="{{c.ribbon}}"></div>
+          <svg aria-hidden="true" width="74" height="80" viewBox="0 0 120 130"><path d="M60 22 C 94 22 106 50 106 78 L106 108 Q 99 120 91 110 Q 83 120 75 110 Q 67 120 60 110 Q 53 120 45 110 Q 37 120 29 110 Q 21 120 14 108 L14 78 C14 50 26 22 60 22 Z" fill="{{c.body}}" stroke="#FFFFFF" stroke-width="6"></path><path d="M60 22 C 58 12 62 6 70 4 C 72 12 68 18 60 22 Z" fill="#6DBB7E"></path><ellipse cx="45" cy="70" rx="5" ry="6.5" fill="#33263F"></ellipse><ellipse cx="75" cy="70" rx="5" ry="6.5" fill="#33263F"></ellipse></svg>
+          <span style="font-family: 'Baloo Bhaijaan 2', sans-serif; font-size: 21px; font-weight: 800; line-height: 1.1">{{c.name}}</span>
+          <span style="font-size: 12px; color: #6E6078; text-align: center">{{c.note}}</span>
+          <span style="{{c.badge}}">{{c.state}}</span>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+  <div style="position: absolute; left: 36px; bottom: 18px; font-size: 13px; color: #7D6F88">الخطر: ممكن يطلع طفولي، وأقل وضوح بالإعدادات التقنية</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const menu = [
+      { name: 'نلعب؟', note: 'الحقني، غمّضلي، الطابة، النجوم', body: '#FFD6C4', bg: '#FFE9DF' },
+      { name: 'تغفى شوي', note: 'بتختبي ساعة وبترجع', body: '#CFC6F5', bg: '#ECE8FF' },
+      { name: 'هس', note: 'بتسكت لحد ما تقلها', body: '#D6EBD9', bg: '#E7F5EA' }
+    ].map((m) => ({ ...m, style: 'display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 22px; border: 3px solid #FFFFFF; background: ' + m.bg + '; box-shadow: 0 0 0 1.5px #EADDE6; cursor: pointer; font: inherit; color: #33263F; text-align: right' }));
+    const moods = [
+      ['هادية', 'بتطلع وقت الشغل الهادي', '#EDE8FF', '#B9B0FF', true],
+      ['مبسوطة', 'لما تمدحها أو تلعبوا', '#FFE3D6', '#FFB08A', true],
+      ['مركّزة', 'وقت تكتب كود', '#E2EDFF', '#6F9BEA', true],
+      ['متحمّسة', 'لما يخلص Claude شغلة', '#FFF0C8', '#FFC24A', true],
+      ['نعسانة', 'آخر الليل', '#D9D4EF', '#8E88B8', false],
+      ['غامضة', 'بالليالي الهادية', '#C9BEF2', '#7B5CFF', true]
+    ].map(([name, note, body, rib, on]) => ({
+      name, note, body,
+      state: on ? 'شغّال' : 'موقّف',
+      card: 'position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 10px 14px; border-radius: 22px; background: #FFFFFF; box-shadow: 0 0 0 1.5px #EADDE6; ' + (on ? '' : 'filter: grayscale(1); opacity: 0.6'),
+      ribbon: 'position: absolute; top: 0; right: 18px; width: 14px; height: 30px; background: ' + rib + '; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)',
+      badge: 'margin-top: 4px; font-size: 11px; padding: 2px 10px; border-radius: 999px; background: ' + (on ? rib : '#E5E0E8') + '; color: #33263F'
+    }));
+    return { menu, moods };
+  }
+}
+</script>
+</body>
+</html>

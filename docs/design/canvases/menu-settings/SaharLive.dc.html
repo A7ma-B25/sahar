@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>سحورة الحيّة</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+@keyframes sl-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.025,0.975)}}
+@keyframes sl-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes sl-spin{to{transform:rotate(360deg)}}
+@keyframes sl-twinkle{0%,100%{opacity:1}50%{opacity:0.35}}
+@keyframes sl-squish{0%{transform:scale(1,1)}25%{transform:scale(1.14,0.86)}55%{transform:scale(0.94,1.07)}80%{transform:scale(1.03,0.98)}100%{transform:scale(1,1)}}
+.sl-leaf{transform-box:view-box;transform-origin:60px 22px;animation:sl-sway 3.8s ease-in-out infinite}
+@keyframes sl-sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+.sl-float{animation:sl-float 4.2s ease-in-out infinite}
+.sl-breathe{transform-box:fill-box;transform-origin:50% 100%;animation:sl-breathe 3.4s ease-in-out infinite}
+.sl-squish{transform-box:fill-box;transform-origin:50% 100%;animation:sl-squish .55s cubic-bezier(0.3,0.7,0.2,1)}
+.sl-orbit{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 120s linear infinite}
+.sl-moon{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 22s linear infinite}
+.sl-tw{animation:sl-twinkle 2.6s ease-in-out infinite}
+.sl-tw2{animation:sl-twinkle 3.4s ease-in-out infinite .8s}
+.sl-tw3{animation:sl-twinkle 2.2s ease-in-out infinite 1.5s}
+@media (prefers-reduced-motion: reduce){.sl-leaf,.sl-float,.sl-breathe,.sl-orbit,.sl-moon,.sl-tw,.sl-tw2,.sl-tw3,.sl-squish{animation:none}}
+</style>
+</helmet>
+<div style="{{boxStyle}}">
+  <svg role="img" aria-label="سحورة" width="{{size}}" height="{{sizeH}}" viewBox="-30 -26 180 186" onClick="{{poke}}" style="cursor: pointer; overflow: visible">
+    <defs>
+      <filter id="{{fBoil}}" x="-20%" y="-20%" width="140%" height="140%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="{{seed}}" result="n"></feTurbulence>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="{{boil}}" xChannelSelector="R" yChannelSelector="G"></feDisplacementMap>
+      </filter>
+      <filter id="{{fSoft}}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.4"></feGaussianBlur></filter>
+      <filter id="{{fShadow}}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"></feGaussianBlur></filter>
+      <clipPath id="{{cBody}}"><path d="M60 22 C 94 22 106 50 106 78 L106 108 Q 99 120 91 110 Q 83 120 75 110 Q 67 120 60 110 Q 53 120 45 110 Q 37 120 29 110 Q 21 120 14 108 L14 78 C14 50 26 22 60 22 Z"></path></clipPath>
+      <linearGradient id="{{gBody}}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#FFFFFF"></stop><stop offset="0.55" stop-color="#F1ECFF"></stop><stop offset="1" stop-color="#CBC1F0"></stop>
+      </linearGradient>
+      <linearGradient id="{{gNight}}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#9C8BE6" stop-opacity="0"></stop><stop offset="0.45" stop-color="#8B78DC" stop-opacity="0.75"></stop><stop offset="1" stop-color="#4A3A9A"></stop>
+      </linearGradient>
+      <radialGradient id="{{gVol}}" cx="0.36" cy="0.28" r="0.85">
+        <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.95"></stop><stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0"></stop><stop offset="1" stop-color="#7E6BC8" stop-opacity="0.38"></stop>
+      </radialGradient>
+    </defs>
+
+    <sc-if value="{{showShadow}}" hint-placeholder-val="{{ true }}">
+      <ellipse cx="60" cy="140" rx="34" ry="5" fill="rgba(36,28,60,0.18)" filter="url(#{{fShadow}})"></ellipse>
+    </sc-if>
+
+    <g class="sl-orbit">
+      <sc-for list="{{starsOut}}" as="s" hint-placeholder-count="7">
+        <circle cx="{{s.x}}" cy="{{s.y}}" r="{{s.r}}" fill="#E9B949" class="{{s.cls}}"></circle>
+      </sc-for>
+    </g>
+
+    <g class="sl-float">
+      <g class="{{bodyCls}}">
+        <path d="M60 22 C 94 22 106 50 106 78 L106 108 Q 99 120 91 110 Q 83 120 75 110 Q 67 120 60 110 Q 53 120 45 110 Q 37 120 29 110 Q 21 120 14 108 L14 78 C14 50 26 22 60 22 Z" fill="url(#{{gBody}})"></path>
+        <g clip-path="url(#{{cBody}})">
+          <sc-if value="{{showNight}}" hint-placeholder-val="{{ false }}">
+            <rect x="0" y="80" width="120" height="50" fill="url(#{{gNight}})"></rect>
+            <sc-for list="{{starsIn}}" as="s" hint-placeholder-count="7">
+              <circle cx="{{s.x}}" cy="{{s.y}}" r="{{s.r}}" fill="#FFF3CF" class="{{s.cls}}"></circle>
+            </sc-for>
+          </sc-if>
+          <sc-if value="{{showVol}}" hint-placeholder-val="{{ false }}">
+            <rect x="0" y="0" width="120" height="130" fill="url(#{{gVol}})"></rect>
+          </sc-if>
+        </g>
+        <g class="sl-leaf">
+          <path d="M60 22 C 58 12 62 6 70 4 C 72 12 68 18 60 22 Z" fill="#6FB683"></path>
+          <path d="M60 22 C 56 14 50 12 44 13 C 46 20 52 23 60 22 Z" fill="#8FCB9C"></path>
+          <circle cx="66" cy="9" r="3" fill="#C9B8FF"></circle>
+        </g>
+        <ellipse cx="45" cy="68" rx="5.2" ry="{{eyeRy}}" fill="#24212B"></ellipse>
+        <ellipse cx="75" cy="68" rx="5.2" ry="{{eyeRy}}" fill="#24212B"></ellipse>
+        <circle cx="47" cy="65.5" r="1.6" fill="#FFFFFF" opacity="{{eyeShine}}"></circle>
+        <circle cx="77" cy="65.5" r="1.6" fill="#FFFFFF" opacity="{{eyeShine}}"></circle>
+        <ellipse cx="36" cy="82" rx="7" ry="4" fill="#FFB8A0" opacity="0.75"></ellipse>
+        <ellipse cx="84" cy="82" rx="7" ry="4" fill="#FFB8A0" opacity="0.75"></ellipse>
+        <path d="M53 82 Q 60 88 67 82" stroke="#24212B" stroke-width="3" fill="none" stroke-linecap="round"></path>
+      </g>
+    </g>
+
+    <sc-if value="{{showMoon}}" hint-placeholder-val="{{ true }}">
+    <g class="sl-moon">
+      <circle cx="60" cy="-14" r="7" fill="#F2C86A"></circle>
+      <circle cx="57.5" cy="-16" r="1.6" fill="#D9A93F" opacity="0.6"></circle>
+    </g>
+    </sc-if>
+  </svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"variant":{"editor":"enum","options":["around","inside","volume"],"default":"inside"},"size":{"editor":"int","min":48,"max":320,"default":200},"moon":{"editor":"boolean","default":true},"pulse":{"editor":null},"$preview":{"width":240,"height":250}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.uid = 'sl' + Math.random().toString(36).slice(2, 8);
+    this.state = { seed: 1, blink: false, squish: false };
+  }
+  componentDidMount() {
+    const reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) return;
+    const blink = () => {
+      this.setState({ blink: true });
+      setTimeout(() => this.setState({ blink: false }), 130);
+      this.blinkT = setTimeout(blink, 2800 + Math.random() * 3200);
+    };
+    this.blinkT = setTimeout(blink, 1800);
+  }
+  componentDidUpdate(prev) {
+    if ((prev.pulse ?? 0) !== (this.props.pulse ?? 0)) {
+      this.setState({ squish: false });
+      clearTimeout(this.sqT);
+      setTimeout(() => { this.setState({ squish: true }); this.sqT = setTimeout(() => this.setState({ squish: false }), 560); }, 16);
+    }
+  }
+  componentWillUnmount() { clearInterval(this.boilT); clearTimeout(this.blinkT); clearTimeout(this.sqT); }
+  renderVals() {
+    const v = this.props.variant ?? 'inside';
+    const size = this.props.size ?? 200;
+    const u = this.uid;
+    const outRing = [[-14, 30, 1.8, 'sl-tw'], [134, 40, 1.4, 'sl-tw2'], [-8, 104, 1.3, 'sl-tw3'], [128, 112, 2, 'sl-tw'], [20, -10, 1.2, 'sl-tw3'], [104, -6, 1.5, 'sl-tw2'], [140, 76, 1.1, 'sl-tw']];
+    const inner = [[30, 100, 1.1, 'sl-tw'], [48, 112, 1.5, 'sl-tw2'], [66, 98, 1, 'sl-tw3'], [82, 108, 1.3, 'sl-tw'], [94, 96, 0.9, 'sl-tw2'], [40, 92, 0.8, 'sl-tw3'], [72, 116, 0.9, 'sl-tw']];
+    const mk = (a) => a.map(([x, y, r, cls]) => ({ x, y, r, cls }));
+    return {
+      size, sizeH: Math.round(size * 186 / 180),
+      boxStyle: 'width: ' + size + 'px; height: ' + Math.round(size * 186 / 180) + 'px',
+      fBoil: u + 'b', fSoft: u + 's', fShadow: u + 'h', cBody: u + 'c', gBody: u + 'g', gNight: u + 'n', gVol: u + 'v',
+      seed: this.state.seed, boil: size < 90 ? 1.4 : 2.4,
+      starsOut: mk(outRing), starsIn: mk(inner),
+      showNight: v !== 'around', showMoon: this.props.moon !== false && this.props.moon !== 'false', showVol: v === 'volume', showShadow: v === 'volume',
+      eyeRy: this.state.blink ? 0.8 : 6.6, eyeShine: this.state.blink ? 0 : 1,
+      bodyCls: this.state.squish ? 'sl-squish' : 'sl-breathe',
+      poke: () => {
+        this.setState({ squish: true });
+        clearTimeout(this.sqT);
+        this.sqT = setTimeout(() => this.setState({ squish: false }), 560);
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

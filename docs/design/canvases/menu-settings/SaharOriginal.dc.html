@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>سحورة الأصلية</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="{{boxStyle}}" onMouseMove="{{move}}" onMouseLeave="{{leave}}">
+  <svg role="img" aria-label="سحورة" width="{{size}}" height="{{size}}" viewBox="0 0 300 300" onClick="{{poke}}" style="cursor: pointer; overflow: visible">
+    <defs>
+      <filter id="{{f3}}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"></feGaussianBlur></filter>
+      <filter id="{{f6}}" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="6"></feGaussianBlur></filter>
+      <linearGradient id="{{gLeaf}}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C4ECC2"></stop><stop offset="1" stop-color="#6FB683"></stop></linearGradient>
+      <radialGradient id="{{gMoon}}" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#FFF6D8"></stop><stop offset="1" stop-color="#F2C86A"></stop></radialGradient>
+      <radialGradient id="{{gBody}}" cx="38%" cy="26%" r="90%"><stop offset="0" stop-color="#FFFFFF"></stop><stop offset="0.55" stop-color="#F1ECFF"></stop><stop offset="1" stop-color="#CBC1F0"></stop></radialGradient>
+      <radialGradient id="{{gHalo}}"><stop offset="0" stop-color="{{haloColor}}" stop-opacity="0.75"></stop><stop offset="1" stop-color="{{haloColor}}" stop-opacity="0"></stop></radialGradient>
+      <radialGradient id="{{gNight}}" cx="50%" cy="70%" r="60%"><stop offset="0" stop-color="#8E7BE0" stop-opacity="0.55"></stop><stop offset="0.6" stop-color="#A897EA" stop-opacity="0.28"></stop><stop offset="1" stop-color="#CBC1F0" stop-opacity="0"></stop></radialGradient>
+      <clipPath id="{{cBody}}"><path d="M40 176 C 34 112, 72 58, 120 58 C 168 58, 206 112, 200 176 C 200 196, 184 206, 170 196 C 158 210, 136 212, 120 200 C 104 212, 82 210, 70 196 C 56 206, 40 196, 40 176 Z"></path></clipPath>
+    </defs>
+
+    <circle cx="150" cy="150" r="120" fill="url(#{{gHalo}})" opacity="0.58"></circle>
+    <ellipse cx="150" cy="268" rx="{{shRx}}" ry="8" fill="#1E2350" opacity="{{shOp}}"></ellipse>
+    <ellipse cx="150" cy="150" rx="112" ry="26" fill="none" stroke="#B9B0FF" stroke-width="1.2" stroke-dasharray="2 6" opacity="0.55" transform="rotate(-10 150 150)"></ellipse>
+
+    <sc-for list="{{starsOut}}" as="s" hint-placeholder-count="5">
+      <path d="M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z" fill="#FFE7A8" stroke="{{starEdge}}" stroke-width="{{starEdgeW}}" stroke-linejoin="round" opacity="0.9" transform="{{s.t}}">
+        <animate attributeName="opacity" values="0.35;1;0.35" dur="{{s.d}}" repeatCount="indefinite"></animate>
+      </path>
+    </sc-for>
+
+    <g style="{{floatTf}}">
+      <g transform="translate(30 30)">
+      <g style="{{squashTf}}">
+        <g transform="{{leafTf}}">
+          <path d="M120 60 C 120 48, 121 38, 124 28" fill="none" stroke="#5E9E70" stroke-width="4" stroke-linecap="round"></path>
+          <path d="M123 38 C 106 40, 94 30, 92 16 C 108 14, 120 24, 123 38 Z" fill="url(#{{gLeaf}})"></path>
+          <path d="M123 38 C 112 34, 102 26, 96 18" fill="none" stroke="#8CC795" stroke-width="1.2"></path>
+          <path d="M124 32 C 138 30, 150 20, 152 8 C 136 8, 126 18, 124 32 Z" fill="url(#{{gLeaf}})"></path>
+          <circle cx="124" cy="27" r="9" fill="#C9B8FF" opacity="0.5" filter="url(#{{f6}})"></circle>
+          <circle cx="124" cy="27" r="4" fill="#C9B8FF"></circle>
+          <circle cx="123" cy="26" r="1.4" fill="#FFFFFF"></circle>
+        </g>
+        <g>
+          <path d="M40 176 C 34 112, 72 58, 120 58 C 168 58, 206 112, 200 176 C 200 196, 184 206, 170 196 C 158 210, 136 212, 120 200 C 104 212, 82 210, 70 196 C 56 206, 40 196, 40 176 Z" fill="url(#{{gBody}})"></path>
+          <sc-if value="{{showInner}}" hint-placeholder-val="{{ true }}">
+            <g clip-path="url(#{{cBody}})">
+              <ellipse cx="120" cy="196" rx="86" ry="44" fill="url(#{{gNight}})"></ellipse>
+              <sc-for list="{{starsIn}}" as="s" hint-placeholder-count="6">
+                <g transform="{{s.t}}">
+                  <path d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF">
+                    <animate attributeName="opacity" values="0.15;1;0.15" dur="{{s.d}}" begin="{{s.b}}" repeatCount="indefinite"></animate>
+                    <animateTransform attributeName="transform" type="scale" values="0.6;1.1;0.6" dur="{{s.d}}" begin="{{s.b}}" repeatCount="indefinite"></animateTransform>
+                  </path>
+                </g>
+              </sc-for>
+              <sc-for list="{{dotsIn}}" as="d" hint-placeholder-count="5">
+                <circle cx="{{d.x}}" cy="{{d.y}}" r="{{d.r}}" fill="#FFFFFF">
+                  <animate attributeName="opacity" values="0.2;0.85;0.2" dur="{{d.dur}}" begin="{{d.b}}" repeatCount="indefinite"></animate>
+                </circle>
+              </sc-for>
+            </g>
+          </sc-if>
+          <g fill="none" stroke="#CBC1F0" stroke-width="1.8" stroke-linecap="round" opacity="0.4"><path d="M120 62 q-9 3 -16 10"></path><path d="M120 62 q9 3 16 10"></path></g>
+          <path d="M58 104 C 70 78, 92 66, 112 64" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" opacity="0.75"></path>
+          <ellipse cx="78" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="{{blush}}" filter="url(#{{f3}})"></ellipse>
+          <ellipse cx="162" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="{{blush}}" filter="url(#{{f3}})"></ellipse>
+          <sc-if value="{{openEyes}}" hint-placeholder-val="{{ true }}">
+          <ellipse cx="{{eLx}}" cy="{{eY}}" rx="9" ry="{{eyeRy}}" fill="#2A2350"></ellipse>
+          <ellipse cx="{{eRx}}" cy="{{eY}}" rx="9" ry="{{eyeRy}}" fill="#2A2350"></ellipse>
+          <circle cx="{{sLx}}" cy="{{sY}}" r="3.4" fill="#FFFFFF" opacity="{{shine}}"></circle>
+          <circle cx="{{sRx}}" cy="{{sY}}" r="3.4" fill="#FFFFFF" opacity="{{shine}}"></circle>
+          <circle cx="{{s2Lx}}" cy="{{s2Y}}" r="1.6" fill="#FFFFFF" opacity="{{shine2}}"></circle>
+          <circle cx="{{s2Rx}}" cy="{{s2Y}}" r="1.6" fill="#FFFFFF" opacity="{{shine2}}"></circle>
+          </sc-if>
+          <sc-if value="{{happyEyes}}" hint-placeholder-val="{{ false }}">
+            <path d="M90 127 Q 100 115 110 127" fill="none" stroke="#2A2350" stroke-width="3.6" stroke-linecap="round"></path>
+            <path d="M130 127 Q 140 115 150 127" fill="none" stroke="#2A2350" stroke-width="3.6" stroke-linecap="round"></path>
+            <path d="M86 119 l-4 -3 M154 119 l4 -3" fill="none" stroke="#2A2350" stroke-width="2" stroke-linecap="round" opacity="0.55"></path>
+          </sc-if>
+          <path d="{{mouthD}}" fill="none" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round"></path>
+          <sc-if value="{{showPhones}}" hint-placeholder-val="{{ false }}">
+            <g>
+              <path d="M47 124 C 40 24, 200 24, 193 124" fill="none" stroke="#8E7BE0" stroke-width="7" stroke-linecap="round"></path>
+              <rect x="33" y="110" width="21" height="36" rx="10" fill="#8E7BE0"></rect>
+              <rect x="186" y="110" width="21" height="36" rx="10" fill="#8E7BE0"></rect>
+              <rect x="38" y="115" width="6" height="22" rx="3" fill="#C9BEFF" opacity="0.8"></rect>
+              <rect x="191" y="115" width="6" height="22" rx="3" fill="#C9BEFF" opacity="0.8"></rect>
+            </g>
+          </sc-if>
+        </g>
+      </g>
+      </g>
+    </g>
+
+    <sc-if value="{{showMoon}}" hint-placeholder-val="{{ true }}">
+      <g transform="rotate(-10 150 150)">
+        <g>
+          <animateMotion dur="16s" repeatCount="indefinite" path="M262,150 a112,26 0 1,1 -224,0 a112,26 0 1,1 224,0"></animateMotion>
+          <g transform="rotate(10)">
+            <circle r="20" fill="#FFE7A8" opacity="0.35" filter="url(#{{f6}})"></circle>
+            <circle r="11" fill="url(#{{gMoon}})"></circle>
+            <circle cx="-3" cy="-2" r="2.2" fill="#E8B85A" opacity="0.6"></circle>
+            <circle cx="4" cy="3" r="1.5" fill="#E8B85A" opacity="0.6"></circle>
+            <path d="M-4 1 q1.5 1.5 3 0 M2 1 q1.5 1.5 3 0" fill="none" stroke="#8A6A2A" stroke-width="1" stroke-linecap="round"></path>
+          </g>
+        </g>
+      </g>
+    </sc-if>
+  </svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"variant":{"editor":"enum","options":["fixed","original"],"default":"fixed"},"size":{"editor":"int","min":48,"max":400,"default":240},"moon":{"editor":"boolean","default":true},"pulse":{"editor":null},"accessory":{"editor":"enum","options":["none","headphones"],"default":"none"},"halo":{"editor":"string","default":"#B9B0FF"},"still":{"editor":"boolean","default":false},"$preview":{"width":240,"height":240}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.uid = 'so' + Math.random().toString(36).slice(2, 8);
+    this.t0 = Date.now();
+    this.jump = -10; this.land = -10; this.look = { x: 0, y: 0, tx: 0, ty: 0 }; this.lean = 0; this.leanT = 0;
+    this.state = { now: 0, blink: false, happy: false };
+  }
+  componentDidMount() {
+    const reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.reduce = reduce || this.props.still === true || this.props.still === 'true';
+    if (this.reduce) return;
+    const tick = () => { this.setState({ now: (Date.now() - this.t0) / 1000 }); this.raf = requestAnimationFrame(tick); };
+    this.raf = requestAnimationFrame(tick);
+    const blink = () => { this.setState({ blink: true }); setTimeout(() => this.setState({ blink: false }), 120); this.blinkT = setTimeout(blink, 2600 + Math.random() * 3400); };
+    this.blinkT = setTimeout(blink, 1500);
+    const idle = () => { if (Math.random() < 0.5) this.hop(0.6); else { this.look.tx = Math.random() < 0.5 ? -1 : 1; setTimeout(() => { this.look.tx = 0; }, 1200); } this.idleT = setTimeout(idle, 6000 + Math.random() * 6000); };
+    this.idleT = setTimeout(idle, 5000);
+  }
+  componentDidUpdate(prev) { if ((prev.pulse ?? 0) !== (this.props.pulse ?? 0)) this.hop(1); }
+  componentWillUnmount() { cancelAnimationFrame(this.raf); clearTimeout(this.blinkT); clearTimeout(this.idleT); }
+  hop(power) {
+    const now = (Date.now() - this.t0) / 1000;
+    if (now - this.jump < 0.75) return;
+    this.jump = now; this.power = power;
+    this.setState({ happy: true }); clearTimeout(this.hT); this.hT = setTimeout(() => this.setState({ happy: false }), 1100);
+  }
+  renderVals() {
+    const fixed = (this.props.variant ?? 'fixed') !== 'original';
+    const size = this.props.size ?? 240;
+    const u = this.uid;
+    const t = this.reduce ? 0 : this.state.now;
+    // idle float with follow-through squash
+    const ph = t * 2 * Math.PI / 4.2;
+    let ty = -6 * Math.sin(ph);
+    const vy = -6 * Math.cos(ph);
+    let sy = 1 + 0.012 * vy / 6 * -1 + 0.012 * Math.sin(t * 2 * Math.PI / 3.6);
+    let sx = 1 / sy;
+    let rot = 1.6 * Math.sin(ph * 0.5);
+    // hop: anticipation -> stretch up -> land squash -> spring settle
+    const j = t - this.jump, P = this.power || 1;
+    if (j >= 0 && j < 1.2) {
+      if (j < 0.09) { const k = j / 0.09; sy *= 1 - 0.16 * P * k; sx = 1 / sy; }
+      else if (j < 0.49) { const k = (j - 0.09) / 0.4; ty += -38 * P * 4 * k * (1 - k); const st = 1 + 0.14 * P * (1 - Math.abs(2 * k - 1)); sy *= st; sx = 1 / sy; rot += 3 * Math.sin(k * Math.PI); }
+      else { const k = j - 0.49; const sq = 0.2 * P * Math.exp(-7 * k) * Math.cos(16 * k); sy *= 1 - sq; sx = 1 / sy; }
+    }
+    // eyes follow pointer smoothly
+    const L = this.look; L.x += (L.tx - L.x) * 0.12; L.y += (L.ty - L.y) * 0.12;
+    this.lean += (this.leanT - this.lean) * 0.08;
+    rot += this.lean * 3;
+    const leaf = 6 * Math.sin(ph - 0.9) + (j >= 0 && j < 1.2 ? -10 * Math.exp(-4 * j) * Math.sin(12 * j) * P : 0) - this.lean * 4;
+    const ex = L.x * 3.2, ey = L.y * 2.4;
+    const outs = [[150, 22, 0.9, '2.4s'], [272, 120, 0.6, '3s'], [46, 70, 0.7, '2.7s'], [240, 236, 0.5, '3.4s'], [36, 214, 0.55, '2.2s']];
+    const ins = [[84, 176, 0.55, '2.8s', '0s'], [108, 192, 0.42, '3.4s', '1.1s'], [138, 182, 0.5, '2.5s', '0.5s'], [162, 170, 0.38, '3.8s', '1.8s'], [124, 168, 0.32, '3.1s', '2.4s'], [178, 188, 0.4, '2.9s', '0.9s']];
+    const dots = [[96, 168, 1.3, '2.2s', '0.3s'], [150, 194, 1.1, '2.9s', '1.4s'], [70, 186, 1, '3.3s', '0.7s'], [118, 200, 1.2, '2.6s', '2s'], [190, 176, 0.9, '3.1s', '1s']];
+    const height = Math.max(0, -ty);
+    return {
+      size, boxStyle: 'width: ' + size + 'px; height: ' + size + 'px',
+      f3: u + 'a', f6: u + 'b', gLeaf: u + 'c', gMoon: u + 'd', gBody: u + 'e', gHalo: u + 'f', cBody: u + 'g', gNight: u + 'h',
+      starsOut: outs.map(([x, y, k, d]) => ({ t: 'translate(' + x + ' ' + y + ') scale(' + k + ')', d })),
+      starsIn: ins.map(([x, y, k, d, b]) => ({ t: 'translate(' + x + ' ' + y + ') scale(' + k + ')', d, b })),
+      dotsIn: dots.map(([x, y, r, dur, b]) => ({ x, y, r, dur, b })),
+      starEdge: fixed ? '#C9963A' : 'none', starEdgeW: fixed ? 1.3 : 0,
+      showInner: fixed,
+      showMoon: this.props.moon !== false && this.props.moon !== 'false',
+      showPhones: (this.props.accessory ?? 'none') === 'headphones', haloColor: this.props.halo || '#B9B0FF',
+      floatTf: 'transform: translate(0px, ' + ty.toFixed(2) + 'px) rotate(' + rot.toFixed(2) + 'deg); transform-origin: 150px 240px',
+      squashTf: 'transform-box: fill-box; transform-origin: 50% 100%; transform: scale(' + sx.toFixed(4) + ', ' + sy.toFixed(4) + ')',
+      leafTf: 'rotate(' + leaf.toFixed(2) + ' 122 60)',
+      eLx: 100 + ex, eRx: 140 + ex, eY: 124 + ey,
+      sLx: 103 + ex, sRx: 143 + ex, sY: 119 + ey, s2Lx: 97 + ex, s2Rx: 137 + ex, s2Y: 129 + ey,
+      openEyes: !this.state.happy, happyEyes: this.state.happy, blush: this.state.happy ? 0.85 : 0.55,
+      eyeRy: this.state.blink ? 1.5 : 11, shine: this.state.blink ? 0 : 1, shine2: this.state.blink ? 0 : 0.8,
+      mouthD: this.state.happy ? 'M110 138 Q 120 152 130 138' : 'M114 141 q6 4.5 12 0',
+      shRx: (62 - height * 0.5).toFixed(1), shOp: (0.16 - height * 0.002).toFixed(3),
+      move: (e) => { const r = e.currentTarget.getBoundingClientRect(); const nx = ((e.clientX - r.left) / r.width - 0.5) * 2; const ny = ((e.clientY - r.top) / r.height - 0.5) * 2; this.look.tx = Math.max(-1, Math.min(1, nx)); this.look.ty = Math.max(-1, Math.min(1, ny)); this.leanT = Math.max(-1, Math.min(1, nx)) * 0.6; },
+      leave: () => { this.look.tx = 0; this.look.ty = 0; this.leanT = 0; },
+      poke: () => this.hop(1)
+    };
+  }
+}
+</script>
+</body>
+</html>

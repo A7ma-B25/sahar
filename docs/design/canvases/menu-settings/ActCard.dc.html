@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>سحورة — كرت النشاط</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;font-family:'Rubik',system-ui,sans-serif}
+@keyframes sl-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.025,0.975)}}
+@keyframes sl-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes sl-spin{to{transform:rotate(360deg)}}
+@keyframes sl-twinkle{0%,100%{opacity:1}50%{opacity:0.35}}
+@keyframes sl-squish{0%{transform:scale(1,1)}25%{transform:scale(1.14,0.86)}55%{transform:scale(0.94,1.07)}80%{transform:scale(1.03,0.98)}100%{transform:scale(1,1)}}
+.sl-leaf{transform-box:view-box;transform-origin:60px 22px;animation:sl-sway 3.8s ease-in-out infinite}
+@keyframes sl-sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+.sl-float{animation:sl-float 4.2s ease-in-out infinite}
+.sl-breathe{transform-box:fill-box;transform-origin:50% 100%;animation:sl-breathe 3.4s ease-in-out infinite}
+.sl-squish{transform-box:fill-box;transform-origin:50% 100%;animation:sl-squish .55s cubic-bezier(0.3,0.7,0.2,1)}
+.sl-orbit{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 120s linear infinite}
+.sl-moon{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 22s linear infinite}
+.sl-tw{animation:sl-twinkle 2.6s ease-in-out infinite}
+.sl-tw2{animation:sl-twinkle 3.4s ease-in-out infinite .8s}
+.sl-tw3{animation:sl-twinkle 2.2s ease-in-out infinite 1.5s}
+@media (prefers-reduced-motion: reduce){.sl-leaf,.sl-float,.sl-breathe,.sl-orbit,.sl-moon,.sl-tw,.sl-tw2,.sl-tw3,.sl-squish{animation:none}}
+@keyframes so-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.02,0.98)}}
+@keyframes so-squish{0%{transform:scale(1,1)}25%{transform:scale(1.12,0.88)}55%{transform:scale(0.95,1.06)}80%{transform:scale(1.02,0.99)}100%{transform:scale(1,1)}}
+.so-breathe{transform-box:fill-box;transform-origin:50% 100%;animation:so-breathe 3.6s ease-in-out infinite}
+.so-squish{transform-box:fill-box;transform-origin:50% 100%;animation:so-squish .55s cubic-bezier(0.3,0.7,0.2,1)}
+@media (prefers-reduced-motion: reduce){.so-breathe,.so-squish{animation:none}}
+.act button{font:inherit;cursor:pointer;transition-property:background-color,color,transform;transition-duration:.12s,.12s,.16s;transition-timing-function:ease,ease,cubic-bezier(0.2,0.9,0.3,1)}
+.act button:active{transform:scale(0.97);transition-duration:.06s}
+.act[data-theme=light] .hv:hover{background:#F1EFF6}
+.act[data-theme=dark] .hv:hover{background:#353140}
+.act[data-theme=light] .pri:hover{background:#4F3CB4}
+.act[data-theme=dark] .pri:hover{background:#C5BAFF}
+.act[data-theme=light] .sec:hover{background:#E8E5F0}
+.act[data-theme=dark] .sec:hover{background:#3D3848}
+.act[data-theme=light] :focus-visible{outline:2px solid #5B47C4;outline-offset:2px}
+.act[data-theme=dark] :focus-visible{outline:2px solid #B6A9FF;outline-offset:2px}
+.act[data-theme=light] ::selection{background:#ECE7FF;color:#4636A6}
+.act[data-theme=dark] ::selection{background:#3A3354;color:#D2C9FF}
+.act h1,.act h2,.act h3{text-wrap:balance}
+.act p,.act .pr{text-wrap:pretty}
+.act .num{font-variant-numeric:tabular-nums}
+.act .ell{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.act code{font-family:'Cascadia Mono',Consolas,ui-monospace,monospace}
+@keyframes act-in{from{opacity:0;transform:translateY(-4px) scale(0.98)}to{opacity:1;transform:none}}
+.act-tag{transform-origin:50% 0;animation:act-in .22s cubic-bezier(0.2,0.9,0.3,1)}
+.act-card{transform-origin:100% 0;animation:act-in .2s cubic-bezier(0.2,0.9,0.3,1)}
+@media (prefers-reduced-motion: reduce){.act button{transition:none}.act button:active{transform:none}.act-tag,.act-card{animation:none}}
+</style>
+</helmet>
+<div class="act" data-theme="{{theme}}" style="{{wrapStyle}}">
+  <svg aria-hidden="true" width="0" height="0" style="position: absolute"><filter id="actHand"><feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="1" seed="4" result="n"></feTurbulence><feDisplacementMap in="SourceGraphic" in2="n" scale="1.1" xChannelSelector="R" yChannelSelector="G"></feDisplacementMap></filter></svg>
+  <section aria-label="{{aria}}" class="act-card" style="{{cardStyle}}">
+
+    <sc-if value="{{isMusic}}" hint-placeholder-val="{{ true }}">
+      <div style="{{headRow}}">
+        <svg aria-hidden="true" width="56" height="56" viewBox="0 0 56 56" style="{{coverStyle}}"><rect width="56" height="56" fill="{{coverBg}}"></rect><circle cx="34" cy="22" r="10" fill="#FCE3C8"></circle><path d="M0 44 C 14 34, 26 34, 56 46 L56 56 L0 56 Z" fill="{{coverHill}}"></path></svg>
+        <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+          <span class="ell" style="font-size: 16px; font-weight: 600; line-height: 1.35">نسّم علينا الهوا</span>
+          <span class="ell" style="{{t2s}}">فيروز · Spotify</span>
+        </div>
+      </div>
+      <div style="padding: 14px 10px 4px">
+        <div aria-hidden="true" style="{{barTrack}}"><span style="{{barFill}}"></span></div>
+        <div class="num" style="{{timesStyle}}"><span>١:٢٤</span><span>٣:٤٠</span></div>
+      </div>
+      <div dir="ltr" style="display: flex; align-items: center; justify-content: center; gap: 10px; padding: 2px 0 6px">
+        <button aria-label="يلي قبلها" class="hv" style="{{ctlBtn}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.prev}}"></path></svg></button>
+        <button aria-label="{{playLabel}}" onClick="{{togglePlay}}" class="pri" style="{{playBtn}}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{playIcon}}"></path></svg></button>
+        <button aria-label="يلي بعدها" class="hv" style="{{ctlBtn}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.next}}"></path></svg></button>
+      </div>
+      <sc-if value="{{lyricsShown}}" hint-placeholder-val="{{ false }}">
+        <div style="{{lyricsBox}}">
+          <span style="{{lyricPrev}}">نسّم علينا الهوا من مفرق الوادي</span>
+          <span style="{{lyricNow}}">يا هوا دخل الهوا خدني على بلادي</span>
+        </div>
+      </sc-if>
+      <sc-if value="{{lyricsAsking}}" hint-placeholder-val="{{ false }}">
+        <div role="group" aria-label="الكلمات" style="{{askBox}}">
+          <span class="pr" style="font-size: 13px; line-height: 1.6">الكلمات بتجي من الإنترنت (lrclib.net). بيروح بس اسم الأغنية والفنان.</span>
+          <span style="display: flex; gap: 8px">
+            <button class="pri" onClick="{{lyricsYes}}" style="{{priSmall}}">شغّلها</button>
+            <button class="hv" onClick="{{lyricsNo}}" style="{{ghostSmall}}">لا</button>
+          </span>
+        </div>
+      </sc-if>
+      <div style="{{footRow}}">
+        <button aria-pressed="{{lyricsPressed}}" onClick="{{lyricsTap}}" class="hv" style="{{chipBtn}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.notes}}"></path></svg><span>الكلمات</span></button>
+        <span style="{{t3s}}">Esc لسكّر</span>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isWeather}}" hint-placeholder-val="{{ false }}">
+      <div style="{{headRowBetween}}">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span class="num" style="font-size: 36px; font-weight: 600; line-height: 1">٢٤°</span>
+          <span style="{{t2s}}">صحو · دمشق</span>
+        </div>
+        <span style="{{bigIcon}}"><svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.sun}}"></path></svg></span>
+      </div>
+      <div role="list" aria-label="الساعات الجاية" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 12px 4px 6px">
+        <sc-for list="{{hours}}" as="h" hint-placeholder-count="5">
+          <div role="listitem" style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+            <span class="num" style="{{t3s}}">{{h.at}}</span>
+            <span style="{{h.iconStyle}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{h.icon}}"></path></svg></span>
+            <span class="num" style="font-size: 14px; font-weight: 500">{{h.temp}}</span>
+          </div>
+        </sc-for>
+      </div>
+      <div style="{{alertRow}}">
+        <span style="{{warnIcon}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.wind}}"></path></svg></span>
+        <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+          <span style="font-size: 14px; font-weight: 500">ريح قوية بعد ٣ ساعات</span>
+          <span class="num" style="{{t2s}}">لحد ٦٥ كم/س، سكّر الشبابيك</span>
+        </span>
+      </div>
+      <div style="{{footRow}}">
+        <span class="num" style="{{t2s}}">اليوم ١٢° – ٢٦°</span>
+        <span style="{{t3s}}">Open-Meteo · قبل ١٠ د</span>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isClaude}}" hint-placeholder-val="{{ false }}">
+      <div style="{{headCol}}">
+        <span style="font-size: 16px; font-weight: 600; line-height: 1.4">Claude عم يشتغل</span>
+        <span class="num" style="{{t2s}}">sahar · من ٤ دقايق</span>
+      </div>
+      <div style="{{nowRow}}">
+        <span style="{{iconT2}}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.terminal}}"></path></svg></span>
+        <span style="font-size: 14px">عم يعدّل</span>
+        <code dir="ltr" class="ell" style="{{codeChip}}">OverlayPlan.cs</code>
+      </div>
+      <div style="{{tasksHead}}"><span>المهام</span><span class="num">٢ من ٥</span></div>
+      <ul style="list-style: none; margin: 0; padding: 0 6px 6px; display: flex; flex-direction: column; gap: 2px">
+        <sc-for list="{{tasks}}" as="t" hint-placeholder-count="5">
+          <li style="{{t.row}}">
+            <span aria-hidden="true" style="{{t.mark}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{t.icon}}"></path></svg></span>
+            <span class="ell">{{t.text}}</span>
+          </li>
+        </sc-for>
+      </ul>
+      <div style="{{footRow}}">
+        <button class="hv" style="{{ghostIconBtn}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.open}}"></path></svg><span>افتح Claude</span></button>
+        <span style="{{t3s}}">Esc لسكّر</span>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isAsk}}" hint-placeholder-val="{{ false }}">
+      <div style="{{alertHead}}">
+        <span style="{{askIcon}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.bell}}"></path></svg></span>
+        <span style="display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 16px; font-weight: 600; line-height: 1.4">Claude بدّه إذنك</span>
+          <span style="{{t2s}}">بمشروع sahar</span>
+        </span>
+      </div>
+      <div style="padding: 12px 8px 4px; display: flex; flex-direction: column; gap: 8px">
+        <span style="{{t2s}}">بدّه يشغّل هالأمر:</span>
+        <code dir="ltr" style="{{codeBlock}}">git push origin main</code>
+      </div>
+      <sc-if value="{{askOpen}}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; gap: 8px; padding: 8px 8px 4px">
+          <button class="pri" onClick="{{allow}}" style="{{priWide}}">اسمحله</button>
+          <button class="sec" onClick="{{deny}}" style="{{secWide}}">لا</button>
+        </div>
+        <p class="pr num" style="{{noteP}}">بستنى ٤٨ ثانية، بعدها بتجاوب من نافذة Claude.</p>
+      </sc-if>
+      <sc-if value="{{askDone}}" hint-placeholder-val="{{ false }}">
+        <div role="status" style="{{doneRow}}"><span style="{{iconAccent}}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.check}}"></path></svg></span><span>{{askDoneText}}</span></div>
+      </sc-if>
+    </sc-if>
+
+    <sc-if value="{{isShelf}}" hint-placeholder-val="{{ false }}">
+      <div style="{{headCol}}">
+        <span style="font-size: 16px; font-weight: 600; line-height: 1.4">معي ٤ شغلات</span>
+        <span style="{{t2s}}">اسحب أي وحدة لمطرح ما بدك</span>
+      </div>
+      <div role="group" aria-label="الرف" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px 4px 6px">
+        <sc-for list="{{files}}" as="f" hint-placeholder-count="4">
+          <button aria-pressed="{{f.on}}" onClick="{{f.pick}}" class="hv" style="{{f.btn}}">
+            <span style="{{f.thumb}}">
+              <sc-if value="{{f.isShot}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" width="60" height="60" viewBox="0 0 60 60"><rect width="60" height="60" fill="{{shotBg}}"></rect><rect x="8" y="12" width="44" height="7" rx="2" fill="{{shotBar}}"></rect><rect x="8" y="23" width="26" height="25" rx="3" fill="{{shotBar}}"></rect><rect x="38" y="23" width="14" height="9" rx="2" fill="{{shotBar}}"></rect></svg></sc-if>
+              <sc-if value="{{f.isPhoto}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="60" height="60" viewBox="0 0 60 60"><rect width="60" height="60" fill="{{photoSky}}"></rect><circle cx="40" cy="20" r="7" fill="#FFF3D6"></circle><path d="M0 46 L18 28 L30 40 L40 32 L60 48 L60 60 L0 60 Z" fill="{{photoHill}}"></path></svg></sc-if>
+              <sc-if value="{{f.isDoc}}" hint-placeholder-val="{{ false }}"><span style="{{docTile}}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{f.icon}}"></path></svg><span style="font-size: 12px; font-weight: 600">{{f.ext}}</span></span></sc-if>
+            </span>
+            <span class="ell num" style="{{f.name}}">{{f.label}}</span>
+            <sc-if value="{{f.sel}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="{{selBadge}}"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.check}}"></path></svg></span></sc-if>
+          </button>
+        </sc-for>
+      </div>
+      <div role="toolbar" aria-label="شو أعمل فيهن" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px 0 2px">
+        <sc-for list="{{shelfActs}}" as="a" hint-placeholder-count="4">
+          <button class="hv" style="{{toolBtn}}"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{a.icon}}"></path></svg><span style="font-size: 12px">{{a.label}}</span></button>
+        </sc-for>
+      </div>
+      <div style="{{footRow}}">
+        <span class="num" style="{{t2s}}">{{selText}}</span>
+        <button class="hv" style="{{ghostIconBtn}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.sweep}}"></path></svg><span>فضّي الرف</span></button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isCopy}}" hint-placeholder-val="{{ false }}">
+      <div style="{{headCol}}">
+        <span style="font-size: 16px; font-weight: 600; line-height: 1.4">عم انسخ ٣٢ ملف</span>
+        <span style="{{t2s}}">من التنزيلات لقرص D</span>
+      </div>
+      <div style="padding: 16px 10px 8px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; align-items: baseline; justify-content: space-between">
+          <span class="num" style="font-size: 32px; font-weight: 600; line-height: 1">٤٢٪</span>
+          <span class="num" style="{{t2s}}">باقي ٣ دقايق تقريباً</span>
+        </div>
+        <div aria-hidden="true" style="{{barTrackThick}}"><span style="{{barFillCopy}}"></span></div>
+      </div>
+      <div style="{{footRow}}">
+        <button class="hv" style="{{ghostIconBtn}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.open}}"></path></svg><span>فرجيني نافذة النسخ</span></button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isSystem}}" hint-placeholder-val="{{ false }}">
+      <div style="{{headCol}}">
+        <span style="font-size: 16px; font-weight: 600; line-height: 1.4">الجهاز</span>
+        <span style="{{t2s}}">كل شي تمام</span>
+      </div>
+      <div style="display: flex; flex-direction: column; padding: 6px 2px 2px">
+        <div style="{{sysRow}}">
+          <span style="{{iconT2}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.speaker}}"></path></svg></span>
+          <span style="font-size: 14px; flex: none; width: 64px">الصوت</span>
+          <span aria-hidden="true" style="{{sliderTrack}}"><span style="{{sliderFill}}"></span><span style="{{sliderKnob}}"></span></span>
+          <span class="num" style="font-size: 14px; width: 24px; text-align: end">٦٠</span>
+        </div>
+        <div style="{{sysRow}}">
+          <span style="{{iconT2}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.bolt}}"></path></svg></span>
+          <span style="font-size: 14px; flex: none; width: 64px">البطارية</span>
+          <span style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0">
+            <span class="num" style="font-size: 14px; font-weight: 500">٨٢٪ · عم يشحن</span>
+            <span class="num" style="{{t2s}}">بتتعبّى بعد ٤٠ دقيقة</span>
+          </span>
+        </div>
+        <div style="{{sysRow}}">
+          <span style="{{iconT2}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.mic}}"></path></svg></span>
+          <span style="font-size: 14px; flex: none; width: 64px">المايك</span>
+          <span style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0"><span aria-hidden="true" style="{{moonDot}}"></span><span class="ell" style="font-size: 14px; font-weight: 500">Teams عم يسمع</span></span>
+        </div>
+        <div style="{{sysRow}}">
+          <span style="{{iconT2}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{I.camera}}"></path></svg></span>
+          <span style="font-size: 14px; flex: none; width: 64px">الكاميرا</span>
+          <span style="{{t2s}}">مطفية</span>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isTime}}" hint-placeholder-val="{{ false }}">
+      <div style="{{headCol}}">
+        <span class="num" style="font-size: 22px; font-weight: 600; line-height: 1.3">اليوم ٥ س ٢٠ د</span>
+        <span class="num" style="{{t2s}}">أقل من مبارح بـ ٤٠ دقيقة</span>
+      </div>
+      <ul aria-label="أكتر برامج" style="list-style: none; margin: 0; padding: 12px 8px 4px; display: flex; flex-direction: column; gap: 12px">
+        <sc-for list="{{apps}}" as="a" hint-placeholder-count="4">
+          <li style="display: flex; flex-direction: column; gap: 6px">
+            <span style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+              <span dir="ltr" style="font-size: 14px; font-weight: 500">{{a.name}}</span>
+              <span class="num" style="{{t2s}}">{{a.time}}</span>
+            </span>
+            <span aria-hidden="true" style="{{a.track}}"><span style="{{a.fill}}"></span></span>
+          </li>
+        </sc-for>
+      </ul>
+      <div style="{{footRow}}"><span style="{{t2s}}">كل شي بيضل على جهازك.</span></div>
+    </sc-if>
+
+    <sc-if value="{{isAway}}" hint-placeholder-val="{{ false }}">
+      <div style="{{headCol}}">
+        <span style="font-size: 16px; font-weight: 600; line-height: 1.4">وإنت غايب</span>
+        <span class="num" style="{{t2s}}">ساعة و١٠ دقايق · صار ٤ شغلات</span>
+      </div>
+      <ul style="list-style: none; margin: 0; padding: 8px 4px 2px; display: flex; flex-direction: column">
+        <sc-for list="{{awayRows}}" as="r" hint-placeholder-count="4">
+          <li style="{{awayRow}}">
+            <span style="{{iconT2}}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#actHand)"><path d="{{r.icon}}"></path></svg></span>
+            <span class="ell" style="flex: 1; min-width: 0; font-size: 14px">{{r.text}}</span>
+            <span class="num" style="{{t3s}}">{{r.at}}</span>
+          </li>
+        </sc-for>
+      </ul>
+      <div style="{{footRow}}">
+        <button class="hv" style="{{ghostIconBtn}}"><span>تمام</span></button>
+        <span style="{{t3s}}">بتروح لحالها بعد دقيقة</span>
+      </div>
+    </sc-if>
+
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"kind":{"editor":"enum","options":["music","weather","claude","ask","shelf","copy","system","time","away"],"default":"music"},"state":{"editor":"enum","options":["","paused","lyrics","lyricsAsk","allowed","selected"],"default":""},"$preview":{"width":296,"height":420}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = {}; }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const T = dark
+      ? { scene: '#0F0E12', bg: '#18161C', win: '#1E1C22', menu: '#2A2630', surface: '#221F27', ink: '#EFECF4', t2: '#B8B3C2', t3: '#A29DAD', sunken: '#1C1A20', hover: '#353140', pressed: '#3D3848', boundary: '#7D7889', accent: '#B6A9FF', onAccent: '#1C1733', soft: '#3A3354', softInk: '#D2C9FF', moon: '#F2C86A', leaf: '#8ED3A0', warn: '#F2A06E', tint: '#3A3450', alertTint: '#4C4043', star: '#E9D9A6', shadow: '0 1px 2px rgba(0,0,0,.45), 0 12px 32px rgba(0,0,0,.5)', tagShadow: '0 1px 2px rgba(0,0,0,.5), 0 6px 18px rgba(0,0,0,.42)', thread: '#7D7889', outline: 'rgba(255,255,255,.10)' }
+      : { scene: '#DCD9E3', bg: '#F5F4F8', win: '#FFFFFF', menu: '#FFFFFF', surface: '#FFFFFF', ink: '#24212B', t2: '#5C5867', t3: '#6B6776', sunken: '#ECEAF2', hover: '#F1EFF6', pressed: '#E8E5F0', boundary: '#8F8A9B', accent: '#5B47C4', onAccent: '#FFFFFF', soft: '#ECE7FF', softInk: '#4636A6', moon: '#7A5A1C', leaf: '#2F7A4A', warn: '#9A5418', tint: '#EEE8FF', alertTint: '#FFF0E6', star: '#B9A4F0', shadow: '0 1px 2px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.12)', tagShadow: '0 1px 2px rgba(0,0,0,.08), 0 4px 14px rgba(0,0,0,.10)', thread: '#8F8A9B', outline: 'rgba(0,0,0,.10)' };
+
+    const I = {
+      play: 'M8.6 6.4v11.2c0 .5.5.8.9.5l8.3-5.6c.4-.3.4-.8 0-1.1L9.5 5.9c-.4-.3-.9 0-.9.5z',
+      pause: 'M9 6.2v11.6M15 6.2v11.6',
+      prev: 'M6.8 6v12M17.8 6.6v10.8L10 12z',
+      next: 'M17.2 6v12M6.2 6.6v10.8L14 12z',
+      sun: 'M12 8.3a3.7 3.7 0 1 0 0 7.4 3.7 3.7 0 0 0 0-7.4zM12 3.2v1.9M12 18.9v1.9M3.2 12h1.9M18.9 12h1.9M5.8 5.8l1.3 1.3M16.9 16.9l1.3 1.3M18.2 5.8l-1.3 1.3M7.1 16.9l-1.3 1.3',
+      cloud: 'M7.6 16.5h9a3.3 3.3 0 0 0 .4-6.6 5 5 0 0 0-9.6-1A3.8 3.8 0 0 0 7.6 16.5z',
+      rain: 'M7.6 14h9a3.3 3.3 0 0 0 .4-6.6 5 5 0 0 0-9.6-1A3.8 3.8 0 0 0 7.6 14zM9 17.2l-.9 2.3M12.6 17.2l-.9 2.3M16.2 17.2l-.9 2.3',
+      wind: 'M3.5 9.2h10a2.6 2.6 0 1 0-2.6-2.6M3.5 13h14.2a2.6 2.6 0 1 1-2.6 2.6M3.5 16.8h6.4',
+      terminal: 'M4.4 5.4h15.2v13.2H4.4zM8 10l2.6 2.1L8 14.2M12.8 14.4h3.6',
+      bell: 'M12 4.4a5.8 5.8 0 0 0-5.8 5.8v3.6L4.7 16.4h14.6l-1.5-2.6v-3.6A5.8 5.8 0 0 0 12 4.4zM10 19.2a2 2 0 0 0 4 0',
+      check: 'M5.6 12.6l4 3.9 8.8-9',
+      stack: 'M4.4 8.6 12 4.6l7.6 4L12 12.6zM4.4 12.6l7.6 4 7.6-4M4.4 16.4l7.6 4 7.6-4',
+      copy: 'M8.6 8.6h10.2v11H8.6zM15.4 8.6V5.4H5.2v11h3.4',
+      speaker: 'M4.8 9.6h3.1l4.6-4v12.8l-4.6-4H4.8zM15.6 9.4a3.6 3.6 0 0 1 0 5.2M18.1 6.9a7.2 7.2 0 0 1 0 10.2',
+      battery: 'M3.8 8.2h14.4v7.6H3.8zM20.4 10.6v2.8M6.2 10.6v2.8',
+      bolt: 'M13.2 3.6 6.6 13h5.1l-1 7.4L17.4 11h-5.2z',
+      camera: 'M3.8 8.1h11.4v7.8H3.8zM15.2 11l5-3v8l-5-3',
+      mic: 'M9 6.5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM6 11.5a6 6 0 0 0 12 0M12 17.5V21',
+      hourglass: 'M7 4h10M7 20h10M8.2 4v1.6c0 2.6 3.8 4 3.8 6.4 0-2.4 3.8-3.8 3.8-6.4V4M8.2 20v-1.6c0-2.6 3.8-4 3.8-6.4 0 2.4 3.8 3.8 3.8 6.4V20',
+      lock: 'M7.4 11V8.2a4.6 4.6 0 0 1 9.2 0V11M5.6 11h12.8v9H5.6z',
+      share: 'M12 15.2V4.6M8.2 8.2 12 4.4l3.8 3.8M5.6 12.4v7.2h12.8v-7.2',
+      text: 'M5.2 6.4V4.8h13.6v1.6M12 4.8v14.6M9.6 19.4h4.8',
+      shrink: 'M14 4.6h5.4V10M10 19.4H4.6V14M19.4 4.6 14 10M4.6 19.4 10 14',
+      zip: 'M6.2 3.6h8.4l3.4 3.4v13.4H6.2zM11.2 4v2.2M11.2 7.6v2.2M11.2 11.2v2.2M10.2 14.6h2v2.6h-2z',
+      notes: 'M9.2 17.4V6.6l9-2v10.8M9.2 17.4a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM18.2 15.4a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
+      open: 'M14 4.6h5.4V10M19.4 4.6 11 13M17 13.6v5.8H4.6V7h5.8',
+      sweep: 'M5.2 7.2h13.6M10 7.2V4.8h4v2.4M7 7.2l1 12.2h8l1-12.2',
+      thermo: 'M10 14.4V5.2a2 2 0 0 1 4 0v9.2a3.5 3.5 0 1 1-4 0z',
+      snow: 'M12 3.8v16.4M4.9 7.9l14.2 8.2M19.1 7.9 4.9 16.1',
+      leaf: 'M12 19.5c-4.2-1.6-6.4-5.6-5.6-10.2 2.2.6 4.4 1.6 5.6 3.6 1.2-2 3.4-3 5.6-3.6.8 4.6-1.4 8.6-5.6 10.2zM12 19.5V22',
+      dot: 'M12 11.2a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6z',
+      chev: 'M15 5l-7 7 7 7'
+    };
+
+    const kind = this.props.kind || 'music';
+    const st = this.props.state || '';
+    const s = this.state;
+    const playing = s.playing ?? (st !== 'paused');
+    const lyrics = s.lyrics ?? (st === 'lyrics' ? 'on' : st === 'lyricsAsk' ? 'ask' : 'off');
+    const ask = s.ask ?? (st === 'allowed' ? 'yes' : '');
+    const sel = s.sel ?? (st === 'selected' ? [0] : []);
+    const head = 'border-radius: 14px; background: ' + T.tint + '; padding: 14px 16px';
+    const files = [['shot', 'لقطة ٢:١٤', '', ''], ['photo', 'البحر', '', ''], ['doc', 'العقد', 'PDF', 'zip'], ['doc', 'ملاحظات', 'TXT', 'text']].map(([t, label, ext, ic], i) => {
+      const on = sel.indexOf(i) >= 0;
+      return {
+        label, ext, icon: ic === 'zip' ? I.zip : I.text, isShot: t === 'shot', isPhoto: t === 'photo', isDoc: t === 'doc', sel: on, on: on ? 'true' : 'false',
+        pick: () => this.setState({ sel: on ? sel.filter((x) => x !== i) : sel.concat([i]) }),
+        btn: 'position: relative; border: 0; padding: 4px 2px 6px; border-radius: 12px; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; color: ' + T.ink,
+        thumb: 'width: 60px; height: 60px; border-radius: 10px; overflow: hidden; display: block; outline: 1px solid ' + T.outline + '; outline-offset: -1px; box-shadow: ' + (on ? '0 0 0 2px ' + T.menu + ', 0 0 0 4px ' + T.accent : 'none'),
+        name: 'max-width: 64px; font-size: 12px; color: ' + (on ? T.ink : T.t2)
+      };
+    });
+    const nSel = sel.length;
+    const toNum = (n) => String(n).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+    const taskList = [['done', 'افهم كيف بتكبر النافذة'], ['done', 'اكتب اختبار للشاشتين'], ['now', 'عدّل OverlayPlan'], ['todo', 'شغّل كل الاختبارات'], ['todo', 'حدّث الملاحظات']];
+    const tasks = taskList.map(([k, text]) => ({
+      text, icon: k === 'done' ? I.check : k === 'now' ? I.dot : '',
+      row: 'display: flex; align-items: center; gap: 10px; min-height: 30px; font-size: 14px; color: ' + (k === 'done' ? T.t2 : k === 'now' ? T.ink : T.t3) + '; font-weight: ' + (k === 'now' ? '500' : '400'),
+      mark: 'flex: none; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; ' + (k === 'done' ? 'background: ' + T.soft + '; color: ' + T.softInk : k === 'now' ? 'background: ' + T.accent + '; color: ' + T.onAccent : 'box-shadow: inset 0 0 0 1.5px ' + T.boundary + '; color: transparent')
+    }));
+    const hours = [['٣م', 'sun', '٢٥°'], ['٤م', 'sun', '٢٦°'], ['٥م', 'cloud', '٢٤°'], ['٦م', 'wind', '٢١°'], ['٧م', 'wind', '١٨°']].map(([at, ic, temp]) => ({
+      at, temp, icon: I[ic], iconStyle: 'display: flex; color: ' + (ic === 'wind' ? T.warn : T.t2)
+    }));
+    const apps = [['Code', '٢ س ١٠ د', 100], ['Chrome', '١ س ٣٥ د', 73], ['Claude', '٥٠ د', 38], ['Telegram', '٢٥ د', 19]].map(([name, time, pct]) => ({
+      name, time,
+      track: 'display: flex; height: 6px; border-radius: 3px; background: ' + T.sunken,
+      fill: 'width: ' + pct + '%; height: 6px; border-radius: 3px; background: ' + (pct === 100 ? T.accent : T.boundary)
+    }));
+    const awayRows = [['check', 'Claude خلّص المهمة · ١٢ د', '٣:٢٢'], ['copy', 'خلص النسخ · ٣٢ ملف', '٣:٠٥'], ['rain', 'بلّشت تشتي', '٣:١٠'], ['bolt', 'الشحن صار ١٠٠٪', '٣:٤٠']].map(([ic, text, at]) => ({ icon: I[ic], text, at }));
+    const btnBase = 'border: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 500';
+    return {
+      theme: dark ? 'dark' : 'light', I,
+      aria: { music: 'الموسيقى', weather: 'الطقس', claude: 'Claude Code', ask: 'Claude بدّه إذنك', shelf: 'الرف', copy: 'النسخ', system: 'الجهاز', time: 'وقت الشاشة', away: 'وإنت غايب' }[kind] || '',
+      isMusic: kind === 'music', isWeather: kind === 'weather', isClaude: kind === 'claude', isAsk: kind === 'ask', isShelf: kind === 'shelf',
+      isCopy: kind === 'copy', isSystem: kind === 'system', isTime: kind === 'time', isAway: kind === 'away',
+      wrapStyle: 'width: 296px; font-family: Rubik, system-ui, sans-serif',
+      cardStyle: 'position: relative; width: 296px; box-sizing: border-box; padding: 8px; border-radius: 22px; background: ' + T.menu + '; box-shadow: ' + T.shadow + '; color: ' + T.ink,
+      headRow: head + '; display: flex; align-items: center; gap: 14px',
+      headRowBetween: head + '; display: flex; align-items: center; justify-content: space-between; gap: 14px',
+      headCol: head + '; display: flex; flex-direction: column; gap: 4px',
+      alertHead: 'border-radius: 14px; background: ' + T.alertTint + '; padding: 14px 16px; display: flex; align-items: center; gap: 12px',
+      t2s: 'font-size: 13px; line-height: 1.5; color: ' + T.t2, t3s: 'font-size: 12px; line-height: 1.5; color: ' + T.t3,
+      iconT2: 'display: flex; flex: none; color: ' + T.t2, iconAccent: 'display: flex; flex: none; color: ' + T.accent,
+      askIcon: 'display: flex; flex: none; color: ' + T.warn, warnIcon: 'display: flex; flex: none; color: ' + T.warn,
+      bigIcon: 'display: flex; color: ' + T.moon,
+      footRow: 'display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 4px 4px 0 8px',
+      ghostIconBtn: 'height: 36px; padding: 0 10px; ' + btnBase + '; background: transparent; color: ' + T.accent,
+      // music
+      coverBg: dark ? '#C9773F' : '#E38B4F', coverHill: dark ? '#8A4524' : '#B5582A',
+      coverStyle: 'flex: none; border-radius: 12px; outline: 1px solid ' + T.outline + '; outline-offset: -1px',
+      barTrack: 'display: flex; height: 4px; border-radius: 2px; background: ' + T.sunken,
+      barFill: 'width: 38%; height: 4px; border-radius: 2px; background: ' + T.accent,
+      timesStyle: 'display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: ' + T.t3,
+      ctlBtn: 'width: 44px; height: 44px; ' + btnBase + '; background: transparent; color: ' + T.ink,
+      playBtn: 'width: 52px; height: 52px; border-radius: 16px; ' + btnBase + '; background: ' + T.accent + '; color: ' + T.onAccent,
+      playIcon: playing ? I.pause : I.play, playLabel: playing ? 'وقّف' : 'شغّل',
+      togglePlay: () => this.setState({ playing: !playing }),
+      lyricsShown: lyrics === 'on', lyricsAsking: lyrics === 'ask', lyricsPressed: lyrics === 'on' ? 'true' : 'false',
+      lyricsTap: () => this.setState({ lyrics: lyrics === 'on' ? 'off' : (s.lyricsOk ? 'on' : 'ask') }),
+      lyricsYes: () => this.setState({ lyrics: 'on', lyricsOk: true }), lyricsNo: () => this.setState({ lyrics: 'off' }),
+      lyricsBox: 'margin: 4px 0 2px; padding: 12px 14px; border-radius: 14px; background: ' + T.sunken + '; display: flex; flex-direction: column; gap: 6px',
+      lyricPrev: 'font-size: 13px; line-height: 1.6; color: ' + T.t3, lyricNow: 'font-size: 15px; line-height: 1.6; font-weight: 500; color: ' + T.ink,
+      askBox: 'margin: 4px 0 2px; padding: 12px 14px; border-radius: 14px; background: ' + T.sunken + '; display: flex; flex-direction: column; gap: 10px',
+      priSmall: 'height: 34px; padding: 0 14px; ' + btnBase + '; background: ' + T.accent + '; color: ' + T.onAccent,
+      ghostSmall: 'height: 34px; min-width: 44px; padding: 0 12px; ' + btnBase + '; background: transparent; color: ' + T.accent,
+      chipBtn: 'height: 36px; padding: 0 12px; ' + btnBase + '; font-size: 13px; background: ' + (lyrics === 'on' ? T.soft : 'transparent') + '; color: ' + (lyrics === 'on' ? T.softInk : T.t2),
+      // weather
+      hours, alertRow: 'margin: 6px 0 0; padding: 10px 12px; border-radius: 14px; background: ' + T.sunken + '; display: flex; align-items: center; gap: 12px',
+      // claude
+      nowRow: 'display: flex; align-items: center; gap: 8px; padding: 14px 8px 6px; min-width: 0',
+      codeChip: 'min-width: 0; font-size: 12.5px; padding: 3px 8px; border-radius: 7px; background: ' + T.sunken + '; color: ' + T.ink,
+      tasksHead: 'display: flex; justify-content: space-between; padding: 8px 8px 6px; font-size: 13px; font-weight: 500; color: ' + T.t2,
+      tasks,
+      // ask
+      codeBlock: 'display: block; text-align: left; font-size: 13px; line-height: 1.5; padding: 10px 12px; border-radius: 10px; background: ' + T.sunken + '; color: ' + T.ink + '; white-space: pre-wrap; word-break: break-all',
+      askOpen: ask === '', askDone: ask !== '', askDoneText: ask === 'yes' ? 'سمحتله. رجع يشتغل.' : 'قلتله لا. رح يسألك شي تاني.',
+      allow: () => this.setState({ ask: 'yes' }), deny: () => this.setState({ ask: 'no' }),
+      priWide: 'flex: 1; height: 40px; ' + btnBase + '; background: ' + T.accent + '; color: ' + T.onAccent,
+      secWide: 'flex: 1; height: 40px; ' + btnBase + '; background: ' + T.sunken + '; color: ' + T.ink,
+      noteP: 'margin: 0; padding: 4px 8px 6px; font-size: 12px; line-height: 1.6; color: ' + T.t2,
+      doneRow: 'display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px 6px; font-size: 14px; font-weight: 500',
+      // shelf
+      files, shotBg: dark ? '#3A3546' : '#E4E1EC', shotBar: dark ? '#57506A' : '#C9C3D8', photoSky: dark ? '#4E6A86' : '#A9CBE8', photoHill: dark ? '#3E6B52' : '#6FA585',
+      docTile: 'width: 60px; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: ' + T.sunken + '; color: ' + T.t2,
+      selBadge: 'position: absolute; top: 0; inset-inline-start: 2px; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: ' + T.accent + '; color: ' + T.onAccent + '; box-shadow: 0 0 0 2px ' + T.menu,
+      shelfActs: [['share', 'شارك'], ['text', 'انسخ النص'], ['shrink', 'صغّرها'], ['zip', 'اضغطهن']].map(([ic, label]) => ({ icon: I[ic], label })),
+      toolBtn: 'height: 58px; border: 0; border-radius: 10px; background: transparent; color: ' + T.t2 + '; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px',
+      selText: nSel ? 'على ' + toNum(nSel) + ' منهن' : 'على الكل',
+      // copy
+      barTrackThick: 'display: flex; height: 6px; border-radius: 3px; background: ' + T.sunken,
+      barFillCopy: 'width: 42%; height: 6px; border-radius: 3px; background: ' + T.accent,
+      // system
+      sysRow: 'display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 8px; border-radius: 10px',
+      sliderTrack: 'position: relative; flex: 1; height: 4px; border-radius: 2px; background: ' + T.sunken + '; display: flex',
+      sliderFill: 'width: 60%; height: 4px; border-radius: 2px; background: ' + T.accent,
+      sliderKnob: 'position: absolute; top: -6px; inset-inline-start: calc(60% - 8px); width: 16px; height: 16px; border-radius: 50%; background: ' + T.menu + '; box-shadow: 0 0 0 1.5px ' + T.accent + ', 0 1px 2px rgba(0,0,0,.15)',
+      moonDot: 'flex: none; width: 8px; height: 8px; border-radius: 50%; background: ' + T.moon,
+      // time
+      apps,
+      // away
+      awayRows, awayRow: 'display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; border-radius: 10px'
+    };
+
+  }
+}
+</script>
+</body>
+</html>

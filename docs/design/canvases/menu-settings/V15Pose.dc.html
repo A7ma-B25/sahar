@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>سحورة — وضعيات الغميضة</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;font-family:'Rubik',system-ui,sans-serif}
+@keyframes sl-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.025,0.975)}}
+@keyframes sl-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes sl-spin{to{transform:rotate(360deg)}}
+@keyframes sl-twinkle{0%,100%{opacity:1}50%{opacity:0.35}}
+@keyframes sl-squish{0%{transform:scale(1,1)}25%{transform:scale(1.14,0.86)}55%{transform:scale(0.94,1.07)}80%{transform:scale(1.03,0.98)}100%{transform:scale(1,1)}}
+.sl-leaf{transform-box:view-box;transform-origin:60px 22px;animation:sl-sway 3.8s ease-in-out infinite}
+@keyframes sl-sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+.sl-float{animation:sl-float 4.2s ease-in-out infinite}
+.sl-breathe{transform-box:fill-box;transform-origin:50% 100%;animation:sl-breathe 3.4s ease-in-out infinite}
+.sl-squish{transform-box:fill-box;transform-origin:50% 100%;animation:sl-squish .55s cubic-bezier(0.3,0.7,0.2,1)}
+.sl-orbit{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 120s linear infinite}
+.sl-moon{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 22s linear infinite}
+.sl-tw{animation:sl-twinkle 2.6s ease-in-out infinite}
+.sl-tw2{animation:sl-twinkle 3.4s ease-in-out infinite .8s}
+.sl-tw3{animation:sl-twinkle 2.2s ease-in-out infinite 1.5s}
+@media (prefers-reduced-motion: reduce){.sl-leaf,.sl-float,.sl-breathe,.sl-orbit,.sl-moon,.sl-tw,.sl-tw2,.sl-tw3,.sl-squish{animation:none}}
+@keyframes so-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.02,0.98)}}
+@keyframes so-squish{0%{transform:scale(1,1)}25%{transform:scale(1.12,0.88)}55%{transform:scale(0.95,1.06)}80%{transform:scale(1.02,0.99)}100%{transform:scale(1,1)}}
+.so-breathe{transform-box:fill-box;transform-origin:50% 100%;animation:so-breathe 3.6s ease-in-out infinite}
+.so-squish{transform-box:fill-box;transform-origin:50% 100%;animation:so-squish .55s cubic-bezier(0.3,0.7,0.2,1)}
+@media (prefers-reduced-motion: reduce){.so-breathe,.so-squish{animation:none}}
+.v5{font-family:Rubik,system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.5}
+.v5[data-theme=light]{--scene:#DCD9E3;--bg:#F5F4F8;--win:#FFFFFF;--menu:#FFFFFF;--surface:#FFFFFF;--ink:#24212B;--t2:#5C5867;--t3:#6B6776;--sunken:#ECEAF2;--hover:#F1EFF6;--pressed:#E8E5F0;--line:#E6E3EC;--boundary:#8F8A9B;--accent:#5B47C4;--accentHover:#4F3CB4;--onAccent:#FFFFFF;--soft:#ECE7FF;--softInk:#4636A6;--gold:#7A5A1C;--goldDot:#F2C86A;--warn:#9A5418;--warnTint:#FFF0E6;--tint:#EEE8FF;--taskbar:#EAE8EF;--cold:#2F5F96;--coldTint:#E6EEF8;--warmTint:#FBF1DC;--shadow:0 1px 2px rgba(0,0,0,.08),0 8px 24px rgba(0,0,0,.12);--shadowSm:0 1px 2px rgba(0,0,0,.08),0 4px 14px rgba(0,0,0,.10);--drop:drop-shadow(0 1px 1px rgba(0,0,0,.08)) drop-shadow(0 4px 9px rgba(0,0,0,.10));--outline:rgba(0,0,0,.10)}
+.v5[data-theme=dark]{--scene:#0F0E12;--bg:#18161C;--win:#1E1C22;--menu:#2A2630;--surface:#221F27;--ink:#EFECF4;--t2:#B8B3C2;--t3:#A29DAD;--sunken:#1C1A20;--hover:#353140;--pressed:#3D3848;--line:#36323D;--boundary:#7D7889;--accent:#B6A9FF;--accentHover:#C5BAFF;--onAccent:#1C1733;--soft:#3A3354;--softInk:#D2C9FF;--gold:#F2C86A;--goldDot:#F2C86A;--warn:#F2A06E;--warnTint:#4C4043;--tint:#3A3450;--taskbar:#141217;--cold:#9CC2EE;--coldTint:#26303D;--warmTint:#3E3524;--shadow:0 1px 2px rgba(0,0,0,.45),0 12px 32px rgba(0,0,0,.5);--shadowSm:0 1px 2px rgba(0,0,0,.5),0 6px 18px rgba(0,0,0,.42);--drop:drop-shadow(0 1px 1px rgba(0,0,0,.5)) drop-shadow(0 5px 10px rgba(0,0,0,.42));--outline:rgba(255,255,255,.10)}
+.v5 h1,.v5 h2,.v5 h3,.v5 p{margin:0}
+.v5 h1,.v5 h2,.v5 h3,.v5 .bal{text-wrap:balance}
+.v5 p,.v5 .pr{text-wrap:pretty}
+.v5 .num{font-variant-numeric:tabular-nums}
+.v5 .ell{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.v5 button{font:inherit;color:inherit;border:0;background:transparent;cursor:pointer;transition-property:background-color,color,transform;transition-duration:.12s,.12s,.16s;transition-timing-function:ease,ease,cubic-bezier(0.2,0.9,0.3,1)}
+.v5 button:active{transform:scale(0.97);transition-duration:.06s}
+.v5 .hv:hover{background:var(--hover)}
+.v5 .pri{background:var(--accent);color:var(--onAccent)}
+.v5 .pri:hover{background:var(--accentHover)}
+.v5 .sec{background:var(--sunken);color:var(--ink)}
+.v5 .sec:hover{background:var(--pressed)}
+.v5 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.v5 ::selection{background:var(--soft);color:var(--softInk)}
+.v5 input{font:inherit;color:var(--ink);caret-color:var(--accent);background:transparent;border:0;outline:0}
+.v5 input::placeholder{color:var(--t3);opacity:1}
+.v5 .scr{scrollbar-width:thin;scrollbar-color:var(--boundary) transparent}
+.v5 .scr::-webkit-scrollbar{width:10px}
+.v5 .scr::-webkit-scrollbar-thumb{background:var(--boundary);border-radius:8px;border:3px solid transparent;background-clip:content-box}
+.v5 .scr::-webkit-scrollbar-track{background:transparent}
+.v5 img{outline:1px solid var(--outline);outline-offset:-1px}
+@keyframes v5-dot{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-3px);opacity:1}}
+.v5 .dot1,.v5 .dot2,.v5 .dot3{animation:v5-dot 1.2s ease-in-out infinite}
+.v5 .dot2{animation-delay:.15s}.v5 .dot3{animation-delay:.3s}
+@keyframes v5-in{from{opacity:0;transform:translateY(4px) scale(0.98)}to{opacity:1;transform:none}}
+.v5 .pop{animation:v5-in .22s cubic-bezier(0.2,0.9,0.3,1) both}
+@keyframes v5-breath{0%,100%{opacity:1}50%{opacity:.45}}
+.v5 .live{animation:v5-breath 2.4s ease-in-out infinite}
+@keyframes v5-sway{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
+.v5 .sway{transform-origin:50% 100%;animation:v5-sway 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.v5 button{transition:none}.v5 button:active{transform:none}.v5 .dot1,.v5 .dot2,.v5 .dot3,.v5 .pop,.v5 .live,.v5 .sway{animation:none}}
+</style>
+</helmet>
+<div style="{{boxStyle}}">
+  <svg role="img" aria-label="{{label}}" width="{{size}}" height="{{size}}" viewBox="0 0 300 300" style="display: block; overflow: visible">
+    <defs>
+      <filter id="{{f3}}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"></feGaussianBlur></filter>
+      <filter id="{{f6}}" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="6"></feGaussianBlur></filter>
+      <linearGradient id="{{gLeaf}}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C4ECC2"></stop><stop offset="1" stop-color="#6FB683"></stop></linearGradient>
+      <radialGradient id="{{gBody}}" cx="38%" cy="26%" r="90%"><stop offset="0" stop-color="#FFFFFF"></stop><stop offset="0.55" stop-color="#F1ECFF"></stop><stop offset="1" stop-color="#CBC1F0"></stop></radialGradient>
+      <radialGradient id="{{gHalo}}"><stop offset="0" stop-color="#B9B0FF" stop-opacity="0.75"></stop><stop offset="1" stop-color="#B9B0FF" stop-opacity="0"></stop></radialGradient>
+      <radialGradient id="{{gNight}}" cx="50%" cy="70%" r="60%"><stop offset="0" stop-color="#8E7BE0" stop-opacity="0.55"></stop><stop offset="0.6" stop-color="#A897EA" stop-opacity="0.28"></stop><stop offset="1" stop-color="#CBC1F0" stop-opacity="0"></stop></radialGradient>
+      <clipPath id="{{cBody}}"><path d="M40 176 C 34 112, 72 58, 120 58 C 168 58, 206 112, 200 176 C 200 196, 184 206, 170 196 C 158 210, 136 212, 120 200 C 104 212, 82 210, 70 196 C 56 206, 40 196, 40 176 Z"></path></clipPath>
+    </defs>
+    <sc-if value="{{halo}}" hint-placeholder-val="{{ true }}">
+      <circle cx="150" cy="150" r="120" fill="url(#{{gHalo}})" opacity="0.58"></circle>
+      <ellipse cx="150" cy="268" rx="62" ry="8" fill="#1E2350" opacity="0.16"></ellipse>
+    </sc-if>
+    <sc-if value="{{stars}}" hint-placeholder-val="{{ true }}"><path d="M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z" fill="#FFE7A8" stroke="#C9963A" stroke-width="1.3" stroke-linejoin="round" opacity="0.9" transform="translate(150 22) scale(0.9)"></path><path d="M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z" fill="#FFE7A8" stroke="#C9963A" stroke-width="1.3" stroke-linejoin="round" opacity="0.9" transform="translate(272 120) scale(0.6)"></path><path d="M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z" fill="#FFE7A8" stroke="#C9963A" stroke-width="1.3" stroke-linejoin="round" opacity="0.9" transform="translate(46 70) scale(0.7)"></path><path d="M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z" fill="#FFE7A8" stroke="#C9963A" stroke-width="1.3" stroke-linejoin="round" opacity="0.9" transform="translate(240 236) scale(0.5)"></path><path d="M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z" fill="#FFE7A8" stroke="#C9963A" stroke-width="1.3" stroke-linejoin="round" opacity="0.9" transform="translate(36 214) scale(0.55)"></path></sc-if>
+<sc-if value="{{is_idle}}" hint-placeholder-val="{{ true }}">
+      <g transform="translate(30 30)"><g transform="">
+        <g transform="rotate(0 122 60)">
+          <path d="M120 60 C 120 48, 121 38, 124 28" fill="none" stroke="#5E9E70" stroke-width="4" stroke-linecap="round"></path>
+          <path d="M123 38 C 106 40, 94 30, 92 16 C 108 14, 120 24, 123 38 Z" fill="url(#{{gLeaf}})"></path>
+          <path d="M123 38 C 112 34, 102 26, 96 18" fill="none" stroke="#8CC795" stroke-width="1.2"></path>
+          <path d="M124 32 C 138 30, 150 20, 152 8 C 136 8, 126 18, 124 32 Z" fill="url(#{{gLeaf}})"></path>
+          <circle cx="124" cy="27" r="9" fill="#C9B8FF" opacity="0.5" filter="url(#{{f6}})"></circle>
+          <circle cx="124" cy="27" r="4" fill="#C9B8FF"></circle>
+          <circle cx="123" cy="26" r="1.4" fill="#FFFFFF"></circle>
+        </g>
+        <path d="M40 176 C 34 112, 72 58, 120 58 C 168 58, 206 112, 200 176 C 200 196, 184 206, 170 196 C 158 210, 136 212, 120 200 C 104 212, 82 210, 70 196 C 56 206, 40 196, 40 176 Z" fill="url(#{{gBody}})"></path>
+        <g clip-path="url(#{{cBody}})"><ellipse cx="120" cy="196" rx="86" ry="44" fill="url(#{{gNight}})"></ellipse><path transform="translate(84 176) scale(0.55)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(108 192) scale(0.42)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(138 182) scale(0.5)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(162 170) scale(0.38)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(124 168) scale(0.32)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(178 188) scale(0.4)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><circle cx="96" cy="168" r="1.3" fill="#FFFFFF" opacity="0.6"></circle><circle cx="150" cy="194" r="1.1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="70" cy="186" r="1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="118" cy="200" r="1.2" fill="#FFFFFF" opacity="0.6"></circle><circle cx="190" cy="176" r="0.9" fill="#FFFFFF" opacity="0.6"></circle></g>
+        <g fill="none" stroke="#CBC1F0" stroke-width="1.8" stroke-linecap="round" opacity="0.4"><path d="M120 62 q-9 3 -16 10"></path><path d="M120 62 q9 3 16 10"></path></g>
+        <path d="M58 104 C 70 78, 92 66, 112 64" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" opacity="0.75"></path>
+        <ellipse cx="78" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.55" filter="url(#{{f3}})"></ellipse><ellipse cx="162" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.55" filter="url(#{{f3}})"></ellipse><ellipse cx="100" cy="124" rx="9" ry="11" fill="#2A2350"></ellipse><ellipse cx="140" cy="124" rx="9" ry="11" fill="#2A2350"></ellipse><circle cx="103" cy="119" r="3.4" fill="#FFFFFF"></circle><circle cx="143" cy="119" r="3.4" fill="#FFFFFF"></circle><circle cx="97" cy="129" r="1.6" fill="#FFFFFF" opacity="0.8"></circle><circle cx="137" cy="129" r="1.6" fill="#FFFFFF" opacity="0.8"></circle><path d="M114 141 q6 4.5 12 0" fill="none" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path>
+      </g></g>
+    </sc-if>
+<sc-if value="{{is_cover}}" hint-placeholder-val="{{ false }}">
+      <g transform="translate(30 30)"><g transform="translate(120 212) scale(1.02 0.98) translate(-120 -212)">
+        <g transform="rotate(6 122 60)">
+          <path d="M120 60 C 120 48, 121 38, 124 28" fill="none" stroke="#5E9E70" stroke-width="4" stroke-linecap="round"></path>
+          <path d="M123 38 C 106 40, 94 30, 92 16 C 108 14, 120 24, 123 38 Z" fill="url(#{{gLeaf}})"></path>
+          <path d="M123 38 C 112 34, 102 26, 96 18" fill="none" stroke="#8CC795" stroke-width="1.2"></path>
+          <path d="M124 32 C 138 30, 150 20, 152 8 C 136 8, 126 18, 124 32 Z" fill="url(#{{gLeaf}})"></path>
+          <circle cx="124" cy="27" r="9" fill="#C9B8FF" opacity="0.5" filter="url(#{{f6}})"></circle>
+          <circle cx="124" cy="27" r="4" fill="#C9B8FF"></circle>
+          <circle cx="123" cy="26" r="1.4" fill="#FFFFFF"></circle>
+        </g>
+        <path d="M40 176 C 34 112, 72 58, 120 58 C 168 58, 206 112, 200 176 C 200 196, 184 206, 170 196 C 158 210, 136 212, 120 200 C 104 212, 82 210, 70 196 C 56 206, 40 196, 40 176 Z" fill="url(#{{gBody}})"></path>
+        <g clip-path="url(#{{cBody}})"><ellipse cx="120" cy="196" rx="86" ry="44" fill="url(#{{gNight}})"></ellipse><path transform="translate(84 176) scale(0.55)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(108 192) scale(0.42)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(138 182) scale(0.5)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(162 170) scale(0.38)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(124 168) scale(0.32)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(178 188) scale(0.4)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><circle cx="96" cy="168" r="1.3" fill="#FFFFFF" opacity="0.6"></circle><circle cx="150" cy="194" r="1.1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="70" cy="186" r="1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="118" cy="200" r="1.2" fill="#FFFFFF" opacity="0.6"></circle><circle cx="190" cy="176" r="0.9" fill="#FFFFFF" opacity="0.6"></circle></g>
+        <g fill="none" stroke="#CBC1F0" stroke-width="1.8" stroke-linecap="round" opacity="0.4"><path d="M120 62 q-9 3 -16 10"></path><path d="M120 62 q9 3 16 10"></path></g>
+        <path d="M58 104 C 70 78, 92 66, 112 64" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" opacity="0.75"></path>
+        <ellipse cx="78" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.9" filter="url(#{{f3}})"></ellipse><ellipse cx="162" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.9" filter="url(#{{f3}})"></ellipse><ellipse cx="140" cy="119" rx="8" ry="5.5" fill="#2A2350"></ellipse><circle cx="142.5" cy="117.5" r="2" fill="#FFFFFF"></circle><g transform="rotate(-10 100 126)"><ellipse cx="100" cy="126" rx="16.5" ry="12.5" fill="#FBF9FF" stroke="#CBC1F0" stroke-width="2"></ellipse><path d="M95 116 q1 4 0 7 M101 114.6 q1 4 0 7 M107 116 q1 4 0 7" fill="none" stroke="#CBC1F0" stroke-width="1.6" stroke-linecap="round"></path></g><g transform="rotate(12 141 131)"><ellipse cx="141" cy="131" rx="16.5" ry="12.5" fill="#FBF9FF" stroke="#CBC1F0" stroke-width="2"></ellipse><path d="M136 121 q1 4 0 7 M142 119.6 q1 4 0 7 M148 121 q1 4 0 7" fill="none" stroke="#CBC1F0" stroke-width="1.6" stroke-linecap="round"></path></g><path d="M110 141 Q 120 151 130 141" fill="none" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path>
+      </g></g>
+    </sc-if>
+<sc-if value="{{is_peek}}" hint-placeholder-val="{{ false }}">
+      <g transform="translate(30 30)"><g transform="rotate(4 120 210)">
+        <g transform="rotate(-8 122 60)">
+          <path d="M120 60 C 120 48, 121 38, 124 28" fill="none" stroke="#5E9E70" stroke-width="4" stroke-linecap="round"></path>
+          <path d="M123 38 C 106 40, 94 30, 92 16 C 108 14, 120 24, 123 38 Z" fill="url(#{{gLeaf}})"></path>
+          <path d="M123 38 C 112 34, 102 26, 96 18" fill="none" stroke="#8CC795" stroke-width="1.2"></path>
+          <path d="M124 32 C 138 30, 150 20, 152 8 C 136 8, 126 18, 124 32 Z" fill="url(#{{gLeaf}})"></path>
+          <circle cx="124" cy="27" r="9" fill="#C9B8FF" opacity="0.5" filter="url(#{{f6}})"></circle>
+          <circle cx="124" cy="27" r="4" fill="#C9B8FF"></circle>
+          <circle cx="123" cy="26" r="1.4" fill="#FFFFFF"></circle>
+        </g>
+        <path d="M40 176 C 34 112, 72 58, 120 58 C 168 58, 206 112, 200 176 C 200 196, 184 206, 170 196 C 158 210, 136 212, 120 200 C 104 212, 82 210, 70 196 C 56 206, 40 196, 40 176 Z" fill="url(#{{gBody}})"></path>
+        <g clip-path="url(#{{cBody}})"><ellipse cx="120" cy="196" rx="86" ry="44" fill="url(#{{gNight}})"></ellipse><path transform="translate(84 176) scale(0.55)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(108 192) scale(0.42)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(138 182) scale(0.5)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(162 170) scale(0.38)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(124 168) scale(0.32)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(178 188) scale(0.4)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><circle cx="96" cy="168" r="1.3" fill="#FFFFFF" opacity="0.6"></circle><circle cx="150" cy="194" r="1.1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="70" cy="186" r="1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="118" cy="200" r="1.2" fill="#FFFFFF" opacity="0.6"></circle><circle cx="190" cy="176" r="0.9" fill="#FFFFFF" opacity="0.6"></circle></g>
+        <g fill="none" stroke="#CBC1F0" stroke-width="1.8" stroke-linecap="round" opacity="0.4"><path d="M120 62 q-9 3 -16 10"></path><path d="M120 62 q9 3 16 10"></path></g>
+        <path d="M58 104 C 70 78, 92 66, 112 64" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" opacity="0.75"></path>
+        <ellipse cx="78" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.75" filter="url(#{{f3}})"></ellipse><ellipse cx="162" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.75" filter="url(#{{f3}})"></ellipse><ellipse cx="96.6" cy="125" rx="9" ry="10" fill="#2A2350"></ellipse><ellipse cx="136.6" cy="125" rx="9" ry="10" fill="#2A2350"></ellipse><circle cx="99.6" cy="120" r="3.4" fill="#FFFFFF"></circle><circle cx="139.6" cy="120" r="3.4" fill="#FFFFFF"></circle><circle cx="93.6" cy="130" r="1.6" fill="#FFFFFF" opacity="0.8"></circle><circle cx="133.6" cy="130" r="1.6" fill="#FFFFFF" opacity="0.8"></circle><path d="M112 141 q8 4 14 -1.6" fill="none" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path>
+      </g></g>
+    </sc-if>
+<sc-if value="{{is_giggle}}" hint-placeholder-val="{{ false }}">
+      <g transform="translate(30 30)"><g transform="rotate(-5 120 210)">
+        <g transform="rotate(-14 122 60)">
+          <path d="M120 60 C 120 48, 121 38, 124 28" fill="none" stroke="#5E9E70" stroke-width="4" stroke-linecap="round"></path>
+          <path d="M123 38 C 106 40, 94 30, 92 16 C 108 14, 120 24, 123 38 Z" fill="url(#{{gLeaf}})"></path>
+          <path d="M123 38 C 112 34, 102 26, 96 18" fill="none" stroke="#8CC795" stroke-width="1.2"></path>
+          <path d="M124 32 C 138 30, 150 20, 152 8 C 136 8, 126 18, 124 32 Z" fill="url(#{{gLeaf}})"></path>
+          <circle cx="124" cy="27" r="9" fill="#C9B8FF" opacity="0.5" filter="url(#{{f6}})"></circle>
+          <circle cx="124" cy="27" r="4" fill="#C9B8FF"></circle>
+          <circle cx="123" cy="26" r="1.4" fill="#FFFFFF"></circle>
+        </g>
+        <path d="M40 176 C 34 112, 72 58, 120 58 C 168 58, 206 112, 200 176 C 200 196, 184 206, 170 196 C 158 210, 136 212, 120 200 C 104 212, 82 210, 70 196 C 56 206, 40 196, 40 176 Z" fill="url(#{{gBody}})"></path>
+        <g clip-path="url(#{{cBody}})"><ellipse cx="120" cy="196" rx="86" ry="44" fill="url(#{{gNight}})"></ellipse><path transform="translate(84 176) scale(0.55)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(108 192) scale(0.42)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(138 182) scale(0.5)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(162 170) scale(0.38)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(124 168) scale(0.32)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(178 188) scale(0.4)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><circle cx="96" cy="168" r="1.3" fill="#FFFFFF" opacity="0.6"></circle><circle cx="150" cy="194" r="1.1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="70" cy="186" r="1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="118" cy="200" r="1.2" fill="#FFFFFF" opacity="0.6"></circle><circle cx="190" cy="176" r="0.9" fill="#FFFFFF" opacity="0.6"></circle></g>
+        <g fill="none" stroke="#CBC1F0" stroke-width="1.8" stroke-linecap="round" opacity="0.4"><path d="M120 62 q-9 3 -16 10"></path><path d="M120 62 q9 3 16 10"></path></g>
+        <path d="M58 104 C 70 78, 92 66, 112 64" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" opacity="0.75"></path>
+        <ellipse cx="78" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.95" filter="url(#{{f3}})"></ellipse><ellipse cx="162" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.95" filter="url(#{{f3}})"></ellipse><path d="M90 127 Q 100 115 110 127" fill="none" stroke="#2A2350" stroke-width="3.6" stroke-linecap="round"></path><path d="M130 127 Q 140 115 150 127" fill="none" stroke="#2A2350" stroke-width="3.6" stroke-linecap="round"></path><path d="M86 119 l-4 -3 M154 119 l4 -3" fill="none" stroke="#2A2350" stroke-width="2" stroke-linecap="round" opacity="0.55"></path><path d="M111 138 Q 120 152 129 138 Z" fill="#2A2350" stroke="#2A2350" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path><ellipse cx="120" cy="146.2" rx="4.4" ry="2.4" fill="#FF9C8A"></ellipse>
+      </g></g>
+    </sc-if>
+<sc-if value="{{is_found}}" hint-placeholder-val="{{ false }}">
+      <g transform="translate(30 30)"><g transform="translate(120 212) scale(1.07 0.93) translate(-120 -212)">
+        <g transform="rotate(10 122 60)">
+          <path d="M120 60 C 120 48, 121 38, 124 28" fill="none" stroke="#5E9E70" stroke-width="4" stroke-linecap="round"></path>
+          <path d="M123 38 C 106 40, 94 30, 92 16 C 108 14, 120 24, 123 38 Z" fill="url(#{{gLeaf}})"></path>
+          <path d="M123 38 C 112 34, 102 26, 96 18" fill="none" stroke="#8CC795" stroke-width="1.2"></path>
+          <path d="M124 32 C 138 30, 150 20, 152 8 C 136 8, 126 18, 124 32 Z" fill="url(#{{gLeaf}})"></path>
+          <circle cx="124" cy="27" r="9" fill="#C9B8FF" opacity="0.5" filter="url(#{{f6}})"></circle>
+          <circle cx="124" cy="27" r="4" fill="#C9B8FF"></circle>
+          <circle cx="123" cy="26" r="1.4" fill="#FFFFFF"></circle>
+        </g>
+        <path d="M40 176 C 34 112, 72 58, 120 58 C 168 58, 206 112, 200 176 C 200 196, 184 206, 170 196 C 158 210, 136 212, 120 200 C 104 212, 82 210, 70 196 C 56 206, 40 196, 40 176 Z" fill="url(#{{gBody}})"></path>
+        <g clip-path="url(#{{cBody}})"><ellipse cx="120" cy="196" rx="86" ry="44" fill="url(#{{gNight}})"></ellipse><path transform="translate(84 176) scale(0.55)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(108 192) scale(0.42)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(138 182) scale(0.5)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(162 170) scale(0.38)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(124 168) scale(0.32)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(178 188) scale(0.4)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><circle cx="96" cy="168" r="1.3" fill="#FFFFFF" opacity="0.6"></circle><circle cx="150" cy="194" r="1.1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="70" cy="186" r="1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="118" cy="200" r="1.2" fill="#FFFFFF" opacity="0.6"></circle><circle cx="190" cy="176" r="0.9" fill="#FFFFFF" opacity="0.6"></circle></g>
+        <g fill="none" stroke="#CBC1F0" stroke-width="1.8" stroke-linecap="round" opacity="0.4"><path d="M120 62 q-9 3 -16 10"></path><path d="M120 62 q9 3 16 10"></path></g>
+        <path d="M58 104 C 70 78, 92 66, 112 64" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" opacity="0.75"></path>
+        <ellipse cx="78" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.95" filter="url(#{{f3}})"></ellipse><ellipse cx="162" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.95" filter="url(#{{f3}})"></ellipse><path d="M90 127 Q 100 115 110 127" fill="none" stroke="#2A2350" stroke-width="3.6" stroke-linecap="round"></path><path d="M130 127 Q 140 115 150 127" fill="none" stroke="#2A2350" stroke-width="3.6" stroke-linecap="round"></path><path d="M86 119 l-4 -3 M154 119 l4 -3" fill="none" stroke="#2A2350" stroke-width="2" stroke-linecap="round" opacity="0.55"></path><path d="M108 137 Q 120 155 132 137" fill="none" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path>
+      </g></g>
+    </sc-if>
+<sc-if value="{{is_tease}}" hint-placeholder-val="{{ false }}">
+      <g transform="translate(30 30)"><g transform="rotate(-3 120 210)">
+        <g transform="rotate(-10 122 60)">
+          <path d="M120 60 C 120 48, 121 38, 124 28" fill="none" stroke="#5E9E70" stroke-width="4" stroke-linecap="round"></path>
+          <path d="M123 38 C 106 40, 94 30, 92 16 C 108 14, 120 24, 123 38 Z" fill="url(#{{gLeaf}})"></path>
+          <path d="M123 38 C 112 34, 102 26, 96 18" fill="none" stroke="#8CC795" stroke-width="1.2"></path>
+          <path d="M124 32 C 138 30, 150 20, 152 8 C 136 8, 126 18, 124 32 Z" fill="url(#{{gLeaf}})"></path>
+          <circle cx="124" cy="27" r="9" fill="#C9B8FF" opacity="0.5" filter="url(#{{f6}})"></circle>
+          <circle cx="124" cy="27" r="4" fill="#C9B8FF"></circle>
+          <circle cx="123" cy="26" r="1.4" fill="#FFFFFF"></circle>
+        </g>
+        <path d="M40 176 C 34 112, 72 58, 120 58 C 168 58, 206 112, 200 176 C 200 196, 184 206, 170 196 C 158 210, 136 212, 120 200 C 104 212, 82 210, 70 196 C 56 206, 40 196, 40 176 Z" fill="url(#{{gBody}})"></path>
+        <g clip-path="url(#{{cBody}})"><ellipse cx="120" cy="196" rx="86" ry="44" fill="url(#{{gNight}})"></ellipse><path transform="translate(84 176) scale(0.55)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(108 192) scale(0.42)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(138 182) scale(0.5)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(162 170) scale(0.38)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(124 168) scale(0.32)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(178 188) scale(0.4)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><circle cx="96" cy="168" r="1.3" fill="#FFFFFF" opacity="0.6"></circle><circle cx="150" cy="194" r="1.1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="70" cy="186" r="1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="118" cy="200" r="1.2" fill="#FFFFFF" opacity="0.6"></circle><circle cx="190" cy="176" r="0.9" fill="#FFFFFF" opacity="0.6"></circle></g>
+        <g fill="none" stroke="#CBC1F0" stroke-width="1.8" stroke-linecap="round" opacity="0.4"><path d="M120 62 q-9 3 -16 10"></path><path d="M120 62 q9 3 16 10"></path></g>
+        <path d="M58 104 C 70 78, 92 66, 112 64" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" opacity="0.75"></path>
+        <ellipse cx="78" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.8" filter="url(#{{f3}})"></ellipse><ellipse cx="162" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.8" filter="url(#{{f3}})"></ellipse><path d="M91 125 Q 100 118 109 125" fill="none" stroke="#2A2350" stroke-width="3.6" stroke-linecap="round"></path><ellipse cx="140" cy="124" rx="9" ry="11" fill="#2A2350"></ellipse><circle cx="143" cy="119" r="3.4" fill="#FFFFFF"></circle><circle cx="137" cy="129" r="1.6" fill="#FFFFFF" opacity="0.8"></circle><path d="M112 140 q8 4.6 16 0" fill="none" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path><ellipse cx="121" cy="145.6" rx="4.6" ry="4" fill="#FF9C8A" stroke="#2A2350" stroke-width="1.2"></ellipse>
+      </g></g>
+    </sc-if>
+<sc-if value="{{is_look}}" hint-placeholder-val="{{ false }}">
+      <g transform="translate(30 30)"><g transform="">
+        <g transform="rotate(0 122 60)">
+          <path d="M120 60 C 120 48, 121 38, 124 28" fill="none" stroke="#5E9E70" stroke-width="4" stroke-linecap="round"></path>
+          <path d="M123 38 C 106 40, 94 30, 92 16 C 108 14, 120 24, 123 38 Z" fill="url(#{{gLeaf}})"></path>
+          <path d="M123 38 C 112 34, 102 26, 96 18" fill="none" stroke="#8CC795" stroke-width="1.2"></path>
+          <path d="M124 32 C 138 30, 150 20, 152 8 C 136 8, 126 18, 124 32 Z" fill="url(#{{gLeaf}})"></path>
+          <circle cx="124" cy="27" r="9" fill="#C9B8FF" opacity="0.5" filter="url(#{{f6}})"></circle>
+          <circle cx="124" cy="27" r="4" fill="#C9B8FF"></circle>
+          <circle cx="123" cy="26" r="1.4" fill="#FFFFFF"></circle>
+        </g>
+        <path d="M40 176 C 34 112, 72 58, 120 58 C 168 58, 206 112, 200 176 C 200 196, 184 206, 170 196 C 158 210, 136 212, 120 200 C 104 212, 82 210, 70 196 C 56 206, 40 196, 40 176 Z" fill="url(#{{gBody}})"></path>
+        <g clip-path="url(#{{cBody}})"><ellipse cx="120" cy="196" rx="86" ry="44" fill="url(#{{gNight}})"></ellipse><path transform="translate(84 176) scale(0.55)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(108 192) scale(0.42)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(138 182) scale(0.5)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(162 170) scale(0.38)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(124 168) scale(0.32)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><path transform="translate(178 188) scale(0.4)" d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6Z" fill="#FFFFFF" opacity="0.8"></path><circle cx="96" cy="168" r="1.3" fill="#FFFFFF" opacity="0.6"></circle><circle cx="150" cy="194" r="1.1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="70" cy="186" r="1" fill="#FFFFFF" opacity="0.6"></circle><circle cx="118" cy="200" r="1.2" fill="#FFFFFF" opacity="0.6"></circle><circle cx="190" cy="176" r="0.9" fill="#FFFFFF" opacity="0.6"></circle></g>
+        <g fill="none" stroke="#CBC1F0" stroke-width="1.8" stroke-linecap="round" opacity="0.4"><path d="M120 62 q-9 3 -16 10"></path><path d="M120 62 q9 3 16 10"></path></g>
+        <path d="M58 104 C 70 78, 92 66, 112 64" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" opacity="0.75"></path>
+        <ellipse cx="78" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.55" filter="url(#{{f3}})"></ellipse><ellipse cx="162" cy="142" rx="12" ry="6.5" fill="#FFB8A0" opacity="0.55" filter="url(#{{f3}})"></ellipse><ellipse cx="96.8" cy="124.6" rx="9" ry="11" fill="#2A2350"></ellipse><ellipse cx="136.8" cy="124.6" rx="9" ry="11" fill="#2A2350"></ellipse><circle cx="99.8" cy="119.6" r="3.4" fill="#FFFFFF"></circle><circle cx="139.8" cy="119.6" r="3.4" fill="#FFFFFF"></circle><circle cx="93.8" cy="129.6" r="1.6" fill="#FFFFFF" opacity="0.8"></circle><circle cx="133.8" cy="129.6" r="1.6" fill="#FFFFFF" opacity="0.8"></circle><path d="M113 141 q6 4.5 12 0" fill="none" stroke="#2A2350" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path>
+      </g></g>
+    </sc-if>
+  </svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pose": {"editor": "enum", "options": ["idle", "cover", "peek", "giggle", "found", "tease", "look"], "default": "idle"}, "size": {"editor": "int", "min": 32, "max": 400, "default": 160}, "halo": {"editor": "boolean", "default": true}, "stars": {"editor": "boolean", "default": true}, "$preview": {"width": 160, "height": 160}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.uid = 'vp' + Math.random().toString(36).slice(2, 8); }
+  renderVals() {
+    const size = +(this.props.size ?? 160);
+    const pose = this.props.pose || 'idle';
+    const u = this.uid;
+    const labels = { idle: 'سحورة', look: 'سحورة', cover: 'سحورة مغمّضة عيونها وعم تعدّ', peek: 'سحورة عم تطلّ', giggle: 'سحورة عم تضحك', found: 'سحورة فرحانة', tease: 'سحورة عم تمدّ لسانها' };
+    const o = { size, label: labels[pose] || 'سحورة', boxStyle: 'width: ' + size + 'px; height: ' + size + 'px',
+      f3: u + 'a', f6: u + 'b', gLeaf: u + 'c', gBody: u + 'e', gHalo: u + 'f', cBody: u + 'g', gNight: u + 'h',
+      halo: this.props.halo !== false && this.props.halo !== 'false', stars: this.props.stars !== false && this.props.stars !== 'false' };
+    for (const n of ["idle", "cover", "peek", "giggle", "found", "tease", "look"]) o['is_' + n] = pose === n;
+    return o;
+  }
+}
+</script>
+</body>
+</html>

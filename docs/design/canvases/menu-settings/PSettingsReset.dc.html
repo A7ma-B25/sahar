@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>الإعدادات — ملف ما بينقرا</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;font-family:'Rubik',system-ui,sans-serif}
+a{color:#4636A6}a:hover{color:#24212B}
+.ps button,.ps input,.ps select{font:inherit}
+.ps button{cursor:pointer;transition:background-color .12s ease, color .12s ease, transform .16s cubic-bezier(0.2,0.9,0.3,1)}
+.ps button:active{transform:scale(0.97);transition-duration:.06s}
+.ps a{text-decoration:none;transition:background-color .12s ease, color .12s ease}
+.ps[data-theme=light] .hv:hover{background:#F1EFF6}
+.ps[data-theme=dark] .hv:hover{background:#353140}
+.ps[data-theme=light] .pri:hover{background:#4F3CB4}
+.ps[data-theme=dark] .pri:hover{background:#C5BAFF}
+.ps[data-theme=light] .dng:hover{background:#AD2F34}
+.ps[data-theme=dark] .dng:hover{background:#FF9EA0}
+.ps[data-theme=light] :focus-visible{outline:2px solid #5B47C4;outline-offset:2px}
+.ps[data-theme=dark] :focus-visible{outline:2px solid #B6A9FF;outline-offset:2px}
+.ps[data-theme=light] ::selection{background:#ECE7FF;color:#4636A6}
+.ps[data-theme=dark] ::selection{background:#3A3354;color:#D2C9FF}
+.ps input::placeholder{opacity:1}
+.ps[data-theme=light] input::placeholder{color:#6B6776}
+.ps[data-theme=dark] input::placeholder{color:#A29DAD}
+.ps h1,.ps h2{text-wrap:balance}
+.ps p,.ps .pr{text-wrap:pretty}
+@media (prefers-reduced-motion: reduce){.ps button,.ps a{transition:none}.ps button:active{transform:none}}
+@keyframes sl-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.025,0.975)}}
+@keyframes sl-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes sl-spin{to{transform:rotate(360deg)}}
+@keyframes sl-twinkle{0%,100%{opacity:1}50%{opacity:0.35}}
+@keyframes sl-squish{0%{transform:scale(1,1)}25%{transform:scale(1.14,0.86)}55%{transform:scale(0.94,1.07)}80%{transform:scale(1.03,0.98)}100%{transform:scale(1,1)}}
+.sl-leaf{transform-box:view-box;transform-origin:60px 22px;animation:sl-sway 3.8s ease-in-out infinite}
+@keyframes sl-sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+.sl-float{animation:sl-float 4.2s ease-in-out infinite}
+.sl-breathe{transform-box:fill-box;transform-origin:50% 100%;animation:sl-breathe 3.4s ease-in-out infinite}
+.sl-squish{transform-box:fill-box;transform-origin:50% 100%;animation:sl-squish .55s cubic-bezier(0.3,0.7,0.2,1)}
+.sl-orbit{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 120s linear infinite}
+.sl-moon{transform-box:view-box;transform-origin:60px 72px;animation:sl-spin 22s linear infinite}
+.sl-tw{animation:sl-twinkle 2.6s ease-in-out infinite}
+.sl-tw2{animation:sl-twinkle 3.4s ease-in-out infinite .8s}
+.sl-tw3{animation:sl-twinkle 2.2s ease-in-out infinite 1.5s}
+@media (prefers-reduced-motion: reduce){.sl-leaf,.sl-float,.sl-breathe,.sl-orbit,.sl-moon,.sl-tw,.sl-tw2,.sl-tw3,.sl-squish{animation:none}}
+@keyframes so-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.02,0.98)}}
+@keyframes so-squish{0%{transform:scale(1,1)}25%{transform:scale(1.12,0.88)}55%{transform:scale(0.95,1.06)}80%{transform:scale(1.02,0.99)}100%{transform:scale(1,1)}}
+.so-breathe{transform-box:fill-box;transform-origin:50% 100%;animation:so-breathe 3.6s ease-in-out infinite}
+.so-squish{transform-box:fill-box;transform-origin:50% 100%;animation:so-squish .55s cubic-bezier(0.3,0.7,0.2,1)}
+@media (prefers-reduced-motion: reduce){.so-breathe,.so-squish{animation:none}}
+</style>
+</helmet>
+<div style="width: 100%">
+  <dc-import name="PSettingsGeneral" broken="true" hint-size="100%,760px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1100,"height":760}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

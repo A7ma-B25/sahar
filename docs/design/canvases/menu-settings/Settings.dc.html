@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>الإعدادات — سحورة</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;background:#120F33}
+a{color:#C9C2FF}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 820px; box-sizing: border-box; background: #120F33; color: #FFFFFF; font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif; display: flex; flex-wrap: wrap; align-items: stretch">
+  <nav aria-label="أقسام الإعدادات" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 24px 16px; background: rgba(255,255,255,0.04); border-inline-start: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 4px">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 4px 8px 20px">
+      <svg aria-hidden="true" width="40" height="44" viewBox="0 0 120 130">
+        <defs><linearGradient id="bodyS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"></stop><stop offset="0.55" stop-color="#F1ECFF"></stop><stop offset="1" stop-color="#CBC1F0"></stop></linearGradient></defs>
+        <path d="M60 22 C 94 22 106 50 106 78 L106 108 Q 99 120 91 110 Q 83 120 75 110 Q 67 120 60 110 Q 53 120 45 110 Q 37 120 29 110 Q 21 120 14 108 L14 78 C14 50 26 22 60 22 Z" fill="url(#bodyS)"></path>
+        <path d="M60 22 C 58 12 62 6 70 4 C 72 12 68 18 60 22 Z" fill="#7BC98A"></path>
+        <ellipse cx="45" cy="70" rx="6" ry="7.5" fill="#1E2350"></ellipse><ellipse cx="75" cy="70" rx="6" ry="7.5" fill="#1E2350"></ellipse>
+      </svg>
+      <div style="display: flex; flex-direction: column">
+        <span style="font-size: 18px; font-weight: 700">سَحَر</span>
+        <span style="font-size: 12px; color: #A9A2E6">النسخة 0.9.0</span>
+      </div>
+    </div>
+    <sc-for list="{{nav}}" as="n" hint-placeholder-count="8">
+      <a href="{{n.href}}" aria-current="{{n.current}}" style="{{n.style}}">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{n.icon}}"></path></svg>
+        <span>{{n.label}}</span>
+      </a>
+    </sc-for>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px clamp(20px, 4vw, 56px); display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-direction: column; gap: 4px">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700">سحورة</h1>
+      <p style="margin: 0; font-size: 15px; color: #B9B3EE">شخصيتها، وقديش بتتحرك، وكيف بتحكي معك.</p>
+    </header>
+
+    <section aria-label="معاينة" style="display: flex; flex-wrap: wrap; align-items: center; gap: 24px; padding: 24px; border-radius: 24px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); box-shadow: inset 0 1px 0 rgba(255,255,255,0.12)">
+      <div aria-hidden="true" style="width: 140px; height: 140px; border-radius: 28px; background: #1B1750; display: flex; align-items: center; justify-content: center; position: relative">
+        <div style="position: absolute; width: 90px; height: 90px; border-radius: 50%; background: rgba(185,176,255,0.35); filter: blur(22px)"></div>
+        <svg width="{{previewSize}}" height="{{previewSize}}" viewBox="0 0 120 130" style="position: relative">
+          <defs><linearGradient id="bodyP" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"></stop><stop offset="0.55" stop-color="#F1ECFF"></stop><stop offset="1" stop-color="#CBC1F0"></stop></linearGradient></defs>
+          <path d="M60 22 C 94 22 106 50 106 78 L106 108 Q 99 120 91 110 Q 83 120 75 110 Q 67 120 60 110 Q 53 120 45 110 Q 37 120 29 110 Q 21 120 14 108 L14 78 C14 50 26 22 60 22 Z" fill="url(#bodyP)"></path>
+          <path d="M60 22 C 58 12 62 6 70 4 C 72 12 68 18 60 22 Z" fill="#7BC98A"></path>
+          <path d="M60 22 C 56 14 50 12 44 13 C 46 20 52 23 60 22 Z" fill="#9AD9A6"></path>
+          <ellipse cx="45" cy="70" rx="5" ry="6.5" fill="#1E2350"></ellipse><ellipse cx="75" cy="70" rx="5" ry="6.5" fill="#1E2350"></ellipse>
+          <ellipse cx="36" cy="84" rx="7" ry="4" fill="#FFB8A0" opacity="0.8"></ellipse><ellipse cx="84" cy="84" rx="7" ry="4" fill="#FFB8A0" opacity="0.8"></ellipse>
+          <path d="M53 84 Q 60 90 67 84" stroke="#1E2350" stroke-width="3" fill="none" stroke-linecap="round"></path>
+        </svg>
+      </div>
+      <div style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+        <div style="font-size: 17px; font-weight: 600">حجمها عالشاشة</div>
+        <div role="group" aria-label="حجمها" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: rgba(0,0,0,0.25); max-width: 360px">
+          <sc-for list="{{sizes}}" as="s" hint-placeholder-count="3">
+            <button onClick="{{s.pick}}" aria-pressed="{{s.on}}" style="{{s.style}}">{{s.label}}</button>
+          </sc-for>
+        </div>
+        <p style="margin: 0; font-size: 13px; color: #B9B3EE">المعاينة بتتغيّر فوراً، وسحورة عالشاشة كمان.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="lvl" style="display: flex; flex-direction: column; gap: 12px; padding: 24px; border-radius: 24px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12)">
+      <h2 id="lvl" style="margin: 0; font-size: 17px; font-weight: 600">نشاطها</h2>
+      <div role="group" aria-label="مستوى نشاطها" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: rgba(0,0,0,0.25); max-width: 480px">
+        <sc-for list="{{levels}}" as="l" hint-placeholder-count="3">
+          <button onClick="{{l.pick}}" aria-pressed="{{l.on}}" style="{{l.style}}">{{l.label}}</button>
+        </sc-for>
+      </div>
+      <p style="margin: 0; font-size: 14px; color: #D6D1FF">{{levelText}}</p>
+    </section>
+
+    <section aria-labelledby="talk" style="display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: 24px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12)">
+      <h2 id="talk" style="margin: 0; font-size: 17px; font-weight: 600">كيف بتحكي معك</h2>
+      <div style="display: flex; flex-wrap: wrap; gap: 16px">
+        <label style="flex: 1 1 220px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: #D6D1FF">شو بدها تناديك؟
+          <input placeholder="اكتب اسمك" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.25); color: #FFFFFF; font: inherit; font-size: 15px">
+        </label>
+        <div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 14px; color: #D6D1FF">بتحكي مع</span>
+          <div role="group" aria-label="بتحكي مع" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: rgba(0,0,0,0.25)">
+            <sc-for list="{{genders}}" as="g" hint-placeholder-count="3">
+              <button onClick="{{g.pick}}" aria-pressed="{{g.on}}" style="{{g.style}}">{{g.label}}</button>
+            </sc-for>
+          </div>
+        </div>
+      </div>
+      <p style="margin: 0; font-size: 13px; color: #B9B3EE">{{sample}}</p>
+    </section>
+
+    <section aria-labelledby="life" style="display: flex; flex-direction: column; padding: 8px 24px; border-radius: 24px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12)">
+      <h2 id="life" style="margin: 16px 0 4px; font-size: 17px; font-weight: 600">شو بتعمل لحالها</h2>
+      <sc-for list="{{toggles}}" as="t" hint-placeholder-count="4">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid rgba(255,255,255,0.08)">
+          <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+            <span style="font-size: 15px; font-weight: 500">{{t.label}}</span>
+            <span style="font-size: 13px; color: #B9B3EE">{{t.hint}}</span>
+          </div>
+          <button role="switch" aria-checked="{{t.on}}" aria-label="{{t.label}}" onClick="{{t.flip}}" style="{{t.track}}">
+            <span style="{{t.knob}}"></span>
+          </button>
+        </div>
+      </sc-for>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { size: 1, level: 1, gender: 0, toggles: [true, true, true, false] };
+  }
+  seg(names, cur, key) {
+    return names.map((label, i) => ({
+      label,
+      on: cur === i ? 'true' : 'false',
+      pick: () => this.setState({ [key]: i }),
+      style: 'height: 38px; border-radius: 10px; border: 0; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; color: ' + (cur === i ? '#1E2350' : '#FFFFFF') + '; background: ' + (cur === i ? '#E9E4FF' : 'transparent') + '; box-shadow: ' + (cur === i ? '0 4px 14px rgba(185,176,255,0.45)' : 'none') + '; transition: all .3s cubic-bezier(0.34,1.56,0.64,1)'
+    }));
+  }
+  renderVals() {
+    const s = this.state;
+    const icons = {
+      sahar: 'M12 3c4 0 6 3 6 7v9l-1.5-1.5L15 19l-1.5-1.5L12 19l-1.5-1.5L9 19l-1.5-1.5L6 19v-9c0-4 2-7 6-7z',
+      general: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
+      sound: 'M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6',
+      prayer: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
+      listen: 'M4 15v-3a8 8 0 0 1 16 0v3M3 14h4v6H3zM17 14h4v6h-4z',
+      privacy: 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z',
+      claude: 'M8 9l-4 3 4 3M16 9l4 3-4 3M13 6l-2 12',
+      about: 'M12 8h.01M11 12h1v5h1M12 3a9 9 0 1 0 0.01 0'
+    };
+    const navItems = [['سحورة','sahar','Settings.dc.html'],['عام','general','#'],['الأصوات','sound','#'],['الصلاة','prayer','SettingsPrayer.dc.html'],['الاستماع','listen','#'],['الخصوصية','privacy','#'],['Claude Code','claude','#'],['حول','about','#']];
+    const nav = navItems.map(([label, ic, href], i) => ({
+      label, href, icon: icons[ic],
+      current: i === 0 ? 'page' : 'false',
+      style: 'display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 12px; text-decoration: none; font-size: 15px; font-weight: ' + (i === 0 ? '600' : '500') + '; color: ' + (i === 0 ? '#FFFFFF' : '#C9C2FF') + '; background: ' + (i === 0 ? 'rgba(185,176,255,0.2)' : 'transparent') + '; box-shadow: ' + (i === 0 ? 'inset 0 0 0 1px rgba(185,176,255,0.35)' : 'none')
+    }));
+    const levelTexts = [
+      'بتضل هادية جنبك، وبتتحرك قليل. منيحة وقت الشغل الجدّي.',
+      'بتتمشى وبتلعب كل فترة، بس ما بتلهيك.',
+      'كلها حيوية: بتلعب، بتتنطط، وبتعلّق عالشغلات أكتر.'
+    ];
+    const samples = ['مثال: «رجعت! اشتقتلك.»', 'مثال: «رجعتي! اشتقتلك.»', 'مثال: «أهلين، اشتقتلك.» (من دون ما تحدد)'];
+    const tlist = [
+      ['بتلعب لحالها', 'بتلاحق الفراشة وبترمي القمر لما تكون فاضية'],
+      ['بتمشي عالتاسك بار', 'بتنزل عالتاسك بار وبتتمشى عليه'],
+      ['بتكتب معك', 'وقت تكتب، بتقعد جنب النافذة وبتقلّدك'],
+      ['بتعصب إذا شلفتها', 'إذا هزّيتها كتير بتدوخ أو بتزعل شوي']
+    ];
+    const toggles = tlist.map(([label, hint], i) => {
+      const on = s.toggles[i];
+      return {
+        label, hint,
+        on: on ? 'true' : 'false',
+        flip: () => { const t = s.toggles.slice(); t[i] = !t[i]; this.setState({ toggles: t }); },
+        track: 'flex: none; width: 52px; height: 30px; border-radius: 999px; border: 0; padding: 3px; cursor: pointer; display: flex; justify-content: ' + (on ? 'flex-start' : 'flex-end') + '; background: ' + (on ? '#9C8FFF' : 'rgba(255,255,255,0.18)') + '; transition: background .3s ease',
+        knob: 'width: 24px; height: 24px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 2px 6px rgba(0,0,0,0.3)'
+      };
+    });
+    return {
+      nav,
+      sizes: this.seg(['صغيرة', 'وسط', 'كبيرة'], s.size, 'size'),
+      previewSize: [64, 92, 120][s.size],
+      levels: this.seg(['هادية', 'وسط', 'نشيطة'], s.level, 'level'),
+      levelText: levelTexts[s.level],
+      genders: this.seg(['شب', 'بنت', 'ما بدي حدد'], s.gender, 'gender'),
+      sample: samples[s.gender],
+      toggles
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>بورسلان — القائمة</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;font-family:'Rubik',system-ui,sans-serif}
+a{color:#4636A6}a:hover{color:#24212B}
+.pm button{font:inherit;cursor:pointer;transition:background-color .12s ease, transform .16s cubic-bezier(0.2,0.9,0.3,1)}
+.pm button:active{transform:scale(0.97);transition-duration:.06s}
+.pm[data-theme=light] .hv:hover{background:#F1EFF6}
+.pm[data-theme=dark] .hv:hover{background:#353140}
+.pm[data-theme=light] .hv:active{background:#E8E5F0}
+.pm[data-theme=dark] .hv:active{background:#3D3848}
+.pm[data-theme=light] button:focus-visible{outline:2px solid #5B47C4;outline-offset:2px}
+.pm[data-theme=dark] button:focus-visible{outline:2px solid #B6A9FF;outline-offset:2px}
+.pm[data-theme=light] ::selection{background:#ECE7FF;color:#4636A6}
+.pm[data-theme=dark] ::selection{background:#3A3354;color:#D2C9FF}
+</style>
+</helmet>
+<div class="pm" data-theme="{{theme}}" style="{{sceneStyle}}">
+  <div aria-hidden="true" style="{{windowStyle}}"></div>
+  <svg aria-hidden="true" width="112" height="122" viewBox="0 0 120 130" style="position: absolute; right: 56px; top: 150px">
+    <defs><linearGradient id="pmb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"></stop><stop offset="0.55" stop-color="#F1ECFF"></stop><stop offset="1" stop-color="#CBC1F0"></stop></linearGradient></defs>
+    <path d="M60 22 C 94 22 106 50 106 78 L106 108 Q 99 120 91 110 Q 83 120 75 110 Q 67 120 60 110 Q 53 120 45 110 Q 37 120 29 110 Q 21 120 14 108 L14 78 C14 50 26 22 60 22 Z" fill="url(#pmb)"></path>
+    <path d="M60 22 C 58 12 62 6 70 4 C 72 12 68 18 60 22 Z" fill="#6FB683"></path>
+    <path d="M60 22 C 56 14 50 12 44 13 C 46 20 52 23 60 22 Z" fill="#8FCB9C"></path>
+    <ellipse cx="41" cy="70" rx="5" ry="6.5" fill="#24212B"></ellipse><ellipse cx="71" cy="70" rx="5" ry="6.5" fill="#24212B"></ellipse>
+    <ellipse cx="33" cy="84" rx="7" ry="4" fill="#FFB8A0" opacity="0.85"></ellipse><ellipse cx="80" cy="84" rx="7" ry="4" fill="#FFB8A0" opacity="0.85"></ellipse>
+    <path d="M49 84 Q 56 89 63 84" stroke="#24212B" stroke-width="3" fill="none" stroke-linecap="round"></path>
+  </svg>
+  <div aria-hidden="true" style="{{moonStyle}}"></div>
+
+  <div role="menu" aria-label="قائمة سحورة" style="{{cardStyle}}">
+    <div style="{{headerStyle}}">
+      <span style="font-size: 14px; font-weight: 500">سحورة هادية</span>
+      <span style="{{headerValueStyle}}">العصر بعد ٤٢ د</span>
+    </div>
+
+    <sc-if value="{{isMain}}" hint-placeholder-val="{{ true }}">
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px 0 4px">
+        <sc-for list="{{tiles}}" as="t" hint-placeholder-count="3">
+          <button role="menuitem" class="hv" onClick="{{t.go}}" aria-pressed="{{t.pressed}}" style="{{t.style}}">
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 256 256" fill="currentColor"><path d="{{t.icon}}"></path></svg>
+            <span style="font-size: 14px; font-weight: 500">{{t.label}}</span>
+          </button>
+        </sc-for>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 4px 0 8px">
+        <sc-for list="{{tools}}" as="t" hint-placeholder-count="4">
+          <button role="menuitem" class="hv" style="{{t.style}}">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 256 256" fill="currentColor"><path d="{{t.icon}}"></path></svg>
+            <span style="font-size: 13px">{{t.label}}</span>
+          </button>
+        </sc-for>
+      </div>
+      <div style="{{footerStyle}}">
+        <button role="menuitem" class="hv" style="{{settingsBtnStyle}}">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 256 256" fill="currentColor"><path d="{{icons.gear}}"></path></svg>
+          <span>الإعدادات</span>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 256 256" fill="currentColor"><path d="{{icons.caretLeft}}"></path></svg>
+        </button>
+        <span style="{{hintStyle}}">Esc للإغلاق</span>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isHush}}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 12px; padding: 12px 8px 12px">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <button aria-label="رجوع" class="hv" onClick="{{back}}" style="{{backBtnStyle}}">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 256 256" fill="currentColor"><path d="{{icons.caretRight}}"></path></svg>
+          </button>
+          <span style="font-size: 16px; font-weight: 600">اسكتي</span>
+        </div>
+        <div role="radiogroup" aria-label="قديش تسكت" style="{{trackStyle}}">
+          <sc-for list="{{durations}}" as="d" hint-placeholder-count="4">
+            <button role="radio" aria-checked="{{d.on}}" onClick="{{d.pick}}" style="{{d.style}}">{{d.label}}</button>
+          </sc-for>
+        </div>
+        <p style="{{descStyle}}">بتسكت وبتوقف تعليقاتها. التنبيهات المهمة متل الصلاة والمؤقت بتضل.</p>
+      </div>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":640,"height":560}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { view: 'main', hush: -1 }; }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const T = dark
+      ? { scene: '#0F0E12', win: '#1E1C22', menu: '#2A2630', ink: '#EFECF4', t2: '#B8B3C2', t3: '#A29DAD', sunken: '#1C1A20', hover: '#353140', accent: '#B6A9FF', onAccent: '#1C1733', soft: '#3A3354', softInk: '#D2C9FF', moon: '#F2C86A', tint: 'rgba(203,193,240,0.16)', shadow: '0 1px 2px rgba(0,0,0,.45), 0 12px 32px rgba(0,0,0,.5)', thumbShadow: 'none', thumb: '#353140' }
+      : { scene: '#DCD9E3', win: '#FFFFFF', menu: '#FFFFFF', ink: '#24212B', t2: '#5C5867', t3: '#6B6776', sunken: '#ECEAF2', hover: '#F1EFF6', accent: '#5B47C4', onAccent: '#FFFFFF', soft: '#ECE7FF', softInk: '#4636A6', moon: '#7A5A1C', tint: '#F1ECFF', shadow: '0 1px 2px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.12)', thumbShadow: '0 1px 2px rgba(0,0,0,.10)', thumb: '#FFFFFF' };
+    const ICONS = {"game-controller": "M176,112H152a8,8,0,0,1,0-16h24a8,8,0,0,1,0,16ZM104,96H96V88a8,8,0,0,0-16,0v8H72a8,8,0,0,0,0,16h8v8a8,8,0,0,0,16,0v-8h8a8,8,0,0,0,0-16ZM241.48,200.65a36,36,0,0,1-54.94,4.81c-.12-.12-.24-.24-.35-.37L146.48,160h-37L69.81,205.09l-.35.37A36.08,36.08,0,0,1,44,216,36,36,0,0,1,8.56,173.75a.68.68,0,0,1,0-.14L24.93,89.52A59.88,59.88,0,0,1,83.89,40H172a60.08,60.08,0,0,1,59,49.25c0,.06,0,.12,0,.18l16.37,84.17a.68.68,0,0,1,0,.14A35.74,35.74,0,0,1,241.48,200.65ZM172,144a44,44,0,0,0,0-88H83.89A43.9,43.9,0,0,0,40.68,92.37l0,.13L24.3,176.59A20,20,0,0,0,58,194.3l41.92-47.59a8,8,0,0,1,6-2.71Zm59.7,32.59-8.74-45A60,60,0,0,1,172,160h-4.2L198,194.31a20.09,20.09,0,0,0,17.46,5.39,20,20,0,0,0,16.23-23.11Z", "speaker-slash": "M53.92,34.62A8,8,0,1,0,42.08,45.38L73.55,80H32A16,16,0,0,0,16,96v64a16,16,0,0,0,16,16H77.25l69.84,54.31A8,8,0,0,0,160,224V175.09l42.08,46.29a8,8,0,1,0,11.84-10.76ZM32,96H72v64H32ZM144,207.64,88,164.09V95.89l56,61.6Zm42-63.77a24,24,0,0,0,0-31.72,8,8,0,1,1,12-10.57,40,40,0,0,1,0,52.88,8,8,0,0,1-12-10.59Zm-80.16-76a8,8,0,0,1,1.4-11.23l39.85-31A8,8,0,0,1,160,32v74.83a8,8,0,0,1-16,0V48.36l-26.94,21A8,8,0,0,1,105.84,67.91ZM248,128a79.9,79.9,0,0,1-20.37,53.34,8,8,0,0,1-11.92-10.67,64,64,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67A79.83,79.83,0,0,1,248,128Z", "moon": "M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z", "timer": "M128,40a96,96,0,1,0,96,96A96.11,96.11,0,0,0,128,40Zm0,176a80,80,0,1,1,80-80A80.09,80.09,0,0,1,128,216ZM173.66,90.34a8,8,0,0,1,0,11.32l-40,40a8,8,0,0,1-11.32-11.32l40-40A8,8,0,0,1,173.66,90.34ZM96,16a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H104A8,8,0,0,1,96,16Z", "note-pencil": "M229.66,58.34l-32-32a8,8,0,0,0-11.32,0l-96,96A8,8,0,0,0,88,128v32a8,8,0,0,0,8,8h32a8,8,0,0,0,5.66-2.34l96-96A8,8,0,0,0,229.66,58.34ZM124.69,152H104V131.31l64-64L188.69,88ZM200,76.69,179.31,56,192,43.31,212.69,64ZM224,128v80a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32h80a8,8,0,0,1,0,16H48V208H208V128a8,8,0,0,1,16,0Z", "headphones": "M201.89,54.66A103.43,103.43,0,0,0,128.79,24H128A104,104,0,0,0,24,128v56a24,24,0,0,0,24,24H64a24,24,0,0,0,24-24V144a24,24,0,0,0-24-24H40.36A88,88,0,0,1,128,40h.67a87.71,87.71,0,0,1,87,80H192a24,24,0,0,0-24,24v40a24,24,0,0,0,24,24h16a24,24,0,0,0,24-24V128A103.41,103.41,0,0,0,201.89,54.66ZM64,136a8,8,0,0,1,8,8v40a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V136Zm152,48a8,8,0,0,1-8,8H192a8,8,0,0,1-8-8V144a8,8,0,0,1,8-8h24Z", "clipboard-text": "M168,152a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,152Zm-8-40H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm56-64V216a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V48A16,16,0,0,1,56,32H92.26a47.92,47.92,0,0,1,71.48,0H200A16,16,0,0,1,216,48ZM96,64h64a32,32,0,0,0-64,0ZM200,48H173.25A47.93,47.93,0,0,1,176,64v8a8,8,0,0,1-8,8H88a8,8,0,0,1-8-8V64a47.93,47.93,0,0,1,2.75-16H56V216H200Z", "gear-six": "M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A112.1,112.1,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.62a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.08,8.08,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8.08,8.08,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z", "caret-left": "M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z", "caret-right": "M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"};
+    const s = this.state;
+    const hushOn = s.hush >= 0;
+    const tileBase = 'height: 84px; border: 0; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; ';
+    const tiles = [
+      { label: 'العبي', icon: ICONS['game-controller'], go: () => {} },
+      { label: hushOn ? 'رجّعي' : 'اسكتي', icon: ICONS['speaker-slash'], go: () => hushOn ? this.setState({ hush: -1 }) : this.setState({ view: 'hush' }), active: hushOn },
+      { label: 'نامي', icon: ICONS['moon'], go: () => {} }
+    ].map((t) => ({ ...t, pressed: t.active ? 'true' : 'false', style: tileBase + 'background: ' + (t.active ? T.soft : 'transparent') + '; color: ' + (t.active ? T.softInk : T.ink) }));
+    const tools = [['مؤقت','timer'],['ملاحظة','note-pencil'],['استماع','headphones'],['الحافظة','clipboard-text']].map(([label, ic]) => ({
+      label, icon: ICONS[ic],
+      style: 'height: 56px; border: 0; border-radius: 10px; background: transparent; color: ' + T.t2 + '; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px'
+    }));
+    const durations = ['نص ساعة', 'ساعة', 'ساعتين', 'لحد ما رجّعك'].map((label, i) => ({
+      label, on: s.hush === i ? 'true' : 'false',
+      pick: () => this.setState({ hush: i, view: 'main' }),
+      style: 'height: 30px; border: 0; border-radius: 9px; font-size: 13px; font-weight: ' + (s.hush === i ? '500' : '400') + '; color: ' + (s.hush === i ? T.ink : T.t2) + '; background: ' + (s.hush === i ? T.thumb : 'transparent') + '; box-shadow: ' + (s.hush === i ? T.thumbShadow : 'none') + '; transition: background-color .2s cubic-bezier(0.3,0.7,0.2,1)'
+    }));
+    return {
+      theme: dark ? 'dark' : 'light',
+      isMain: s.view === 'main', isHush: s.view === 'hush',
+      back: () => this.setState({ view: 'main' }),
+      tiles, tools, durations,
+      icons: { gear: ICONS['gear-six'], caretLeft: ICONS['caret-left'], caretRight: ICONS['caret-right'] },
+      sceneStyle: 'width: 640px; height: 560px; position: relative; overflow: hidden; background: ' + T.scene + '; font-family: Rubik, system-ui, sans-serif; color: ' + T.ink,
+      windowStyle: 'position: absolute; left: 32px; top: 40px; width: 360px; height: 300px; border-radius: 10px; background: ' + T.win + '; box-shadow: ' + T.shadow,
+      moonStyle: 'position: absolute; right: 186px; top: 140px; width: 18px; height: 18px; border-radius: 50%; background: #F2C86A; box-shadow: inset -4px -3px 0 rgba(122,90,28,0.35)',
+      cardStyle: 'position: absolute; right: 192px; top: 150px; width: 288px; box-sizing: border-box; padding: 8px; border-radius: 20px; background: ' + T.menu + '; box-shadow: ' + T.shadow + '; color: ' + T.ink,
+      headerStyle: 'height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; background: ' + T.tint + '; display: flex; align-items: center; justify-content: space-between',
+      headerValueStyle: 'font-size: 14px; font-weight: 500; color: ' + T.moon + '; font-variant-numeric: tabular-nums',
+      footerStyle: 'display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 2px',
+      settingsBtnStyle: 'height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: ' + T.ink + '; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500',
+      hintStyle: 'font-size: 13px; color: ' + T.t3,
+      backBtnStyle: 'width: 32px; height: 32px; border: 0; border-radius: 10px; background: transparent; color: ' + T.ink + '; display: flex; align-items: center; justify-content: center',
+      trackStyle: 'display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 3px; border-radius: 12px; background: ' + T.sunken,
+      descStyle: 'margin: 0; font-size: 13px; line-height: 1.65; color: ' + T.t2
+    };
+  }
+}
+</script>
+</body>
+</html>

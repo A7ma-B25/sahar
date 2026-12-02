@@ -1,0 +1,672 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-10-31T13:55:00Z"
+  },
+  "title": "شخصيات الرفيق: اقتراحات",
+  "launch": {
+    "view": "canvas",
+    "page": "sahar"
+  },
+  "pages": [
+    {
+      "id": "sahar",
+      "name": "شخصيتك"
+    },
+    {
+      "id": "top10",
+      "name": "العشرة المميزين"
+    },
+    {
+      "id": "sketches",
+      "name": "المسودات"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 600,
+      "h": 440,
+      "title": "1 · نور",
+      "page": "sketches"
+    },
+    "Mochi.dc.html": {
+      "x": 680,
+      "y": 0,
+      "w": 600,
+      "h": 440,
+      "title": "2 · موتشي",
+      "page": "sketches"
+    },
+    "Fennec.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 600,
+      "h": 440,
+      "title": "3 · فنك",
+      "page": "sketches"
+    },
+    "Fanous.dc.html": {
+      "x": 0,
+      "y": 560,
+      "w": 600,
+      "h": 440,
+      "title": "4 · فانوس",
+      "page": "sketches"
+    },
+    "Bot.dc.html": {
+      "x": 680,
+      "y": 560,
+      "w": 600,
+      "h": 440,
+      "title": "5 · بوتي",
+      "page": "sketches"
+    },
+    "Pixel.dc.html": {
+      "x": 1360,
+      "y": 560,
+      "w": 600,
+      "h": 440,
+      "title": "6 · بكسل",
+      "page": "sketches"
+    },
+    "Cloud.dc.html": {
+      "x": 0,
+      "y": 1400,
+      "w": 600,
+      "h": 440,
+      "title": "7 · غيمة",
+      "page": "sketches"
+    },
+    "Owl.dc.html": {
+      "x": 680,
+      "y": 1400,
+      "w": 600,
+      "h": 440,
+      "title": "8 · بومة",
+      "page": "sketches"
+    },
+    "Sprout.dc.html": {
+      "x": 1360,
+      "y": 1400,
+      "w": 600,
+      "h": 440,
+      "title": "9 · نبتة",
+      "page": "sketches"
+    },
+    "Peek.dc.html": {
+      "x": 0,
+      "y": 1960,
+      "w": 600,
+      "h": 440,
+      "title": "10 · عيون",
+      "page": "sketches"
+    },
+    "Ghost.dc.html": {
+      "x": 680,
+      "y": 1960,
+      "w": 600,
+      "h": 440,
+      "title": "11 · شبحو",
+      "page": "sketches"
+    },
+    "Cat.dc.html": {
+      "x": 1360,
+      "y": 1960,
+      "w": 600,
+      "h": 440,
+      "title": "12 · بسبوس",
+      "page": "sketches"
+    },
+    "MochiBot.dc.html": {
+      "x": 0,
+      "y": 2800,
+      "w": 600,
+      "h": 440,
+      "title": "13 · موتشي بوت",
+      "page": "sketches"
+    },
+    "Holo.dc.html": {
+      "x": 680,
+      "y": 2800,
+      "w": 600,
+      "h": 440,
+      "title": "14 · طيف",
+      "page": "sketches"
+    },
+    "WingMochi.dc.html": {
+      "x": 1360,
+      "y": 2800,
+      "w": 600,
+      "h": 440,
+      "title": "15 · موتشي طيّار",
+      "page": "sketches"
+    },
+    "TV.dc.html": {
+      "x": 2040,
+      "y": 2800,
+      "w": 600,
+      "h": 440,
+      "title": "16 · تلفزيوني",
+      "page": "sketches"
+    },
+    "Bubble.dc.html": {
+      "x": 2720,
+      "y": 2800,
+      "w": 600,
+      "h": 440,
+      "title": "17 · فقاعة",
+      "page": "sketches"
+    },
+    "Jelly.dc.html": {
+      "x": 0,
+      "y": 3360,
+      "w": 600,
+      "h": 440,
+      "title": "18 · قنديل",
+      "page": "sketches"
+    },
+    "Finjan.dc.html": {
+      "x": 680,
+      "y": 3360,
+      "w": 600,
+      "h": 440,
+      "title": "19 · فنجان",
+      "page": "sketches"
+    },
+    "Snail.dc.html": {
+      "x": 1360,
+      "y": 3360,
+      "w": 600,
+      "h": 440,
+      "title": "20 · حلزون",
+      "page": "sketches"
+    },
+    "Keycap.dc.html": {
+      "x": 2040,
+      "y": 3360,
+      "w": 600,
+      "h": 440,
+      "title": "21 · زرّو",
+      "page": "sketches"
+    },
+    "Origami.dc.html": {
+      "x": 2720,
+      "y": 3360,
+      "w": 600,
+      "h": 440,
+      "title": "22 · ورقة",
+      "page": "sketches"
+    },
+    "T01-Biko.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 720,
+      "h": 480,
+      "title": "1 · بيكو",
+      "page": "top10"
+    },
+    "T02-Nada.dc.html": {
+      "x": 800,
+      "y": 0,
+      "w": 720,
+      "h": 480,
+      "title": "2 · ندى",
+      "page": "top10"
+    },
+    "T03-Qamar.dc.html": {
+      "x": 1600,
+      "y": 0,
+      "w": 720,
+      "h": 480,
+      "title": "3 · قمر",
+      "page": "top10"
+    },
+    "T04-Lahoob.dc.html": {
+      "x": 2400,
+      "y": 0,
+      "w": 720,
+      "h": 480,
+      "title": "4 · لهوب",
+      "page": "top10"
+    },
+    "T05-Kawkab.dc.html": {
+      "x": 3200,
+      "y": 0,
+      "w": 720,
+      "h": 480,
+      "title": "5 · كوكب",
+      "page": "top10"
+    },
+    "T06-Yaraa.dc.html": {
+      "x": 0,
+      "y": 600,
+      "w": 720,
+      "h": 480,
+      "title": "6 · يراع",
+      "page": "top10"
+    },
+    "T07-Ghazal.dc.html": {
+      "x": 800,
+      "y": 600,
+      "w": 720,
+      "h": 480,
+      "title": "7 · غزل",
+      "page": "top10"
+    },
+    "T08-Dabdoub.dc.html": {
+      "x": 1600,
+      "y": 600,
+      "w": 720,
+      "h": 480,
+      "title": "8 · دبدوب",
+      "page": "top10"
+    },
+    "T09-Bao.dc.html": {
+      "x": 2400,
+      "y": 600,
+      "w": 720,
+      "h": 480,
+      "title": "9 · باو",
+      "page": "top10"
+    },
+    "T10-Orbi.dc.html": {
+      "x": 3200,
+      "y": 600,
+      "w": 720,
+      "h": 480,
+      "title": "10 · أوربي",
+      "page": "top10"
+    },
+    "S1-Sahar.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1000,
+      "h": 620,
+      "title": "سَحَر (معتمدة)",
+      "page": "sahar"
+    },
+    "S2-SaharModes.dc.html": {
+      "x": 0,
+      "y": 740,
+      "w": 1000,
+      "h": 440,
+      "title": "الحالات",
+      "page": "sahar"
+    },
+    "S3-SaharPalette.dc.html": {
+      "x": 0,
+      "y": 1300,
+      "w": 1000,
+      "h": 300,
+      "title": "الألوان",
+      "page": "sahar"
+    },
+    "D1-Durra.dc.html": {
+      "x": 0,
+      "y": 1900,
+      "w": 1000,
+      "h": 620,
+      "title": "دُرّة",
+      "page": "sahar"
+    },
+    "D2-DurraModes.dc.html": {
+      "x": 0,
+      "y": 2640,
+      "w": 1000,
+      "h": 440,
+      "title": "حالات دُرّة",
+      "page": "sahar"
+    },
+    "R1-Razeen.dc.html": {
+      "x": 0,
+      "y": 3640,
+      "w": 1000,
+      "h": 620,
+      "title": "رَزين",
+      "page": "sahar"
+    },
+    "R2-RazeenModes.dc.html": {
+      "x": 0,
+      "y": 4380,
+      "w": 1000,
+      "h": 440,
+      "title": "حالات رَزين",
+      "page": "sahar"
+    },
+    "E1-SaharExpressions.dc.html": {
+      "x": 1160,
+      "y": 0,
+      "w": 1240,
+      "h": 1600,
+      "title": "تعابير سَحَر",
+      "page": "sahar"
+    },
+    "S4-SaharNew.dc.html": {
+      "x": 2560,
+      "y": 0,
+      "w": 1240,
+      "h": 1800,
+      "title": "سَحَر الجديدة",
+      "page": "sahar"
+    },
+    "M1-SaharMotion.dc.html": {
+      "x": 3960,
+      "y": 0,
+      "w": 1240,
+      "h": 1300,
+      "title": "حركة سَحَر",
+      "page": "sahar"
+    },
+    "E2-SaharExpressions2.dc.html": {
+      "x": 1160,
+      "y": 1800,
+      "w": 1240,
+      "h": 1486,
+      "title": "تعابير سَحَر 2",
+      "page": "sahar"
+    },
+    "E3-SaharExpressions3.dc.html": {
+      "x": 1160,
+      "y": 3486,
+      "w": 1240,
+      "h": 1486,
+      "title": "تعابير سَحَر 3",
+      "page": "sahar"
+    },
+    "E4-SaharExpressions4.dc.html": {
+      "x": 1160,
+      "y": 5172,
+      "w": 1240,
+      "h": 1486,
+      "title": "تعابير سَحَر 4",
+      "page": "sahar"
+    },
+    "M2-SaharMotion2.dc.html": {
+      "x": 3960,
+      "y": 1500,
+      "w": 1240,
+      "h": 1261,
+      "title": "حركة سَحَر 2",
+      "page": "sahar"
+    },
+    "M3-SaharMotion3.dc.html": {
+      "x": 3960,
+      "y": 2961,
+      "w": 1240,
+      "h": 1261,
+      "title": "حركة سَحَر 3",
+      "page": "sahar"
+    },
+    "M4-SaharMotion4.dc.html": {
+      "x": 3960,
+      "y": 4422,
+      "w": 1240,
+      "h": 1261,
+      "title": "حركة سَحَر 4",
+      "page": "sahar"
+    },
+    "R1-SaharMenu.dc.html": {
+      "x": 5360,
+      "y": 0,
+      "w": 1240,
+      "h": 2300,
+      "title": "القائمة الدائرية",
+      "page": "sahar"
+    },
+    "P1-SaharPolish.dc.html": {
+      "x": 6760,
+      "y": 0,
+      "w": 1240,
+      "h": 2060,
+      "title": "اللمسات الأخيرة",
+      "page": "sahar"
+    },
+    "V1-SaharSounds.dc.html": {
+      "x": 8160,
+      "y": 0,
+      "w": 1240,
+      "h": 1960,
+      "title": "صوت سَحَر",
+      "page": "sahar"
+    },
+    "V2-SaharSoundDirections.dc.html": {
+      "x": 8160,
+      "y": 2160,
+      "w": 1240,
+      "h": 960,
+      "title": "اتجاهات الصوت",
+      "page": "sahar"
+    },
+    "L1-SaharLines.dc.html": {
+      "x": 9560,
+      "y": 0,
+      "w": 1240,
+      "h": 4700,
+      "title": "جمل سَحَر",
+      "page": "sahar"
+    },
+    "W1-SaharWatch.dc.html": {
+      "x": 10960,
+      "y": 0,
+      "w": 1240,
+      "h": 1500,
+      "title": "سَحَر بتشوف وبتناقشك",
+      "page": "sahar"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Mochi.dc.html",
+    "Fennec.dc.html",
+    "Fanous.dc.html",
+    "Bot.dc.html",
+    "Pixel.dc.html",
+    "Cloud.dc.html",
+    "Owl.dc.html",
+    "Sprout.dc.html",
+    "Peek.dc.html",
+    "Ghost.dc.html",
+    "Cat.dc.html",
+    "MochiBot.dc.html",
+    "Holo.dc.html",
+    "WingMochi.dc.html",
+    "TV.dc.html",
+    "Bubble.dc.html",
+    "Jelly.dc.html",
+    "Finjan.dc.html",
+    "Snail.dc.html",
+    "Keycap.dc.html",
+    "Origami.dc.html",
+    "T01-Biko.dc.html",
+    "T02-Nada.dc.html",
+    "T03-Qamar.dc.html",
+    "T04-Lahoob.dc.html",
+    "T05-Kawkab.dc.html",
+    "T06-Yaraa.dc.html",
+    "T07-Ghazal.dc.html",
+    "T08-Dabdoub.dc.html",
+    "T09-Bao.dc.html",
+    "T10-Orbi.dc.html",
+    "S1-Sahar.dc.html",
+    "S2-SaharModes.dc.html",
+    "S3-SaharPalette.dc.html",
+    "D1-Durra.dc.html",
+    "D2-DurraModes.dc.html",
+    "R1-Razeen.dc.html",
+    "R2-RazeenModes.dc.html",
+    "E1-SaharExpressions.dc.html",
+    "S4-SaharNew.dc.html",
+    "M1-SaharMotion.dc.html",
+    "E2-SaharExpressions2.dc.html",
+    "E3-SaharExpressions3.dc.html",
+    "E4-SaharExpressions4.dc.html",
+    "M2-SaharMotion2.dc.html",
+    "M3-SaharMotion3.dc.html",
+    "M4-SaharMotion4.dc.html",
+    "R1-SaharMenu.dc.html",
+    "P1-SaharPolish.dc.html",
+    "V1-SaharSounds.dc.html",
+    "V2-SaharSoundDirections.dc.html",
+    "L1-SaharLines.dc.html",
+    "W1-SaharWatch.dc.html"
+  ],
+  "notes": {
+    "title": {
+      "x": 0,
+      "y": -260,
+      "text": "شخصيات مقترحة للرفيق",
+      "kind": "title1",
+      "maxW": 1960,
+      "page": "sketches",
+      "w": 240
+    },
+    "title2": {
+      "x": 0,
+      "y": 1140,
+      "text": "تشكيلة تانية",
+      "kind": "title1",
+      "maxW": 1960,
+      "page": "sketches",
+      "w": 240
+    },
+    "title3": {
+      "x": 0,
+      "y": 2540,
+      "text": "تشكيلة تالتة: مستوحاة من موتشي وبوتي وشبحو، وأفكار جديدة",
+      "kind": "title1",
+      "maxW": 3320,
+      "page": "sketches",
+      "w": 240
+    },
+    "top10title": {
+      "x": 0,
+      "y": -260,
+      "text": "العشرة المميزين",
+      "kind": "title1",
+      "maxW": 3920,
+      "page": "top10",
+      "w": 240
+    },
+    "sahar1": {
+      "x": 0,
+      "y": -260,
+      "text": "الاقتراح الأول: سَحَر",
+      "kind": "title1",
+      "maxW": 1000,
+      "page": "sahar",
+      "w": 240
+    },
+    "durra1": {
+      "x": 0,
+      "y": 1640,
+      "text": "الاقتراح التاني: دُرّة",
+      "kind": "title1",
+      "maxW": 1000,
+      "page": "sahar",
+      "w": 240
+    },
+    "razeen1": {
+      "x": 0,
+      "y": 3380,
+      "text": "الاقتراح التالت: رَزين",
+      "kind": "title1",
+      "maxW": 1000,
+      "page": "sahar",
+      "w": 240
+    },
+    "expr1": {
+      "x": 1160,
+      "y": -260,
+      "text": "المرحلة 1: التعابير (100 حالة، كمّل لتحت)",
+      "kind": "title1",
+      "maxW": 1240,
+      "page": "sahar",
+      "w": 240
+    },
+    "saharNew": {
+      "x": 2560,
+      "y": -260,
+      "text": "سَحَر الجديدة: قمر ونجوم ومزاج وطيران وغموض ونكهة بوتي وباو",
+      "kind": "title1",
+      "maxW": 1240,
+      "page": "sahar",
+      "w": 240
+    },
+    "motion1": {
+      "x": 3960,
+      "y": -260,
+      "text": "المرحلة 2: الحركة (100 حركة، كمّل لتحت)",
+      "kind": "title1",
+      "maxW": 1240,
+      "page": "sahar",
+      "w": 240
+    },
+    "menu1": {
+      "x": 5360,
+      "y": -260,
+      "text": "المرحلة 3: القائمة الدائرية",
+      "kind": "title1",
+      "maxW": 1240,
+      "page": "sahar",
+      "w": 240
+    },
+    "polish1": {
+      "x": 6760,
+      "y": -260,
+      "text": "المرحلة 4: الأيقونة والتاسك بار واللمسات الأخيرة",
+      "kind": "title1",
+      "maxW": 1240,
+      "page": "sahar",
+      "w": 240
+    },
+    "sound1": {
+      "x": 8160,
+      "y": -260,
+      "text": "المرحلة 5: هوية الأصوات",
+      "kind": "title1",
+      "maxW": 1240,
+      "page": "sahar",
+      "w": 240
+    },
+    "lines1": {
+      "x": 9560,
+      "y": -260,
+      "text": "جمل سَحَر: 110 جمل بصوتها",
+      "kind": "title1",
+      "maxW": 1240,
+      "page": "sahar",
+      "w": 240
+    },
+    "watch1": {
+      "x": 10960,
+      "y": -260,
+      "text": "ميزة جديدة: بتشوف شو عم تعمل وبتناقشك",
+      "kind": "title1",
+      "maxW": 1240,
+      "page": "sahar",
+      "w": 240
+    }
+  },
+  "designSystems": [],
+  "attachments": {},
+  "noteOrder": [
+    "title",
+    "title2",
+    "title3",
+    "top10title",
+    "sahar1",
+    "durra1",
+    "razeen1",
+    "expr1",
+    "saharNew",
+    "motion1",
+    "menu1",
+    "polish1",
+    "sound1",
+    "lines1",
+    "watch1"
+  ]
+}
