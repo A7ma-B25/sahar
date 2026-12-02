@@ -290,6 +290,26 @@ internal sealed class InputWindow : IWindowHandler
         return new WindowMove(Hwnd, Native.HWND_TOPMOST, r, Native.SWP_NOACTIVATE);
     }
 
+    private RectI[] _shape = [];
+
+    /// <summary>0.27 live bug 9: the window is only these parts (rounded, relative to its corner); a click anywhere else in
+    /// its rect goes to the window under it. Windows owns the region once it is set.</summary>
+    public void Shape(RectI[] parts, int corner)
+    {
+        if (parts.AsSpan().SequenceEqual(_shape)) return;
+        _shape = parts;
+        nint all = 0;
+        foreach (var p in parts)
+        {
+            int c = Math.Min(corner, Math.Min(p.Width, p.Height));
+            nint one = Native.CreateRoundRectRgn(p.Left, p.Top, p.Right + 1, p.Bottom + 1, c, c);
+            if (all == 0) { all = one; continue; }
+            Native.CombineRgn(all, all, one, Native.RGN_OR);
+            Native.DeleteObject(one);
+        }
+        if (Native.SetWindowRgn(Hwnd, all, 0) == 0 && all != 0) Native.DeleteObject(all);
+    }
+
     public void SetVisible(bool visible) => Native.ShowWindow(Hwnd, visible ? Native.SW_SHOWNOACTIVATE : Native.SW_HIDE);
 
     public nint? OnMessage(nint hwnd, uint msg, nuint wParam, nint lParam)

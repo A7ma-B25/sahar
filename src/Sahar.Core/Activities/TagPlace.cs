@@ -51,6 +51,30 @@ public static class TagPlace
         return new RectF(MathF.Round(x), MathF.Round(y), w, h);
     }
 
+    /// <summary>The centre of the i-th bead on the thread (from her end).</summary>
+    public static Vector2 Bead(Vector2 from, Vector2 to, int i, float dpi)
+    {
+        var d = to - from;
+        float len = d.Length();
+        return len > 0 ? from + d / len * (7 + i * BeadDip) * dpi : from;
+    }
+
+    /// <summary>0.27 live bug 9: where her tag takes his clicks — the tag first, then each bead (at most 3). Never the empty
+    /// space around the thread: a click there belongs to the window under her.</summary>
+    public static IReadOnlyList<RectF> Hit(RectF tag, Vector2 from, Vector2 to, int beads, float dpi)
+    {
+        var hit = new List<RectF> { tag };
+        float half = BeadHalfDip * dpi;
+        for (int i = 0; i < Math.Min(beads, 3); i++)
+        {
+            var c = Bead(from, to, i, dpi);
+            hit.Add(new RectF(c.X - half, c.Y - half, 2 * half, 2 * half));
+        }
+        return hit;
+    }
+
+    private const float BeadHalfDip = 5;
+
     /// <summary>The tag plus its shadow (what the overlay must hold).</summary>
     public static RectF WithShadow(RectF tag, float dpi) =>
         new(tag.X - ShadowSideDip * dpi, tag.Y - ShadowSideDip * dpi, tag.Width + 2 * ShadowSideDip * dpi, tag.Height + (ShadowSideDip + ShadowBelowDip) * dpi);

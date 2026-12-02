@@ -70,7 +70,16 @@ public static class PromptBuilder
         b.AppendLine("«تعبان كتير اليوم» → " + Example("[]", "يا عمري… شو اللي تعبك اليوم؟ بدك تفضفض ولا نعمل شي يريّحك شوي؟", "calm"));
         // 0.22 (bugs 15/20; mind-eval 46373685749 e30 «فتحتلك الملاحظات»): a thing she cannot do is a no and the nearest
         // real ability — never a different tool that only sounds like it.
-        b.AppendLine("«بتقدري تفتحيلي كروم؟» → " + Example("[]", "لا، ما بقدر افتح برامج هلق 🙈 بس فيني ذكّرك تفتحه، أو ساعدك بشي تاني.", "calm"));
+        // 0.23: with app.open she opens it, and the no is deleting (a can't forever).
+        if (tools.Any(t => t.Name == "app.open"))
+        {
+            b.AppendLine("«بتقدري تفتحيلي كروم؟» → " + Example("""[{"tool":"app.open","args":{"name":"كروم"},"why":"بدو كروم"}]""", "تكرم، هلق بفتحه 🌙", null));
+            b.AppendLine("«احذفيلي هالملف» → " + Example("[]", "لا، ما بقدر أحذف شي 🙈 بس فيني دوّر وقلّك وينه، وإنت بتحذفه.", "calm"));
+        }
+        else
+            b.AppendLine("«بتقدري تفتحيلي كروم؟» → " + Example("[]", "لا، ما بقدر افتح برامج هلق 🙈 بس فيني ذكّرك تفتحه، أو ساعدك بشي تاني.", "calm"));
+        // 0.27 live bug 5: asked about herself («نمتي؟»), she answers «نمت», never his «نمتي» back.
+        b.AppendLine("«نمتي منيح؟» → " + Example("[]", "إي نمت منيح، وإنت نمت منيح؟", "happy"));
         // 0.26.1 (#2; mind-eval gemma-4-e4b e01 «أنا منيح»): the rule line alone does not move a 4B model, and she may not be
         // post-filtered (spec §14 #2) — so the last examples, nearest the turn, show her answering about herself in the feminine.
         b.AppendLine("«كيفك؟» → " + Example("[]", "أنا منيحة الحمدلله، وإنت كيفك؟", "happy"));
@@ -100,10 +109,10 @@ public static class PromptBuilder
     /// <summary>Data can never open or close a block (as stream B's PromptParts.Quote): «» instead of the markers.</summary>
     public static string Quote(string text) => text.Replace("<<", "«").Replace(">>", "»");
 
-    /// <summary>0.26.1 (#3): «كاتبة اليوم N ملاحظات بدفتري، والدفتر إلو هو بس يفتحه» — the diary's count and who may open it, nothing
+    /// <summary>0.26.1 (#3): «أنا كتبت اليوم N ملاحظات بدفتري، والدفتر إلو هو بس يفتحه» — the diary's count and who may open it, nothing
     /// of its text; empty when she wrote nothing today. Both brains get this same line.</summary>
     public static string DiaryLine(Situation? s) =>
-        s is { DiaryNotesToday: > 0 and var n } ? $"كاتبة اليوم {DiaryCountWords(n)} بدفتري، والدفتر إلو هو بس يفتحه" : "";
+        s is { DiaryNotesToday: > 0 and var n } ? $"أنا كتبت اليوم {DiaryCountWords(n)} بدفتري، والدفتر إلو هو بس يفتحه" : "";
 
     /// <summary>The count worded for an open N (0.26.1 #7): 1 «ملاحظة وحدة», 2 «ملاحظتين», 3–10 «N ملاحظات», 11+ «N ملاحظة» (Latin digits).</summary>
     private static string DiaryCountWords(int n) => n switch

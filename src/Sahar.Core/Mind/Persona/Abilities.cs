@@ -12,8 +12,8 @@ namespace Sahar.Core.Mind.Persona;
 /// </summary>
 public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
 {
-    /// <summary>0.23: 350 → 520 (her hands joined the list); 0.24: 600 (her eyes).</summary>
-    public const int MaxChars = 600;
+    /// <summary>0.23: 350 → 520 (her hands joined the list); 0.24: 600 (her eyes); 0.27: 680 (research's own line).</summary>
+    public const int MaxChars = 680;
 
     /// <summary>0.24 Mark I-b: her eyes can see (the projector is on this PC and her brain fits it): «شو عالشاشة؟».</summary>
     public bool EyesReady { get; init; }
@@ -38,7 +38,6 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
         ("app.open", "أفتح برامج"), ("web.search", "أبحث بالويب"), ("web.open", "أفتح روابط"), ("file.find", "ألاقي ملفات وأفتحها"),
         ("system.volume", "الصوت"), ("system.brightness", "السطوع"), ("window.switch", "الشبابيك"), ("clipboard.read", "الحافظة"),
         ("note.file", "ملف بمجلدي"), ("system.battery", "البطارية والنت"),
-        (ResearchTool.Name, "بحث موثّق بهيرمز"),   // 0.27 Jarvis: a job she hands over; the result comes later as a card
     ];
 
     private static readonly (string Tool, string Words)[] AskHands =
@@ -81,10 +80,11 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
         string Build(int keepServers)
         {
             var b = new StringBuilder(Open).Append('\n');
-            if (things.Count + play.Count + hands.Count + askHands.Count + media.Count + servers.Count == 0) b.Append("- (ما في أدوات هلق: بس حكي)\n");
+            if (things.Count + play.Count + hands.Count + askHands.Count + media.Count + servers.Count == 0 && !names.Contains(ResearchTool.Name)) b.Append("- (ما في أدوات هلق: بس حكي)\n");
             if (things.Count > 0) b.Append("- ").Append(string.Join("، ", things)).Append('\n');
             if (play.Count > 0) b.Append("- ").Append(string.Join("، ", play)).Append('\n');
             if (hands.Count > 0) b.Append("- ").Append(string.Join("، ", hands)).Append('\n');
+            if (names.Contains(ResearchTool.Name)) b.Append("- بحث موثّق بهيرمز: «ابحثيلي عن …»، والنتيجة بطاقة بعدين\n");   // 0.27 live bug 4
             if (askHands.Count > 0) b.Append("- ").Append(her ? "بإذنها كل مرة: " : "بإذنه كل مرة: ").Append(string.Join("، ", askHands)).Append('\n');
             if (media.Count > 0) b.Append("- ").Append(string.Join("، ", media)).Append(asks ? (her ? " (بعد موافقتها)" : " (بعد موافقته)") : "").Append('\n');
             if (servers.Count > 0 && keepServers > 0)

@@ -97,7 +97,23 @@ public sealed class AbilitiesTests : IDisposable
         Assert.EndsWith(Abilities.Close, b);
         Assert.Contains("ما بقدر هلق", b);
         Assert.Contains("عقلي هلق", b);
-        Assert.Equal(600, Abilities.MaxChars);   // 0.23: her hands joined the list; 0.24: her eyes
+        Assert.Equal(680, Abilities.MaxChars);   // 0.23: her hands joined the list; 0.24: her eyes; 0.27: research's own line
+    }
+
+    /// <summary>0.27 live bug 4: research has its own line, and with everything on (the longest block) nothing is cut.</summary>
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    [InlineData("OpenRouter", false)]
+    [InlineData("OpenRouter", true)]
+    public void Block_Research_HasItsOwnLine_AndNothingIsCut(string? online, bool her)
+    {
+        var tools = new List<ToolSpec>([.. ToolCatalog.All, MediaTools.Image, MediaTools.Voice, ResearchTool.Spec]);
+        var b = Abilities.Block(new Abilities(tools, online) { EyesReady = true, EyesOn = true }, her);
+        Assert.Contains(b.Split('\n'), l => l.StartsWith("- بحث موثّق بهيرمز", StringComparison.Ordinal) && l.Contains("«ابحثيلي عن"));
+        Assert.DoesNotContain("…\n" + Abilities.Close, b);
+        Assert.True(b.Length <= Abilities.MaxChars, b.Length.ToString());
+        Assert.DoesNotContain("هيرمز", Abilities.Block(new Abilities(ToolCatalog.All, online), her));   // not offered: never named
     }
 
     /// <summary>0.23: «شو بقدر هلق» names her hands (what she just does, and what asks him every time); deleting stays a can't.</summary>

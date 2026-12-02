@@ -161,6 +161,37 @@ public class TagPlaceTotalTests
         }
     }
 
+    /// <summary>0.27 live bug 9: only the tag and its beads take his clicks — never the empty space around the thread.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void Hit_IsTheTagAndItsBeads_NotTheSpaceAroundTheThread(int beads)
+    {
+        const float dpi = 1.5f;
+        var body = new RectF(900, 400, 120, 116);
+        var tag = TagPlace.Place(body, Work, new Vector2(180 * dpi, TagPlace.HeightDip * dpi), dpi, out _, TagPlace.Thread(beads, knot: false));
+        var from = new Vector2(body.X + body.Width / 2, body.Bottom - 2 * dpi);
+        var to = new Vector2(tag.X + tag.Width / 2, tag.Y + 5.5f * dpi);
+        var hit = TagPlace.Hit(tag, from, to, beads, dpi);
+        Assert.Equal(1 + beads, hit.Count);
+        Assert.Equal(tag, hit[0]);
+        for (int i = 0; i < beads; i++)   // a click in the middle of each bead lands on it
+        {
+            var c = TagPlace.Bead(from, to, i, dpi);
+            Assert.Contains(hit, r => r.Contains(c.X, c.Y));
+        }
+        // beside the thread, above the tag: his click goes to the window under her
+        Assert.DoesNotContain(hit, r => r.Contains(tag.X + 10, tag.Y - 6 * dpi));
+        Assert.DoesNotContain(hit, r => r.Contains(tag.Right - 10, tag.Y - 6 * dpi));
+        // her own edge keeps her clicks
+        Assert.All(hit, r => Assert.True(r.Y >= body.Bottom, r.ToString()));
+    }
+
+    [Fact]
+    public void Hit_NoLength_IsFinite() =>
+        Assert.All(TagPlace.Hit(new RectF(5, 5, 10, 10), Vector2.One, Vector2.One, 3, 1), r => Assert.True(float.IsFinite(r.X) && float.IsFinite(r.Y)));
+
     [Fact]
     public void Place_NotFiniteInputs_GiveAFiniteTag()
     {

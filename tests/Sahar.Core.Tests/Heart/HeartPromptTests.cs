@@ -50,4 +50,14 @@ public sealed class CannotExampleTests
         Assert.Contains("«بتقدري تفتحيلي كروم؟» → {\"actions\":[]", p);
         Assert.Contains("ما بقدر افتح برامج هلق", p);
     }
+
+    [Fact]
+    public void Prefix_WithAppOpen_OpensTheApp_AndItsNoIsDeleting()   // 0.23: she opens apps; deleting stays a can't
+    {
+        var p = PromptBuilder.Prefix("P", Sahar.Core.Mind.Tools.ToolCatalog.All);
+        Assert.Contains("«بتقدري تفتحيلي كروم؟» → {\"actions\":[{\"tool\":\"app.open\",\"args\":{\"name\":\"كروم\"}", p);
+        Assert.DoesNotContain("ما بقدر افتح برامج", p);
+        Assert.Contains("«احذفيلي هالملف» → {\"actions\":[]", p);
+        Assert.Contains("ما بقدر أحذف شي", p);
+    }
 }

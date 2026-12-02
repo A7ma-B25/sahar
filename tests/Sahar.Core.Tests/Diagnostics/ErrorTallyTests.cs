@@ -45,6 +45,9 @@ public sealed class PageCallLogTests
     [InlineData("mind-status", false)]
     [InlineData("jobs.list", false)]
     [InlineData("hermes.status", false)]
+    [InlineData("mind-online-status", false)]   // 0.27 live bug 7: 40 lines a minute
+    [InlineData("mind-tools-status", false)]
+    [InlineData("mind-online", true)]
     [InlineData("set", true)]
     [InlineData("jobs.stop", true)]
     [InlineData("mind-download", true)]

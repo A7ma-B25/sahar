@@ -38,7 +38,9 @@ public sealed class SheetMovesTests
         Assert.Equal([0f, -12f, -12f, 0f], Of(MotionKind.LeanIn).Rotate!.Select(k => k.V));
         Assert.Equal([0f, 0.2f, 0.4f, 0.85f, 1f], Of(MotionKind.WindowPeek).Toward!.Select(k => k.T));
         Assert.Equal([0f, 0.35f, 0.9f, 1f], Of(MotionKind.WindowFollow).Toward!.Select(k => k.T));
-        Assert.True(Of(MotionKind.WindowTop).Stays);
+        // 0.27 live bug 9: she never stays on a full-screen window's title bar (her window took his clicks there).
+        Assert.False(Of(MotionKind.WindowTop).Stays);
+        Assert.Equal([(0f, 0f), (0.4f, 1f), (0.5f, 1f), (1f, 0f)], Of(MotionKind.WindowTop).Toward!.Select(k => (k.T, k.V)));
         Assert.Equal([0f, -14f, 0f, -14f, 0f, 0f], Of(MotionKind.TapWindow).Rotate!.Select(k => k.V));
         Assert.Equal(1.8f, Of(MotionKind.TapWindow).Cycle);
         var sweep = Of(MotionKind.SweepTaskbar);

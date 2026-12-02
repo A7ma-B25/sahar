@@ -12,6 +12,8 @@ namespace Sahar.Engine.Diagnostics;
 internal static class Perf
 {
     public static readonly PerfCounters Counters = new(DateTimeOffset.Now);
+    /// <summary>0.27 live bug 8: the surface host is a second Sahar.Settings.exe by design; it is counted under its own name.</summary>
+    public static volatile int SurfacesPid;
     private static Thread? _watchdog;
     private static Timer? _writer;
 
@@ -66,11 +68,18 @@ internal static class Perf
             list.Add(new("engine cpu seconds", me.TotalProcessorTime.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)));
         }
         catch (Exception) { }
-        foreach (var name in new[] { "llama-server", "Sahar.Mind", "Sahar.Settings" })
+        int surfaces = SurfacesPid;
+        foreach (var (name, exe, keep) in new (string, string, Func<int, bool>)[]
+                 {
+                     ("llama-server", "llama-server", _ => true), ("Sahar.Mind", "Sahar.Mind", _ => true),
+                     ("Sahar.Settings", "Sahar.Settings", id => id != surfaces), ("Sahar.Settings surfaces", "Sahar.Settings", id => id == surfaces),
+                 })
         {
             try
             {
-                var ps = Process.GetProcessesByName(name);
+                var all = Process.GetProcessesByName(exe);
+                var ps = all.Where(p => keep(p.Id)).ToArray();
+                foreach (var other in all.Except(ps)) other.Dispose();
                 int threads = 0;
                 double cpu = 0;
                 foreach (var p in ps)

@@ -108,7 +108,7 @@ public sealed class SyrianExamplesTests
     public void Prefix_HasSyrianExamples_ThatAreValidDecisions()
     {
         var prefix = PromptBuilder.Prefix("P", ToolCatalog.All);
-        var examples = System.Text.RegularExpressions.Regex.Matches(prefix, @"→ (\{.*\})$", System.Text.RegularExpressions.RegexOptions.Multiline);
+        var examples = System.Text.RegularExpressions.Regex.Matches(prefix, @"→ (\{.*\})\r?$", System.Text.RegularExpressions.RegexOptions.Multiline);
         Assert.True(examples.Count >= 3, $"{examples.Count} examples");
         var registry = Sahar.Core.Mind.MindParts.ToolRegistry(ToolCatalog.All);
         foreach (System.Text.RegularExpressions.Match m in examples)

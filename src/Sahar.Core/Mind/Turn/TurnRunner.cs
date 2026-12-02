@@ -139,6 +139,21 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 return spec.MindSide ? MindReply(io, id, n, call, spec, () => ++mindRuns <= MaxMindRuns, link, ct) : Reply(io, id, n, call, spec.ReadOnly, ct);
             }
 
+            // 0.27 live bugs 1 and 3: plain research and a time/prayer question need no model at all.
+            if (chat && source != "draft" && DirectCalls.Is(line, registry.Announced))
+            {
+                var direct = new List<Outcome>();
+                waitClock.Start();
+                foreach (var c in DirectCalls.Calls(line, registry.Announced))
+                    if (Start(new Decision.Act(c.Tool, c.Args, null)) is { } task) direct.Add(await task);
+                waitClock.Stop();
+                var answer = DirectCalls.Say(line, turn.Situation?.LocalTime ?? Now().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), direct);
+                if (!link) Keep(line, answer);
+                io.Send(new MindMsg { T = "say", Id = id, Text = answer, Final = true });
+                Report();
+                return;
+            }
+
             for (int step = 1; step <= MaxSteps; step++)
             {
                 steps = step;
@@ -408,8 +423,12 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         if (invalid && acted.Count == 0) return ToolTemplates.BadOutput;
         if (acted.Count == 0) return Claims(say) ? ToolTemplates.NothingDone : say;
         if (acted.All(o => o.Ok) && !invalid && !acted.Any(o => o.Fixed)) return say.Length > 0 ? say : ToolTemplates.Join(acted.Select(o => o.Summary));
-        return ToolTemplates.Join(acted.Select(o => o.Summary));
+        // 0.27 live bug 3: his «لا» to one action never erases what a read already found.
+        var read = acted.Any(o => o.Summary == ToolTemplates.AskedNo) ? outcomes.Where(o => o.Read && o.Ok && o.Summary.Length <= ReadMax) : [];
+        return ToolTemplates.Join(read.Concat(acted).Select(o => o.Summary));
     }
+
+    private const int ReadMax = 120;
 
     /// <summary>Does a line claim she did something ("I set…", «شغّلت…»)? Then it needs an outcome behind it.</summary>
     public static bool Claims(string say)

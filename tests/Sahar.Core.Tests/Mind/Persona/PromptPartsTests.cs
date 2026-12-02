@@ -13,7 +13,7 @@ public sealed class PromptPartsTests : IDisposable
     private readonly string _dir = Directory.CreateTempSubdirectory("sahar-diaryline-").FullName;
     private static readonly DateOnly Today = new(2026, 12, 10);
     private const string Secret1 = "زعلان من أخوه سامر", Secret2 = "نهار طويل بالمستشفى";
-    private const string Line2 = "كاتبة اليوم ملاحظتين بدفتري، والدفتر إلو هو بس يفتحه";
+    private const string Line2 = "أنا كتبت اليوم ملاحظتين بدفتري، والدفتر إلو هو بس يفتحه";
 
     public void Dispose()
     {
@@ -56,11 +56,11 @@ public sealed class PromptPartsTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1, "كاتبة اليوم ملاحظة وحدة بدفتري، والدفتر إلو هو بس يفتحه")]
-    [InlineData(2, "كاتبة اليوم ملاحظتين بدفتري، والدفتر إلو هو بس يفتحه")]
-    [InlineData(3, "كاتبة اليوم 3 ملاحظات بدفتري، والدفتر إلو هو بس يفتحه")]
-    [InlineData(10, "كاتبة اليوم 10 ملاحظات بدفتري، والدفتر إلو هو بس يفتحه")]
-    [InlineData(11, "كاتبة اليوم 11 ملاحظة بدفتري، والدفتر إلو هو بس يفتحه")]
+    [InlineData(1, "أنا كتبت اليوم ملاحظة وحدة بدفتري، والدفتر إلو هو بس يفتحه")]
+    [InlineData(2, "أنا كتبت اليوم ملاحظتين بدفتري، والدفتر إلو هو بس يفتحه")]
+    [InlineData(3, "أنا كتبت اليوم 3 ملاحظات بدفتري، والدفتر إلو هو بس يفتحه")]
+    [InlineData(10, "أنا كتبت اليوم 10 ملاحظات بدفتري، والدفتر إلو هو بس يفتحه")]
+    [InlineData(11, "أنا كتبت اليوم 11 ملاحظة بدفتري، والدفتر إلو هو بس يفتحه")]
     public void DiaryCount_WordedForOpenN(int n, string line) => Assert.Equal(line, PromptBuilder.DiaryLine(Sit(n)));
 
     [Fact]

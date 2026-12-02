@@ -206,8 +206,10 @@ internal sealed class MindHost : ITurnIO
             var sw = Stopwatch.StartNew();
             try
             {
+                // 0.27: plain research and a time/prayer question need no model: no «no pictures» line («…كاميرا للصور»), no load.
+                bool direct = source is "chat" or "voice" && DirectCalls.Is(turn.Text, [.. _hello.Tools ?? [], .. _tools.Announced]);
                 // 0.20: a picture or a clip she cannot offer now: she says plainly why (never pretends, never a turn).
-                if (source is "chat" or "voice" && Intents.MediaKind(turn.Text) is { } kind && _tools.Unavailable(kind) is { } why
+                if (!direct && source is "chat" or "voice" && Intents.MediaKind(turn.Text) is { } kind && _tools.Unavailable(kind) is { } why
                     && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is null)   // a distress cue always gets the fixed reply first
                 {
                     MindLog.Write($"turn: media unavailable ({kind})");
@@ -240,7 +242,7 @@ internal sealed class MindHost : ITurnIO
                 }
                 // 0.17 review: the chat window takes long text for the online brain; her small local brain gets its start.
                 if (turn.Text is { Length: > LocalLineMax } longLine) turn = turn with { Text = longLine[..LocalLineMax] };
-                if (!_runtime.Loaded)
+                if (!_runtime.Loaded && !direct)
                 {
                     Send(new MindMsg { T = "state", Id = id, Phase = "loading" });
                     var ready = await _runtime.WarmAsync(cts.Token);

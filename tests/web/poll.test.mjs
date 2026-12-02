@@ -45,6 +45,22 @@ test('poll: at most every 1.5 s, nothing while hidden or minimised, never two at
   stopPoll('models', t);
 });
 
+test('poll: while another window is in front, once in 5 s only (0.27 live bug 7)', async () => {
+  const t = clock();
+  let now = 0; let calls = 0; let front = false;
+  t.Date = { now: () => now };
+  t.document.hasFocus = () => front;
+  startPoll('online', () => { calls++; }, 1500, t);
+  for (now = 1500; now <= 30000; now += 1500) await t.tick();
+  assert.equal(calls, 5);   // 1.5, 7.5, 13.5, 19.5, 25.5 s
+  front = true;
+  calls = 0;
+  now = 31500; await t.tick();
+  now = 33000; await t.tick();
+  assert.equal(calls, 2);   // in front again: every tick
+  stopPoll('online', t);
+});
+
 test('models page: polls through poll.js only, and only if it is still the page', () => {
   const src = readFileSync(new URL('../../src/Sahar.Settings/web/js/pages/models.js', import.meta.url), 'utf8');
   assert.ok(!/setInterval\(/.test(src), 'a raw setInterval in models.js');

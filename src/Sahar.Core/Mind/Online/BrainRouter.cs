@@ -32,6 +32,8 @@ public static class BrainRouter
         if (!r.Consent) return (BrainChoice.Local, "no-consent");
         if (!r.Window) return (BrainChoice.Local, "card");
         if (r.Toggle == "local") return (BrainChoice.Local, "toggle");
+        // 0.27 live bug 3: the time and the next prayer are answered by code (DirectCalls), never by a page or a guess.
+        if (Intents.Clock(r.Line) != default) return (BrainChoice.Local, "clock");
         if (Intents.Action(r.Line)) return (BrainChoice.Local, "action");
         // 0.27 Jarvis (spec §5.1): «ابحثيلي…» is research.start, a decision only her local brain can make.
         if (r.ResearchOffered && Intents.Research(r.Line)) return (BrainChoice.Local, "research");
@@ -49,7 +51,7 @@ public static class BrainRouter
 /// to DO something (her tools: timers, reminders, music, prayer, weather, Quran, notes, games, moves, hush, sleep,
 /// opening things), or to WRITE/EXPLAIN (long words are welcome online)? Action wins over writing. Pure.
 /// </summary>
-public static class Intents
+public static partial class Intents
 {
     // Strong: asking her to DO a thing (her tool verbs, and the objects only a tool makes: a timer, a reminder, a note).
     private static readonly string[] ActionWords = Phrases.FoldAll([
@@ -145,20 +147,105 @@ public static class Intents
 
     // 0.27 Jarvis (spec §1, §5.1): asking her to research something (research.start, handed to Hermes). Fix round 1: only an
     // imperative at the start of the line (after her name), never a line that merely contains the word.
-    private static readonly string[] ResearchStarts = Phrases.FoldAll([
-        "ابحثيلي", "ابحثيلنا", "ابحثي عن", "ابحثي على", "ابحثي ع", "دوريلي", "دوريلنا", "فتشيلي", "فتشيلنا", "شوفيلي عن", "شوفيلي شو",
-        "research",
+    // ResearchOnly says «search» to her and nothing else (0.27 live bug 2: «بدي بحث موثّق…»); the rest may mean another tool,
+    // so they are routed local but the model decides.
+    private static readonly string[] ResearchOnly = Phrases.FoldAll([
+        "ابحثيلي", "ابحثيلنا", "ابحثي عن", "ابحثي على", "ابحثي ع", "بدي بحث", "بدنا بحث", "ممكن بحث",
+        "بدي تبحثيلي", "بدي ياكي تبحثيلي", "ممكن تبحثيلي", "فيكي تبحثيلي", "بتبحثيلي", "تبحثيلي",
+        "سلمي هيرمز", "سلمي لهيرمز", "خلي هيرمز يبحث", "خلي هيرمز يدور", "قولي لهيرمز يبحث",
     ]);
+    private static readonly string[] ResearchStarts =
+    [
+        .. ResearchOnly,
+        .. Phrases.FoldAll(["دوريلي", "دوريلنا", "فتشيلي", "فتشيلنا", "شوفيلي عن", "شوفيلي شو", "اسألي هيرمز",
+            "اعمليلي بحث", "اعملي بحث", "سويلي بحث", "research"]),
+    ];
     private static readonly string[] HerNames = Phrases.FoldAll(["يا سحر", "سحر", "سحوره", "يا سحوره"]);
 
     /// <summary>0.27: does he ask her to research something (a job for Hermes)? Routed to her local decision brain.</summary>
-    public static bool Research(string? line)
+    public static bool Research(string? line) => Rest(line, ResearchStarts) is not null;
+
+    // Not a job for Hermes: the browser he named, his own computer, screen or notes, her memory, a text to write.
+    private static readonly string[] NotResearchWords = Phrases.FoldAll([
+        "متصفح", "بغوغل", "بجوجل", "بقوقل", "بكروم", "على غوغل", "على جوجل", "on google", "in chrome", "browser",
+        "عن ملف", "على ملف", "ملفي", "ملفاتي", "بالملفات", "مجلداتي", "بالمجلد", "بمجلد", "جهازي", "عالجهاز", "بالجهاز", "كمبيوتري",
+        "تنزيلاتي", "بالتنزيلات", "سطح المكتب", "مستنداتي", "بالمستندات", "my files", "my documents",
+        "شاشتي", "عالشاشة", "بالشاشة", "ذاكرتك", "ملاحظاتي", "دفترك", "عندي", "اكتبي*", "اكتبلي*",
+    ]);
+    // A second request in the same line, wherever it stands (any other action word counts only with its «و»: «وشغليلي…»).
+    private static readonly string[] CommandWords = Phrases.FoldAll([
+        "ذكريني*", "ذكرني*", "نبهيني*", "فيقيني*", "صحيني*", "حطيلي*", "افتحيلي*", "شغليلي*", "سمعيني*", "سجليلي*",
+    ]);
+    // Words that name no subject by themselves («ابحثيلي عنه»: only the conversation knows what).
+    private static readonly HashSet<string> NoSubject = [.. Phrases.FoldAll([
+        "عن", "على", "ع", "عنه", "عنو", "عنها", "عنهن", "عليه", "عليها", "هاد", "هاي", "هيدا", "هدول", "هيك", "شي", "فيه", "موثق", "بهيرمز", "هيرمز",
+        "هلق", "بالنت", "لو", "سمحتي", "بالله", "انه", "انو",
+    ])];
+
+    /// <summary>0.27 live bug 1: a research request with a subject and nothing else, so code starts it with his words (no model
+    /// picks the tool); <paramref name="minutes"/> his own limit («ابحثيلي 20 دقيقة عن…»). Whatever may mean something else, or
+    /// something of his own, stays with the model: nothing of his leaves the laptop by a guess.</summary>
+    public static bool PlainResearch(string? line, IReadOnlyList<string> toolWords, out int? minutes)
+    {
+        minutes = null;
+        if (Rest(line, ResearchOnly) is not { } rest || Names(line, toolWords)) return false;
+        if (Minutes().Match(rest) is { Success: true } m)
+        {
+            minutes = int.Parse(m.Groups[1].ValueSpan, System.Globalization.CultureInfo.InvariantCulture);
+            rest = rest[m.Length..];
+        }
+        var f = Phrases.Fold(line);
+        var words = rest.Split(Breaks, StringSplitOptions.RemoveEmptyEntries);
+        return words.Any(w => !NoSubject.Contains(w)) && !Phrases.Any(f, NotResearchWords) && !Phrases.Any(f, CommandWords)
+            && !words.Any(w => w[0] == 'و' && Phrases.Any(w[1..], ActionWords));
+    }
+
+    private static readonly char[] Breaks = [' ', '?', '؟', '!', '.', '،', ','];
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*(?:لمده\s+)?([0-9]{1,3})\s+(?:دقيقه|دقايق|دقائق)(?!\w)")]
+    private static partial System.Text.RegularExpressions.Regex Minutes();
+
+    private static readonly HashSet<string> ClockAsk = [.. Phrases.FoldAll(["قديش", "أديش", "أديه", "قديه", "شقد", "كم", "شو"])];
+    private static readonly HashSet<string> WhenAsk = [.. Phrases.FoldAll(["إيمتى", "إيمتا", "إيمت", "امتى", "امتا", "متى"])];
+    private static readonly HashSet<string> TimeNouns = [.. Phrases.FoldAll(["الساعة", "الوقت"])];
+    private static readonly HashSet<string> PrayerNouns = [.. Phrases.FoldAll(["الصلاة", "للصلاة", "الأذان", "للأذان"])];
+    private static readonly HashSet<string> ClockFill = [.. Phrases.FoldAll([
+        "سحر", "سحورة", "يا", "هلق", "هلأ", "الآن", "صار", "صارت", "على", "لل", "قوليلي", "قليلي",
+        "خبريني", "احكيلي", "بالله", "لو", "سمحتي",
+    ])];
+
+    private static readonly HashSet<string> LeftWords = [.. Phrases.FoldAll(["باقي", "بقي", "ضل"])];
+    private static readonly HashSet<string> NextWords = [.. Phrases.FoldAll(["الجاية", "الجاي", "القادمة", "وقت"])];
+
+    /// <summary>0.27 live bug 3: a line that asks only for the time and/or the next prayer (every word is one of these).</summary>
+    public static (bool Time, bool Prayer) Clock(string? line)
+    {
+        bool ask = false, when = false, time = false, prayer = false, left = false, next = false;
+        foreach (var w in Phrases.Fold(line).Split(Breaks, StringSplitOptions.RemoveEmptyEntries))
+        {
+            bool Is(HashSet<string> set) => set.Contains(w) || (w[0] == 'و' && set.Contains(w[1..]));
+            if (Is(ClockAsk)) ask = true;
+            else if (Is(WhenAsk)) when = true;
+            else if (Is(TimeNouns)) time = true;
+            else if (Is(PrayerNouns)) prayer = true;
+            else if (Is(LeftWords)) left = true;
+            else if (Is(NextWords)) next = true;
+            else if (!Is(ClockFill)) return default;
+        }
+        if (left && !prayer) return default;   // «قديش ضل الوقت؟» is his timer, not the clock
+        return (time && ask, prayer && (when || (ask && (left || next))));
+    }
+
+    /// <summary>What follows the start of his line (after her name); null when it starts with none of them.</summary>
+    private static string? Rest(string? line, string[] starts)
     {
         var f = Phrases.Fold(line).TrimStart(' ', '،', ',', '!', '.');
         foreach (var n in HerNames.OrderByDescending(n => n.Length))
             if (f.StartsWith(n + " ", StringComparison.Ordinal) || f.StartsWith(n + "،", StringComparison.Ordinal) || f.StartsWith(n + ",", StringComparison.Ordinal))
             { f = f[n.Length..].TrimStart(' ', '،', ',', '!', '.'); break; }
-        return ResearchStarts.Any(p => f.StartsWith(p, StringComparison.Ordinal) && (f.Length == p.Length || !char.IsLetterOrDigit(f[p.Length])));
+        foreach (var p in starts.OrderByDescending(p => p.Length))
+            if (f.StartsWith(p, StringComparison.Ordinal) && (f.Length == p.Length || !char.IsLetterOrDigit(f[p.Length]))) return f[p.Length..];
+        return null;
     }
 
     public static bool Action(string? line)

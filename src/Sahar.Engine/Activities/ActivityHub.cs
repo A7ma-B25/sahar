@@ -284,13 +284,12 @@ internal sealed class ActivityHub : IDisposable
 
     private void MoveInput()
     {
-        var t = _geometry.Tag;
         float dpi = _sahar.DpiScale;
-        // The tag and its beads (from 4 DIP below her, so her own edge keeps her clicks).
-        var a = _geometry.From + Vector2.Normalize(_geometry.To - _geometry.From) * 4 * dpi;
-        float l = MathF.Min(t.X, a.X - 5 * dpi), r = MathF.Max(t.Right, a.X + 5 * dpi);
-        float top = MathF.Min(t.Y, a.Y), bottom = MathF.Max(t.Bottom, a.Y);
-        Win.Apply(_input.MoveTo(new RectI((int)MathF.Floor(l), (int)MathF.Floor(top), (int)MathF.Ceiling(r), (int)MathF.Ceiling(bottom))));
+        var hit = TagPlace.Hit(_geometry.Tag, new Vector2(MathF.Round(_geometry.From.X), MathF.Round(_geometry.From.Y)), _geometry.To, _view?.Beads.Count ?? 0, dpi)
+            .Select(h => new RectI((int)MathF.Floor(h.X), (int)MathF.Floor(h.Y), (int)MathF.Ceiling(h.Right), (int)MathF.Ceiling(h.Bottom))).ToList();
+        var box = new RectI(hit.Min(h => h.Left), hit.Min(h => h.Top), hit.Max(h => h.Right), hit.Max(h => h.Bottom));
+        Win.Apply(_input.MoveTo(box));
+        _input.Shape([.. hit.Select(h => new RectI(h.Left - box.Left, h.Top - box.Top, h.Right - box.Left, h.Bottom - box.Top))], (int)(2 * TagPlace.Radius * dpi));
     }
 
     private nint? OnTagMessage(nint hwnd, uint msg, nuint wParam, nint lParam)
@@ -319,7 +318,7 @@ internal sealed class ActivityHub : IDisposable
         float dpi = _sahar.DpiScale;
         for (int i = 0; i < _view.Beads.Count; i++)
         {
-            var b = _geometry.From + Vector2.Normalize(_geometry.To - _geometry.From) * (7 + i * 9) * dpi;
+            var b = TagPlace.Bead(_geometry.From, _geometry.To, i, dpi);
             if (Vector2.Distance(b, p) <= 6 * dpi) { PickBead(i); return; }
         }
         if (_geometry.Tag.Contains(p.X, p.Y)) OpenCard();

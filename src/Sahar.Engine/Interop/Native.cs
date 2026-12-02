@@ -430,6 +430,14 @@ internal static unsafe partial class Native
     [LibraryImport("gdi32.dll")]
     public static partial nint CreateRoundRectRgn(int left, int top, int right, int bottom, int w, int h);
 
+    [LibraryImport("kernel32.dll")]
+    public static partial int GetNamedPipeServerProcessId(nint pipe, uint* pid);
+
+    public const int RGN_OR = 2;
+
+    [LibraryImport("gdi32.dll")]
+    public static partial int CombineRgn(nint dst, nint a, nint b, int mode);
+
     [LibraryImport("user32.dll")]
     public static partial int SetWindowRgn(nint hwnd, nint rgn, int redraw);
 

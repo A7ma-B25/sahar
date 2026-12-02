@@ -209,6 +209,7 @@ internal sealed class SurfaceClient : IDisposable
                 _pipe = pipe;
                 _writer = new StreamWriter(pipe, Utf8) { NewLine = "\n", AutoFlush = true };
                 connected = true;
+                Sahar.Engine.Diagnostics.Perf.SurfacesPid = ServerPid(pipe);
                 Log.Write("surface: host connected");
                 _ = Task.Run(() => Read(pipe));
                 List<SurfaceMsg> waiting;
@@ -222,6 +223,13 @@ internal sealed class SurfaceClient : IDisposable
             lock (_waiting) _connecting = false;
             if (!connected && !_stop.IsCancellationRequested) FailWaiting();
         }
+    }
+
+    /// <summary>The surface host's process (ours, or one left from her last run).</summary>
+    private static unsafe int ServerPid(NamedPipeClientStream pipe)
+    {
+        uint pid = 0;
+        return Native.GetNamedPipeServerProcessId(pipe.SafePipeHandle.DangerousGetHandle(), &pid) != 0 ? (int)pid : 0;
     }
 
     private async Task Read(NamedPipeClientStream pipe)

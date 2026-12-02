@@ -51,8 +51,9 @@ public static class SheetMoves
         // #51 انسكرت نافذة (mini 60): to where the window was at 0.2–0.4, a look until 0.85, back by 1 (5 s).
         new(MotionKind.WindowPeek, 51, "انسكرت نافذة", 5f, 1, Eyes: E.Look, Mouth: M.O)
         { Toward = [K(0, 0), K(0.2f, 0), K(0.4f, 1), K(0.85f, 1), K(1, 0)] },
-        // #52 نافذة تكبّرت (mini 50): up to the title bar by 0.4 of 4 s, and she stays there.
-        new(MotionKind.WindowTop, 52, "نافذة تكبّرت", 4f, 1, Eyes: E.Happy, Mouth: M.Smile) { Toward = [K(0, 0), K(0.4f, 1), K(1, 1)], Stays = true },
+        // #52 نافذة تكبّرت (mini 50): up to the title bar by 0.4 of 4 s. 0.27 live bug 9: back by 1 (she stayed there before,
+        // and her window took his clicks on the app's title bar).
+        new(MotionKind.WindowTop, 52, "نافذة تكبّرت", 4f, 1, Eyes: E.Happy, Mouth: M.Smile) { Toward = [K(0, 0), K(0.4f, 1), K(0.5f, 1), K(1, 0)] },
         // #53 نافذة تصغّرت (mini 50): after it down to the bar by 0.35, wait until 0.9, back by 1 (4 s).
         new(MotionKind.WindowFollow, 53, "نافذة تصغّرت", 4f, 1, Eyes: E.Wide, Mouth: M.O) { Toward = [K(0, 0), K(0.35f, 1), K(0.9f, 1), K(1, 0)] },
         // #57 بتدق على النافذة (mini 56): rotate 0;−14;0;−14;0;0 at 0;.1;.2;.3;.4;1 of 1.8 s toward the window; two taps
