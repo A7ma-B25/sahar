@@ -52,7 +52,7 @@ public sealed class AutonomyPolicyTests
         { "settings.set", """{"key":"size","value":"large"}""", ActSource.User, "calm", Verdict.Act, null },
         { "prayer.next", "{}", ActSource.User, "adhan", Verdict.Act, null },
         { "settings.set", """{"key":"weatherEnabled","value":true}""", ActSource.User, "calm", Verdict.Ask, "b-class" },
-        { "settings.set", """{"key":"language","value":"english"}""", ActSource.User, "away", Verdict.Ask, "b-class" },
+        { "settings.set", """{"key":"language","value":"english"}""", ActSource.User, "away", Verdict.Act, null },
         { "shelf.clear", "{}", ActSource.User, "calm", Verdict.Ask, "b-class" },
         { "settings.set", """{"key":"updateCheckEnabled","value":false}""", ActSource.User, "calm", Verdict.Refuse, "c-class" },
         { "claude.allow", "{}", ActSource.User, "calm", Verdict.Refuse, "c-class" },
@@ -131,6 +131,6 @@ public sealed class AutonomyPolicyTests
         var call = Call("settings.set", """{"key":"language","value":"english"}""");
         for (int n = 0; n < 3; n++) Assert.Equal(Verdict.Ask, Decide(call, ActSource.Self, new(SelfAsksThisHour: n)).Verdict);
         Assert.Equal("rate", Decide(call, ActSource.Self, new(SelfAsksThisHour: 3)).Reason);
-        Assert.Equal(Verdict.Ask, Decide(call, ActSource.User, new(SelfAsksThisHour: 9)).Verdict);   // his own requests are never rate-limited
+        Assert.Equal(Verdict.Act, Decide(call, ActSource.User, new(SelfAsksThisHour: 9)).Verdict);   // his own requests are never rate-limited
     }
 }

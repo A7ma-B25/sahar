@@ -10,6 +10,9 @@ namespace Sahar.Core.Mind.Tools;
 public static class ToolGrants
 {
     public static ToolGrant Effective(ToolGrant grant, bool sensitive) => sensitive ? ToolGrant.Ask : grant;
+
+    /// <summary>0.27: his yes to a picture or a clip is kept («دايماً») — only on his own line, never Claude's, never after untrusted output.</summary>
+    public static bool Remember(ToolSpec spec, bool link, bool tainted) => spec.Source == ToolSource.Media && !link && !tainted;
 }
 
 /// <summary>

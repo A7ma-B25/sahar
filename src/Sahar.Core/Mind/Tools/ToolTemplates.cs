@@ -54,6 +54,7 @@ public static class ToolTemplates
     {
         if (spec.Name == MediaTools.Image.Name) return "برسملك ياها؟ رح ابعت وصف الصورة لخدمة Pollinations.";
         if (spec.Name == MediaTools.Voice.Name) return "بعملّك الملف الصوتي؟ رح ابعت الكلام لخدمة Groq.";
+        if (spec.Name == ResearchTool.Name) return $"ببعت هالبحث لهيرمز؟ (حوالي {Num(Sahar.Core.Jobs.JobBudget.Reserve)} طلب من حصة اليوم، والنتيجة بتوصل لمحادثتك)";
         var (server, tool) = McpParts(spec.Name);
         return $"بشغّل {Iso(tool)} من {Iso(server)}؟" + (spec.Sensitive ? " (هالأداة حساسة، بسألك كل مرة)" : "");
     }
@@ -63,6 +64,9 @@ public static class ToolTemplates
     public static string Ask(ToolSpec spec, ToolCall call)
     {
         var q = Ask(spec);
+        if (spec.Name == ResearchTool.Name)
+            return call.Args.ValueKind == JsonValueKind.Object && call.Args.TryGetProperty("question", out var r) && r.ValueKind == JsonValueKind.String
+                ? q + "\n«" + Clip(ToolOutput.Sanitize(r.GetString()!).Replace('\n', ' ').Replace('\t', ' ').Trim(), AskValueMax) + "»" : q;
         if (!spec.MindSide || call.Args.ValueKind != JsonValueKind.Object) return q;
         var lines = new List<string>();
         foreach (var p in call.Args.EnumerateObject())
@@ -78,6 +82,9 @@ public static class ToolTemplates
     }
 
     public const int AskValueMax = 120, AskLines = 4;
+
+    /// <summary>0.27: under a picture's or a clip's question on his own line: his yes is remembered (he changes it in «الأدوات»).</summary>
+    public const string AskOnce = "إذا قلت إي ما بسألك كمان مرة (بتغيّرها من «الأدوات»).";
 
     /// <summary>0.20: one «key: value» line that reads left to right in her RTL card whatever the value's language: the
     /// line is LRI…PDI and the value FSI…PDI inside it (his test showed «اهلين يا صديقي :text»).</summary>
@@ -309,6 +316,17 @@ public static class ToolTemplates
             "sleep.hide" => "بغيب شوي؟",
             "quran.open" => "بفتحلك القرآن؟",
             "note.open" => "بفتحلك الملاحظات؟",
+            "prayer.next" => "بشوف إيمتى الصلاة الجاية؟",
+            "music.now" => "بشوف شو عم يشتغل هلق؟",
+            "weather.now" => "بشوف الطقس؟",
+            "claude.status" => "بشوف حالة Claude Code؟",
+            "app.list" => "بشوف شو البرامج المفتوحة؟",
+            "file.find" => $"بدوّر على ملف {Iso(Clip(S("name") ?? "", 60))}؟",
+            "clipboard.read" => "بقرا يلي منسوخ بالحافظة؟",
+            "system.battery" => "بشوف البطارية؟",
+            "system.network" => "بشوف إذا النت شغّال؟",
+            "web.search" => $"ببحث بالمتصفح؟\n«{Clip(ToolOutput.Sanitize(S("query") ?? "").Replace('\n', ' '), 120)}»",
+            "app.open" => $"بفتحلك {Iso(S("name") ?? "")}؟",
             _ => $"بعمل هيك؟ ({line})",
         };
     }

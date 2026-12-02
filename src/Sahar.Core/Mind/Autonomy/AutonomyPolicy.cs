@@ -37,7 +37,7 @@ public sealed class AutonomyPolicy : IAutonomyPolicy
         if (source == ActSource.User && ctx.Tainted) return new(Verdict.Ask, "tainted");
 
         if (source == ActSource.User)
-            return cls == ActionClass.B ? new(Verdict.Ask, "b-class") : new(Verdict.Act);
+            return cls == ActionClass.B && !HisSetting(call) ? new(Verdict.Ask, "b-class") : new(Verdict.Act);
 
         // 0.23: her hands work for his lines only (she never opens, types, moves, locks or reads his files and clipboard
         // on her own); the battery and the network are facts she may look at.
@@ -68,6 +68,21 @@ public sealed class AutonomyPolicy : IAutonomyPolicy
 
     private static string? Op(ToolCall call) =>
         call.Args.ValueKind == JsonValueKind.Object && call.Args.TryGetProperty("op", out var op) && op.ValueKind == JsonValueKind.String ? op.GetString() : null;
+
+    /// <summary>0.27: a setting he asked for in his own words is done at once (he can turn it back in one word); only opening
+    /// up (the weather's network, reading his window titles) still asks.</summary>
+    private static bool HisSetting(ToolCall call)
+    {
+        if (call.Tool != "settings.set" || call.Args.ValueKind != JsonValueKind.Object || !call.Args.TryGetProperty("key", out var k) || k.ValueKind != JsonValueKind.String) return false;
+        if (k.GetString() is "userName" or "userGender") return false;   // who he is: «أنا تعبان» is not a new name
+        if (k.GetString() is not ("weatherEnabled" or "awarenessEnabled")) return true;
+        return call.Args.TryGetProperty("value", out var v)
+            && (v.ValueKind == JsonValueKind.False || (v.ValueKind == JsonValueKind.String && v.GetString() == "false"));
+    }
+
+    /// <summary>His running timer: replacing it loses it, so she asks; stopping it asks only when it is not his own line.</summary>
+    public static bool AsksOverHisTimer(string tool, ActSource source) =>
+        tool == "timer.start" || (tool == "timer.cancel" && source != ActSource.User);
 
     private static bool IsActivity(ToolCall call) =>
         call.Tool == "settings.set" && call.Args.ValueKind == JsonValueKind.Object && call.Args.TryGetProperty("key", out var k)

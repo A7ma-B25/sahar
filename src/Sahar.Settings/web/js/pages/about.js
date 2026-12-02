@@ -1,6 +1,7 @@
 // عن سحر (owner ruling 2026-11-13; mockup PSettingsAbout): who she is, her version, and who helped her.
 import { h, title, sub, section, group } from '../controls.js';
 import { mount } from '../sahar-preview.js';
+import { netLine } from '../net-use.js';
 import '../strings/mind-runtime.js';
 import '../strings/diag-capture.js';
 
@@ -34,7 +35,7 @@ export async function render({ S, tx, ask, reduced }) {
   face = await mount(stage, { size: 96, reduced });
   return [
     title(tx('aboutTitle')),
-    sub(tx('aboutSub')),
+    sub(netLine(S.value, tx, 'aboutSub', 'privacySubNet', S.caps)),
     group(id),
     section(tx('groupSupport')),
     group(send),

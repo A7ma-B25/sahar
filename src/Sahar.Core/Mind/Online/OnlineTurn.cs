@@ -104,6 +104,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                 {
                     words.Append(chunk);
                     if (first < 0) { first = (int)sw.ElapsedMilliseconds; if (!firstWord) { firstWord = true; cap.CancelAfter(Timeout.InfiniteTimeSpan); } }
+                    if (MaybeHandoff(words.ToString())) return;   // 0.27: the marker is never shown, not even its start
                     long nowMs = sw.ElapsedMilliseconds;
                     if (lastSent >= 0 && nowMs - lastSent < PartialEvery.TotalMilliseconds) return;
                     lastSent = nowMs;
@@ -116,6 +117,12 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                     if (p.Quota == QuotaKind.Headers) state.Seen(p.Id, reply.Rate);
                     var said = reply.Text.Trim();
                     if (said.Length == 0) { last = OnlineErrors.BadOutput; Log?.Invoke($"{p.Id} {last}"); break; }
+                    if (said.Contains(OnlinePrompt.Handoff, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // 0.27: he asked for something her hands do: her local brain takes his line now (he never repeats it).
+                        Wipe();
+                        return new(false, p.Id, "handoff", TakeRestLine(restReason), 0, (int)sw.ElapsedMilliseconds, 0);
+                    }
                     var guarded = Guard(said, english);
                     // 0.26.1: the rest's line goes BEFORE the final say (the engine drops a note after its turn ended).
                     if (TakeRestLine(restReason) is { } told) io.Send(new MindMsg { T = "say", Id = id, Text = told, Final = false, Kind = "note", Brain = "local" });
@@ -183,6 +190,16 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
             io.Send(new MindMsg { T = "partial", Id = id, Text = "", Brain = "online" });   // a half answer never stays
             spoke = false;
         }
+    }
+
+    /// <summary>Do her words so far hold the handoff marker, or end in what may become it?</summary>
+    private static bool MaybeHandoff(string words)
+    {
+        const string m = OnlinePrompt.Handoff;
+        if (words.Contains(m, StringComparison.OrdinalIgnoreCase)) return true;
+        for (int n = Math.Min(m.Length - 1, words.Length); n > 0; n--)
+            if (words.EndsWith(m[..n], StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
     }
 
     /// <summary>Which told-once reason (if any) a failure calls for: 403 names Groq (the only blocked one he has met); a

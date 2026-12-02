@@ -231,7 +231,7 @@ public sealed class DirectCallsTests
     public void OnlineRules_NeverPromiseWhatTheyCannotDo()
     {
         Assert.Contains("ولا توعديه بشي رح تعمليه بعدين", OnlinePrompt.Rules);
-        Assert.Contains("«ابحثيلي عن", OnlinePrompt.Rules);
+        Assert.Contains("[[do]]", OnlinePrompt.Rules);   // it hands the request over instead of telling him how to write it
     }
 
     /// <summary>Live bugs 5 and 6: «كتبتي؟» is answered «كتبت», and who «أنا»/«إنت» are, by example in both prompts.</summary>

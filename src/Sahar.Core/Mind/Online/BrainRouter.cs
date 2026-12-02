@@ -61,8 +61,15 @@ public static partial class Intents
         "اسكتي", "اسكت", "نامي", "اختفي", "تخبي*", "علي الصوت", "وطي الصوت",
         "شغلي*", "شغليلي*", "وقفي*", "وقفيلي*", "طفي*", "طفيلي*", "سكري*", "سكريلي*", "افتحي*", "افتحيلي*", "حطيلي*", "حطلي*",
         "كمليلي", "رجعيلي", "الغي*", "امسحي*", "انسخي*",
+        // 0.27: asked another way («ممكن تفتحيلي…», «فيكي تشغليلي…»): still a request for her hands.
+        "تفتحي*", "تشغلي*", "تسكري*", "تحطيلي*", "تحطلي", "تذكريني*", "تنبهيني*", "تفيقيني*", "تصحيني*", "تطفي*", "توقفي*",
+        "تسجلي*", "تحفظي*", "تقفلي*", "تنيمي الجهاز", "تعلي", "تعليلي*", "توطي", "توطيلي*", "تصغريلي*", "تكبريلي*", "تلاقيلي*",
+        "فتحيلي*", "اقفلي*", "قفلي", "قفليلي*", "صغريلي*", "كبريلي*", "وطيلي*", "عليلي*", "فوتي على", "فوتي ع", "لاقيلي*", "لقيلي*",
+        "دوريلي على ملف*", "دوريلي ع ملف*", "علي السطوع", "وطي السطوع",
         "timer", "remind*", "alarm", "take a note", "save a note", "let's play", "play with me", "play some", "dance", "hush",
         "be quiet", "go to sleep", "open the", "open my", "turn on", "turn off", "set a", "volume", "next song",
+        "can you open", "could you open", "please open", "can you close", "could you close", "please close",
+        "lock my", "find my file",
     ]);
 
     // Weak: a topic her tools also cover (the weather, music, prayer, the Quran…): an action unless he asks her to write

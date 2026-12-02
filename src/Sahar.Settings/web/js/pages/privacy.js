@@ -82,7 +82,7 @@ export function render({ S, tx, set, ask, reload }) {
   capture.id = 'sw-capture';
   return [
     title(tx('pagePrivacy')),
-    sub(netLine(S.value, tx, 'privacySubLocal', 'privacySubNet')),   // 0.25 bug 21: truthful for his settings
+    sub(netLine(S.value, tx, 'privacySubLocal', 'privacySubNet', S.caps)),   // 0.25 bug 21: truthful for his settings
     section(tx('groupClip')),
     group(clip),
     section(tx('groupNet')),

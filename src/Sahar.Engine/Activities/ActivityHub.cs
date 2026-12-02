@@ -272,13 +272,7 @@ internal sealed class ActivityHub : IDisposable
         float w = MathF.Ceiling(ActivityPainter.TagWidth(InCall() ? ActivityText.ForCall(v.Front) : v.Front) * dpi);
         float thread = TagPlace.Thread(v.Beads.Count, v.Knot);
         var tag = TagPlace.Place(body, work, new Vector2(w, MathF.Ceiling(TagPlace.HeightDip * dpi)), dpi, out var side, thread);
-        var to = new Vector2(tag.X + tag.Width / 2, tag.Y + 5.5f * dpi);
-        var from = side switch
-        {
-            TagSide.Below => new Vector2(MathF.Round(body.X + body.Width / 2), body.Bottom - 2 * dpi),
-            TagSide.Right => new Vector2(body.Right - 4 * dpi, body.Y + body.Height * 0.62f),
-            _ => new Vector2(body.X + 4 * dpi, body.Y + body.Height * 0.62f),
-        };
+        var (from, to) = TagPlace.Ends(body, tag, side, dpi);
         return new TagGeometry(tag, from, to, side);
     }
 

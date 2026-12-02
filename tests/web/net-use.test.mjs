@@ -32,6 +32,37 @@ test('bug 21: an online brain, Groq, online vision — named, never «بلا ن�
   assert.deepEqual(onlineParts({ mindOnlineKeys: ['openrouter'], mindOnlineConsent: true }), ['brain']);
 });
 
+test('0.27: research by Hermes is named once Hermes is set up, on and not local-only', () => {
+  const caps = { pages: ['jobs'] };
+  assert.deepEqual(onlineParts({ hermesEnabled: true }, caps), ['research']);
+  assert.deepEqual(onlineParts({}, caps), ['research']);   // on by default
+  assert.deepEqual(onlineParts({ hermesEnabled: false }, caps), []);
+  assert.deepEqual(onlineParts({ hermesEnabled: true }, { pages: [] }), []);
+  assert.deepEqual(onlineParts({ hermesEnabled: true }), []);
+  assert.deepEqual(onlineParts({ hermesEnabled: true, mindLocalOnly: true }, caps), []);
+  assert.match(netLine({}, tx, 'privacySubLocal', 'privacySubNet', caps), /البحث مع هيرمز/);
+});
+
+test('0.27: «عن سحر» never says everything runs here while something goes online', () => {
+  const src = readFileSync(new URL('../../src/Sahar.Settings/web/js/pages/about.js', import.meta.url), 'utf8');
+  assert.match(src, /netLine\(S\.value, tx, 'aboutSub', 'privacySubNet', S\.caps\)/);
+  for (const f of ['brain.js', 'privacy.js']) assert.match(readFileSync(new URL(`../../src/Sahar.Settings/web/js/pages/${f}`, import.meta.url), 'utf8'), /netLine\([^;]*caps\)/, f);
+});
+
+test('0.27: every sidebar entry fits the window\'s own height (680 DIP, 641 inside)', async () => {
+  const { pages } = await import('../../src/Sahar.Settings/web/js/pages/registry.js');
+  const css = readFileSync(new URL('../../src/Sahar.Settings/web/css/app.css', import.meta.url), 'utf8');
+  const tight = css.slice(css.indexOf('@media (max-height: 760px)'));
+  const px = (re) => Number(tight.match(re)[1]);
+  const item = px(/\.nav-item \{ block-size: (\d+)px/), gap = px(/\.nav-group \{ gap: (\d+)px/), group = px(/\.nav-group \{[^}]*margin-block-end: (\d+)px/);
+  const pad = px(/\.nav \{ padding-block: (\d+)px/), brand = px(/\.brand \{ padding-block-end: (\d+)px/), about = px(/\.nav-about \{ block-size: (\d+)px/);
+  const shown = pages.filter((p) => p.available && p.group < 5);
+  const groups = [1, 2, 3, 4].map((g) => shown.filter((p) => p.group === g).length);
+  const total = 2 * pad + 4 + 30 + brand + shown.length * item + groups.reduce((s, n) => s + (n - 1) * gap + group, 0) + about;
+  assert.ok(total <= 641, `${total} px`);
+  assert.ok(item >= 24 && about >= 24, 'a target is never under 24 px');
+});
+
 test('bug 21: both pages use it; the old absolute lines are gone; English too', () => {
   for (const f of ['brain.js', 'privacy.js']) {
     const src = readFileSync(new URL(`../../src/Sahar.Settings/web/js/pages/${f}`, import.meta.url), 'utf8');

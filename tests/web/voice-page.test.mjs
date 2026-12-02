@@ -14,7 +14,12 @@ test('voice: every word in both languages, none empty; her ear\'s phases all nam
   assert.equal(strings.ar.voiceClear, 'امسح التسجيلات');
   assert.equal(strings.ar.voiceEar_listening, 'عم اسمع');
   assert.match(strings.ar.voiceClearSure, /بيروح الصوت بس/);   // the learning stays
-  assert.match(strings.ar.voiceKeptHint, /ما بيطلع أونلاين أبداً/);
+  // 0.27: the truth — his words go to Groq to become text (with its key), the kept recording never leaves.
+  assert.doesNotMatch(strings.ar.voiceKeptHint, /ما بيطلع أونلاين أبداً/);
+  assert.match(strings.ar.voiceKeptHint, /Groq/);
+  assert.match(strings.ar.voiceKeptHint, /التسجيل نفسه بيضل مشفّر عجهازك/);
+  assert.match(strings.en.voiceKeptHint, /Groq/);
+  assert.doesNotMatch(strings.en.voiceKeptHint, /never goes online/);
 });
 
 test('voice: the section uses textContent only and its bridge requests and settings keys', () => {

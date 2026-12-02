@@ -42,7 +42,8 @@ public static class TagPlace
         {
             bool right = work.Right - body.Right >= body.X - work.X;
             side = right ? TagSide.Right : TagSide.Left;
-            x = right ? body.Right + SideGapDip * dpi : body.X - SideGapDip * dpi - w;
+            float gap = (SideGapDip + MathF.Max(0, threadDip - ThreadDip)) * dpi;   // 0.27: room for the beads, as below her
+            x = right ? body.Right + gap : body.X - gap - w;
             y = MathF.Max(cy - h / 2, body.Y);
         }
         float xHi = MathF.Max(work.X, work.Right - w), yHi = MathF.Max(work.Y, work.Bottom - h);
@@ -50,6 +51,15 @@ public static class TagPlace
         y = Math.Clamp(y, MathF.Min(MathF.Max(work.Y, body.Y), yHi), yHi);
         return new RectF(MathF.Round(x), MathF.Round(y), w, h);
     }
+
+    /// <summary>0.27: the thread's two ends: from her edge to the tag's hole (below) or to the tag's near edge (beside her),
+    /// never over its words.</summary>
+    public static (Vector2 From, Vector2 To) Ends(RectF body, RectF tag, TagSide side, float dpi) => side switch
+    {
+        TagSide.Below => (new(MathF.Round(body.X + body.Width / 2), body.Bottom - 2 * dpi), new(tag.X + tag.Width / 2, tag.Y + 5.5f * dpi)),
+        TagSide.Right => (new(body.Right - 4 * dpi, body.Y + body.Height * 0.62f), new(tag.X, tag.Y + tag.Height / 2)),
+        _ => (new(body.X + 4 * dpi, body.Y + body.Height * 0.62f), new(tag.Right, tag.Y + tag.Height / 2)),
+    };
 
     /// <summary>The centre of the i-th bead on the thread (from her end).</summary>
     public static Vector2 Bead(Vector2 from, Vector2 to, int i, float dpi)

@@ -666,8 +666,8 @@ internal sealed partial class MindEngine
         bool callPause = ctx.CallStarting && call.Tool == "music.control" && EngineTools.Str(call, "op") == "pause";
         if (source == ActSource.Self && d.Verdict != Verdict.Refuse && !callPause && _gate.Check(GateInputs()) is { Open: false } closed)
             d = new AutonomyDecision(Verdict.Refuse, "gate:" + closed.ClosedBy);   // her own action waits for a calm moment, re-checked now
-        if (d.Verdict == Verdict.Act && call.Tool is "timer.start" or "timer.cancel" && _tools.HisTimerRunning)
-            d = new AutonomyDecision(Verdict.Ask, "his-timer");   // his timer: never replaced or stopped without his yes
+        if (d.Verdict == Verdict.Act && AutonomyPolicy.AsksOverHisTimer(call.Tool, source) && _tools.HisTimerRunning)
+            d = new AutonomyDecision(Verdict.Ask, "his-timer");   // his timer: never replaced without his yes, never stopped but by his own line
         Log.Write($"mind: call {LogName(call.Tool)} {d.Verdict.ToString().ToLowerInvariant()}{(d.Reason is { } r ? $" ({r})" : "")}");
         if (spec.MindSide && d.Verdict != Verdict.Refuse)
         {
@@ -679,9 +679,14 @@ internal sealed partial class MindEngine
             }
             if (d.Verdict == Verdict.Act) { Go(ActionOutcome.Done); return; }
             var ask = ToolTemplates.Ask(spec, call);   // 0.19 review: the question shows what goes to the tool
-            _ask.Ask(ask, yes => Safe(() =>
+            bool remember = ToolGrants.Remember(spec, link, ctx.Tainted);   // 0.27: a picture or a clip asks him once
+            _ask.Ask(remember ? ask + "\n" + ToolTemplates.AskOnce : ask, yes => Safe(() =>
             {
-                if (yes) Go(ActionOutcome.AskedYes);
+                if (yes)
+                {
+                    Go(ActionOutcome.AskedYes);
+                    if (remember) SendMind(new MindMsg { T = "tools", Op = "media-grant", Model = spec.Name == MediaTools.Image.Name ? "image" : "voice", Text = "always" });
+                }
                 else
                 {
                     Rec(ActionOutcome.AskedNo, "سألتك: " + ask);

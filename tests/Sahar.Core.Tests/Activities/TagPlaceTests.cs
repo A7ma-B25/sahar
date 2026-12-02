@@ -161,6 +161,36 @@ public class TagPlaceTotalTests
         }
     }
 
+    /// <summary>0.27: at her side the thread ends at the tag's near edge and no bead sits on its words (it used to run over them).</summary>
+    [Theory]
+    [InlineData(200, 0, 1f)]
+    [InlineData(200, 3, 1f)]
+    [InlineData(200, 3, 1.5f)]
+    [InlineData(1700, 0, 1.5f)]
+    [InlineData(1700, 1, 1f)]
+    [InlineData(1700, 3, 1.5f)]
+    public void Side_ThreadAndBeads_NeverOverTheTag(float x, int beads, float dpi)
+    {
+        var body = new RectF(x, 1032 - 80 * dpi, 80 * dpi, 77 * dpi);
+        var tag = TagPlace.Place(body, Work, new Vector2(180 * dpi, TagPlace.HeightDip * dpi), dpi, out var side, TagPlace.Thread(beads, knot: false));
+        Assert.NotEqual(TagSide.Below, side);
+        var (from, to) = TagPlace.Ends(body, tag, side, dpi);
+        Assert.Equal(side == TagSide.Right ? tag.X : tag.Right, to.X, 1f);
+        Assert.InRange(to.Y, tag.Y, tag.Bottom);
+        Assert.InRange(from.X, body.X, body.Right);
+        Assert.All(TagPlace.Hit(tag, from, to, beads, dpi).Skip(1), b => Assert.True(side == TagSide.Right ? b.Right <= tag.X + 1 : b.X >= tag.Right - 1, $"{b} over {tag}"));
+    }
+
+    [Fact]
+    public void Below_ThreadEndsInTheTagsHole()
+    {
+        var body = new RectF(900, 400, 80, 77);
+        var tag = TagPlace.Place(body, Work, new Vector2(180, TagPlace.HeightDip), 1, out var side, TagPlace.Thread(0, false));
+        var (from, to) = TagPlace.Ends(body, tag, side, 1);
+        Assert.Equal((tag.X + tag.Width / 2, tag.Y + 5.5f), (to.X, to.Y));
+        Assert.Equal((940, body.Bottom - 2), (from.X, from.Y));
+    }
+
     /// <summary>0.27 live bug 9: only the tag and its beads take his clicks — never the empty space around the thread.</summary>
     [Theory]
     [InlineData(0)]

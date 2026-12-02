@@ -103,6 +103,9 @@ internal sealed unsafe class App
         };
 
         var input = new InputWindow(_options.Capturable, sahar.HitRect);
+        void ShapeInput() => input.Shape(RigScale.HitParts(sahar.Scale), RigScale.HitCorner(sahar.Scale));   // 0.27 bug 9: her shape, not a rectangle
+        sahar.Rescaled += () => Safe(ShapeInput);
+        ShapeInput();
         _state.Bounds = () =>
         {
             var b = sahar.BodyRect;

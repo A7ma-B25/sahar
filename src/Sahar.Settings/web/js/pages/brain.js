@@ -122,7 +122,7 @@ export async function render(ctx) {
   const stage = h('div', { class: 'mr-preview', id: 'brain-preview' });
   preview = await mount(stage, { size: 84, reduced });
 
-  const line = active ? (v.mindEnabled ? netLine(v, tx, 'brainOnLocal', 'brainOnNet') : tx('brainPaused')) : tx('brainOff');   // 0.25 bug 21: truthful
+  const line = active ? (v.mindEnabled ? netLine(v, tx, 'brainOnLocal', 'brainOnNet', S.caps) : tx('brainPaused')) : tx('brainOff');   // 0.25 bug 21: truthful
   const status = card(h('div', { class: 'mr-status' }, stage,
     h('div', { class: 'm-text' },
       h('span', { class: 'mr-status-line', id: 'brain-line', text: line }),

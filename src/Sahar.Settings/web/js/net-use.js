@@ -8,6 +8,7 @@ addStrings({
     netPartBrain: 'العقل أونلاين',
     netPartGroq: 'الصوت والسمع من Groq',
     netPartVision: 'الرؤية أونلاين',
+    netPartResearch: 'البحث مع هيرمز',
     brainOnLocal: 'عم فكّر من جوّا جهازك، بلا نت',
     brainOnNet: 'عم فكّر من جوّا جهازك. بطلع عالنت بس لما يلزم: {parts}',
     privacySubLocal: 'كل شي بيضل على جهازك.',
@@ -17,6 +18,7 @@ addStrings({
     netPartBrain: 'the online brain',
     netPartGroq: "Groq's voice and hearing",
     netPartVision: 'online vision',
+    netPartResearch: 'research with Hermes',
     brainOnLocal: 'Thinking inside your PC, offline',
     brainOnNet: 'Thinking inside your PC. Online only when needed: {parts}',
     privacySubLocal: 'Everything stays on your PC.',
@@ -25,22 +27,24 @@ addStrings({
 });
 
 /** The online parts in use: 'brain' (an online brain he consented to, not «محلي فقط», chats not kept local), 'groq'
- *  (his Groq key: her voice clips and her hearing after «سحر»), 'vision' (an online vision model with his OpenRouter key). */
-export function onlineParts(v) {
+ *  (his Groq key: her voice clips and her hearing after «سحر»), 'vision' (an online vision model with his OpenRouter key),
+ *  'research' (0.27: Hermes is set up — «شغلي» is listed in caps.pages — and on: his question goes to the web). */
+export function onlineParts(v, caps) {
   if (!v || v.mindLocalOnly) return [];
   const keys = v.mindOnlineKeys || [];
   const parts = [];
   if (v.mindOnlineConsent && keys.length > 0 && v.mindChatBrain !== 'local') parts.push('brain');
   if (keys.includes('groq')) parts.push('groq');
   if (keys.includes('openrouter') && v.eyesOnlineModel) parts.push('vision');
+  if (caps?.pages?.includes('jobs') && v.hermesEnabled !== false) parts.push('research');
   return parts;
 }
 
-const WORD = { brain: 'netPartBrain', groq: 'netPartGroq', vision: 'netPartVision' };
+const WORD = { brain: 'netPartBrain', groq: 'netPartGroq', vision: 'netPartVision', research: 'netPartResearch' };
 
 /** One line from a local key and a net key ({parts}), in his language's list form. */
-export function netLine(v, tx, localKey, netKey) {
-  const parts = onlineParts(v);
+export function netLine(v, tx, localKey, netKey, caps) {
+  const parts = onlineParts(v, caps);
   if (!parts.length) return tx(localKey);
   return tx(netKey, { parts: parts.map((p) => tx(WORD[p])).join(getLang() === 'en' ? ', ' : '، ') });
 }

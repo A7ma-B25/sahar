@@ -219,11 +219,16 @@ function Stage-MindAutonomy {
         if ((Setting 'weatherEnabled') -eq $true) { throw 'the weather was switched on' }
         $e = @((Mind-Log).entries | Where-Object outcome -eq 'asked-no')[0]
         if (-not $e -or $e.summary -ne 'سألتك: شغّل الطقس؟') { throw "log: $($e | ConvertTo-Json -Compress)" }
-        # «إي» runs a B change he asked for (language is B: always asked)
-        Mind-Line ('{"v":1,"t":"call","id":"' + $id + '","call":2,"tool":"settings.set","data":"{\"key\":\"language\",\"value\":\"arabic\"}","why":"x"}')
+        # «إي» runs a B change that still asks (his window titles)
+        Mind-Line ('{"v":1,"t":"call","id":"' + $id + '","call":5,"tool":"settings.set","data":"{\"key\":\"awarenessEnabled\",\"value\":true}","why":"x"}')
         if ((Auto).ask -ne 'header') { throw 'no second question' }
         Start-Sleep -Milliseconds 900
         Press 'ask-yes'
+        Start-Sleep -Milliseconds 300
+        if ((Mind-Sent) -notmatch "tool-result:${id}::5:ok") { throw "sent: $(Mind-Sent)" }
+        # 0.27: the language he asked for is done at once, no question
+        Mind-Line ('{"v":1,"t":"call","id":"' + $id + '","call":2,"tool":"settings.set","data":"{\"key\":\"language\",\"value\":\"arabic\"}","why":"x"}')
+        if ((Auto).ask -ne 'none') { throw 'she asked about a setting he asked for' }
         Start-Sleep -Milliseconds 300
         if ((Mind-Sent) -notmatch "tool-result:${id}::2:ok") { throw "sent: $(Mind-Sent)" }
         Wait-Settings '"language"\s*:\s*"arabic"' 3000 'language arabic'

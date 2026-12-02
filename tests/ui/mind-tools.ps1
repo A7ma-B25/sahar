@@ -220,8 +220,11 @@ function Stage-MindTools {
         Step 'tools: Pollinations answers 402 — she says how long to wait; nothing saved, no retry' {
             Tl-Fake '/_mode?p=image&mode=402' 'POST' | Out-Null
             $n = Tl-Count '/pollinations/prompt'
+            # 0.27: his yes to the first picture is remembered: the second one is made without asking.
+            Wait-Until { (Tl-MindLog) -match 'tools: media-grant granted' } 10000 'his yes was not remembered'
             Tl-Line 'ارسميلي وحدة تانية'
-            Answer-Yes
+            Start-Sleep -Milliseconds 1500
+            if ((Asks-Open) -ne 0) { throw 'she asked again for a picture' }
             # 0.20: inside the 30 s gap she says «لحظة…» and waits it out herself (no refusal), then asks Pollinations.
             Wait-Until { @(@(Chat-Her) | Where-Object { $_ -match 'عم حضّر الرسمة' }).Count -ge 1 } 20000 "no «لحظة» line: $(@(Chat-Her)[-1])"
             Wait-Until { @(Chat-Her)[-1] -match '30 ثانية' } 60000 "her line: $(@(Chat-Her)[-1])"
