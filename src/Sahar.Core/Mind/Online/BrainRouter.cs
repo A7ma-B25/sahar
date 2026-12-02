@@ -169,6 +169,11 @@ public static partial class Intents
     ];
     private static readonly string[] HerNames = Phrases.FoldAll(["يا سحر", "سحر", "سحوره", "يا سحوره"]);
 
+    private static readonly string[] DiaryWords = Phrases.FoldAll(["دفترك*", "دفتر", "دفاتر*", "يومياتك*", "مذكراتك*", "كتبتي", "diary", "journal"]);
+
+    /// <summary>0.27: does he talk about her diary?</summary>
+    public static bool Diary(string? line) => Phrases.Any(Phrases.Fold(line), DiaryWords);
+
     /// <summary>0.27: does he ask her to research something (a job for Hermes)? Routed to her local decision brain.</summary>
     public static bool Research(string? line) => Rest(line, ResearchStarts) is not null;
 

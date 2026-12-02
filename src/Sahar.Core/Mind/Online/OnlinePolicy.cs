@@ -34,8 +34,8 @@ public static class OnlinePolicy
     public static bool Pair(string user, string her) =>
         Safety.Sensitive.Check(user) == Sensitivity.None && Safety.Sensitive.Check(her) == Sensitivity.None && Safety.Distress.For(user) is null;
 
-    public static string Moment(Situation? s) =>
-        s is null ? "" : $"الوقت {s.LocalTime}، {s.Weekday}" + (PromptBuilder.DiaryLine(s) is { Length: > 0 } diary ? "\n" + diary : "");   // 0.26.1: the diary count, never its text
+    public static string Moment(Situation? s, string? line = null) =>
+        s is null ? "" : $"الوقت {s.LocalTime}، {s.Weekday}" + (Intents.Diary(line) && PromptBuilder.DiaryLine(s) is { Length: > 0 } diary ? "\n" + diary : "");   // 0.26.1: the diary count, never its text
 
     /// <summary>His confirmed, non-sensitive profile and memories for this line, as quoted data, within a budget.</summary>
     public static string Personal(IMindStore store, string line, int maxTokens)
@@ -89,7 +89,7 @@ public static class OnlinePrompt
     {
         var system = persona.Length > 0 ? persona + "\n\n" + Rules : Rules;
         var b = new StringBuilder();
-        var moment = OnlinePolicy.Moment(s);
+        var moment = OnlinePolicy.Moment(s, line);
         if (moment.Length > 0) b.AppendLine(PromptBuilder.Data("اللحظة", moment));
         if (personal.Length > 0) b.AppendLine(PromptBuilder.Data("شو بعرف عنه (مؤكّد)", personal));
         if (toolNote is { Length: > 0 }) b.AppendLine(PromptBuilder.Data("شو صار بالأدوات بهالحديث", toolNote));   // 0.20: Core templates only

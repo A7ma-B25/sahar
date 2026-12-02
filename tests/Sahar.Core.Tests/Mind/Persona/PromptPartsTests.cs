@@ -44,11 +44,11 @@ public sealed class PromptPartsTests : IDisposable
 
         var local = PromptBuilder.Build("P", [], "", sit, "chat", "كتبتي بدفترك اليوم؟")[^1].Content;
         var online = OnlinePrompt.Build("P", [], "", sit, "كتبتي بدفترك اليوم؟")[^1].Content;
+        Assert.Contains("\"diaryNotesToday\":2", local);   // 0.27: the number alone; the sentence made plain talk open his notes
+        Assert.DoesNotContain(Line2, local);
+        Assert.Contains(Line2, online);
         foreach (var prompt in new[] { local, online })
         {
-            Assert.Contains(Line2, prompt);
-            Assert.Contains("ملاحظتين", prompt);
-            Assert.Contains("دفتري", prompt);
             Assert.DoesNotContain(Secret1, prompt);
             Assert.DoesNotContain(Secret2, prompt);
             Assert.DoesNotContain("سامر", prompt);
@@ -62,6 +62,38 @@ public sealed class PromptPartsTests : IDisposable
     [InlineData(10, "أنا كتبت اليوم 10 ملاحظات بدفتري، والدفتر إلو هو بس يفتحه")]
     [InlineData(11, "أنا كتبت اليوم 11 ملاحظة بدفتري، والدفتر إلو هو بس يفتحه")]
     public void DiaryCount_WordedForOpenN(int n, string line) => Assert.Equal(line, PromptBuilder.DiaryLine(Sit(n)));
+
+    /// <summary>0.27 (owner: «كنت عم اسالها شو عم تعملي تفتح الملاحظات»): «أنا كتبت… ملاحظات» beside his words read as his own,
+    /// so plain talk opened his notes: the real model, 22 of 22. It stays out unless he asks about her diary (online), and is
+    /// never in the local prompt.</summary>
+    [Theory]
+    [InlineData("شو عم تعملي", false)]
+    [InlineData("شو عم تعملي؟", false)]
+    [InlineData("كيف كان يومك", false)]
+    [InlineData("شو الأخبار", false)]
+    [InlineData("what are you doing", false)]
+    [InlineData("كتبتي بدفترك اليوم؟", true)]
+    [InlineData("مين بيفتح دفترك", true)]
+    [InlineData("شو كتبتي اليوم؟", true)]
+    [InlineData("did you write in your diary?", true)]
+    public void DiaryLine_OnlyWhenHeAsksAboutIt(string line, bool online)
+    {
+        var sit = Sit(7);
+        var local = PromptBuilder.Build("P", [], "", sit, "chat", line)[^1].Content;
+        Assert.DoesNotContain("بدفتري", local);
+        Assert.DoesNotContain("ملاحظات", local);
+        Assert.Equal(online, OnlinePrompt.Build("P", [], "", sit, line)[^1].Content.Contains("بدفتري", StringComparison.Ordinal));
+    }
+
+    /// <summary>0.27: that the diary is hers is said in the system part (her own rules), where it cannot read as his words.</summary>
+    [Fact]
+    public void Prefix_SaysTheDiaryIsHers_AndWhatSheIsDoingIsTalk()
+    {
+        var p = PromptBuilder.Prefix("P", Sahar.Core.Mind.Tools.ToolCatalog.All);
+        Assert.Contains("diaryNotesToday", p);
+        Assert.Contains("دفترك مو ملاحظاته", p);
+        Assert.Contains("«شو عم تعملي؟» → {\"actions\":[]", p);
+    }
 
     [Fact]
     public void DiaryCount_NoNotes_NoLine()

@@ -21,6 +21,7 @@ function Stage-MindEval {
     New-Item -ItemType Directory -Force -Path (Join-Path $home0 'models') | Out-Null
     $env:SAHAR_MIND_HOME = $home0
     $env:SAHAR_MIND_CHAT_BUDGET_S = "$budget"
+    $env:SAHAR_EVAL_DIARY = '7'   # 0.27: a full day on his laptop; with an empty diary «شو عم تعملي؟» passed here and opened his notes there
     $mindLog = Join-Path $home0 'mind.log'
     $engineLog = Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'
     $outFile = Join-Path $Out 'mind-eval.jsonl'
@@ -116,7 +117,7 @@ function Stage-MindEval {
         Stop-Engine
         Get-Process -Name 'llama-server', 'Sahar.Mind' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
         Copy-Item $mindLog (Join-Path $Out 'mind.log') -ErrorAction SilentlyContinue
-        Remove-Item Env:SAHAR_MIND_HOME, Env:SAHAR_MIND_CHAT_BUDGET_S -ErrorAction SilentlyContinue
+        Remove-Item Env:SAHAR_MIND_HOME, Env:SAHAR_MIND_CHAT_BUDGET_S, Env:SAHAR_EVAL_DIARY -ErrorAction SilentlyContinue
         if ($kept) { Set-Content -Path $script:SettingsFile -Value $kept -Encoding UTF8 } else { Remove-Item $script:SettingsFile -ErrorAction SilentlyContinue }
         Remove-Item -Recurse -Force $home0 -ErrorAction SilentlyContinue
     }

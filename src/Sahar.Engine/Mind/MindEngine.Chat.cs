@@ -832,6 +832,8 @@ internal sealed partial class MindEngine
     /// <summary>0.26.1 (#3): how many notes she wrote in her diary today — the journal's count, nothing of its text; 0 if it will not open.</summary>
     private static int DiaryNotesToday()
     {
+        // 0.27: mind-eval (a temp home only) asks her real brain with a diary written today, as on his laptop.
+        if (Environment.GetEnvironmentVariable("SAHAR_MIND_HOME") is { Length: > 0 } && int.TryParse(Environment.GetEnvironmentVariable("SAHAR_EVAL_DIARY"), out var n)) return n;
         try { return JournalStore.Open(MindPaths.Life, KeyWrap.Default).NoteCount(DateOnly.FromDateTime(DateTime.Now)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { return 0; }
     }
