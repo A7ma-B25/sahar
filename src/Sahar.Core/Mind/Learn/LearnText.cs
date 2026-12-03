@@ -9,6 +9,8 @@ public static class LearnText
     public const string AlreadyThere = "هاد عندي من قبل بمكتبتي 📚";
     public const string NotKept = "ما قدرت حطّو بمكتبتي هلق.";
     public static string Started(string label) => $"عم أدرس «{label}» 📖";
+    /// <summary>After the first minutes of a long recording: what is left, as it goes on this laptop.</summary>
+    public static string Listening(string label, int minutes) => FormattableString.Invariant($"عم اسمع «{label}» 🎧 باقيلي تقريباً {minutes} دقيقة، وإذا اشتغلت بشي تقيل بوقّف وبرجع كمّل.");
     public static string Done(string label, int quiz) => FormattableString.Invariant($"خلّصت دراسة «{label}» ✨ امتحنت حالي وجاوبت {quiz}/{StudyRunner.Questions}.");
 
     public static string Announce(HelperPin pin)
@@ -28,13 +30,38 @@ public static class LearnText
         ReadCode.Reversed => "الكلام العربي فيه مكتوب بالمقلوب وما قدرت صلّحو.",
         ReadCode.Unreachable => "ما وصلت للرابط. جرّب بعدين.",
         ReadCode.NoSubtitles => "الفيديو ما فيه كلام مكتوب، أو يوتيوب منعني. إذا عندك الملف عطيني ياه وبسمعو.",
-        ReadCode.NoHelper => "ما نزلت الأداة يلي بحتاجها. بجرّب بعدين.",
+        ReadCode.NoHelper => "ما نزلت الأداة يلي بحتاجها. شوف النت واكبس «جرّبي كمان مرة» من صفحة «مهاراتي».",
         ReadCode.NoEyes => "بدي عيوني لشوفو. شغّل «عيوني» من الإعدادات.",
         ReadCode.NoEar => "بدي سمعي لاسمعو. شغّلو من صفحة «الاستماع» بالإعدادات.",
         ReadCode.Missing => "ما لقيت الملف بمكانو.",
         "bad-output" => "ما طلع معي ولا ملاحظة مفيدة منو.",
         _ => "صار معي خطأ.",
     };
+}
+
+/// <summary>What she heard, cut by cut, as pieces of about a minute with their time.</summary>
+public static class HeardParts
+{
+    public static IReadOnlyList<Piece> Pieces(IReadOnlyList<double> starts, IReadOnlyList<string?> texts)
+    {
+        var pieces = new List<Piece>();
+        var now = new System.Text.StringBuilder();
+        double start = 0;
+        for (int i = 0; i < texts.Count && i < starts.Count; i++)
+        {
+            if (now.Length > 0 && starts[i] - start >= 60)
+            {
+                pieces.Add(new Piece(now.ToString(), VttText.Clock(start)));
+                now.Clear();
+            }
+            if (string.IsNullOrWhiteSpace(texts[i])) continue;
+            if (now.Length == 0) start = starts[i];
+            else now.Append('\n');
+            now.Append(texts[i]!.Trim());
+        }
+        if (now.Length > 0) pieces.Add(new Piece(now.ToString(), VttText.Clock(start)));
+        return pieces;
+    }
 }
 
 /// <summary>Where a long recording is cut for her ear: at the quietest moment of the last seconds before the limit.</summary>

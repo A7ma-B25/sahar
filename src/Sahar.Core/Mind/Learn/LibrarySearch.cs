@@ -8,7 +8,8 @@ public sealed record Found(Source Source, int No, string Text, string? Place, do
 /// <summary>
 /// 0.28 Task 7: what in her library answers a question. Score = meaning (cosine) + <see cref="WordBoost"/> per shared word,
 /// two at most (measured 2026-12-03 on the pinned model: 10 of 12 right pieces pass <see cref="Min"/>, none of 8 unrelated).
-/// Without the search model: at least two shared words. Never logs.
+/// Without the search model, and for a piece it
+/// has not read yet: at least two shared words. Never logs.
 /// </summary>
 public sealed class LibrarySearch(Library lib, IEmbedder embed)
 {
@@ -27,19 +28,21 @@ public sealed class LibrarySearch(Library lib, IEmbedder embed)
         var q = asked.Code == "ok" && asked.Vectors.Count == 1 ? asked.Vectors[0] : null;
 
         // Meaning first; then the words of the near ones (and, without vectors, of every piece).
-        var near = q is null ? [] : lib.Index().Top(q, int.MaxValue, -1)
+        var index = q is null ? null : lib.Index();
+        var near = index is null ? [] : index.Top(q!, int.MaxValue, -1)
             .Where(h => sources.ContainsKey(h.SourceId)).Where(h => h.Score >= min - WordBoost * BoostMax).Take(Math.Max(24, k))
             .ToDictionary(h => (h.SourceId, h.ChunkNo), h => (double)h.Score);
         var found = new List<Found>();
         foreach (var s in sources.Values)
         {
-            if (q is not null && !near.Keys.Any(n => n.SourceId == s.Id)) continue;
+            var bare = q is null ? null : lib.Unindexed(s.Id).ToHashSet();
+            if (bare is { Count: 0 } && !near.Keys.Any(n => n.SourceId == s.Id)) continue;
             var pieces = lib.Pieces(s.Id);
             for (int no = 0; no < pieces.Count; no++)
             {
                 int shared = Math.Min(Shared(question, pieces[no].Text), BoostMax);
                 double score = near.TryGetValue((s.Id, no), out var cos) ? cos + WordBoost * shared
-                    : q is null ? (shared >= 2 ? Min + WordBoost * shared : min <= 0 ? WordBoost * shared : 0) : -1;
+                    : bare is null || bare.Contains(no) ? (shared >= 2 ? Min + WordBoost * shared : min <= 0 ? WordBoost * shared : 0) : -1;
                 if (score >= min) found.Add(new Found(s, no, pieces[no].Text, pieces[no].Place, score));
             }
         }

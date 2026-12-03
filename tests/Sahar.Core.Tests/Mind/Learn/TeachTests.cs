@@ -141,7 +141,39 @@ public sealed class TeachTests : IDisposable
         await Say("ما زبطت");
         Assert.Equal(SkillStage.Understood, Skills().Find(s.Slug)!.Stage);
         Assert.Equal(1, Skills().Find(s.Slug)!.FailsInARow);
+        Assert.Equal([Teach.HeSaidNo], Skills().Find(s.Slug)!.Fails);   // not his own line
     }
+
+    /// <summary>Review I7: a tool's summary names his file; a skill outlives every erase, so it keeps the tool's word only.</summary>
+    [Fact]
+    public void Try_KeepsNoFileName()
+    {
+        Tries.Record(Skills(), null, [("file.open", "فتح ملف", false, "ما لقيت كشف حساب.pdf")]);
+        Tries.Record(Skills(), null, [("file.open", "فتح ملف", true, "فتحتلك كشف حساب.pdf")]);
+        var s = Skills().All().Single();
+        Assert.DoesNotContain("كشف", string.Join(' ', s.Works.Concat(s.Fails).Append(s.Name).Append(s.Description)));
+    }
+
+    /// <summary>Review I8: a skill's name in passing is not a request.</summary>
+    [Theory]
+    [InlineData("يلا تجهزي جو الدراسة", true)]
+    [InlineData("تجهزي جو الدراسة", true)]
+    [InlineData("بدي تجهزي جو الدراسة هلق لو سمحتي", true)]
+    [InlineData("ممكن تجهزي جو الدراسة؟", true)]
+    [InlineData("مبارح قلتلك تجهزي جو الدراسة وكان حلو", false)]
+    [InlineData("لا تجهزي جو الدراسة", false)]
+    [InlineData("ما تجهزي جو الدراسة هلق", false)]
+    [InlineData("كيف تجهزي جو الدراسة؟", false)]
+    [InlineData("رفيقي كمان بيحب تجهزي جو الدراسة لإلو", false)]
+    public async Task Named_IsNotAsked(string line, bool asked)
+    {
+        await Taught();
+        Assert.Equal(asked, Teach.For(line, Skills()) is not null);
+        Assert.NotNull(Teach.Known(line, Skills()));                  // she knows it either way
+    }
+
+    [Fact]
+    public async Task Teach_SaysHowToStop() => Assert.Contains("بلا التعليم", (await Say("بدي علمك كيف تعملي قهوة"))!.Say);
 
     [Fact]
     public async Task Forget_AsksFirst()
@@ -162,7 +194,7 @@ public sealed class TeachTests : IDisposable
     {
         var s = await Taught();
         Assert.Null(Tries.Record(Skills(), s, Ok));
-        Assert.Equal(["شغّلت مؤقت"], Skills().Find(s.Slug)!.Works);
+        Assert.Equal(["مؤقت"], Skills().Find(s.Slug)!.Works);        // her fixed word for the tool: never what it opened
         Tries.Record(Skills(), s, Bad);
         Assert.Equal(1, Skills().Find(s.Slug)!.FailsInARow);
         Assert.Single(Skills().All());                                // its tool did not become a skill of its own

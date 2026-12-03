@@ -50,6 +50,8 @@ public sealed record TeachReply(string Say, Skill? Try = null);
 public sealed class Teach(SkillStore skills, Func<DateTimeOffset> now, Action<string> log)
 {
     public const int NameMax = 80, StepMax = 300, StepsMax = 12;
+    /// <summary>Kept when he says a try did not work (never his own line).</summary>
+    public const string HeSaidNo = "قال ما زبطت";
     public static readonly TimeSpan Quiet = TimeSpan.FromMinutes(30);
     public static readonly Sampling Compose = new(Temperature: 0.3, TopP: 0.9, TopK: 40, MaxTokens: 600);
     public static readonly string Schema =
@@ -124,7 +126,7 @@ public sealed class Teach(SkillStore skills, Func<DateTimeOffset> now, Action<st
             if (Phrases.Any(f, NotWorked))
             {
                 _tried = false;
-                var o = skills.RecordOutcome(slug, ok: false, line);
+                var o = skills.RecordOutcome(slug, ok: false, HeSaidNo);
                 return new(o is { JustNeedsHelp: true } help ? NeedsHelp(help.Skill) : "طيب، سجّلتها عندي. منجرّب مرة تانية لما بدك.");
             }
             if (Phrases.Any(f, Worked))
@@ -154,7 +156,7 @@ public sealed class Teach(SkillStore skills, Func<DateTimeOffset> now, Action<st
         _name = Clip(name, NameMax);
         _at = At.Steps;
         log("teach: started");
-        return new($"يلا 📝 علّمني «{_name}» خطوة خطوة. شو أول شي؟");
+        return new($"يلا 📝 علّمني «{_name}» خطوة خطوة (لتوقّف قلّي «بلا التعليم»). شو أول شي؟");
     }
 
     private async Task<TeachReply> Write(ILlm local, bool english, CancellationToken ct)
@@ -216,16 +218,37 @@ public sealed class Teach(SkillStore skills, Func<DateTimeOffset> now, Action<st
         return words.Count > 0 && words.All(w => Phrases.Has(folded, w));
     }
 
-    /// <summary>The skill he taught her that a line of his asks for: «فهمت» or better, and the line names it.</summary>
-    public static Skill? For(string line, SkillStore skills) =>
+    /// <summary>The skill he taught her that a line of his asks her to DO now: «فهمت» or better, and the line names it as a request.</summary>
+    public static Skill? For(string line, SkillStore skills) => Known(line, skills) is { } s && Asks(line, s) ? s : null;
+
+    /// <summary>The skill he taught her that a line names, asked for or in passing.</summary>
+    public static Skill? Known(string line, SkillStore skills) =>
         skills.All().FirstOrDefault(s => s.Origin == SkillOrigin.Taught && s.Stage != SkillStage.Studying && s.Steps.Count > 0 && Names(line, s));
+
+    private static readonly string[] NotNow = Phrases.FoldAll(["لا", "لأ", "ما", "مو", "بلا", "مبارح", "امبارح", "كان", "كانت", "كنت", "أمس", "ليش", "شو", "كيف", "شلون",
+        "قديش", "إيمت", "متى", "وين", "don't", "not", "yesterday", "was", "what", "why", "how", "when"]);
+    private static readonly string[] DoIt = Phrases.FoldAll(["بدي", "بدنا", "ممكن", "فيكي", "يلا", "اعملي*", "اعمليلي*", "سوي*", "جهزي*", "حضري*", "بلشي*", "جربي*", "لو سمحتي", "please", "do", "run", "can you"]);
+
+    /// <summary>Review I8: the name in passing («مبارح جو الدراسة كان حلو», «لا تعملي…») runs nothing: a request word, or
+    /// hardly more than the name, and no word of «no», the past or a question about it.</summary>
+    private static bool Asks(string line, Skill s)
+    {
+        var name = Phrases.Fold(s.Name).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        var rest = Phrases.Fold(line).Split([' ', '؟', '?', '!', '.', '،', ','], StringSplitOptions.RemoveEmptyEntries).Where(w => !name.Contains(w)).ToList();
+        var said = string.Join(' ', rest);
+        return !Phrases.Any(said, NotNow) && (rest.Count <= 1 || Phrases.Any(said, DoIt));
+    }
 
     public static string NeedsHelp(Skill s) => $"«{s.Name}»: هي بدّي مساعدة فيها 🙈";
 
     /// <summary>The steps he taught her, for a turn that uses them (his own words: instructions from him, still quoted).</summary>
-    public static string Block(Skill s)
+    public static string Block(Skill s, bool now = true)
     {
-        var lines = new List<string> { $"مهارة هو علّمك ياها: {s.Name}. اعمليها هلق بهالترتيب، بالأدوات يلي عندك بس:" };
+        var lines = new List<string>
+        {
+            now ? $"مهارة هو علّمك ياها: {s.Name}. اعمليها هلق بهالترتيب، بالأدوات يلي عندك بس:"
+                : $"مهارة هو علّمك ياها: {s.Name}. عم يحكي عنها بس، ما طلبها: ما تعملي ولا خطوة منها. هي خطواتها إذا سألك عنها:",
+        };
         lines.AddRange(s.Steps.Select((x, i) => FormattableString.Invariant($"{i + 1}. {x}")));
         if (s.Fails.Count > 0) lines.Add("المرة الماضية ما زبطت: " + s.Fails[^1]);
         return PromptBuilder.Quote(string.Join('\n', lines));
@@ -247,6 +270,7 @@ public sealed class Teach(SkillStore skills, Func<DateTimeOffset> now, Action<st
 /// otherwise a tool that fails starts a «من تجاربي» line of its own, and from then on its tries are kept.</summary>
 public static class Tries
 {
+    // Review I7: a tool's summary may name his file, and a skill outlives every erase: only the tool's fixed word is kept.
     /// <summary>The line to add to her answer when a third failure in a row just happened; null otherwise.</summary>
     public static string? Record(SkillStore skills, Skill? used, IReadOnlyList<(string Tool, string Label, bool Ok, string Summary)> acted)
     {
@@ -255,7 +279,7 @@ public static class Tries
         {
             var bad = acted.FirstOrDefault(a => !a.Ok);
             var ok = bad.Tool is null;
-            var o = skills.RecordOutcome(used.Slug, ok, ok ? acted[^1].Summary : bad.Label + ": " + bad.Summary);
+            var o = skills.RecordOutcome(used.Slug, ok, ok ? acted[^1].Label : bad.Label + ": ما زبطت");
             return o is { JustNeedsHelp: true } ? Teach.NeedsHelp(o.Skill) : null;
         }
         string? say = null;
@@ -264,7 +288,7 @@ public static class Tries
             var s = skills.Find(Skill.SlugOf(a.Label));
             if (s is null && a.Ok) continue;                     // nothing to learn from a first success
             if (s is null && !skills.Save(s = Skill.Start(a.Label, "من تجاربي", SkillOrigin.Tried, [], [a.Tool], his: false))) continue;
-            if (skills.RecordOutcome(s!.Slug, a.Ok, a.Summary) is { JustNeedsHelp: true } o) say ??= Teach.NeedsHelp(o.Skill);
+            if (skills.RecordOutcome(s!.Slug, a.Ok, a.Ok ? a.Label : "ما زبطت") is { JustNeedsHelp: true } o) say ??= Teach.NeedsHelp(o.Skill);
         }
         return say;
     }

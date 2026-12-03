@@ -35,6 +35,22 @@ public sealed class ReaderTests
     }
 
     [Fact]
+    public void Html_AFormAroundThePage_IsRead()
+    {
+        var body = string.Concat(Enumerable.Repeat("<p>فقرة عن القهوة والهيل والبن المنيح.</p>", 80));
+        var t = ArticleText.From($"<body><form action=\"p.aspx\"><label>اسمك</label><div>{body}</div></form></body>").Text;
+        Assert.Contains("فقرة عن القهوة", t);
+        Assert.DoesNotContain("اسمك", t);
+    }
+
+    [Theory]
+    [InlineData("ERROR: [youtube] x: Unable to download API page: <urlopen error [Errno 11001] getaddrinfo failed>", true)]
+    [InlineData("ERROR: Read timed out.", true)]
+    [InlineData("ERROR: [youtube] x: Video unavailable", false)]
+    [InlineData("", false)]
+    public void YouTube_NoNet_IsNotTheVideosFault(string errors, bool offline) => Assert.Equal(offline, YtDlpText.Offline(errors));
+
+    [Fact]
     public void Html_NoArticle_TakesTheBody()
     {
         var t = ArticleText.From("<body><div>سطر أول</div><nav>قائمة</nav><div>سطر تاني</div></body>").Text;

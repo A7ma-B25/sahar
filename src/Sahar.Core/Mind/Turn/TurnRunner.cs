@@ -42,6 +42,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     public Learn.LibraryContext Library { get; set; } = Learn.LibraryContext.None;
     /// <summary>0.28: the skill he taught her that this turn uses (set before each one).</summary>
     public Learn.Skill? Skill { get; set; }
+    /// <summary>Review I8: a skill the line only names: its steps are told to her, not run.</summary>
+    public Learn.Skill? KnownSkill { get; set; }
     /// <summary>0.28: what her tools did in his turn (never a «لا» of his, never a read); a line to add to her answer.</summary>
     public Func<Learn.Skill?, IReadOnlyList<(string Tool, string Label, bool Ok, string Summary)>, string?>? Tried { get; init; }
     /// <summary>0.20: what her tools did in this conversation (template lines), shared with the online brain.</summary>
@@ -111,7 +113,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             var registry = MindParts.ToolRegistry(tools);
             var schema = registry.DecisionSchema();
             var messages = PromptBuilder.Build(Prefix(hello, source, tools, link), source == "draft" || link ? [] : Recent(),
-                (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line, lib.Block(), skill is null ? null : Learn.Teach.Block(skill));
+                (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line, lib.Block(), skill is not null ? Learn.Teach.Block(skill) : chat && source != "draft" && !link && KnownSkill is { } known ? Learn.Teach.Block(known, now: false) : null);
             var budget = source == "reflect" ? ReflectBudget : ChatBudget;
             bool learn = !link && !lib.Any && hello.Caps?.Learn != false && !(_distressAt is { } at && Now() - at < DistressQuiet);
             var clock = new Stopwatch();

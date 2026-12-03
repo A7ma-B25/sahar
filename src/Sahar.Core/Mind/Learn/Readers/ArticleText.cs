@@ -11,7 +11,8 @@ public static class ArticleText
 {
     private const int Enough = 120;
     private static readonly HashSet<string> Dropped = new(StringComparer.OrdinalIgnoreCase)
-        { "script", "style", "noscript", "nav", "header", "footer", "form", "aside", "svg", "iframe", "template", "head", "button", "select" };
+        { "script", "style", "noscript", "nav", "header", "footer", "label", "textarea", "aside", "svg", "iframe", "template", "head", "button", "select" };
+    private const int SmallForm = 2000;
     private static readonly HashSet<string> Raw = new(StringComparer.OrdinalIgnoreCase) { "script", "style", "noscript", "template" };
     private static readonly HashSet<string> Blocks = new(StringComparer.OrdinalIgnoreCase)
         { "p", "div", "section", "article", "main", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote", "pre", "hr", "body" };
@@ -57,6 +58,13 @@ public static class ArticleText
             if (!closing && Dropped.Contains(name) && html[gt - 1] != '/')
             {
                 i = Skip(html, i, name);
+                Add(" ");
+                continue;
+            }
+            // a small form (a newsletter box) is not read; a form around the whole page is (old pages are built so)
+            if (!closing && name.Equals("form", StringComparison.OrdinalIgnoreCase) && Skip(html, i, name) is var after && after - i < SmallForm)
+            {
+                i = after;
                 Add(" ");
                 continue;
             }

@@ -26,9 +26,9 @@ function Lr-Warm {
     Wait-Until { (Lr-MindLog) -match 'mind: start' } 20000 'her Mind did not start'
 }
 # «learn-now» until she takes it (her Mind may still be saying hello).
-function Lr-Now {
+function Lr-Now([switch]$MayBeNone) {
     $script:lrSaid = ''
-    Wait-Until { $script:lrSaid = (Send '{"type":"cmd","name":"learn-now"}').error; $script:lrSaid -match 'learn=(study|running)' } 30000 "learn-now: $($script:lrSaid)"
+    Wait-Until { $script:lrSaid = (Send '{"type":"cmd","name":"learn-now"}').error; $script:lrSaid -match ($MayBeNone ? 'learn=(study|running|none)' : 'learn=(study|running)') } 30000 "learn-now: $($script:lrSaid)"
 }
 function Lr-Source([string]$part) { Js ("([...document.querySelectorAll('[id^=sk-source-]')].find(e => e.textContent.includes('" + $part + "'))?.textContent ?? '')") }
 function Lr-Id([string]$prefix, [string]$part) { Js ("([...document.querySelectorAll('[id^=$prefix]')].find(e => e.closest('.m-card').textContent.includes('" + $part + "'))?.id ?? '')") }
@@ -117,7 +117,7 @@ function Stage-Learn {
         Step 'learn: she studies both — read, noted, tested: «فهمت 5/5»' {
             Lr-Now
             Wait-Until { (Lr-Source 'دفتر الحديقة') -match 'فهمت 5/5' } 90000 "the page: $(Lr-Source 'دفتر الحديقة') / $(Lr-Lines '(learn|study)')"
-            if ((Lr-Source 'basil.pdf') -notmatch 'فهمت 5/5') { Lr-Now }
+            if ((Lr-Source 'basil.pdf') -notmatch 'فهمت 5/5') { Lr-Now -MayBeNone }
             Wait-Until { (Lr-Source 'basil.pdf') -match 'فهمت 5/5' } 90000 "the PDF: $(Lr-Source 'basil.pdf') / $(Lr-Lines '(learn|study)')"
             if ((Lr-Source 'دفتر الحديقة') -notmatch 'بينسقى كل يوم الصبح') { throw 'no summary on the page' }
             $texts = (Invoke-RestMethod "http://127.0.0.1:$lrEmbed/_stats" -NoProxy -TimeoutSec 3).texts

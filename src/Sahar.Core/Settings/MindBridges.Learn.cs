@@ -62,7 +62,8 @@ public sealed class LearnBridge(string learn, Func<Task<string?>> pick, Func<str
         bool gone = lib.Delete(id);
         await engine("learn-poke");
         await Task.Delay(DeleteAgain);
-        if (lib.Find(id) is not null) gone = lib.Delete(id);
+        // what her Mind was writing meanwhile — the source itself, or a file of it alone — goes too
+        if (!lib.Gone(id)) gone = lib.Delete(id);
         return gone ? Ok() : MindBridgeReply.Fail("busy");
     }
 
@@ -75,7 +76,8 @@ public sealed class LearnBridge(string learn, Func<Task<string?>> pick, Func<str
     private MindBridgeReply All()
     {
         var skills = Skills().All();
-        var sources = Lib().All();
+        var lib = Lib();
+        var sources = lib.All().Select(s => (S: s, Read: s.State == SourceState.Ready ? ReadParts.None : lib.ReadSoFar(s.Id))).ToList();
         return new MindBridgeReply(true, w =>
         {
             w.WriteStartArray("skills");
@@ -96,9 +98,11 @@ public sealed class LearnBridge(string learn, Func<Task<string?>> pick, Func<str
             }
             w.WriteEndArray();
             w.WriteStartArray("sources");
-            foreach (var s in sources)
+            foreach (var (s, read) in sources)
             {
                 w.WriteStartObject();
+                w.WriteNumber("read", read.Parts.Count);
+                w.WriteNumber("readTotal", read.Total);
                 w.WriteString("id", s.Id);
                 w.WriteString("kind", s.Kind);
                 w.WriteString("label", s.Label);

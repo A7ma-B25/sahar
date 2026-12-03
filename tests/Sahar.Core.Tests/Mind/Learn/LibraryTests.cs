@@ -195,6 +195,90 @@ public sealed class LibraryTests : IDisposable
         Assert.False(Lib().Delete(s.Id));
     }
 
+    /// <summary>Review I6: what a write left behind after the delete goes with the next one, from both boxes.</summary>
+    [Fact]
+    public void Library_DeleteAgain_TakesWhatWasWrittenAfter()
+    {
+        var s = Src("ص", true);
+        Lib().Add(s);
+        Assert.True(Lib().Delete(s.Id));
+        His.Write("lib-" + s.Id + "-notes", [1]);
+        Assert.False(Lib().Gone(s.Id));
+        Assert.True(Lib().Delete(s.Id));
+        Assert.True(Lib().Gone(s.Id));
+        Assert.DoesNotContain(His.Names(), n => n.Contains(s.Id));
+    }
+
+    [Fact]
+    public void Library_Delete_SaysSo_WhenAFileStays()
+    {
+        var s = Src("ص", false);
+        Lib().Add(s);
+        Lib().SetPieces(s.Id, [new Piece("أول", null)]);
+        using var held = new FileStream(Path.Combine(_dir, "learn", "lib-" + s.Id + "-pieces.enc"), FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (OperatingSystem.IsWindows()) Assert.False(Lib().Delete(s.Id));
+    }
+
+    [Fact]
+    public void Library_Sweep_TakesOrphansOnly()
+    {
+        var s = Src("ص", false);
+        Lib().Add(s);
+        Lib().SetPieces(s.Id, [new Piece("أول", null)]);
+        Hers.Write("lib-0123456789ab-notes", [1]);
+        His.Write("lib-0123456789ac-pieces", [1]);
+        Hers.Write("skill-0123456789ab", [1]);
+        // a source whose own file is there but cannot be opened right now is not an orphan
+        Hers.Write("lib-0123456789ad", [1]);
+        Hers.Write("lib-0123456789ad-notes", [1]);
+        Assert.Equal(2, Lib().Sweep());
+        Assert.DoesNotContain(Hers.Names().Concat(His.Names()), n => n.Contains("0123456789ab") && n.StartsWith("lib-") || n.Contains("0123456789ac"));
+        Assert.Contains("skill-0123456789ab", Hers.Names());
+        Assert.Contains("lib-0123456789ad-notes", Hers.Names());
+        Assert.Single(Lib().Pieces(s.Id));
+    }
+
+    /// <summary>Review I2: a long reading (a recording, a scan) goes on where it stopped, and shows how far it is.</summary>
+    [Fact]
+    public void Library_ReadSoFar_IsKept_ThenGoes()
+    {
+        var s = Src("ص", true);
+        Lib().Add(s);
+        Assert.Empty(Lib().ReadSoFar(s.Id).Parts);
+        Assert.True(Lib().SetReadSoFar(s.Id, new ReadParts(4, ["أول", null])));
+        Assert.Equal((4, 2), (Lib().ReadSoFar(s.Id).Total, Lib().ReadSoFar(s.Id).Parts.Count));
+        Assert.Contains(His.Names(), n => n.EndsWith("-read"));
+        Assert.True(Lib().SetPieces(s.Id, [new Piece("أول", null)]));
+        Assert.Empty(Lib().ReadSoFar(s.Id).Parts);
+        Assert.True(Lib().SetReadSoFar(s.Id, new ReadParts(4, ["أول"])));
+        Assert.True(Lib().Delete(s.Id));
+        Assert.Empty(His.Names());
+        Assert.False(Lib().SetReadSoFar(s.Id, new ReadParts(4, ["أول"])));   // never after the delete
+    }
+
+    [Theory]
+    [InlineData(3, "ok")]
+    [InlineData(4, "not-failed")]
+    public void Retry_AFailedTest_IsAskedAgain(int quiz, string code)
+    {
+        var s = Src("ص", false);
+        Lib().Add(s);
+        Lib().Update(s.Id, x => x with { State = SourceState.Ready, Quiz = quiz });
+        Assert.Equal(code, Lib().Retry(s.Id));
+    }
+
+    [Fact]
+    public async Task Library_ManyWritersAtOnce_LoseNothing()
+    {
+        var s = Src("ص", false);
+        var lib = Lib();
+        lib.Add(s);
+        lib.SetPieces(s.Id, [.. Enumerable.Range(0, 24).Select(i => new Piece("مقطع " + i, null))]);
+        await Task.WhenAll(Enumerable.Range(0, 24).Select(i => Task.Run(() => Assert.True(i % 2 == 0 ? lib.SetNote(s.Id, i, "م" + i, [1f, i]) : lib.SetVector(s.Id, i, [1f, i])))));
+        Assert.Equal(24, lib.Index().Count);
+        Assert.Equal(12, lib.Notes(s.Id).Count(n => n is not null));
+    }
+
     [Fact]
     public void Library_BadIdsAreNothing()
     {

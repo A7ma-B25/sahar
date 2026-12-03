@@ -28,6 +28,11 @@ public sealed class HelperFile(HelperPin pin, string folder, Func<DownloadPlan, 
     private (DateTime At, long Length, bool Good)? _checked;
     private bool _said;
 
+    /// <summary>How long she waits for the net between two tries: short waits only. A net that is gone ends the try (what came
+    /// is kept, and the next study or start goes on), so nothing of hers hangs on a download.</summary>
+    public static Task Patience(TimeSpan pause, CancellationToken ct) =>
+        pause <= TimeSpan.FromSeconds(30) ? Task.Delay(pause, ct) : Task.FromException(new OperationCanceledException());
+
     public HelperPin Pin => pin;
     public string FullPath { get; } = Path.Combine(folder, pin.File);
 

@@ -95,6 +95,7 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
     private static string? DecodeBody(byte[] body, string? charset, bool codePages)
     {
         Encoding enc = Encoding.UTF8;
+        if (codePages && string.IsNullOrWhiteSpace(charset)) charset = MetaCharset(body);
         if (!string.IsNullOrWhiteSpace(charset))
         {
             var name = charset.Trim('"', '\'', ' ');
@@ -103,6 +104,17 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
             catch (ArgumentException) { return null; }
         }
         return enc.GetString(body);
+    }
+
+    /// <summary>The charset a page names in its own start (old Arabic pages, no word of it in the header); null: none.</summary>
+    private static string? MetaCharset(byte[] body)
+    {
+        if (body.AsSpan().StartsWith(Encoding.UTF8.Preamble)) return null;
+        var head = Encoding.Latin1.GetString(body, 0, Math.Min(body.Length, 2048));
+        int at = head.IndexOf("charset=", StringComparison.OrdinalIgnoreCase);
+        if (at < 0) return null;
+        var name = new string(head[(at + 8)..].TrimStart('"', '\'', ' ').TakeWhile(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_').ToArray());
+        return name.Length is > 0 and < 30 ? name : null;
     }
 
     /// <summary>Scheme ok, and the host (a literal, or every address DNS gives) is non-empty and all public — or, under the

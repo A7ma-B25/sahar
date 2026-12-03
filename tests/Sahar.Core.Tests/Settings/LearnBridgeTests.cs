@@ -147,6 +147,29 @@ public sealed class LearnBridgeTests : IDisposable
         Assert.Empty(Lib().All());
     }
 
+    /// <summary>Review I6: she wrote the notes of a source that had just gone: they go too.</summary>
+    [Fact]
+    public async Task Learn_Delete_LeavesNoNotesBehind()
+    {
+        await Ask("mind-learn-link", """{"link":"https://example.com/a"}""");
+        var s = Lib().All()[0];
+        var box = new SecretBox(Learn, KeyWrap.Default);
+        var t = new Dictionary<string, MindBridges.Handler>(StringComparer.Ordinal);
+        new LearnBridge(Learn, () => Task.FromResult<string?>(null), _ => { box.Write("lib-" + s.Id + "-notes", [1]); return Task.CompletedTask; }, () => Now) { DeleteAgain = TimeSpan.Zero }.Register(t);
+        Assert.True((await t["mind-learn-delete"](JsonDocument.Parse($$"""{"source":"{{s.Id}}"}""").RootElement.Clone())).Ok);
+        Assert.DoesNotContain(box.Names(), n => n.Contains(s.Id));
+    }
+
+    [Fact]
+    public async Task Learn_ShowsHowFarSheRead()
+    {
+        await Ask("mind-learn-link", """{"link":"https://example.com/a"}""");
+        var s = Lib().All()[0];
+        Lib().SetReadSoFar(s.Id, new ReadParts(4, ["أول"]));
+        var one = (await Ask("mind-learn")).Body.GetProperty("sources")[0];
+        Assert.Equal((1, 4), (one.GetProperty("read").GetInt32(), one.GetProperty("readTotal").GetInt32()));
+    }
+
     [Fact]
     public void Learn_IsInTheTable() =>
         Assert.Contains("mind-learn", MindBridges.Table(new MindBridgeContext(Path.Combine(_dir, "settings.json"), null!, () => Now)).Keys);

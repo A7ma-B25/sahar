@@ -10,7 +10,7 @@ public sealed record SkillOutcome(Skill Skill, bool JustNeedsHelp);
 /// <summary>
 /// 0.28 Task 1: her skills, one SKILL.md a file in her own box (<c>%AppData%\Sahar\learn</c>, which no forget and no erase
 /// touches); the ones learned from his own files are in <c>learn\his</c>, which both shred. A new skill and every step up
-/// is told to «شو تغيّر فيني». Reads that fail read as nothing; writes that fail return false. Never logs.
+/// is told to «شو تغيّر فيني» (which no erase of his files touches, so never by the name of one). Reads that fail read as nothing; writes that fail return false. Never logs.
 /// </summary>
 public sealed class SkillStore(ISecretBox hers, ISecretBox his, Func<DateTimeOffset> now, Action<ChangeItem>? changed = null)
 {
@@ -33,7 +33,7 @@ public sealed class SkillStore(ISecretBox hers, ISecretBox his, Func<DateTimeOff
     {
         bool isNew = Find(s.Slug) is null;
         if (!Put(s)) return false;
-        if (isNew) Tell("skill-new", $"مهارة جديدة عم أدرسها: {s.Name}");
+        if (isNew) Tell("skill-new", s.His ? "مهارة جديدة عم أدرسها من ملف إلك" : $"مهارة جديدة عم أدرسها: {s.Name}");
         return true;
     }
 
@@ -56,7 +56,7 @@ public sealed class SkillStore(ISecretBox hers, ISecretBox his, Func<DateTimeOff
             return false;
         }
         if (!Put(s with { Stage = next, QuizScore = quiz })) return false;
-        Tell("skill-stage", next == SkillStage.Understood ? $"فهمت: {s.Name}" : $"جرّبت ونجحت: {s.Name}");
+        Tell("skill-stage", (next == SkillStage.Understood ? "فهمت: " : "جرّبت ونجحت: ") + (s.His ? "ملف إلك" : s.Name));
         return true;
     }
 

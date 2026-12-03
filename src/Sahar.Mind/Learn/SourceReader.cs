@@ -15,6 +15,12 @@ using Windows.Storage.Streams;
 
 namespace Sahar.Mind.Learn;
 
+/// <summary>Where a long reading keeps what it has (the library), and who hears how long the rest takes, in minutes.</summary>
+internal sealed record Kept(Func<ReadParts> Get, Action<ReadParts> Set, Action<int>? Left = null)
+{
+    public static Kept Nowhere() => new(() => ReadParts.None, _ => { });
+}
+
 /// <summary>
 /// 0.28 Task 4: one source as text, with what Windows has (its media decoder, its PDF renderer, its picture decoder), PdfPig,
 /// her ear, her eyes and yt-dlp. A file is only read; nothing of it is written anywhere. Answers with a <see cref="ReadCode"/>;
@@ -28,7 +34,7 @@ internal sealed class SourceReader(PageFetcher pages, WhisperHost ear, Func<byte
     private static readonly TimeSpan MaxAudio = TimeSpan.FromHours(2);
     private static readonly TimeSpan SubtitleLimit = TimeSpan.FromMinutes(3);
 
-    public async Task<ReadResult> ReadAsync(Source s, CancellationToken ct)
+    public async Task<ReadResult> ReadAsync(Source s, Kept kept, CancellationToken ct)
     {
         try
         {
@@ -37,7 +43,7 @@ internal sealed class SourceReader(PageFetcher pages, WhisperHost ear, Func<byte
                 SourceKind.Web => await WebAsync(s.Ref, ct),
                 SourceKind.YouTube => await YouTubeAsync(s.Ref, ct),
                 _ when !File.Exists(s.Ref) => ReadResult.Bad(ReadCode.Missing),
-                SourceKind.Audio => await AudioAsync(s.Ref, ct),
+                SourceKind.Audio => await AudioAsync(s.Ref, kept, ct),
                 _ when new FileInfo(s.Ref).Length > MaxFile => ReadResult.Bad(ReadCode.TooBig),
                 SourceKind.Pdf => await Task.Run(() => Pdf(s.Ref, ct), ct),
                 SourceKind.Word => DocxText.Read(await File.ReadAllBytesAsync(s.Ref, ct)),
@@ -71,8 +77,8 @@ internal sealed class SourceReader(PageFetcher pages, WhisperHost ear, Func<byte
             }
             catch (Exception e) { return $"code=failed ({e.GetType().Name})"; }
         }
-        var r = await reader.ReadAsync(new Source("", kind, "", true, 0, 0, null, path), CancellationToken.None);
-        if (r.Code == ReadCode.Scanned) r = await reader.ScanAsync(path, [], CancellationToken.None);
+        var r = await reader.ReadAsync(new Source("", kind, "", true, 0, 0, null, path), Kept.Nowhere(), CancellationToken.None);
+        if (r.Code == ReadCode.Scanned) r = await reader.ScanAsync(path, Kept.Nowhere(), CancellationToken.None);
         return FormattableString.Invariant($"code={r.Code} kind={kind} pieces={r.Pieces.Count} chars={r.Pieces.Sum(p => p.Text.Length)} looks={looks}");
     }
 
@@ -109,30 +115,35 @@ internal sealed class SourceReader(PageFetcher pages, WhisperHost ear, Func<byte
         }
     }
 
-    /// <summary>A scanned PDF's pages seen one by one; <paramref name="seen"/> keeps the ones already read (a chat may cut in).</summary>
-    public async Task<ReadResult> ScanAsync(string path, Dictionary<int, string> seen, CancellationToken ct)
+    /// <summary>A scanned PDF's pages seen one by one; <paramref name="kept"/> holds the ones already read (a chat may cut in).</summary>
+    public async Task<ReadResult> ScanAsync(string path, Kept kept, CancellationToken ct)
     {
         try
         {
             var doc = await PdfDocument.LoadFromFileAsync(await StorageFile.GetFileFromPathAsync(path).AsTask(ct)).AsTask(ct);
             if (doc.PageCount > MaxEyePages) return ReadResult.Bad(ReadCode.TooBig);
-            for (uint i = 0; i < doc.PageCount; i++)
+            int count = (int)doc.PageCount;
+            var seen = SoFar(kept, count);
+            for (uint i = (uint)seen.Count; i < count; i++)
             {
-                if (seen.ContainsKey((int)i)) continue;
                 using var page = doc.GetPage(i);
                 using var s = new InMemoryRandomAccessStream();
                 await page.RenderToStreamAsync(s, new PdfPageRenderOptions { DestinationWidth = Width(page.Size.Width, page.Size.Height) }).AsTask(ct);
                 if (await SeeAsync(s, ct) is not { } text) return ReadResult.Bad(ReadCode.NoEyes);
-                seen[(int)i] = text;
+                seen.Add(text);
+                kept.Set(new ReadParts(count, [.. seen]));
             }
-            return ReadResult.Of([.. seen.OrderBy(p => p.Key).Select(p => new Piece(p.Value, $"صفحة {p.Key + 1}"))]);
+            return ReadResult.Of([.. seen.Select((t, i) => new Piece(t ?? "", $"صفحة {i + 1}")).Where(x => x.Text.Length > 0)]);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or ArgumentException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or ArgumentException or InvalidOperationException or NotSupportedException)
         {
             MindLog.Write($"learn: scan failed ({e.GetType().Name})");
             return ReadResult.Bad(ReadCode.Unreadable);
         }
     }
+
+    /// <summary>What is there of this very reading (the same number of parts).</summary>
+    private static List<string?> SoFar(Kept kept, int count) => kept.Get() is { } k && k.Total == count && k.Parts.Count <= count ? [.. k.Parts] : [];
 
     private static uint Width(double w, double h) => (uint)Math.Max(1, Math.Round(EyeSide * (w >= h ? 1 : w / Math.Max(1, h))));
 
@@ -161,35 +172,35 @@ internal sealed class SourceReader(PageFetcher pages, WhisperHost ear, Func<byte
 
     // ---- a recording or a video he has: Windows decodes it, her ear hears it ----
 
-    private async Task<ReadResult> AudioAsync(string path, CancellationToken ct)
+    private async Task<ReadResult> AudioAsync(string path, Kept kept, CancellationToken ct)
     {
         if (new FileInfo(path).Length > MaxMedia) return ReadResult.Bad(ReadCode.TooBig);
         if (!ear.RuntimeReady || !ear.ModelReady) return ReadResult.Bad(ReadCode.NoEar);
         var (code, pcm) = await DecodeAsync(path, ct);
         if (code != ReadCode.Ok) return ReadResult.Bad(code);
-        var pieces = new List<Piece>();
-        var now = new StringBuilder();
-        double start = 0;
-        int failed = 0;
         var cuts = WavCuts.Of(pcm, Rate);
-        foreach (var (from, to) in cuts)
+        var heard = SoFar(kept, cuts.Count);
+        int from0 = heard.Count, deaf = 0;
+        var sw = Stopwatch.StartNew();
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            var text = await ear.TranscribeAsync(Wav(pcm.AsSpan(from, to - from)), null, null, ct, "auto", 120);
-            if (text is null && ++failed >= 3 && pieces.Count == 0 && now.Length == 0) return ReadResult.Bad(ReadCode.NoEar);
-            if (now.Length > 0 && from / (double)Rate - start >= 60)
+            for (int i = from0; i < cuts.Count; i++)
             {
-                pieces.Add(new Piece(now.ToString(), VttText.Clock(start)));
-                now.Clear();
+                ct.ThrowIfCancellationRequested();
+                var (from, to) = cuts[i];
+                var text = await ear.TranscribeAsync(Wav(pcm.AsSpan(from, to - from)), null, null, ct, "auto", 120);
+                heard.Add(text);
+                // her ear stopped: what it heard is kept, and the next try goes on from there
+                if (text is null && ++deaf >= 3) return ReadResult.Bad(ReadCode.NoEar);
+                if (text is null) continue;
+                deaf = 0;
+                kept.Set(new ReadParts(cuts.Count, [.. heard]));
+                if (i == from0 + 2) kept.Left?.Invoke((int)Math.Ceiling(sw.Elapsed.TotalMinutes / 3 * (cuts.Count - i - 1)));
             }
-            if (string.IsNullOrWhiteSpace(text)) continue;
-            if (now.Length == 0) start = from / (double)Rate;
-            else now.Append('\n');
-            now.Append(text.Trim());
         }
-        if (now.Length > 0) pieces.Add(new Piece(now.ToString(), VttText.Clock(start)));
-        MindLog.Write(FormattableString.Invariant($"learn: heard {pcm.Length / Rate}s in {cuts.Count}, failed {failed}"));
-        return ReadResult.Of(pieces);
+        finally { ear.Stop(); }   // her study's own ear (the one that waits for «سحر» is another)
+        MindLog.Write(FormattableString.Invariant($"learn: heard {pcm.Length / Rate}s in {cuts.Count}, failed {heard.Count(t => t is null)}"));
+        return ReadResult.Of(HeardParts.Pieces([.. cuts.Select(c => c.Item1 / (double)Rate)], heard));
     }
 
     /// <summary>Any sound Windows can decode, as 16 kHz mono samples in memory (nothing is written to disk).</summary>
@@ -269,7 +280,7 @@ internal sealed class SourceReader(PageFetcher pages, WhisperHost ear, Func<byte
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8,
             };
-            foreach (var a in new[] { "--ignore-config", "--no-plugin-dirs", "--no-playlist", "--no-cache-dir", "--no-update", "--encoding", "utf-8", "--skip-download", "--no-simulate",
+            foreach (var a in new[] { "--ignore-config", "--no-plugin-dirs", "--no-playlist", "--playlist-items", "1", "--use-extractors", "youtube", "--no-cache-dir", "--no-update", "--encoding", "utf-8", "--skip-download", "--no-simulate",
                          "--write-subs", "--write-auto-subs", "--sub-langs", string.Join(',', Langs), "--sub-format", "vtt", "--print", "title", "-o", "s.%(ext)s", "--", link })
                 psi.ArgumentList.Add(a);
             using var p = Process.Start(psi);
@@ -277,19 +288,20 @@ internal sealed class SourceReader(PageFetcher pages, WhisperHost ear, Func<byte
             Native.KillWithMe(p.Handle);
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(SubtitleLimit);
-            string title = "";
+            string title = "", errors = "";
+            bool late = false;
             try
             {
-                var err = p.StandardError.ReadToEndAsync(limit.Token);   // drained, never kept
+                var err = p.StandardError.ReadToEndAsync(limit.Token);   // looked at, never kept
                 title = (await p.StandardOutput.ReadToEndAsync(limit.Token)).Split('\n')[0].Trim();
-                await err;
+                errors = await err;
                 await p.WaitForExitAsync(limit.Token);
             }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { late = true; }
             finally { try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } }
             var file = Langs.Select(l => Path.Combine(dir, $"s.{l}.vtt")).FirstOrDefault(File.Exists);
             MindLog.Write($"learn: subtitles {(file is null ? "none" : "found")}");
-            if (file is null) return ReadResult.Bad(ReadCode.NoSubtitles);
+            if (file is null) return ReadResult.Bad(late || YtDlpText.Offline(errors) ? ReadCode.Unreachable : ReadCode.NoSubtitles);
             return VttText.Read(await File.ReadAllTextAsync(file, ct), title.Length > 0 ? title : null);
         }
         catch (System.ComponentModel.Win32Exception) { return ReadResult.Bad(ReadCode.NoHelper); }

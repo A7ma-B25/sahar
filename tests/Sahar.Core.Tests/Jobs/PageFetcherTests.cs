@@ -276,6 +276,9 @@ public class PageFetcherTests
     [Fact]
     public async Task Study_ArabicWindowsCharset()
     {
+        // the header says nothing: the page's own <meta> does (old Arabic pages)
+        var meta = new PageFetcher(new FakeHandler(_ => Bytes([.. Encoding.ASCII.GetBytes("<html><head><META http-equiv=Content-Type content=\"text/html; charset=windows-1256\"></head><body>"), 0xD3, 0xCD, 0xD1], "text/html")), PublicDns);
+        Assert.Contains("سحر", await meta.HtmlAsync("https://example.com/", default));
         var body = new ByteArrayContent([0xD3, 0xCD, 0xD1]) { Headers = { { "Content-Type", "text/html; charset=windows-1256" } } };
         var f = new PageFetcher(new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = body }), PublicDns);
         Assert.Equal("سحر", await f.HtmlAsync("https://a.test/x", default));

@@ -26,14 +26,22 @@ public sealed record Source(string Id, string Kind, string Label, bool His, int 
         new(Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6)), kind, Learn.Skill.Line(label), his, 0, 0, null, @ref, At: at);
 }
 
+/// <summary>A long reading so far: <see cref="Parts"/> of <see cref="Total"/> (null or empty: nothing was heard there).</summary>
+public sealed record ReadParts(int Total, IReadOnlyList<string?> Parts)
+{
+    public static ReadParts None { get; } = new(0, []);
+}
+
 /// <summary>
 /// 0.28 Task 2: her library. A source from a public link is hers (<c>learn</c>); one from his own files is kept in
-/// <c>learn\his</c>, which every forget and erase shreds. Each source has four files: itself, its pieces (written once),
-/// her notes, and its vectors. Reads that fail read as nothing; writes that fail return false. Never logs.
+/// <c>learn\his</c>, which every forget and erase shreds. Each source has its own files: itself, its pieces (written once),
+/// her notes, its vectors, and what a long reading has so far. Reads that fail read as nothing; writes that fail return false. Never logs.
 /// </summary>
 public sealed class Library(ISecretBox hers, ISecretBox his)
 {
-    private const string P = "lib-", PiecesEnd = "-pieces", NotesEnd = "-notes", VectorsEnd = "-vec";
+    private const string P = "lib-", PiecesEnd = "-pieces", NotesEnd = "-notes", VectorsEnd = "-vec", ReadEnd = "-read";
+    private static readonly string[] Ends = ["", VectorsEnd, NotesEnd, PiecesEnd, ReadEnd];
+    private readonly Lock _writes = new();   // her study, her indexing and her reading write side by side in one process
 
     public static Library Open(string learnFolder, IKeyWrap wrap) =>
         new(new SecretBox(learnFolder, wrap), new SecretBox(Settings.DataEraser.HisLearnFolder(learnFolder), wrap));
@@ -49,8 +57,10 @@ public sealed class Library(ISecretBox hers, ISecretBox his)
 
     public bool Add(Source s) => Good(s.Id) && Put(Box(s), P + s.Id, s, LearnJson.Default.Source);
 
-    public bool Update(string id, Func<Source, Source> change) =>
-        Find(id) is { } s && change(s) is { } after && after.Id == s.Id && after.His == s.His && Add(after);
+    public bool Update(string id, Func<Source, Source> change)
+    {
+        lock (_writes) return Find(id) is { } s && change(s) is { } after && after.Id == s.Id && after.His == s.His && Add(after);
+    }
 
     /// <summary>What <see cref="GiveLink"/>, <see cref="GiveFile"/> and <see cref="Retry"/> answer when the source now waits to be studied.</summary>
     public const string Given = "ok";
@@ -63,9 +73,9 @@ public sealed class Library(ISecretBox hers, ISecretBox his)
     public string GiveFile(string path, DateTimeOffset at) =>
         SourceKinds.OfFile(path) is { } kind ? Give(kind, Path.GetFileName(path), path, his: true, at) : "kind";
 
-    /// <summary>A failed source, once more: ok | not-found | not-failed | busy.</summary>
+    /// <summary>A failed source, or a failed test (her notes stay), once more: ok | not-found | not-failed | busy.</summary>
     public string Retry(string id) =>
-        Find(id) is not { } s ? "not-found" : s.State != SourceState.Failed ? "not-failed"
+        Find(id) is not { } s ? "not-found" : !(s.State == SourceState.Failed || s is { State: SourceState.Ready, Quiz: < StudyRunner.Pass }) ? "not-failed"
         : Update(id, x => x with { State = SourceState.Queued, Problem = null }) ? Given : "busy";
 
     private string Give(string kind, string label, string @ref, bool his, DateTimeOffset at) =>
@@ -74,11 +84,23 @@ public sealed class Library(ISecretBox hers, ISecretBox his)
             : Add(Source.New(kind, label, @ref, his, at)) ? Given : "busy";
 
     /// <summary>The text in pieces, once read. Her notes start from none.</summary>
-    public bool SetPieces(string id, IReadOnlyList<Piece> pieces) =>
-        Find(id) is { } s
-        && Put(Box(s), P + id + PiecesEnd, [.. pieces], LearnJson.Default.ListPiece)
-        && Put(Box(s), P + id + NotesEnd, [.. new string?[pieces.Count]], LearnJson.Default.ListString)
-        && Add(s with { Chunks = pieces.Count, Done = 0 });
+    public bool SetPieces(string id, IReadOnlyList<Piece> pieces)
+    {
+        lock (_writes)
+            return Find(id) is { } s
+                && Put(Box(s), P + id + PiecesEnd, [.. pieces], LearnJson.Default.ListPiece)
+                && Put(Box(s), P + id + NotesEnd, [.. new string?[pieces.Count]], LearnJson.Default.ListString)
+                && Add(s with { Chunks = pieces.Count, Done = 0 })
+                && Try(() => Box(s).Delete(P + id + ReadEnd));
+    }
+
+    /// <summary>What a long reading (a recording's cuts, a scan's pages) has so far: it goes on from there.</summary>
+    public ReadParts ReadSoFar(string id) => Find(id) is { } s ? Get(Box(s), P + id + ReadEnd, LearnJson.Default.ReadParts) ?? ReadParts.None : ReadParts.None;
+
+    public bool SetReadSoFar(string id, ReadParts parts)
+    {
+        lock (_writes) return Find(id) is { } s && Put(Box(s), P + id + ReadEnd, parts, LearnJson.Default.ReadParts);
+    }
 
     public IReadOnlyList<Piece> Pieces(string id) => Find(id) is { } s ? Get(Box(s), P + id + PiecesEnd, LearnJson.Default.ListPiece) ?? [] : [];
 
@@ -87,17 +109,27 @@ public sealed class Library(ISecretBox hers, ISecretBox his)
     /// <summary>One piece studied (the checkpoint): her note (null = it could not be written) and its vector when there is one.</summary>
     public bool SetNote(string id, int no, string? note, float[]? vector)
     {
+        lock (_writes) return Note(id, no, note, vector);
+    }
+
+    private bool Note(string id, int no, string? note, float[]? vector)
+    {
         if (Find(id) is not { } s || no < 0 || no >= s.Chunks) return false;
         var notes = Notes(id).ToList();
         if (no >= notes.Count) return false;
         notes[no] = note;
         // ponytail: the notes and vectors are rewritten at each piece (under 1 MB for 300 pages); split them if books get bigger
         if (!Put(Box(s), P + id + NotesEnd, notes, LearnJson.Default.ListString)) return false;
-        if (vector is not null && !SetVector(id, no, vector)) return false;
+        if (vector is not null && !Vector(id, no, vector)) return false;
         return Add(s with { Done = Math.Max(s.Done, no + 1) });
     }
 
     public bool SetVector(string id, int no, float[] vector)
+    {
+        lock (_writes) return Vector(id, no, vector);
+    }
+
+    private bool Vector(string id, int no, float[] vector)
     {
         if (Find(id) is not { } s || no < 0 || no >= s.Chunks) return false;
         var ix = Vectors(s);
@@ -121,11 +153,45 @@ public sealed class Library(ISecretBox hers, ISecretBox his)
         return all;
     }
 
-    /// <summary>He deletes a source (owner 30/11): the file that names it first, then the rest of it.</summary>
-    public bool Delete(string id) => Find(id) is { } s && Try(() =>
+    /// <summary>He deletes a source (owner 30/11): the file that names it first, then the rest of it. True when nothing of it
+    /// is left — asked again, it takes what a writer left behind.</summary>
+    public bool Delete(string id)
     {
-        foreach (var end in new[] { "", VectorsEnd, NotesEnd, PiecesEnd }) Box(s).Delete(P + id + end);
-    }) && Find(id) is null;
+        if (!Good(id)) return false;
+        lock (_writes)
+        {
+            bool had = false;
+            foreach (var box in new[] { hers, his })
+            {
+                var names = box.Names();
+                foreach (var name in Ends.Select(e => P + id + e).Where(n => names.Contains(n, StringComparer.Ordinal)))
+                {
+                    had = true;
+                    Try(() => box.Delete(name));
+                }
+            }
+            return had && Gone(id);
+        }
+    }
+
+    /// <summary>No file of it in either box.</summary>
+    public bool Gone(string id) => Good(id) && !hers.Names().Concat(his.Names()).Any(n => n.StartsWith(P + id, StringComparison.Ordinal));
+
+    /// <summary>Files of a source that is not there any more (a write that came after its delete) go; how many. A source whose
+    /// own file is there but cannot be opened this moment is left alone.</summary>
+    public int Sweep()
+    {
+        int gone = 0;
+        lock (_writes)
+            foreach (var box in new[] { hers, his })
+            {
+                var names = box.Names();
+                foreach (var name in names.Where(n => n.StartsWith(P, StringComparison.Ordinal) && n.Length > P.Length + 12 && n[P.Length + 12] == '-'
+                             && Good(n.Substring(P.Length, 12)) && !names.Contains(n[..(P.Length + 12)], StringComparer.Ordinal)))
+                    if (Try(() => box.Delete(name))) gone++;
+            }
+        return gone;
+    }
 
     private ISecretBox Box(Source s) => s.His ? his : hers;
 
@@ -152,6 +218,7 @@ public sealed class Library(ISecretBox hers, ISecretBox his)
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = false)]
 [JsonSerializable(typeof(Source))]
+[JsonSerializable(typeof(ReadParts))]
 [JsonSerializable(typeof(List<Piece>))]
 [JsonSerializable(typeof(List<string?>), TypeInfoPropertyName = "ListString")]
 internal sealed partial class LearnJson : JsonSerializerContext;

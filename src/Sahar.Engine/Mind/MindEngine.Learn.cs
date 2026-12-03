@@ -15,8 +15,8 @@ namespace Sahar.Engine.Mind;
 internal sealed partial class MindEngine
 {
     private DispatcherQueueTimer? _learnTimer;
-    private bool _learnFace;
-    private DateTimeOffset _learnNotBefore;   // after her brain failed: not every minute
+    private bool _learnFace, _learnReading;
+    private DateTimeOffset _learnNotBefore;   // after her brain failed, or nothing could be kept: not every minute
     private static readonly TimeSpan LearnRest = TimeSpan.FromMinutes(15);
 
     partial void AttachLearn()
@@ -49,6 +49,13 @@ internal sealed partial class MindEngine
         if (!MindReady()) return "no-mind";
         ForgetLateLife();
         var m = LifeNow();
+        if (_learnReading && !LifeSchedule.MayRun(m with { MindBusy = false }))
+        {
+            // the reading runs outside a job: his game or his film stops it too (what it has is kept)
+            _learnReading = false;
+            SendIfRunning(new MindMsg { T = "learn", Op = "pause" });
+            Log.Write("learn: reading waits");
+        }
         if (_lifeId is { } running)
         {
             if (_lifeOp != "study" || force) return "running";
@@ -81,7 +88,13 @@ internal sealed partial class MindEngine
                 if (_lifeOp == "study" && _lifeId is not null) _lifeSince = DateTimeOffset.Now;   // it is alive
                 StudyFace(m.Phase != StudyRunner.Done);
                 break;
-            case "read": LearnTick(force: TestMode); break;
+            case "added": LearnTick(force: TestMode); break;
+            case "reading": _learnReading = true; break;
+            case "read":
+                _learnReading = false;
+                if (m.Error is not null) _learnNotBefore = DateTimeOffset.Now + LearnRest;
+                else LearnTick(force: TestMode);
+                break;
         }
     }
 
@@ -90,7 +103,7 @@ internal sealed partial class MindEngine
     {
         StudyFace(false);
         Log.Write($"learn: study {(m.Ok == true ? "ok" : m.Error ?? "failed")}");
-        if (m.Ok != true && m.Error is "model" or "bad-output") _learnNotBefore = DateTimeOffset.Now + LearnRest;
+        if (m.Ok != true && m.Error is "model" or "bad-output" or "not-kept") _learnNotBefore = DateTimeOffset.Now + LearnRest;
         if (m.Ok == true) Ui.TryEnqueue(() => Safe(() => LearnTick(force: false)));   // the next one, when there is one
     }
 

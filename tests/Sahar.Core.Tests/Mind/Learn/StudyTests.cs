@@ -10,7 +10,7 @@ using Sahar.Core.Settings;
 namespace Sahar.Core.Tests.Mind.Learn;
 
 /// <summary>0.28 Task 6: she studies a source — notes, a summary, a quiz — on her local brain, without one tool.</summary>
-public sealed class StudyTests : IDisposable
+public sealed partial class StudyTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("sahar-study-").FullName;
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 11, 0, 0, TimeSpan.FromHours(3));
@@ -375,6 +375,15 @@ public sealed class LibrarySearchTests : IDisposable
     {
         Put("دفتر", ("القهوة العربية بتنغلى", null), ("القهوة التركية", null), ("تاريخ المماليك", null));
         var hits = await new LibrarySearch(Lib(), new Fixed("missing", [])).FindAsync("كيف بعمل قهوة عربية", LibrarySearch.Min, 4, null, default);
+        Assert.Equal("القهوة العربية بتنغلى", Assert.Single(hits).Text);
+    }
+
+    /// <summary>Review I3: a piece studied before the search model came is found by its words.</summary>
+    [Fact]
+    public async Task Retrieve_APieceWithNoVector_IsFoundByWords()
+    {
+        Put("دفتر", ("القهوة العربية بتنغلى", null), ("تاريخ المماليك", [0f, 1f]));
+        var hits = await new LibrarySearch(Lib(), new Fixed("ok", [1, 0])).FindAsync("كيف بعمل قهوة عربية", LibrarySearch.Min, 4, null, default);
         Assert.Equal("القهوة العربية بتنغلى", Assert.Single(hits).Text);
     }
 

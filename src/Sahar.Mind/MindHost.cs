@@ -63,7 +63,7 @@ internal sealed class MindHost : ITurnIO
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
         _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => _turn is not null, () => _hello, testMode);
         if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
-        _study = new Learn.StudyHost(Send, () => new LazyLlm(_runtime), Life, _ear.Local, _eyes.ReadAsync, testMode);
+        _study = new Learn.StudyHost(Send, () => new LazyLlm(_runtime), Life, _eyes.ReadAsync, testMode);
         _teach = new Sahar.Core.Mind.Learn.Teach(_study.Skills, () => DateTimeOffset.Now, MindLog.Write);
     }
 
@@ -185,7 +185,8 @@ internal sealed class MindHost : ITurnIO
                 _research.Handle(m);
                 if (m.Op is "key" or "refresh") _tools.SendStatus();
                 break;
-            case "learn" when m.Op == "poke": _lastUse = DateTimeOffset.UtcNow; _study.Begin(); break;   // 0.28
+            case "learn" when m.Op == "poke": _lastUse = DateTimeOffset.UtcNow; _study.Poke(); break;   // 0.28
+            case "learn" when m.Op == "pause": _study.Pause(); break;
             case "model": Model(m); break;
         }
     }
@@ -225,7 +226,7 @@ internal sealed class MindHost : ITurnIO
                 }
                 // 0.28: what he teaches her, a link to study, and what her library or her skills have for this line.
                 var lib = Sahar.Core.Mind.Learn.LibraryContext.None;
-                Sahar.Core.Mind.Learn.Skill? skill = null;
+                Sahar.Core.Mind.Learn.Skill? skill = null, known = null;
                 if (!direct && source is "chat" or "voice" && turn.Link != true && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is null)
                 {
                     var asked = turn.Text ?? "";
@@ -241,6 +242,8 @@ internal sealed class MindHost : ITurnIO
                         return;
                     }
                     skill = taught?.Try ?? Sahar.Core.Mind.Learn.Teach.For(asked, _study.Skills);
+                    if (skill is null) known = Sahar.Core.Mind.Learn.Teach.Known(asked, _study.Skills);
+                    if (skill is null) Send(new MindMsg { T = "state", Id = id, Phase = "thinking" });   // her search may take its 4 seconds
                     if (skill is null) lib = await _study.ForAsync(asked, cts.Token);
                     if (skill is not null || lib.Any) MindLog.Write(FormattableString.Invariant($"turn: {(skill is null ? "library" : "skill")} pieces={lib.Found.Count}{(lib.His ? " his" : "")}"));
                 }
@@ -304,7 +307,7 @@ internal sealed class MindHost : ITurnIO
                         Eyes = EyesNow,             // 0.24: «شو بقدر هلق» says her eyes
                         Tried = (used, acted) => Sahar.Core.Mind.Learn.Tries.Record(_study.Skills, used, acted),   // 0.28: what worked and what did not
                     };
-                    if (_runner is TurnRunner tr) (tr.Library, tr.Skill) = (lib, skill);
+                    if (_runner is TurnRunner tr) (tr.Library, tr.Skill, tr.KnownSkill) = (lib, skill, known);
                     await _runner.RunAsync(turn with { Id = id }, _hello, this, cts.Token);
                 }
             }
@@ -615,13 +618,13 @@ internal sealed class MindHost : ITurnIO
         {
             try { await Task.Delay(TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("SAHAR_MIND_FAST_IDLE") == "1" ? 2 : 15), _quit.Token); }
             catch (OperationCanceledException) { return; }
-            if (_turn is not null || _download is not null || Volatile.Read(ref _busy) > 0 || _research.Busy || _study.Busy) continue;   // 0.27: never unloaded or gone under a job
+            if (_turn is not null || _download is not null || Volatile.Read(ref _busy) > 0 || _research.Busy) continue;   // 0.27: never unloaded or gone under a job
             var s = Settings();
             bool battery = Native.OnBattery();
             var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, battery, s.MindUnloadMinutes);
             if (step == IdleStep.Unload && _eyes.KeepsLoaded(DateTimeOffset.UtcNow)) continue;   // 0.24: glances keep her brain up (a reload each costs more)
             if (step == IdleStep.Unload) { await Unload(); _lastUse = DateTimeOffset.UtcNow; }
-            else if (step == IdleStep.Exit && !_research.Waits && !_ear.On && !_eyes.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); }   // 0.23: her ear keeps her up; 0.24: her eyes too
+            else if (step == IdleStep.Exit && !_study.Busy && !_research.Waits && !_ear.On && !_eyes.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); }   // 0.23: her ear keeps her up; 0.24: her eyes too
         }
     }
 

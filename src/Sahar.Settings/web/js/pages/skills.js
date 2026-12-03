@@ -15,6 +15,7 @@ export function leave() {
 }
 
 const num = (n) => (getLang() === 'ar' ? shown(String(n)) : String(n));
+const PASS = 4;   // StudyRunner.Pass: under it she did not understand it
 const ADD_ERRORS = { already: 'skAlready', 'bad-link': 'skBadLink', kind: 'skBadKind' };
 
 export async function render({ tx, ask }) {
@@ -67,18 +68,23 @@ export async function render({ tx, ask }) {
 
   function sourceCard(s) {
     const label = tx(`skState_${s.state}`);
-    const state = chip(s.state === 'ready' && s.quiz !== null ? tx('skDone', { n: num(s.quiz) }) : label, s.state === 'failed' ? 'warn' : s.state === 'ready' ? 'accent' : null);
+    const passed = s.state === 'ready' && s.quiz >= PASS;
+    const state = chip(s.state === 'ready' && s.quiz !== null ? tx(passed ? 'skDone' : 'skQuiz', { n: num(s.quiz) }) : label, s.state === 'failed' ? 'warn' : passed ? 'accent' : null);
     const problem = `skProblem_${s.problem}`;
-    const progress = s.state === 'studying' && s.total > 0 ? bar((s.done / s.total) * 100, tx('skProgress', { n: num(s.done), total: num(s.total) })) : null;
+    const open = s.state === 'studying' || s.state === 'queued';
+    const [part, words] = !open ? [0, null]
+      : s.total > 0 ? [s.done / s.total, tx('skProgress', { n: num(s.done), total: num(s.total) })]
+        : s.readTotal > 0 ? [s.read / s.readTotal, tx('skReading', { n: num(Math.floor((s.read / s.readTotal) * 100)) })] : [0, null];
+    const progress = words ? bar(part * 100, words) : null;
     const el = card(
       h('div', { class: 'sk-head' }, h('p', { class: 'sk-name', dir: 'auto', text: s.label }),
         chips(chip(tx(`skKind_${s.kind}`)), chip(tx(s.his ? 'skHis' : 'skPublic'), s.his ? 'moon' : null), state)),
       progress,
-      progress ? meta(tx('skProgress', { n: num(s.done), total: num(s.total) })) : null,
+      words ? meta(words) : null,
       s.state === 'failed' ? h('p', { class: 'sk-why', text: tx(tx(problem) === problem ? 'skProblem_other' : problem) }) : null,
       s.summary ? h('p', { class: 'sk-text', dir: 'auto', text: s.summary }) : null,
       h('div', { class: 'btn-row' },
-        s.state === 'failed' ? ghost(tx('skRetry'), () => give('mind-learn-retry', { source: s.id }), { id: `sk-retry-${s.id}` }) : null,
+        s.state === 'failed' || (s.state === 'ready' && !passed) ? ghost(tx('skRetry'), () => give('mind-learn-retry', { source: s.id }), { id: `sk-retry-${s.id}` }) : null,
         sure(`sk-delete-${s.id}`, 'skDelete', 'skDeleteAsk', 'skDeleteYes', () => ask('mind-learn-delete', { source: s.id }))));
     el.id = `sk-source-${s.id}`;
     return el;

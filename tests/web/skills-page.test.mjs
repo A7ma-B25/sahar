@@ -68,6 +68,18 @@ test('skills page renders stages', async () => {
   assert.equal(strings.ar.pageSkills, 'مهاراتي');
 });
 
+test('a failed test is not «فهمت» and may be tried again; a long reading shows how far', async () => {
+  const { roots, asked } = await draw({ sources: [
+    { ...SOURCES[0], id: 'q1', quiz: 2 },
+    { ...SOURCES[1], id: 'r1', done: 0, total: 0, read: 12, readTotal: 48 },
+  ] });
+  assert.doesNotMatch(text([byId(roots, 'sk-source-q1')]), /فهمت/);
+  assert.match(text([byId(roots, 'sk-source-q1')]), /امتحاني 2\/5/);
+  assert.match(text([byId(roots, 'sk-source-r1')]), /25%/);
+  await byId(roots, 'sk-retry-q1').fire('click');
+  assert.ok(asked.some(([c, a]) => c === 'mind-learn-retry' && a.source === 'q1'));
+});
+
 test('sources: progress, whose, summary, and a retry only on a failed one', async () => {
   const { roots, asked } = await draw();
   assert.match(text([byId(roots, 'sk-source-s1')]), /سطر تاني/);

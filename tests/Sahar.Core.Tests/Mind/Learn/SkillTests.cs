@@ -147,6 +147,19 @@ public sealed class SkillTests : IDisposable
         Assert.Equal(2, _changes.Count);
     }
 
+    /// <summary>Review I7: «شو تغيّر فيني» outlives «انسي كل شي», so his file's name is not in it.</summary>
+    [Fact]
+    public void Changes_NeverNameHisFile()
+    {
+        var told = new List<string>();
+        var st = new SkillStore(new SecretBox(Path.Combine(_dir, "a"), new TestKeyWrap()), new SecretBox(Path.Combine(_dir, "b"), new TestKeyWrap()), () => DateTimeOffset.UnixEpoch, c => told.Add(c.Line));
+        var s = New("كشف حساب.pdf", SkillOrigin.Source, his: true);
+        st.Save(s);
+        Assert.True(st.Promote(s.Slug, new SkillEvidence { QuizScore = 5, SummaryLines = 3 }));
+        Assert.Equal(2, told.Count);
+        Assert.All(told, l => Assert.DoesNotContain("كشف", l));
+    }
+
     [Fact]
     public void JournalStore_AddChange_NewestLast_Capped()
     {
