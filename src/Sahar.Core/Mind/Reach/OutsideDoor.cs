@@ -52,12 +52,30 @@ public static class OutsideDoor
                 if (m.ValueKind != JsonValueKind.Object || !m.TryGetProperty("role", out var r) || r.ValueKind != JsonValueKind.String) continue;
                 var text = m.TryGetProperty("content", out var c) ? Words(c) : "";
                 if (r.GetString() is "system" or "developer") marked |= text.Contains(Marker, StringComparison.Ordinal);
-                else last = r.GetString() == "user" ? text.Trim() : null;
+                else last = r.GetString() == "user" ? His(text) : null;
             }
             if (!marked || string.IsNullOrEmpty(last)) return null;
             return new OutsideAsk(last.Length > MaxText ? last[..MaxText] : last, Streams(root));
         }
         catch (JsonException) { return null; }
+    }
+
+    /// <summary>His words without what Hermes writes before them: its restart notes, and the note about an answer it cut off
+    /// when he wrote again. Only a note is not him.</summary>
+    private static string His(string text)
+    {
+        text = text.Trim();
+        while (text.StartsWith("[System note:", StringComparison.Ordinal))
+        {
+            int end = text.IndexOf(']');
+            if (end < 0) return "";
+            text = text[(end + 1)..].TrimStart();
+        }
+        if (!text.StartsWith("[Context from the interrupted assistant response]", StringComparison.Ordinal)) return text;
+        // ponytail: with a half answer quoted in it, his line is its last paragraph (a longer one of his loses the rest).
+        int at = text.Contains("Visible response before the interruption:", StringComparison.Ordinal)
+            ? text.LastIndexOf("\n\n", StringComparison.Ordinal) : text.IndexOf("\n\n", StringComparison.Ordinal);
+        return at < 0 ? "" : text[at..].Trim();
     }
 
     /// <summary>For a request that is not his line (<see cref="Parse"/> said null): the shape of the empty answer to it.</summary>

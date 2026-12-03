@@ -25,6 +25,7 @@
 | 4 | `hermes -p sahar config set platform_toolsets.telegram "[]"` | بلا ولا أداة: هيرمز بيوصّل كلام بس. |
 | 5 | `hermes -p sahar config set memory.memory_enabled false` و`memory.user_profile_enabled false` | هيرمز ما بيتذكّر شي من حكيكن. |
 | 6 | `hermes -p sahar config set auxiliary.title_generation.enabled false` | ما يطلب عناوين للمحادثات. |
+| 6ب | `hermes -p sahar config set display.busy_input_mode queue` | إذا بعتّ رسالتين ورا بعض: التانية بتستنى الأولى وما بتلغيها. |
 | 7 | `hermes -p sahar config set model.provider custom` ثم `model.base_url http://127.0.0.1:8650/sahar/v1` ثم `model.default sahar` ثم `model.context_length 32768` | «الموديل» هو سحر. |
 | 8 | إعدادات سحر ← «العقل أونلاين» ← «هيرمز» ← «انسخ مفتاح الوصلة المحلية»، وألصقو بإيدك بـ Notepad بملف `.env` تبع الملف `sahar` (أو وين ما `--help` بيقول لمفتاح الموديل) | بدونو سحر ما بتجاوب. |
 | 9 | بملف `SOUL.md` تبع الملف `sahar` امسح يلي فيه وحط سطر واحد: `sahar-outside-door-v1` | علامة الباب: بدونها سحر بتسكت. |

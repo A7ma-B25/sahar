@@ -18,12 +18,11 @@ internal sealed partial class MindEngine
 {
     private static readonly TimeSpan JobsEvery = TimeSpan.FromMinutes(10), BetweenWork = TimeSpan.FromHours(2);
     private Windows.System.DispatcherQueueTimer? _workTimer;
-    private WorkMemo _workMemo = new();
+    private WorkMemo? _workMemo;   // read when first needed: a busy box is tried again
     private DateTimeOffset? _workLooked, _workSaid;
 
     partial void AttachWork()
     {
-        _workMemo = WorkMemo.Load(_box);
         _workTimer = Ui.CreateTimer();
         _workTimer.Interval = TimeSpan.FromMinutes(1);
         _workTimer.Tick += (_, _) => Safe(() => { LookTick(); WorkTick(DateTimeOffset.Now); });
@@ -40,18 +39,20 @@ internal sealed partial class MindEngine
 
     private string WorkTick(DateTimeOffset now)
     {
-        if (Settings() is not { MindEnabled: true } s || s.MindInitiative == InitiativeLevel.Off) return "off";
+        if (Settings() is not { MindEnabled: true } s) return "off";
+        if (SayPages(now) is { } page) return page;   // he asked for it, like a reminder: not her initiative
+        if (s.MindInitiative == InitiativeLevel.Off) return "off";
+        if ((_workMemo ??= WorkMemo.Load(_box)) is not { } memo) return "locked";
         if (_workSaid is { } said && now - said < BetweenWork) return "spacing";
         var gate = _gate.Check(JobGate());
-        bool morning = WorkNews.MorningDue(now, _workMemo.Morning);
-        if (!morning && SayPages(now, gate.Open) is { } page) return page;
-        if (!morning && _workLooked is { } looked && now - looked < JobsEvery) return "looked";
+        bool morning = WorkNews.MorningDue(now, memo.Morning);
+        if (!(morning && gate.Open) && _workLooked is { } looked && now - looked < JobsEvery) return "looked";
         bool outside = gate.ClosedBy is "away" or "locked";
         if (!gate.Open && !outside) return gate.ClosedBy ?? "closed";
-        if (morning && gate.Open) return Morning(now);
+        if (morning && gate.Open) return Morning(memo, now);
         _workLooked = now;
-        if (DecisionNudge.Next(Jobs(), _workMemo, now) is not { } job) return "nothing";
-        var next = _workMemo.Nudged(job.Id, now);
+        if (DecisionNudge.Next(Jobs(), memo, now) is not { } job) return "nothing";
+        var next = memo.Nudged(job.Id, now);
         if (gate.Open)
         {
             if (!Keep(next)) return "not-kept";
@@ -64,9 +65,9 @@ internal sealed partial class MindEngine
         return "decision-outside";
     }
 
-    private string Morning(DateTimeOffset now)
+    private string Morning(WorkMemo memo, DateTimeOffset now)
     {
-        if (!Keep(_workMemo with { Morning = DateOnly.FromDateTime(now.DateTime) })) return "not-kept";
+        if (!Keep(memo with { Morning = DateOnly.FromDateTime(now.DateTime) })) return "not-kept";
         var jobs = Jobs();
         var due = _tools?.RemindersToday(now) ?? [];
         var pages = Watches.Unsaid();

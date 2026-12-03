@@ -25,7 +25,7 @@ internal sealed partial class MindEngine
         Received += OnWatch;
         if (!TestMode) return;
         Pipe.Register("watch-now", _ => new PipeReply(true, "did=" + LookTick(all: true)));
-        Pipe.Register("watch-say", _ => new PipeReply(true, "did=" + SayPages(DateTimeOffset.Now, _gate.Check(JobGate()).Open)));
+        Pipe.Register("watch-say", _ => new PipeReply(true, "did=" + SayPages(DateTimeOffset.Now)));
     }
 
     /// <summary>Each minute (the work timer): the page that is due is looked at, when there is a network.</summary>
@@ -53,9 +53,17 @@ internal sealed partial class MindEngine
         Log.Write($"mind: watch {(m.Ok != true ? "unreachable" : news ? "news" : "same")}");
     }
 
-    /// <summary>What changed, or a page that keeps failing: one line. Null: nothing to say.</summary>
-    private string? SayPages(DateTimeOffset now, bool here)
+    /// <summary>What changed, or a page that keeps failing: one line, in a calm moment even with her initiative off (he asked for it),
+    /// to his phone only when he is away (never past a pause). While the morning line is due, it carries them here. Null: nothing said.</summary>
+    private string? SayPages(DateTimeOffset now)
     {
+        if (_workSaid is { } said && now - said < BetweenWork) return null;
+        var inputs = JobGate();
+        bool off = inputs.Level == InitiativeLevel.Off;
+        var gate = _gate.Check(off ? inputs with { Level = InitiativeLevel.Normal } : inputs);
+        bool here = gate.Open;
+        if (!here && gate.ClosedBy is not ("away" or "locked")) return null;
+        if (here && !off && _workMemo is { } memo && WorkNews.MorningDue(now, memo.Morning)) return null;
         var news = Watches.Unsaid();
         if (news.Count > 0)
         {

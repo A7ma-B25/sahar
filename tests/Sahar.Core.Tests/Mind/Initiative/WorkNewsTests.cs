@@ -79,11 +79,12 @@ public class WorkNewsTests
             var box = new SecretBox(dir, new TestKeyWrap());
             var s = new WorkMemo { Morning = Today }.Nudged("a", Now);
             s.Save(box);
-            var back = WorkMemo.Load(box);
+            var back = WorkMemo.Load(box)!;
+            Assert.Null(WorkMemo.Load(new WatchTests.BusyBox(box) { Busy = true }));   // review I5: busy is not «nothing said yet»
             Assert.Equal(Today, back.Morning);
             Assert.Equal(1, back.Nudges["a"].Count);
             box.Write(WorkMemo.File, [1, 2, 3]);
-            Assert.Null(WorkMemo.Load(box).Morning);
+            Assert.Null(WorkMemo.Load(box)!.Morning);
         }
         finally { Directory.Delete(dir, true); }
     }

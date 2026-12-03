@@ -110,10 +110,38 @@ public sealed class WatchTests : IDisposable
     }
 
     [Fact]
-    public void ABrokenFile_IsEmpty_AndAnUnwritableOneSaysSo()
+    public void ABrokenFile_IsEmpty()
     {
         Box().Write(WatchBook.File, [1, 2, 3]);
         Assert.Empty(Book().Live);
+    }
+
+    /// <summary>A box that is busy now and then: like SecretBox, «busy» reads as nothing.</summary>
+    internal sealed class BusyBox(ISecretBox inner) : ISecretBox
+    {
+        public bool Busy { get; set; }
+        public byte[]? Read(string name) => Busy ? null : inner.Read(name);
+        public bool TryRead(string name, out byte[]? data)
+        {
+            data = null;
+            return !Busy && inner.TryRead(name, out data);
+        }
+        public void Write(string name, ReadOnlySpan<byte> data) => inner.Write(name, data);
+        public void Delete(string name) => inner.Delete(name);
+    }
+
+    [Fact]   // review I5
+    public void ABusyBox_IsNotAnEmptyOne_AndItsListIsNeverWrittenOver()
+    {
+        Assert.Equal("ok", Book().Add("https://a.example/1", "أول"));
+        var box = new BusyBox(Box()) { Busy = true };
+        var book = new WatchBook(box, () => _now);
+        Assert.Empty(book.Live);
+        Assert.Equal("locked", book.Add("https://a.example/2", "تاني"));
+        box.Busy = false;
+        Assert.Single(book.Live);
+        Assert.Equal("ok", book.Add("https://a.example/2", "تاني"));
+        Assert.Equal(["أول", "تاني"], Book().Live.Select(w => w.Label));
     }
 
     [Fact]

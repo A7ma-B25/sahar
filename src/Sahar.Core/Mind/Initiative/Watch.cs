@@ -79,9 +79,11 @@ public sealed class WatchBook(ISecretBox box, Func<DateTimeOffset> now)
 
     public IReadOnlyList<Watched> Live => [.. List().Where(w => w.Stopped is null)];
 
-    /// <summary>ok | known | full.</summary>
+    /// <summary>ok | known | full | locked (the box is busy: nothing is taken for empty).</summary>
     public string Add(string url, string label)
     {
+        List();
+        if (_list is null) return "locked";
         if (Live.Any(w => w.Url == url)) return "known";
         if (Live.Count >= WatchRules.Most) return "full";
         label = Cut(label);
@@ -164,7 +166,11 @@ public sealed class WatchBook(ISecretBox box, Func<DateTimeOffset> now)
     private List<Watched> List()
     {
         if (_list is not null) return _list;
-        try { return _list = box.Read(File) is { Length: > 0 } b ? JsonSerializer.Deserialize(b, WatchJson.Default.ListWatched) ?? [] : []; }
+        try
+        {
+            if (!box.TryRead(File, out var b)) return [];   // busy or locked: read again the next time, never written over
+            return _list = b is { Length: > 0 } ? JsonSerializer.Deserialize(b, WatchJson.Default.ListWatched) ?? [] : [];
+        }
         catch (Exception) { return _list = []; }
     }
 

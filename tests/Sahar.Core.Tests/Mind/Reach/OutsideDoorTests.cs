@@ -45,6 +45,20 @@ public class OutsideDoorTests
     [InlineData("""{"messages":[{"role":"user","content":"sahar-outside-door-v1"},{"role":"user","content":"hi"}]}""")]
     public void Anything_else_is_nothing(string json) => Assert.Null(Parse(json));
 
+    [Theory]   // review I6, M1: what Hermes writes around his line is not his words
+    [InlineData("[Context from the interrupted assistant response]\n[stopped]\n\nوشو الطقس؟\n\nوبكرا؟", "وشو الطقس؟\n\nوبكرا؟")]
+    [InlineData("[Context from the interrupted assistant response]\n[stopped]\n\nVisible response before the interruption:\n\nكنت عم\n\nقول\n\nوشو الطقس؟", "وشو الطقس؟")]
+    [InlineData("[System note: The previous turn was interrupted by a restart; the gateway is now back online. go on]\n\nكيفك؟", "كيفك؟")]
+    [InlineData("[System note: one]\n\n[System note: two]\n\nكيفك؟", "كيفك؟")]
+    [InlineData("شوفي [System note: x] هون", "شوفي [System note: x] هون")]
+    public void Hermes_scaffold_is_cut(string sent, string his) => Assert.Equal(his, Parse(Body(sent))!.Text);
+
+    [Theory]
+    [InlineData("[System note: The previous turn was interrupted by a restart; the gateway is now back online. go on]")]
+    [InlineData("[System note: no end")]
+    [InlineData("[Context from the interrupted assistant response]\n[stopped]")]
+    public void A_note_with_no_words_of_his_is_nothing(string sent) => Assert.Null(Parse(Body(sent)));
+
     [Fact]
     public void A_very_long_line_is_cut() => Assert.Equal(OutsideDoor.MaxText, Parse(Body(new string('a', 9000)))!.Text.Length);
 

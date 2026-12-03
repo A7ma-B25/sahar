@@ -362,6 +362,7 @@ internal sealed partial class MindEngine
         var turnMsg = new MindMsg { T = "turn", Id = id, Source = source, Text = text, Situation = Moment() };
         if (_fromWindowNext) turnMsg = turnMsg with { Window = true, Brain = _brainOnce ?? s0.MindChatBrain, Link = link ? true : null };   // 0.21: «تجربة Claude 🔗» is never learned from
         if (!SendMind(turnMsg)) return false;
+        OutsideEnd(Sahar.Core.Mind.Reach.OutsideDoor.Busy);   // 0.30 review I2: the Mind cancels it without a word; his phone hears now
         if (link) _linkTurns.Add(id);
         if (_linkNext) { LinkTurnId = id; _linkEnd = null; }
         _links[id] = link ? [] : Sahar.Core.Mind.Hands.HandsRules.Links(text);   // 0.23: web.open acts alone only on a link he gave

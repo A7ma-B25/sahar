@@ -79,11 +79,13 @@ public sealed record WorkMemo
         return this with { Nudges = next };
     }
 
-    public static WorkMemo Load(ISecretBox box)
+    /// <summary>Null: the box is busy now (ask again later).</summary>
+    public static WorkMemo? Load(ISecretBox box)
     {
         try
         {
-            return box.Read(File) is { Length: > 0 } b && JsonSerializer.Deserialize(b, WorkJson.Default.WorkMemo) is { } s ? s : new WorkMemo();
+            if (!box.TryRead(File, out var b)) return null;
+            return b is { Length: > 0 } && JsonSerializer.Deserialize(b, WorkJson.Default.WorkMemo) is { } s ? s : new WorkMemo();
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException) { return new WorkMemo(); }
     }

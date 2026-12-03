@@ -50,6 +50,7 @@ export async function hermesSection({ S, tx, ask, reload }) {
   // 0.30 «بتوصلني من برا»: off until he turns it on; its own op. «جرّب» sends one fixed line; the state is a code with fixed words.
   let reach = await ask('hermes.reach.status');
   let reachOn = S.value.reachEnabled === true;
+  const reachCan = () => enabledNow() && S.value.mindEnabled !== false;
   const reachLast = h('span', { class: 'hm-note', id: 'hm-reach-last', role: 'status', 'aria-live': 'polite' });
   const reachNeeds = h('p', { class: 'note', id: 'hm-reach-needs', text: tx('hmReachNeeds') });
   const reachTest = ghost(tx('hmReachTest'), async () => {
@@ -58,8 +59,8 @@ export async function hermesSection({ S, tx, ask, reload }) {
     if (r.ok) soon();
   }, { id: 'hm-reach-test' });
   const drawReach = () => {
-    reachNeeds.hidden = !reachOn || enabledNow();
-    reachTest.disabled = !reachOn || !enabledNow();
+    reachNeeds.hidden = !reachOn || reachCan();
+    reachTest.disabled = !reachOn || !reachCan();
     reachLast.textContent = reachOn && reach.ok && REACHES.has(reach.last) ? tx(`hmReach_${reach.last}`) : '';
   };
   const reachSw = switchRow(tx('hmReachSwitch'), tx('hmReachHint'), reachOn, async (on) => {

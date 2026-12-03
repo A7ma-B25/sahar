@@ -105,6 +105,7 @@ internal sealed class EngineTools
             {
                 "ok" => Ok(c, "watch:" + _m.Watches.Live[^1].Id),
                 "known" => new ToolOutcome(true, "عم راقبها من قبل."),
+                "locked" => ToolOutcome.Fail("failed", "ما قدرت افتح دفتري هلق، جرّب بعد شوي."),
                 _ => ToolOutcome.Fail("failed", "عم راقب 10 صفحات، وهاد أكتر شي. وقّف وحدة أول."),
             };
         }, t => WatchId(t) is { } id && _m.Watches.StopById(id), t => WatchId(t) is { } id && _m.Watches.Find(id) is { Stopped: null });

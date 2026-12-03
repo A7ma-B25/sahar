@@ -66,6 +66,20 @@ public class OutsideTurnTests
         Assert.DoesNotContain("خطوة سرية", string.Join('\n', llm.Requests[0].Messages.Select(m => m.Content)));
     }
 
+    [Theory]   // review M6, M7: nothing from outside becomes a skill of hers or a memory
+    [InlineData(true)]
+    [InlineData(null)]
+    public async Task NothingIsLearnedFromOutside(bool? outside)
+    {
+        var llm = new FakeLlm();
+        llm.Reply("""{"actions":[{"tool":"note.save","args":{"text":"خبز"},"why":"x"}],"next":"done","say":"حفظتها","mood":null,"remember":[{"kind":"Fact","text":"بحب الخبز","sensitivity":"Normal"}]}""");
+        var io = new FakeIO();
+        int tried = 0;
+        await new TurnRunner(llm, new FakePrompts(), new FakeStore()) { Tried = (_, _) => { tried++; return null; } }.RunAsync(Line("سجلي إني بدي خبز", outside), Hello, io, default);
+        Assert.Equal(outside is null ? 1 : 0, tried);
+        Assert.Equal(outside is null ? 1 : 0, io.Of("propose").Count());
+    }
+
     [Fact]
     public void TheWire_CarriesTheOutsideLines()
     {
@@ -89,7 +103,8 @@ public class OutsideTurnTests
     {
         Assert.False(new SaharSettings().ReachEnabled);
         Assert.False(new SaharSettings { ReachEnabled = true, HermesEnabled = false }.ReachOn());
-        Assert.True(new SaharSettings { ReachEnabled = true }.ReachOn());
+        Assert.False(new SaharSettings { ReachEnabled = true }.ReachOn());   // review I4: her brain off closes the door too
+        Assert.True(new SaharSettings { ReachEnabled = true, MindEnabled = true }.ReachOn());
         Assert.Contains("hermes", SettingsChanges.Between(new SaharSettings(), new SaharSettings { ReachEnabled = true }));
     }
 }

@@ -131,13 +131,13 @@ internal sealed class ResearchHost : IDisposable
     {
         if (!_settings().ReachOn()) return;
         EnsureRelay();
-        await WakeAsync(_quit.Token);
+        var code = await _gateway.EnsureAsync(_quit.Token);   // review I3: not WakeAsync: looking after the door is not using her brain
+        if (code != "ok") MindLog.Write($"reach: hermes {code}");
     }
 
     /// <summary>0.30: a line of hers to him out there; its code goes back (and to the log), never the line.</summary>
     public void ReachOut(string text) => _ = Task.Run(async () =>
     {
-        _used();
         await _sending.WaitAsync(_quit.Token);   // one at a time, in their order
         string code = "off";
         try { if (_settings().ReachOn()) code = await HermesSend.RunAsync(GatewayProcess.Find(_testMode), text, _quit.Token); }

@@ -38,7 +38,7 @@ internal sealed partial class MindEngine
         _reachTimer.Interval = TimeSpan.FromSeconds(TestMode ? 5 : 60);
         _reachTimer.Tick += (_, _) => Safe(() =>
         {
-            if (Settings() is { MindEnabled: true } s && s.ReachOn() && !MindUp && Send(new MindMsg { T = "job-op", Op = "resume" })) Log.Write("mind: started for the outside door");
+            if (Settings().ReachOn() && !MindUp && Send(new MindMsg { T = "job-op", Op = "resume" })) Log.Write("mind: started for the outside door");
         });
         _reachTimer.Start();
     }
@@ -82,6 +82,7 @@ internal sealed partial class MindEngine
     {
         if (_outsideTurn is not { } id) return;
         OutsideForget();
+        if (!Settings().ReachOn()) { OutsideSay(id, OutsideDoor.Off, "off"); return; }   // review M4: he closed the door meanwhile
         OutsideSay(id, text.Trim().Length == 0 ? OutsideDoor.Late : text, "answered");
     }
 
@@ -91,6 +92,14 @@ internal sealed partial class MindEngine
         _outsideTurn = null;
         _turns.Remove(id);
         Forget(id);
+    }
+
+    /// <summary>Review I1: her Mind went and no new one is up: what was running there never ends by itself.</summary>
+    private void TurnsGone()
+    {
+        lock (_mindGate) if (_outbox is not null) return;
+        OutsideForget();
+        if (_chatTurn is { } id) Raise(new MindMsg { T = "error", Id = id, Error = "gone" });
     }
 
     private void OutsideSay(string id, string text, string how)

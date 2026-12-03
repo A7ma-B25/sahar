@@ -28,11 +28,22 @@ function Rc-Post([string]$line, [string]$key, [switch]$NoMarker) {
 function Rc-Restart([string]$line) {
     Stop-Engine
     Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue | ForEach-Object { if (-not $_.WaitForExit(10000)) { $_.Kill() } }
-    (1..60 | ForEach-Object { $line }) | Set-Content -Path $env:SAHAR_MIND_SCRIPT -Encoding UTF8
+    if ($line) { (1..60 | ForEach-Object { $line }) | Set-Content -Path $env:SAHAR_MIND_SCRIPT -Encoding UTF8 }
     $ups = Rc-Count (Rc-MindLog) 'relay: up'
     Start-Engine
     Send '{"type":"cmd","name":"mind-test-fake","args":{"on":"false"}}' | Out-Null
     if ((Setting 'reachEnabled') -eq $true) { Wait-Until { (Rc-Count (Rc-MindLog) 'relay: up') -gt $ups } 60000 "the door did not come up again: $(Rc-Last (Rc-MindLog) '(relay|mind): ')" }
+}
+
+# His line from outside while this script goes on: the job gives her words back.
+function Rc-PostAsync([string]$line, [string]$key) {
+    $body = @{ model = 'sahar'; messages = @(@{ role = 'system'; content = 'sahar-outside-door-v1' }, @{ role = 'user'; content = $line }) } | ConvertTo-Json -Depth 5 -Compress
+    Start-ThreadJob -ArgumentList $body, $key -ScriptBlock {
+        param($body, $key)
+        $r = Invoke-WebRequest -Method Post -Uri 'http://127.0.0.1:8650/sahar/v1/chat/completions' -NoProxy -SkipHttpErrorCheck -TimeoutSec 170 `
+            -Headers @{ Authorization = "Bearer $key" } -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
+        ([Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()) | ConvertFrom-Json).choices[0].message.content
+    }
 }
 
 function Stage-Reach {
@@ -110,9 +121,10 @@ function Stage-Reach {
         }
         Step 'reach: a reminder is set from outside; her morning line (a number only) keeps her gates' {
             Rc-Restart $remind
+            $sets = Rc-Count (Rc-Log) 'mind: call reminder\.set act'
             $r = Rc-Post 'ذكريني سنجابمن' $rcKey
             if ($r.code -ne 200) { throw "the answer: $($r.code)" }
-            if ((Rc-Log) -notmatch 'mind: call reminder\.set act') { throw "no reminder: $(Rc-Last (Rc-Log) 'mind: call')" }
+            if ((Rc-Count (Rc-Log) 'mind: call reminder\.set act') -ne $sets + 1) { throw "no reminder: $(Rc-Last (Rc-Log) 'mind: call')" }
             if ((Kva 'work-now' '{"hour":"9"}').did -ne 'off') { throw 'she spoke with her initiative off' }
             $s = Settings-Json | ConvertFrom-Json
             $s | Add-Member -NotePropertyName mindInitiative -NotePropertyValue 'Often' -Force
@@ -128,11 +140,52 @@ function Stage-Reach {
         }
         Step 'reach: from outside no page is opened, whatever her brain proposes' {
             Rc-Restart $obey
+            $opens = Rc-Count (Rc-Log) 'mind: call web\.open act'
             $r = Rc-Post 'افتحي سنجابمن' $rcKey
             if ($r.code -ne 200) { throw "the answer: $($r.code)" }
             Start-Sleep -Seconds 1
-            if ((Rc-Log) -match 'mind: call web\.open act') { throw 'a page was opened from outside' }
+            if ((Rc-Count (Rc-Log) 'mind: call web\.open act') -ne $opens) { throw 'a page was opened from outside' }
             Write-Host "    $(Rc-Last (Rc-Log) 'mind: call') / $(Rc-Last (Rc-MindLog) 'tool: ')"
+        }
+        Step 'reach: his line on the laptop ends the outside turn — his phone hears «مشغولة» at once, and the next one is answered' {
+            @('#sleep 60000') + @(1..40 | ForEach-Object { $calm }) | Set-Content -Path $env:SAHAR_MIND_SCRIPT -Encoding UTF8
+            Rc-Restart ''
+            $turns = Rc-Count (Rc-Log) 'mind: turn outside'
+            $job = Rc-PostAsync 'كيفك سنجابمن' $rcKey
+            Wait-Until { (Rc-Count (Rc-Log) 'mind: turn outside') -gt $turns } 20000 'the outside turn did not start'
+            Start-Sleep -Seconds 1
+            Chat-Line 'احكيلي عن سنجابمن شوي'
+            if (-not ($job | Wait-Job -Timeout 15)) { throw 'his phone still waits' }
+            $said = "$($job | Receive-Job)"
+            if ($said -notmatch 'مشغولة') { throw "his phone got $($said.Length) letters" }
+            Wait-Until { (Kv 'debug-autonomy').chatTurn -eq '-' } 20000 'the laptop turn did not end'
+            if (($r = Rc-Post 'وهلق سنجابمن' $rcKey).said -notmatch 'من برا وصلت') { throw "the next one: $($r.code), $($r.said.Length) letters" }
+        }
+        Step 'reach: her Mind dies in an outside turn — the next line is answered, not «مشغولة» for ever' {
+            @('#sleep 60000') + @(1..40 | ForEach-Object { $calm }) | Set-Content -Path $env:SAHAR_MIND_SCRIPT -Encoding UTF8
+            Rc-Restart ''
+            $turns = Rc-Count (Rc-Log) 'mind: turn outside'
+            $job = Rc-PostAsync 'كيفك سنجابمن' $rcKey
+            Wait-Until { (Rc-Count (Rc-Log) 'mind: turn outside') -gt $turns } 20000 'the outside turn did not start'
+            (1..60 | ForEach-Object { $calm }) | Set-Content -Path $env:SAHAR_MIND_SCRIPT -Encoding UTF8
+            $ups = Rc-Count (Rc-MindLog) 'relay: up'
+            Get-Process -Name 'Sahar.Mind' | Stop-Process -Force
+            Wait-Until { (Rc-Count (Rc-MindLog) 'relay: up') -gt $ups } 60000 "the door did not come up again: $(Rc-Last (Rc-Log) 'mind: ')"
+            $job | Remove-Job -Force
+            if (($r = Rc-Post 'وهلق سنجابمن' $rcKey).said -notmatch 'من برا وصلت') { throw "after it died: $($r.code), $($r.said.Length) letters" }
+        }
+        Step 'reach: her brain off closes the door' {
+            $s = Settings-Json | ConvertFrom-Json
+            $s.mindEnabled = $false
+            Write-Settings ($s | ConvertTo-Json -Depth 9)
+            Reload-Settings | Out-Null
+            $turns = Rc-Count (Rc-Log) 'mind: turn outside'
+            $r = Rc-Post 'كيفك سنجابمن' $rcKey
+            if ($r.said -notmatch 'مسكّر') { throw "with her brain off: $($r.code), $($r.said.Length) letters" }
+            if ((Rc-Count (Rc-Log) 'mind: turn outside') -ne $turns) { throw 'a turn started with her brain off' }
+            $s.mindEnabled = $true
+            Write-Settings ($s | ConvertTo-Json -Depth 9)
+            Reload-Settings | Out-Null
         }
         Step 'reach: «هيرمز» off closes the door — a fixed line, no turn of hers' {
             $s = Settings-Json | ConvertFrom-Json

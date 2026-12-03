@@ -180,5 +180,5 @@ public sealed record SaharSettings
     /// he turns it on; written only by the «هيرمز» page's own op.</summary>
     public bool ReachEnabled { get; set; }
     /// <summary>Hermes' own switch comes first: with it off nothing reaches her or leaves her.</summary>
-    public bool ReachOn() => ReachEnabled && HermesEnabled;
+    public bool ReachOn() => ReachEnabled && HermesEnabled && MindEnabled;
 }

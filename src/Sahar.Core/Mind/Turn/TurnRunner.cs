@@ -119,7 +119,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             var messages = PromptBuilder.Build(Prefix(hello, source, tools, link, outside), source == "draft" || link ? [] : Recent(),
                 (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line, lib.Block(), skill is not null ? Learn.Teach.Block(skill) : chat && source != "draft" && !link && !outside && KnownSkill is { } known ? Learn.Teach.Block(known, now: false) : null);
             var budget = source == "reflect" ? ReflectBudget : ChatBudget;
-            bool learn = !link && !lib.Any && hello.Caps?.Learn != false && !(_distressAt is { } at && Now() - at < DistressQuiet);
+            bool learn = !link && !outside && !lib.Any && hello.Caps?.Learn != false && !(_distressAt is { } at && Now() - at < DistressQuiet);
             var clock = new Stopwatch();
             var outcomes = new List<Outcome>();
             int calls = 0, steps = 0, promptTokens = 0, outTokens = 0, mindRuns = 0;
@@ -322,7 +322,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             if (final == ToolTemplates.NothingDone) Dropped?.Invoke("claims-undone");
             if (chat && final.Trim().Length == 0) { Dropped?.Invoke("empty-say"); final = ToolTemplates.BadOutput; }   // he asked: never silence
             final = lib.Finish(final);
-            if (chat && source != "draft" && !link && Tried is { } tried)
+            if (chat && source != "draft" && !link && !outside && Tried is { } tried)
             {
                 List<(string, string, bool, string)> acted = [.. outcomes.Where(o => !o.Read && o.Summary != ToolTemplates.AskedNo && !ToolCatalog.MindLocal.Contains(o.Tool))
                     .Select(o => (o.Tool, registry.Announced.FirstOrDefault(t => t.Name == o.Tool) is { Source: ToolSource.Builtin } spec ? spec.DescriptionAr : o.Tool, o.Ok, o.Summary))];
