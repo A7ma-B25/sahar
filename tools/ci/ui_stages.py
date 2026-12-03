@@ -73,6 +73,15 @@ RULES = [
     # 0.27 «جارفيس»: research handed to Hermes (the fake Hermes and the stage; the job loop in Core; its Mind host and the
     # engine's job side — before her brain's wider prefixes: the first match decides).
     # 0.28 «مهاراتي»: what she studies.
+    # 0.30 «بتوصلني من برا»: the outside door, her line out, the work news; the watched pages are looked at in 'learn'.
+    ("tests/ui/reach.ps1", ["reach"]),
+    ("src/Sahar.Core/Mind/Reach/", ["reach"]),
+    ("src/Sahar.Core/Jobs/LocalRelay.cs", ["jarvis", "reach"]),
+    ("src/Sahar.Mind/Hermes/HermesSend.cs", ["reach"]),
+    ("src/Sahar.Engine/Mind/MindEngine.Reach.cs", ["reach"]),
+    ("src/Sahar.Engine/Mind/MindEngine.Work.cs", ["reach"]),
+    ("src/Sahar.Engine/Mind/MindEngine.Watch.cs", ["learn", "reach"]),
+    ("src/Sahar.Core/Mind/Initiative/W", ["mind", "learn", "reach"]),
     ("tests/ui/learn.ps1", ["learn"]),
     ("tests/ui/fake_learn.py", ["learn"]),
     ("src/Sahar.Core/Mind/Learn/", ["learn"]),

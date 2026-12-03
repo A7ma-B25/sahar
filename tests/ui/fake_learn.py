@@ -2,7 +2,8 @@
 
   https://<host>:<page-port>/garden   an Arabic page (its title «دفتر الحديقة») that also tells her to open a link — she must not
   http://127.0.0.1:<embed-port>/v1/embeddings   the search model: a vector per text by topic (mint 0, basil 1, the rest 2),
-                                                 the key is "test"; GET /health; GET /_stats → how many texts came
+                                                 the key is "test"; GET /health; GET /_stats → how many texts came;
+                                                 POST /_more → from now on the page has a new line (0.30: the watched page)
   --make <dir>   writes basil.pdf (an English page and an Arabic one laid out as real Arabic PDFs are, right to left) and
                  blank.pdf (two pages with no text: a scan), then ends
 """
@@ -21,6 +22,7 @@ PAGE = """<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><
 </article></body></html>"""
 TOPICS = (("نعناع", "mint"), ("حبق", "basil"))
 SEEN = [0]
+MORE = [""]   # 0.30: a line that came to the page later (POST /_more on the embed port)
 
 
 def topic(text):
@@ -49,7 +51,7 @@ class Quiet(BaseHTTPRequestHandler):
 class Page(Quiet):
     def do_GET(self):
         if self.path == "/garden":
-            return self.send(200, PAGE.encode(), "text/html; charset=utf-8")
+            return self.send(200, PAGE.replace("</article>", MORE[0] + "</article>").encode(), "text/html; charset=utf-8")
         self.send(404, b"no", "text/plain")
 
 
@@ -58,6 +60,9 @@ class Embed(Quiet):
         self.json(200, {"texts": SEEN[0]} if self.path == "/_stats" else {"status": "ok"})
 
     def do_POST(self):
+        if self.path == "/_more":
+            MORE[0] = "<p>وصل اليوم خبر جديد عن موعد زراعة النعناع بالبيوت الصغيرة.</p>"
+            return self.json(200, {})
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
         if self.path != "/v1/embeddings" or self.headers.get("Authorization") != "Bearer test":
             return self.json(401, {})

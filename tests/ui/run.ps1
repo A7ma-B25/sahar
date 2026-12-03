@@ -1,7 +1,7 @@
 # UI tests for the engine on a real Windows desktop (GitHub windows-latest).
 # Stages build on each other; later plans add stages after "smoke".
 param(
-    [ValidateSet('smoke', 'idle', 'gallery', 'motion', 'events', 'perf', 'life', 'menu', 'senses', 'prayer', 'games', 'shell', 'face', 'settings', 'activities', 'mind', 'install', 'look', 'diag', 'bubble', 'persona', 'quranbar', 'voice', 'eyes', 'journal', 'jarvis', 'learn', 'mindeval')][string[]]$Stage = @('smoke'),
+    [ValidateSet('smoke', 'idle', 'gallery', 'motion', 'events', 'perf', 'life', 'menu', 'senses', 'prayer', 'games', 'shell', 'face', 'settings', 'activities', 'mind', 'install', 'look', 'diag', 'bubble', 'persona', 'quranbar', 'voice', 'eyes', 'journal', 'jarvis', 'learn', 'reach', 'mindeval')][string[]]$Stage = @('smoke'),
     [string]$Exe = "$PSScriptRoot\..\..\artifacts\engine\Sahar.Engine.exe",
     [string]$Out = "$PSScriptRoot\..\..\artifacts\ui",
     [string]$Setup = "$PSScriptRoot\..\..\artifacts\installer"
@@ -5300,6 +5300,7 @@ function Stage-Activities {
 . (Join-Path $PSScriptRoot 'journal.ps1')   # 0.26 «دفتري»: her diary by her local brain, the page, offline said plainly
 . (Join-Path $PSScriptRoot 'jarvis.ps1')    # 0.27 «جارفيس»: research handed to a fake Hermes on 127.0.0.1, end to end
 . (Join-Path $PSScriptRoot 'learn.ps1')   # 0.28 «مهاراتي»: she studies a page and a PDF end to end
+. (Join-Path $PSScriptRoot 'reach.ps1')   # 0.30 «بتوصلني من برا»: his line from outside, her line out, and the walls
 function Stage-Mind {
     Stage-MindRuntime
     Stage-MindMemory
@@ -6419,6 +6420,7 @@ try {
             'journal' { Stage-Journal }
             'jarvis' { Stage-Jarvis }
             'learn' { Stage-Learn }
+            'reach' { Stage-Reach }
         }
     }
 }

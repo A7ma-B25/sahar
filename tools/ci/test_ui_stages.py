@@ -63,7 +63,15 @@ class UiStagesTests(unittest.TestCase):
         self.assertIn("function Stage-Eyes", read("tests", "ui", "eyes.ps1"))   # 0.24
         self.assertIn("function Stage-Journal", read("tests", "ui", "journal.ps1"))   # 0.26
         self.assertIn("function Stage-Jarvis", read("tests", "ui", "jarvis.ps1"))     # 0.27
-        self.assertEqual(set(ALL) - {"look", "voice", "eyes", "journal", "jarvis", "learn"}, names)
+        self.assertEqual(set(ALL) - {"look", "voice", "eyes", "journal", "jarvis", "learn", "reach"}, names)
+
+    def test_reach_owns_the_outside_door(self):
+        # 0.30 «بتوصلني من برا»
+        self.assertIn("function Stage-Reach", read("tests", "ui", "reach.ps1"))
+        for f in ("tests/ui/reach.ps1", "src/Sahar.Core/Mind/Reach/OutsideDoor.cs", "src/Sahar.Mind/Hermes/HermesSend.cs", "src/Sahar.Engine/Mind/MindEngine.Reach.cs", "src/Sahar.Engine/Mind/MindEngine.Work.cs"):
+            self.assertEqual(["smoke", "reach"], select({f: None}))
+        self.assertEqual(["smoke", "learn", "reach"], select({"src/Sahar.Engine/Mind/MindEngine.Watch.cs": None}))
+        self.assertEqual(["smoke", "jarvis", "reach"], select({"src/Sahar.Core/Jobs/LocalRelay.cs": None}))
 
     def test_learn_owns_what_she_studies(self):
         # 0.28 «مهاراتي»
