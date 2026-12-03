@@ -648,7 +648,7 @@ internal sealed partial class MindEngine
         if (call.Tool == "web.open" && !Sahar.Core.Mind.Hands.HandsRules.FromHim(EngineTools.Str(call, "url") ?? "", _links.GetValueOrDefault(id) ?? [], _tainted.Contains(id)))
             cls = ActionClass.B;
         var source = turn.Source;
-        var ctx = Context(turn.Kind) with { Tainted = _tainted.Contains(id) };   // 0.19: untrusted output in this turn → ask again
+        var ctx = Context(turn.Kind) with { Tainted = _tainted.Contains(id), Line = _linkTurns.Contains(id) ? null : turn.Line };   // 0.19: untrusted output in this turn → ask again
         var d = _policy.Decide(spec, call, cls, source, ctx);
         var why = source == ActSource.User ? turn.Line : Clip(call.Why, 80);
         bool link = _linkTurns.Contains(id);
@@ -667,7 +667,7 @@ internal sealed partial class MindEngine
         if (source == ActSource.Self && d.Verdict != Verdict.Refuse && !callPause && _gate.Check(GateInputs()) is { Open: false } closed)
             d = new AutonomyDecision(Verdict.Refuse, "gate:" + closed.ClosedBy);   // her own action waits for a calm moment, re-checked now
         if (d.Verdict == Verdict.Act && AutonomyPolicy.AsksOverHisTimer(call.Tool, source) && _tools.HisTimerRunning)
-            d = new AutonomyDecision(Verdict.Ask, "his-timer");   // his timer: never replaced without his yes, never stopped but by his own line
+            d = new AutonomyDecision(Verdict.Ask, "his-timer");   // his timer: replaced or stopped only by his own line, or his yes
         Log.Write($"mind: call {LogName(call.Tool)} {d.Verdict.ToString().ToLowerInvariant()}{(d.Reason is { } r ? $" ({r})" : "")}");
         if (spec.MindSide && d.Verdict != Verdict.Refuse)
         {

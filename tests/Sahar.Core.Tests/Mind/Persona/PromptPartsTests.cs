@@ -13,7 +13,7 @@ public sealed class PromptPartsTests : IDisposable
     private readonly string _dir = Directory.CreateTempSubdirectory("sahar-diaryline-").FullName;
     private static readonly DateOnly Today = new(2026, 12, 10);
     private const string Secret1 = "زعلان من أخوه سامر", Secret2 = "نهار طويل بالمستشفى";
-    private const string Line2 = "أنا كتبت اليوم ملاحظتين بدفتري، والدفتر إلو هو بس يفتحه";
+    private const string Line2 = "دفترك إنتِ: كتبتي فيه اليوم ملاحظتين، وهو بس بيفتحه.";
 
     public void Dispose()
     {
@@ -43,7 +43,9 @@ public sealed class PromptPartsTests : IDisposable
         Assert.Equal(2, sit.DiaryNotesToday);
 
         var local = PromptBuilder.Build("P", [], "", sit, "chat", "كتبتي بدفترك اليوم؟")[^1].Content;
-        var online = OnlinePrompt.Build("P", [], "", sit, "كتبتي بدفترك اليوم؟")[^1].Content;
+        var messages = OnlinePrompt.Build("P", [], "", sit, "كتبتي بدفترك اليوم؟");
+        var online = messages[0].Content;
+        Assert.DoesNotContain("ملاحظتين", messages[^1].Content);   // beside his words it read as his own diary
         Assert.Contains("\"diaryNotesToday\":2", local);   // 0.27: the number alone; the sentence made plain talk open his notes
         Assert.DoesNotContain(Line2, local);
         Assert.Contains(Line2, online);
@@ -56,11 +58,11 @@ public sealed class PromptPartsTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1, "أنا كتبت اليوم ملاحظة وحدة بدفتري، والدفتر إلو هو بس يفتحه")]
-    [InlineData(2, "أنا كتبت اليوم ملاحظتين بدفتري، والدفتر إلو هو بس يفتحه")]
-    [InlineData(3, "أنا كتبت اليوم 3 ملاحظات بدفتري، والدفتر إلو هو بس يفتحه")]
-    [InlineData(10, "أنا كتبت اليوم 10 ملاحظات بدفتري، والدفتر إلو هو بس يفتحه")]
-    [InlineData(11, "أنا كتبت اليوم 11 ملاحظة بدفتري، والدفتر إلو هو بس يفتحه")]
+    [InlineData(1, "دفترك إنتِ: كتبتي فيه اليوم ملاحظة وحدة، وهو بس بيفتحه.")]
+    [InlineData(2, "دفترك إنتِ: كتبتي فيه اليوم ملاحظتين، وهو بس بيفتحه.")]
+    [InlineData(3, "دفترك إنتِ: كتبتي فيه اليوم 3 ملاحظات، وهو بس بيفتحه.")]
+    [InlineData(10, "دفترك إنتِ: كتبتي فيه اليوم 10 ملاحظات، وهو بس بيفتحه.")]
+    [InlineData(11, "دفترك إنتِ: كتبتي فيه اليوم 11 ملاحظة، وهو بس بيفتحه.")]
     public void DiaryCount_WordedForOpenN(int n, string line) => Assert.Equal(line, PromptBuilder.DiaryLine(Sit(n)));
 
     /// <summary>0.27 (owner: «كنت عم اسالها شو عم تعملي تفتح الملاحظات»): «أنا كتبت… ملاحظات» beside his words read as his own,
@@ -82,7 +84,19 @@ public sealed class PromptPartsTests : IDisposable
         var local = PromptBuilder.Build("P", [], "", sit, "chat", line)[^1].Content;
         Assert.DoesNotContain("بدفتري", local);
         Assert.DoesNotContain("ملاحظات", local);
-        Assert.Equal(online, OnlinePrompt.Build("P", [], "", sit, line)[^1].Content.Contains("بدفتري", StringComparison.Ordinal));
+        Assert.Equal(online, OnlinePrompt.Build("P", [], "", sit, line)[0].Content.Contains("دفترك إنتِ", StringComparison.Ordinal));
+        Assert.DoesNotContain("كتبتي فيه", OnlinePrompt.Build("P", [], "", sit, line)[^1].Content);
+    }
+
+    /// <summary>Live, 2026-12-03: «مين بيفتح دفترك؟» got «دفترَك» back. Her rules show both answers in her own voice, and a day
+    /// with nothing written says so.</summary>
+    [Fact]
+    public void OnlineDiary_ShowsHerOwnVoice()
+    {
+        var system = OnlinePrompt.Build("P", [], "", Sit(2), "مين بيفتح دفترك؟")[0].Content;
+        Assert.Contains("«مين بيفتح دفترك؟» → «إنت بس بتفتح دفتري»", system);
+        Assert.Contains("«كتبتي بدفترك اليوم؟» → «إي، كتبت بدفتري»", system);
+        Assert.Contains("ما كتبتي فيه شي اليوم", OnlinePrompt.Build("P", [], "", Sit(0), "كتبتي بدفترك اليوم؟")[0].Content);
     }
 
     /// <summary>0.27: that the diary is hers is said in the system part (her own rules), where it cannot read as his words.</summary>

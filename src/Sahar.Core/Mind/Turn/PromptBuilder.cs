@@ -112,10 +112,10 @@ public static class PromptBuilder
     /// <summary>Data can never open or close a block (as stream B's PromptParts.Quote): «» instead of the markers.</summary>
     public static string Quote(string text) => text.Replace("<<", "«").Replace(">>", "»");
 
-    /// <summary>0.26.1 (#3): «أنا كتبت اليوم N ملاحظات بدفتري، والدفتر إلو هو بس يفتحه» — the diary's count and who may open it, nothing
+    /// <summary>0.26.1 (#3): the diary's count and who may open it, said to her (beside his words it read as his own), nothing
     /// of its text; empty when she wrote nothing today. 0.27: the online brain only, and only when he asks about it.</summary>
     public static string DiaryLine(Situation? s) =>
-        s is { DiaryNotesToday: > 0 and var n } ? $"أنا كتبت اليوم {DiaryCountWords(n)} بدفتري، والدفتر إلو هو بس يفتحه" : "";
+        s is null ? "" : s.DiaryNotesToday > 0 ? $"دفترك إنتِ: كتبتي فيه اليوم {DiaryCountWords(s.DiaryNotesToday)}، وهو بس بيفتحه." : "دفترك إنتِ: ما كتبتي فيه شي اليوم، وهو بس بيفتحه.";
 
     /// <summary>The count worded for an open N (0.26.1 #7): 1 «ملاحظة وحدة», 2 «ملاحظتين», 3–10 «N ملاحظات», 11+ «N ملاحظة» (Latin digits).</summary>
     private static string DiaryCountWords(int n) => n switch

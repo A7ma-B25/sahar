@@ -11,6 +11,7 @@ namespace Sahar.Mind.Voice;
 /// <summary>
 /// 0.23 Mark I-a «السمع بلا زر» (spec §10.1): with the wake word on, the microphone is open and an energy VAD cuts speech;
 /// each piece's first 2.5 s go to local whisper only, and only «سحر» opens her ear — nothing leaves the PC before it.
+/// What he says while a piece is checked is kept in memory and is his request when it was her name (<see cref="WakeEar"/>).
 /// Then his words (or the rest of the same breath) go to Groq's Whisper with his key and his learning file as the prompt,
 /// local whisper when offline; the text goes to the engine as <c>heard</c>, which runs it as a voice turn. The hotkey
 /// (<c>wake</c>) listens without the name: a press starts, a press sends, a press while she talks silences her. His words
@@ -30,7 +31,7 @@ internal sealed class EarHost : IAsyncDisposable
     private readonly Mic _mic = new();
     private readonly WhisperHost _whisper = new();
     private readonly GroqEar _groq = new();
-    private readonly EnergyVad _wakeVad = new(TimeSpan.FromSeconds(6));
+    private readonly WakeEar _waiting = new();
     private readonly EnergyVad _listenVad = new();
     private readonly object _gate = new();
     private readonly CancellationTokenSource _quit = new();
@@ -38,8 +39,10 @@ internal sealed class EarHost : IAsyncDisposable
     private int _pendingFeeds;
     private bool Feeding => Volatile.Read(ref _pendingFeeds) > 0;
     private string _phase = EarPhase.Off;
-    private bool _wakeOn, _checking, _forceWake, _localTest;
-    private long _listenSamples;
+    private bool _wakeOn, _forceWake, _localTest, _slowTest;
+    private bool Checking { get { lock (_gate) return _waiting.Checking; } }
+    private long _listenSamples, _quietSamples;
+    private readonly List<short> _said = [];   // his words that ended in the sound kept from the check, while he still talks
     private VoiceStore? _store;
     private VoiceLexicon? _lexicon;
     private int _wakes, _groqSent, _localHeard = -1, _checks;
@@ -119,7 +122,7 @@ internal sealed class EarHost : IAsyncDisposable
                 return;
             }
             if (!OpenMic()) { Phase(EarPhase.MicError); return; }
-            _wakeVad.Reset();
+            _waiting.Reset();
             Phase(EarPhase.Waiting);
         }
     }
@@ -131,7 +134,7 @@ internal sealed class EarHost : IAsyncDisposable
     private void Rest()
     {
         _mic.Stop();
-        _wakeVad.Reset();
+        _waiting.Reset();
         _listenVad.Reset();
         Phase(EarPhase.Off);
     }
@@ -140,7 +143,8 @@ internal sealed class EarHost : IAsyncDisposable
     private void Back()
     {
         _listenVad.Reset();
-        if (_wakeOn) { _wakeVad.Reset(); Phase(EarPhase.Waiting); }
+        _said.Clear();
+        if (_wakeOn) { _waiting.Reset(); Phase(EarPhase.Waiting); }
         else Rest();
     }
 
@@ -152,7 +156,8 @@ internal sealed class EarHost : IAsyncDisposable
         {
             if (_phase == EarPhase.Listening)
             {
-                if (_listenVad.Flush() is { } seg) { Phase(EarPhase.Understanding); _ = Task.Run(() => UnderstandAsync(seg.Samples)); }
+                if (_listenVad.Flush() is { } seg) Understand(seg.Samples);
+                else if (_said.Count > 0) Understand([]);
                 else Back();
                 return;
             }
@@ -165,6 +170,7 @@ internal sealed class EarHost : IAsyncDisposable
     private void Listen(string why)
     {
         _listenVad.Reset();
+        _said.Clear();
         _listenSamples = 0;
         Phase(EarPhase.Listening, why);
     }
@@ -176,56 +182,97 @@ internal sealed class EarHost : IAsyncDisposable
             switch (_phase)
             {
                 case EarPhase.Waiting:
-                    foreach (var seg in _wakeVad.Feed(samples))
+                    _waiting.Hear(samples, hers: _voice.Speaking);
+                    _quietSamples += samples.Length;
+                    CheckNext();
+                    // a voice too quiet to be cut as speech leaves this trace (numbers only, at most once a minute)
+                    if (_quietSamples >= 60 * EnergyVad.Rate)
                     {
-                        if (_checking) continue;   // one check at a time: a piece that comes meanwhile is dropped
-                        _checking = true;
-                        var (force, local) = (_forceWake, _localTest);   // a test file's kind belongs to its own pieces
-                        _forceWake = _localTest = false;
-                        _ = Task.Run(() => CheckWakeAsync(seg, force, local));
+                        _quietSamples = 0;
+                        if (_waiting.TakeLoudest() is > 90 and var loudest) MindLog.Write(FormattableString.Invariant($"ear: no piece in a minute (loudest {loudest:0}, floor {_waiting.Floor:0})"));
                     }
                     break;
                 case EarPhase.Listening:
                     _listenSamples += samples.Length;
-                    if (_listenVad.Feed(samples) is [var heard, ..])
+                    if (HearHim(samples)) break;
+                    if (_said.Count > 0 && !_listenVad.InSpeech) { Understand([]); break; }   // what followed was too short to be words
+                    if (!_listenVad.InSpeech && _listenSamples > ListenFor.TotalSeconds * EnergyVad.Rate)
                     {
-                        Phase(EarPhase.Understanding);
-                        _ = Task.Run(() => UnderstandAsync(heard.Samples));
+                        MindLog.Write(FormattableString.Invariant($"ear: nothing said (loudest {_listenVad.TakeLoudest():0}, floor {_listenVad.Floor:0})"));
+                        Back();
                     }
-                    else if (!_listenVad.InSpeech && _listenSamples > ListenFor.TotalSeconds * EnergyVad.Rate) { MindLog.Write("ear: nothing said"); Back(); }
                     break;
             }
         }
     }
 
-    private async Task CheckWakeAsync(SpeechSegment seg, bool force, bool localTest)
+    /// <summary>His words, as they come; true when they ended and went to be understood.</summary>
+    private bool HearHim(short[] samples)
+    {
+        var ended = _listenVad.Feed(samples);
+        foreach (var seg in ended) _said.AddRange(seg.Samples);
+        if (ended.Count == 0 || _listenVad.InSpeech) return false;
+        Understand([]);
+        return true;
+    }
+
+    private void Understand(short[] last)
+    {
+        short[] all = [.. _said, .. last];
+        _said.Clear();
+        Phase(EarPhase.Understanding);
+        _ = Task.Run(() => UnderstandAsync(all));
+    }
+
+    /// <summary>One check at a time; a piece that ends meanwhile waits for it. Under the gate.</summary>
+    private void CheckNext()
+    {
+        if (_waiting.Next() is not { } seg) return;
+        _quietSamples = 0;
+        var (force, local, slow) = (_forceWake, _localTest, _slowTest);   // a test file's kind belongs to its own pieces
+        _forceWake = _localTest = _slowTest = false;
+        _ = Task.Run(() => CheckWakeAsync(seg, force, local, slow));
+    }
+
+    private async Task CheckWakeAsync(SpeechSegment seg, bool force, bool localTest, bool slow)
     {
         try
         {
             var sw = Stopwatch.StartNew();
+            if (slow) await Task.Delay(3000, _quit.Token);   // test mode: as slow as whisper on a busy laptop
             Interlocked.Increment(ref _checks);
             var head = seg.Samples.Length > WakeWindow.TotalSeconds * EnergyVad.Rate ? seg.Samples[..(int)(WakeWindow.TotalSeconds * EnergyVad.Rate)] : seg.Samples;
             string? text = null;
             if (!force || localTest) text = await _whisper.TranscribeAsync(Wav.Write(head), "سحر", (int)WakeWindow.TotalMilliseconds, _quit.Token);
             if (localTest) _localHeard = text?.Length ?? -1;
             var hit = force ? new WakeWord.Hit(true, "") : WakeWord.Match(text);
-            if (!hit.Woke) return;
+            int waiting;
+            bool stale;
+            lock (_gate) (waiting, stale) = (_waiting.Waiting, _waiting.Stale);
+            MindLog.Write(FormattableString.Invariant($"ear: checked (level {EnergyVad.Rms(seg.Samples):0}, {seg.Length.TotalSeconds:0.0}s, {sw.ElapsedMilliseconds}ms, {(hit.Woke ? "her name" : text is null ? "no text" : "other")}, {waiting} waiting)"));
+            if (!hit.Woke || stale) return;
             Interlocked.Increment(ref _wakes);
             MindLog.Write($"ear: «سحر» heard locally ({sw.ElapsedMilliseconds}ms)");
             _voice.Stop();   // barge-in: her name stops her talking
             lock (_gate)
             {
-                if (_phase != EarPhase.Waiting) return;
-                if (hit.Rest.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2)
+                if (_phase != EarPhase.Waiting || _waiting.Stale) return;
+                if (!seg.Capped && hit.Rest.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2)
                 {
                     Phase(EarPhase.Understanding, "same-breath");
                     _ = Task.Run(() => UnderstandAsync(seg.Samples));
                 }
-                else Listen("wake");
+                else
+                {
+                    var carry = _waiting.Carry(seg);
+                    _waiting.Reset();
+                    Listen("wake");
+                    if (carry.Length > 0) HearHim(carry);
+                }
             }
         }
         catch (Exception e) { MindLog.Write($"ear: wake check failed ({e.GetType().Name})"); }
-        finally { _checking = false; }
+        finally { lock (_gate) { _waiting.Done(); if (_phase == EarPhase.Waiting) CheckNext(); } }
     }
 
     private async Task UnderstandAsync(short[] samples)
@@ -267,7 +314,8 @@ internal sealed class EarHost : IAsyncDisposable
     }
 
     /// <summary>Test mode: a WAV file in place of the microphone. <paramref name="kind"/>: «wake» — the first piece of speech
-    /// counts as «سحر»; «wake+local» — and local whisper still runs on it (its text's length is reported); otherwise the
+    /// counts as «سحر»; «wake+local» — and local whisper still runs on it (its text's length is reported); «wake+slow» — its
+    /// check takes 3 s and the rest of the file comes meanwhile, as he keeps talking; otherwise the
     /// real local check decides.</summary>
     private void Feed(string path, string? kind)
     {
@@ -283,23 +331,24 @@ internal sealed class EarHost : IAsyncDisposable
             try
             {
             // a check still running from an earlier file finishes first (its piece is not this file's)
-            for (int i = 0; i < 2400 && _checking; i++) await Task.Delay(25);
+            for (int i = 0; i < 2400 && Checking; i++) await Task.Delay(25);
             lock (_gate)
             {
-                _forceWake = kind is "wake" or "wake+local";
+                _forceWake = kind is "wake" or "wake+local" or "wake+slow";
                 _localTest = kind == "wake+local";
+                _slowTest = kind == "wake+slow";
             }
             for (int at = 0; at < samples.Length; at += 1600)
             {
                 OnAudio(samples[at..Math.Min(samples.Length, at + 1600)]);
                 await Task.Delay(5);
                 // the wake check runs between pieces, as with a live microphone (its 2.5 s are long past by then)
-                for (int i = 0; i < 400 && _checking; i++) await Task.Delay(25);
+                for (int i = 0; i < 400 && kind != "wake+slow" && Checking; i++) await Task.Delay(25);
             }
             // silence after the file: the last words end, and an ear still listening gives up as with a live mic
             OnAudio(new short[(int)((ListenFor.TotalSeconds + 1) * EnergyVad.Rate)]);
             // what the file started (a check, his words to Groq) ends before the next file
-            for (int i = 0; i < 2400 && (_checking || _phase == EarPhase.Understanding); i++) await Task.Delay(25);
+            for (int i = 0; i < 2400 && (Checking || _phase == EarPhase.Understanding); i++) await Task.Delay(25);
             }
             finally
             {

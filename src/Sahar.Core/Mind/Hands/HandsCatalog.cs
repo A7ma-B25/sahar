@@ -2,8 +2,8 @@ using Sahar.Core.Mind.Tools;
 
 namespace Sahar.Core.Mind.Hands;
 
-/// <summary>What a hand touches (0.23, spec §10.5–6). The kinds that leave her own world or cannot be undone always ask
-/// him (class B); <see cref="Delete"/> is listed only so a test can prove no tool has it.</summary>
+/// <summary>What a hand touches (0.23, spec §10.5–6). The kinds that leave her own world or cannot be undone need
+/// his own words for it or his yes (class B); <see cref="Delete"/> is listed only so a test can prove no tool has it.</summary>
 public enum HandKind
 {
     /// <summary>Reads a fact (no change).</summary>
@@ -34,7 +34,7 @@ public enum HandKind
 
 /// <summary>
 /// 0.23 Mark I-a «الإيدين»: every hand she has, with its autonomy level (spec §5 + §10.5–6): <b>Read</b> («قراية», she just
-/// does it), <b>A</b> («بتعمل وبتخبّر»), <b>B</b> («بإذنه الصريح بكل مرة»). The same <see cref="ArgSpec"/>s build the grammar and
+/// does it), <b>A</b> («بتعمل وبتخبّر»), <b>B</b> (his own words name it, or his explicit yes). The same <see cref="ArgSpec"/>s build the grammar and
 /// re-validate every call (<see cref="ToolRegistry"/>); the rules the schema cannot say live in <see cref="HandsRules"/>.
 /// There is no delete tool and there never will be: he deletes things himself (she says where they are).
 /// </summary>
@@ -69,12 +69,12 @@ public static class HandsCatalog
         new("window.maximize", "كبّري شباك برنامج", [Str("app", NameMax)], ActionClass.A),
         new("clipboard.write", "انسخيله نص عالحافظة", [Str("text", ClipMax)], ActionClass.A),
         new("note.file", "اكتبي ملف نص بمجلدك (name = اسم الملف، text = المحتوى)", [Str("name", NameMax, false), Str("text", NoteMax)], ActionClass.A),
-        // ---- B: his explicit yes every time ----
-        new("app.close", "سكّري برنامج (بإذنه كل مرة)", [Str("app", NameMax)], ActionClass.B),
-        new("text.type", "اكتبي نص بشباك برنامج تاني (بإذنه كل مرة)", [Str("app", NameMax), Str("text", TypeMax)], ActionClass.B),
-        new("downloads.tidy", "رتّبي التنزيلات بمجلدات حسب النوع، نقل بس (بإذنه كل مرة)", [], ActionClass.B),
-        new("system.lock", "اقفلي الجهاز (بإذنه كل مرة)", [], ActionClass.B),
-        new("system.sleep", "حطّي الجهاز بوضع النوم (بإذنه كل مرة)", [], ActionClass.B),
+        // ---- B: his own words for it, or his explicit yes ----
+        new("app.close", "سكّري برنامج (بس إذا طلبها)", [Str("app", NameMax)], ActionClass.B),
+        new("text.type", "اكتبي نص بشباك برنامج تاني (بس إذا طلبها)", [Str("app", NameMax), Str("text", TypeMax)], ActionClass.B),
+        new("downloads.tidy", "رتّبي التنزيلات بمجلدات حسب النوع، نقل بس (بس إذا طلبها)", [], ActionClass.B),
+        new("system.lock", "اقفلي الجهاز (بس إذا طلبها)", [], ActionClass.B),
+        new("system.sleep", "حطّي الجهاز بوضع النوم (بس إذا طلبها)", [], ActionClass.B),
     ];
 
     /// <summary>Each hand's kind (a test keeps every hand listed and the asking kinds in class B).</summary>
@@ -90,7 +90,7 @@ public static class HandsCatalog
         ["system.lock"] = HandKind.Power, ["system.sleep"] = HandKind.Power,
     };
 
-    /// <summary>Spec §10.6: these always need his explicit yes, every time.</summary>
+    /// <summary>Spec §10.6: these need his own words (<c>Asked</c>) or his explicit yes, every time.</summary>
     public static IReadOnlySet<HandKind> AlwaysAsk { get; } = new HashSet<HandKind>
     {
         HandKind.CloseApp, HandKind.TypeInto, HandKind.MoveFiles, HandKind.Power, HandKind.RunProgram, HandKind.WriteOutside, HandKind.Send,

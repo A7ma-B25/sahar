@@ -27,6 +27,7 @@ public sealed class JobRunnerTests : IDisposable
         ["https://a.example/page"] = "Review: the battery lasts for twelve hours easily, even under load.",
         ["https://b.example/page"] = "Something else entirely.",
     };
+    private Func<CancellationToken, Task>? _gate;   // holds every page until it lets go
     private bool _killed, _bigReady, _switchUnreadable;
     private int _missesLeft;   // the next n switch reads fail (then it reads fine again)
     private readonly List<JobState> _releasedAt = [];
@@ -48,7 +49,11 @@ public sealed class JobRunnerTests : IDisposable
         _online.Clock = () => _now;
         _local.Clock = () => _now;
         _runner = new JobRunner(_ledger, _budget, b => b == JobBrain.Local ? _local : _online,
-            (url, _) => Task.FromResult(_pages.TryGetValue(url, out var p) ? p : null),
+            async (url, ct) =>
+            {
+                if (_gate is { } g) await g(ct);
+                return _pages.TryGetValue(url, out var p) ? p : null;
+            },
             () => _switchUnreadable || Interlocked.Decrement(ref _missesLeft) >= 0 ? throw new IOException("settings locked") : _killed, () => _bigReady, _ => { _bigLoadCalls++; return Task.FromResult(_bigLoads); },
             j => { lock (_changes) _changes.Add(j); _onChange?.Invoke(j); }, () => _now)
         {
@@ -787,6 +792,45 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(3 + 1 + 1, after.Used);             // the steps, the finish run, once
         Assert.Equal(1, _online.Listens("f9"));
         Assert.Equal(0, _online.Listens("r9"));
+    }
+
+    /// <summary>A slow page waits up to two timeouts: the pages are fetched together, so one after another never adds up.</summary>
+    [Fact]
+    public async Task Verify_FetchesThePagesTogether()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [Started("web_search", "d1"), Completed("web_search"), Done];
+        int waiting = 0;
+        var both = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _gate = async ct =>
+        {
+            if (Interlocked.Increment(ref waiting) == 2) both.SetResult();
+            await both.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        };
+        var job = await RunNew();
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Contains($"job: {job.Id} sources verified=1 not-found=1 unreachable=0", _log);
+    }
+
+    /// <summary>The report comes from what a model read on the web: hundreds of links open six at a time, and never more than the cap.</summary>
+    [Fact]
+    public async Task Verify_ManyLinks_SixAtATime_AndCapped()
+    {
+        var sources = string.Join(',', Enumerable.Range(0, 300).Select(i => $$"""{"url":"https://a.example/{{i}}","quote":"the battery lasts for twelve hours easily"}"""));
+        _online.Outputs.Add($$"""{"options":[{"id":"A","title":"أ","summary":"s","pros":[],"cons":[],"sources":[{{sources}}]}],"recommendation":{"option":"A","why":"w"},"gaps":[]}""");
+        _online.Script = (_, _) => [Started("web_search", "d1"), Completed("web_search"), Done];
+        int now = 0, most = 0, all = 0;
+        _gate = async ct =>
+        {
+            Interlocked.Increment(ref all);
+            int n = Interlocked.Increment(ref now);
+            lock (_log) most = Math.Max(most, n);
+            await Task.Delay(5, ct);
+            Interlocked.Decrement(ref now);
+        };
+        await RunNew();
+        Assert.Equal(JobRunner.MaxPages, all);
+        Assert.InRange(most, 2, 6);
     }
 
     /// <summary>Final fix wave I4: the job's log names the per-source counts (verified / not found / unreachable) — numbers and

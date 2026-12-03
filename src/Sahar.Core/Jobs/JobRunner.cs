@@ -386,19 +386,27 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     }
 
     /// <summary>Spec §9: each cited page fetched here, each quote looked for on it; the result is shown, never edits the report.</summary>
+    public const int MaxPages = 24;
+
     private async Task<Job> VerifyAsync(Job job, CancellationToken ct)
     {
         if (job.Report is not { } report) return await MoveAsync(job, JobState.Failed, j => j with { Error = "bad-report" });
-        var pages = new Dictionary<string, string?>(StringComparer.Ordinal);
+        // all at once: a dead page costs up to two timeouts, and one after another they would add up to minutes
+        using var slots = new SemaphoreSlim(6);
+        async Task<(string Url, string? Text)> Page(string u)
+        {
+            await slots.WaitAsync(ct);
+            try { return (u, await PageAsync(u, ct)); }
+            finally { slots.Release(); }
+        }
+        // a report comes from what a model read on the web: never more than MaxPages, the rest count as unreachable
+        var pages = (await Task.WhenAll(report.Options.SelectMany(o => o.Sources).Select(s => s.Url).Distinct(StringComparer.Ordinal).Take(MaxPages).Select(Page)))
+            .ToDictionary(p => p.Url, p => p.Text, StringComparer.Ordinal);
         var checks = new List<IReadOnlyList<SourceCheck>>(report.Options.Count);
         foreach (var option in report.Options)
         {
             var list = new List<SourceCheck>(option.Sources.Count);
-            foreach (var s in option.Sources)
-            {
-                if (!pages.TryGetValue(s.Url, out var text)) pages[s.Url] = text = await PageAsync(s.Url, ct);
-                list.Add(QuoteCheck.Check(s.Quote, text));
-            }
+            foreach (var s in option.Sources) list.Add(QuoteCheck.Check(s.Quote, pages.GetValueOrDefault(s.Url)));
             checks.Add(list);
         }
         var verified = QuoteCheck.Verify(report, checks);

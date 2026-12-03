@@ -85,7 +85,7 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
             if (play.Count > 0) b.Append("- ").Append(string.Join("، ", play)).Append('\n');
             if (hands.Count > 0) b.Append("- ").Append(string.Join("، ", hands)).Append('\n');
             if (names.Contains(ResearchTool.Name)) b.Append("- بحث موثّق بهيرمز: «ابحثيلي عن …»، والنتيجة بطاقة بعدين\n");   // 0.27 live bug 4
-            if (askHands.Count > 0) b.Append("- ").Append(her ? "بإذنها كل مرة: " : "بإذنه كل مرة: ").Append(string.Join("، ", askHands)).Append('\n');
+            if (askHands.Count > 0) b.Append("- ").Append(her ? "بس بطلبها: " : "بس بطلبه: ").Append(string.Join("، ", askHands)).Append('\n');
             if (media.Count > 0) b.Append("- ").Append(string.Join("، ", media)).Append(asks ? (her ? " (بعد موافقتها)" : " (بعد موافقته)") : "").Append('\n');
             if (servers.Count > 0 && keepServers > 0)
                 b.Append("- أدوات مربوطة: ").Append(string.Join("، ", servers.Take(keepServers))).Append(keepServers < servers.Count ? "، …" : "").Append('\n');

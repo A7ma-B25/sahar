@@ -133,6 +133,15 @@ function Stage-Voice {
             if (@(Vo-Hands | Where-Object { $_ -like '*.exe*' }).Count) { throw 'an .exe was opened' }
             Send '{"type":"cmd","name":"menu-close"}' | Out-Null
         }
+        Step 'voice: what he says while «سحر» is being checked is not lost; every check logs its numbers' {
+            Wait-Until { (Vo-Voice).ear -eq 'waiting' } 60000 'her ear is not waiting'
+            $before = Vo-Count '/groq/audio/transcriptions'
+            Vo-Feed 'voice-wake.wav' 'wake+slow'
+            Wait-Until { (Vo-Count '/groq/audio/transcriptions') -gt $before } 60000 'his words during the check were lost'
+            Vo-FeedDone
+            if ((Get-Content (Join-Path $voHome 'mind.log') -Raw) -notmatch 'ear: checked \(level \d+, [\d.]+s, \d+ms, her name, \d waiting\)') { throw 'the check did not log its numbers' }
+            Wait-Until { (Kv 'debug-autonomy').chatTurn -eq '-' } 60000 'the turn did not end'
+        }
         Step 'voice: «صوتي وسمعي» on «الاستماع» (light, dark)' {
             Start-SettingsApp | Out-Null
             SNav 'listen'

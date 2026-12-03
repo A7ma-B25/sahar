@@ -198,7 +198,7 @@ function Stage-MindAutonomy {
     Step 'mind (autonomy): a B call asks in the header; «لا» changes nothing' {
         Send '{"type":"cmd","name":"menu-open"}' | Out-Null
         Wait-Menu 'true' 2000 'card open' | Out-Null
-        Chat-Line 'شغلي الطقس'
+        Chat-Line 'احكيلي شي تاني'   # 0.27: he did not ask for it, she guessed: she asks
         $id = ([regex]::Matches((Mind-Sent), 'turn:(c\d+):chat') | Select-Object -Last 1).Groups[1].Value
         Mind-Line ('{"v":1,"t":"call","id":"' + $id + '","call":1,"tool":"settings.set","data":"{\"key\":\"weatherEnabled\",\"value\":true}","why":"x"}')
         $a = Auto
@@ -240,24 +240,16 @@ function Stage-MindAutonomy {
         Mind-Line ('{"v":1,"t":"say","id":"' + $id + '","text":"تمام","final":true}')
     }
 
-    Step 'mind (autonomy): his own timer is never replaced or stopped without his yes; undo gives it back' {
+    Step 'mind (autonomy): his own line replaces his timer at once; undo gives it back' {
         Chat-Line 'مؤقت ٥'
         if ((Kv 'debug-timer').running -ne 'true') { throw 'no timer of his' }
         Chat-Line 'خلّيه ربع ساعة'
         $id = Last-Turn
         Mind-Line ('{"v":1,"t":"call","id":"' + $id + '","call":1,"tool":"timer.start","data":"{\"minutes\":15}","why":"x"}')
-        $a = Auto
-        if ($a.ask -ne 'header' -or (Text64 $a.ask64) -notmatch 'مؤقتك') { throw "ask: $($a.ask) $(Text64 $a.ask64)" }
-        Start-Sleep -Milliseconds 900
-        Press 'ask-no'
         Start-Sleep -Milliseconds 300
-        if ([int](Kv 'debug-timer').remaining -gt 300) { throw 'his timer was replaced' }
-        Mind-Line ('{"v":1,"t":"call","id":"' + $id + '","call":2,"tool":"timer.start","data":"{\"minutes\":15}","why":"x"}')
-        Start-Sleep -Milliseconds 900
-        Press 'ask-yes'
-        Start-Sleep -Milliseconds 300
-        if ([int](Kv 'debug-timer').remaining -lt 880) { throw 'her timer did not start after his yes' }
-        $e = @((Mind-Log).entries | Where-Object { $_.tool -eq 'timer.start' -and $_.outcome -eq 'asked-yes' })[0]
+        if ((Auto).ask -ne 'none') { throw 'she asked about what he asked for' }
+        if ([int](Kv 'debug-timer').remaining -lt 880) { throw 'her timer did not start on his line' }
+        $e = @((Mind-Log).entries | Where-Object { $_.tool -eq 'timer.start' -and $_.outcome -eq 'done' })[0]
         if (-not $e.undo) { throw 'no undo for her timer' }
         if ((Kva 'mind-undo' ('{"id":"' + $e.id + '"}')).ok -ne 'true') { throw 'undo refused' }
         $left = [int](Kv 'debug-timer').remaining

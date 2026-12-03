@@ -17,18 +17,22 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
 {
     public const int MaxRedirects = 3;
     public const int MaxBytes = 2 * 1024 * 1024;
-    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(25);
     /// <summary>Final fix wave I4: a fixed, browser-like User-Agent (fewer bot blocks on the pages he will read); no token names her.</summary>
     public const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     public async Task<string?> TextAsync(string url, CancellationToken ct)
     {
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        budget.CancelAfter(Timeout);
-        try { return await FetchAsync(url, budget.Token).ConfigureAwait(false); }
-        // Everything the server (or a redirect it chose) can provoke — bad gzip/br bodies, over-long hosts, malformed Location —
-        // is "unreachable". Only the caller's own cancellation propagates.
-        catch (Exception) when (!ct.IsCancellationRequested) { return null; }
+        // A fault or a timeout is tried once more (his line is slow at times); an answer of any kind is final.
+        for (var attempt = 0; ; attempt++)
+        {
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            budget.CancelAfter(Timeout);
+            try { return await FetchAsync(url, budget.Token).ConfigureAwait(false); }
+            // Everything the server (or a redirect it chose) can provoke — bad gzip/br bodies, over-long hosts, malformed Location —
+            // is "unreachable". Only the caller's own cancellation propagates.
+            catch (Exception) when (!ct.IsCancellationRequested) { if (attempt > 0) return null; }
+        }
     }
 
     private async Task<string?> FetchAsync(string url, CancellationToken ct)

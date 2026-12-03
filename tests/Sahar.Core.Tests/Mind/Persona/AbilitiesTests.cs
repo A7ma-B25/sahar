@@ -124,11 +124,11 @@ public sealed class AbilitiesTests : IDisposable
         Assert.True(b.Length <= Abilities.MaxChars, b.Length.ToString());
         Assert.Contains("أفتح برامج", b);
         Assert.Contains("أبحث بالويب", b);
-        Assert.Contains("بإذنه كل مرة: أسكّر برامج، أكتب ببرامج تانية، أرتّب التنزيلات، أقفل الجهاز أو نيّمه", b);
+        Assert.Contains("بس بطلبه: أسكّر برامج، أكتب ببرامج تانية، أرتّب التنزيلات، أقفل الجهاز أو نيّمه", b);
         Assert.Contains("ما بقدر هلق: أحذف شي", b);
         Assert.DoesNotContain("ما بقدر هلق: أفتح برامج", b);
         Assert.EndsWith(Abilities.Close, b);
-        Assert.Contains("بإذنها كل مرة", Abilities.Block(new Abilities(ToolCatalog.All, null), her: true));
+        Assert.Contains("بس بطلبها", Abilities.Block(new Abilities(ToolCatalog.All, null), her: true));
     }
 
     [Fact]

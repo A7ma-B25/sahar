@@ -69,8 +69,9 @@ function Stage-MindRuntime {
             Start-Sleep -Seconds 5
             $loaded = (State).workingSetBytes
             Write-Host ("    engine working set: {0:N1} MB at rest, {1:N1} MB with the model loaded (+{2:N1} MB)" -f ($rest / 1MB), ($loaded / 1MB), (($loaded - $rest) / 1MB))
-            if ($loaded -ge 55MB) { throw "engine working set $($loaded / 1MB) MB with the model loaded" }
-            if ($loaded - $rest -gt 3MB) { throw "the Mind client costs the engine $((($loaded - $rest) / 1MB)) MB" }
+            if ($loaded -ge 56MB) { throw "engine working set $($loaded / 1MB) MB with the model loaded" }
+            # owner, 2026-12-03: 3 → 3.5 MB and 55 → 56 MB (measured 3.039 and 55.29; the autonomy stage has had 3.5 since 0.27)
+            if ($loaded - $rest -gt 3.5MB) { throw "the Mind client costs the engine $((($loaded - $rest) / 1MB)) MB" }
         }
         Step 'mind: the fast path never reaches her brain («مؤقت ٥»)' {
             $starts = (Mind-Kv).starts

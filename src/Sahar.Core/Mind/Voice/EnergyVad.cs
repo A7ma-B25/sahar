@@ -1,8 +1,8 @@
 namespace Sahar.Core.Mind.Voice;
 
 /// <summary>A piece of speech the VAD cut: its samples (16 kHz mono PCM16, with a short lead-in) and whether it ended
-/// by the length cap rather than by silence.</summary>
-public sealed record SpeechSegment(short[] Samples, bool Capped)
+/// by the length cap rather than by silence. <see cref="EndAt"/>: how many samples were fed when it ended.</summary>
+public sealed record SpeechSegment(short[] Samples, bool Capped, long EndAt = 0)
 {
     public TimeSpan Length => TimeSpan.FromSeconds(Samples.Length / (double)EnergyVad.Rate);
 }
@@ -31,6 +31,7 @@ public sealed class EnergyVad
     private double _floor = 200;
     private int _voiced, _quiet;
     private bool _inSpeech;
+    private double _rms1, _rms2, _loudest;
     private readonly Queue<short[]> _pre = new();
     private readonly List<short> _speech = [];
 
@@ -39,6 +40,17 @@ public sealed class EnergyVad
     /// <summary>Speech is going on now (the listening ring may show it).</summary>
     public bool InSpeech => _inSpeech;
     public double Floor => _floor;
+    /// <summary>All samples ever fed (a reset does not start it again).</summary>
+    public long Fed { get; private set; }
+
+    /// <summary>The loudest 90 ms since the last call, speech or not: a number for her log, so a voice too quiet for
+    /// <see cref="MinRms"/> shows.</summary>
+    public double TakeLoudest()
+    {
+        var l = _loudest;
+        _loudest = _rms1 = _rms2 = 0;
+        return l;
+    }
 
     /// <summary>Feeds samples; returns each segment that ended inside them.</summary>
     public IReadOnlyList<SpeechSegment> Feed(ReadOnlySpan<short> samples)
@@ -46,6 +58,7 @@ public sealed class EnergyVad
         List<SpeechSegment>? done = null;
         foreach (var s in samples)
         {
+            Fed++;
             _frame[_fill++] = s;
             if (_fill < Frame) continue;
             _fill = 0;
@@ -67,6 +80,7 @@ public sealed class EnergyVad
         _speech.Clear();
         _inSpeech = false;
         _voiced = _quiet = _fill = 0;
+        _loudest = _rms1 = _rms2 = 0;
     }
 
     public static double Rms(ReadOnlySpan<short> frame)
@@ -79,6 +93,8 @@ public sealed class EnergyVad
     private SpeechSegment? OnFrame(short[] frame)
     {
         double rms = Rms(frame);
+        _loudest = Math.Max(_loudest, Math.Min(rms, Math.Min(_rms1, _rms2)));   // three frames together: a click is not a voice
+        (_rms1, _rms2) = (rms, _rms1);
         bool voice = rms > Math.Max(MinRms, _floor * Ratio);
         if (!voice) _floor = rms < _floor ? _floor * 0.7 + rms * 0.3 : _floor * 0.98 + rms * 0.02;   // quickly down, slowly up
         _floor = Math.Clamp(_floor, 30, 4000);
@@ -114,6 +130,6 @@ public sealed class EnergyVad
             int keep = Math.Max(0, samples.Length - Math.Max(0, (_endFrames - 7) * Frame));
             samples = samples[..keep];
         }
-        return samples.Length >= MinLength.TotalSeconds * Rate ? new SpeechSegment(samples, capped) : null;
+        return samples.Length >= MinLength.TotalSeconds * Rate ? new SpeechSegment(samples, capped, Fed) : null;
     }
 }

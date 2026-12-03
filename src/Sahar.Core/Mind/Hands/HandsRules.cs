@@ -132,6 +132,16 @@ public static partial class HandsRules
         (["في ال سي", "vlc"], "VLC media player"),
     ];
 
+    /// <summary>Is <paramref name="said"/> this app and nothing else: as the call wrote it, or another name of the same app,
+    /// with or without «ال»?</summary>
+    public static bool IsApp(string? said, string? app)
+    {
+        var (q, a) = (ArabicFold.Fold(said), ArabicFold.Fold(app));
+        if (q.Length < 2 || a.Length < 2) return false;
+        bool Same(string s) => ArabicFold.Fold(s) is var f && (q == f || q == "ال" + f);
+        return Same(a) || Aliases.Any(x => (ArabicFold.Fold(x.Name) == a || x.Said.Any(s => ArabicFold.Fold(s) == a)) && (Same(x.Name) || x.Said.Any(Same)));
+    }
+
     /// <summary>The app he means among <paramref name="names"/> (the Start menu's, or the running apps'): folded exact name
     /// first, then an alias, then a name that starts with it, then a word of a name; null when none or more than one
     /// equally good match (she asks which then). Never a path.</summary>

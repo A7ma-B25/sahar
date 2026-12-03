@@ -37,7 +37,7 @@ public sealed class AutonomyPolicy : IAutonomyPolicy
         if (source == ActSource.User && ctx.Tainted) return new(Verdict.Ask, "tainted");
 
         if (source == ActSource.User)
-            return cls == ActionClass.B && !HisSetting(call) ? new(Verdict.Ask, "b-class") : new(Verdict.Act);
+            return cls == ActionClass.B && !HisSetting(call) && !Asked.By(ctx.Line, call) ? new(Verdict.Ask, "b-class") : new(Verdict.Act);
 
         // 0.23: her hands work for his lines only (she never opens, types, moves, locks or reads his files and clipboard
         // on her own); the battery and the network are facts she may look at.
@@ -80,9 +80,9 @@ public sealed class AutonomyPolicy : IAutonomyPolicy
             && (v.ValueKind == JsonValueKind.False || (v.ValueKind == JsonValueKind.String && v.GetString() == "false"));
     }
 
-    /// <summary>His running timer: replacing it loses it, so she asks; stopping it asks only when it is not his own line.</summary>
+    /// <summary>His running timer: she replaces or stops it without asking only on his own line.</summary>
     public static bool AsksOverHisTimer(string tool, ActSource source) =>
-        tool == "timer.start" || (tool == "timer.cancel" && source != ActSource.User);
+        source != ActSource.User && tool is ("timer.start" or "timer.cancel");
 
     private static bool IsActivity(ToolCall call) =>
         call.Tool == "settings.set" && call.Args.ValueKind == JsonValueKind.Object && call.Args.TryGetProperty("key", out var k)

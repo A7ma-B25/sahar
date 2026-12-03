@@ -143,6 +143,22 @@ public class PageFetcherTests
             new PageFetcher(new FakeHandler(_ => Page("x")), PublicDns).TextAsync("https://a.test/", cts.Token));
     }
 
+    /// <summary>Live, 2026-12-03: on his slow line 11 of 11 pages died at 10 s. A fault is tried once more; an answer is not.</summary>
+    [Fact]
+    public async Task Fault_IsTriedOnceMore_AnAnswerIsNot()
+    {
+        int n = 0;
+        var flaky = new FakeHandler(_ => ++n == 1 ? throw new HttpRequestException("x") : Page("ok"));
+        Assert.Equal("ok", await new PageFetcher(flaky, PublicDns).TextAsync("https://a.test/", default));
+        var dead = new FakeHandler(_ => throw new HttpRequestException("x"));
+        Assert.Null(await new PageFetcher(dead, PublicDns).TextAsync("https://a.test/", default));
+        Assert.Equal(2, dead.Seen.Count);
+        var gone = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+        Assert.Null(await new PageFetcher(gone, PublicDns).TextAsync("https://a.test/", default));
+        Assert.Single(gone.Seen);
+        Assert.Equal(TimeSpan.FromSeconds(25), PageFetcher.Timeout);
+    }
+
     [Fact]
     public async Task Rebinding_BetweenCheckAndConnect_Refused()
     {
@@ -153,7 +169,7 @@ public class PageFetcherTests
         using var handler = PageFetcher.CreateHandler(Rebinding);
         var f = new PageFetcher(handler, Rebinding);
         Assert.Null(await f.TextAsync("https://rebind.test/", default));
-        Assert.Equal(2, calls); // check, then the callback's own vetting — it refused before any socket was opened
+        Assert.Equal(3, calls); // check, the callback's own vetting (refused before any socket was opened), then the second try's check: refused too
     }
 
     private sealed class ThrowingContent(Exception e) : HttpContent
