@@ -40,6 +40,10 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     public Func<(bool Ready, bool On)>? Eyes { get; init; }
     /// <summary>0.28: what her library gives this turn (set before each one; his own lines only).</summary>
     public Learn.LibraryContext Library { get; set; } = Learn.LibraryContext.None;
+    /// <summary>0.28: the skill he taught her that this turn uses (set before each one).</summary>
+    public Learn.Skill? Skill { get; set; }
+    /// <summary>0.28: what her tools did in his turn (never a «لا» of his, never a read); a line to add to her answer.</summary>
+    public Func<Learn.Skill?, IReadOnlyList<(string Tool, string Label, bool Ok, string Summary)>, string?>? Tried { get; init; }
     /// <summary>0.20: what her tools did in this conversation (template lines), shared with the online brain.</summary>
     public ToolEvents? ToolEvents { get; init; }
     /// <summary>0.19 spec §7: at most this many Mind-side runs per turn.</summary>
@@ -100,13 +104,14 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 io.Send(new MindMsg { T = "say", Id = id, Text = text, Mood = "distress", Final = true });
                 return;
             }
+            var skill = chat && source != "draft" && !link ? Skill : null;
             var lib = chat && source != "draft" && !link ? Library : Learn.LibraryContext.None;
             // A draft (Ruling 6: «اكتبلي رد بأسلوبي…») is words only: no tool is announced, so nothing can run or send.
             var tools = Tools(hello, source, link);
             var registry = MindParts.ToolRegistry(tools);
             var schema = registry.DecisionSchema();
             var messages = PromptBuilder.Build(Prefix(hello, source, tools, link), source == "draft" || link ? [] : Recent(),
-                (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line, lib.Block());
+                (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line, lib.Block(), skill is null ? null : Learn.Teach.Block(skill));
             var budget = source == "reflect" ? ReflectBudget : ChatBudget;
             bool learn = !link && !lib.Any && hello.Caps?.Learn != false && !(_distressAt is { } at && Now() - at < DistressQuiet);
             var clock = new Stopwatch();
@@ -311,6 +316,12 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             if (final == ToolTemplates.NothingDone) Dropped?.Invoke("claims-undone");
             if (chat && final.Trim().Length == 0) { Dropped?.Invoke("empty-say"); final = ToolTemplates.BadOutput; }   // he asked: never silence
             final = lib.Finish(final);
+            if (chat && source != "draft" && !link && Tried is { } tried)
+            {
+                List<(string, string, bool, string)> acted = [.. outcomes.Where(o => !o.Read && o.Summary != ToolTemplates.AskedNo && !ToolCatalog.MindLocal.Contains(o.Tool))
+                    .Select(o => (o.Tool, registry.Announced.FirstOrDefault(t => t.Name == o.Tool) is { Source: ToolSource.Builtin } spec ? spec.DescriptionAr : o.Tool, o.Ok, o.Summary))];
+                if (acted.Count > 0 && tried(skill, acted) is { } add) final += "\n" + add;
+            }
             if (chat && source != "draft" && !link && !Fallback(final)) Keep(line, keepInstead ?? final);
             io.Send(new MindMsg { T = "say", Id = id, Text = final, Mood = mood, Final = true, Risk = risk });
             if (firstWord < 0) firstWord = turnClock.ElapsedMilliseconds;
