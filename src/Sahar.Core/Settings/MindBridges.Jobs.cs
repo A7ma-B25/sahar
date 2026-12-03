@@ -116,6 +116,34 @@ public static partial class MindBridges
             bool on = v.GetBoolean();
             return Write(ctx, s => s with { HermesEnabled = on });
         };
+        // 0.30 «بتوصلني من برا»: {value: bool}. The only place ReachEnabled is written; the door and the sender read it each time.
+        t["hermes.reach.enabled"] = req =>
+        {
+            if (!req.TryGetProperty("value", out var v) || v.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return Task.FromResult(MindBridgeReply.Fail(SettingsPatch.BadValue));
+            bool on = v.GetBoolean();
+            return Write(ctx, s => s with { ReachEnabled = on });
+        };
+        // {} → {engine, mind, last, at}: how the last line to him out there went (a code) and when (unix seconds)
+        t["hermes.reach.status"] = async _ =>
+        {
+            var kv = await ctx.Engine.CommandAsync("reach-status", null);
+            var parts = (kv?.GetValueOrDefault("last") ?? "").Split('@', 2);
+            string? code = parts[0] is "ok" or "sending" or "no-hermes" or "failed" or "timeout" ? parts[0] : null;
+            long at = code is not null && parts.Length == 2 && long.TryParse(parts[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0;
+            return new MindBridgeReply(true, w =>
+            {
+                w.WriteBoolean("engine", kv is not null);
+                w.WriteBoolean("mind", kv?.GetValueOrDefault("mind") == "true");
+                w.WriteString("last", code);
+                w.WriteNumber("at", at);
+            });
+        };
+        // {} → «جرّب»: one fixed line to his Telegram. Nothing from the request travels.
+        t["hermes.reach.test"] = async _ =>
+        {
+            var kv = await ctx.Engine.CommandAsync("reach-op", new() { ["op"] = "test" });
+            return kv is null ? MindBridgeReply.Fail(EngineOff) : kv.GetValueOrDefault("ok") == "true" ? new MindBridgeReply(true, _ => { }) : MindBridgeReply.Fail("off");
+        };
         // {value: 5..50} → today's request budget
         t["hermes.budget.set"] = req =>
         {

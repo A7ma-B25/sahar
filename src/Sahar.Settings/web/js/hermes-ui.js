@@ -23,6 +23,7 @@ export const CHECKS = new Set(['ok', 'key-bad', 'missing-profile', 'tools-extra'
 /** The status is read on open, after a change, and every few seconds while the section is on screen (her Mind may wake or
  * finish a check meanwhile; the status op never keeps her brain loaded). */
 export const STATUS_MS = 5000;
+const REACHES = new Set(['ok', 'sending', 'no-hermes', 'failed', 'timeout']);
 
 /** The section's nodes. `reload` (the app's): asked once after the first key shows, so «شغلي» joins the sidebar. */
 export async function hermesSection({ S, tx, ask, reload }) {
@@ -39,11 +40,38 @@ export async function hermesSection({ S, tx, ask, reload }) {
     if (!r.ok) sw.set(!on);
     else st = { ...st, enabled: on };
     drawState();
+    drawReach();
   }, 'hermesEnabled');
   sw.id = 'hm-switch';
   drawState();
   const engineOff = h('p', { class: 'note', id: 'hm-engine-off', text: tx('hmEngineOff') });
   engineOff.hidden = !st.ok || st.engine !== false;
+
+  // 0.30 «بتوصلني من برا»: off until he turns it on; its own op. «جرّب» sends one fixed line; the state is a code with fixed words.
+  let reach = await ask('hermes.reach.status');
+  let reachOn = S.value.reachEnabled === true;
+  const reachLast = h('span', { class: 'hm-note', id: 'hm-reach-last', role: 'status', 'aria-live': 'polite' });
+  const reachNeeds = h('p', { class: 'note', id: 'hm-reach-needs', text: tx('hmReachNeeds') });
+  const reachTest = ghost(tx('hmReachTest'), async () => {
+    const r = await ask('hermes.reach.test');
+    reachLast.textContent = r.ok ? tx('hmReach_sending') : r.error === 'engine-off' ? tx('hmEngineOff') : tx('hmReach_failed');
+    if (r.ok) soon();
+  }, { id: 'hm-reach-test' });
+  const drawReach = () => {
+    reachNeeds.hidden = !reachOn || enabledNow();
+    reachTest.disabled = !reachOn || !enabledNow();
+    reachLast.textContent = reachOn && reach.ok && REACHES.has(reach.last) ? tx(`hmReach_${reach.last}`) : '';
+  };
+  const reachSw = switchRow(tx('hmReachSwitch'), tx('hmReachHint'), reachOn, async (on) => {
+    const r = await ask('hermes.reach.enabled', { value: on });
+    if (r.ok) reachOn = on;
+    else reachSw.set(!on);
+    drawReach();
+  }, 'reachEnabled');
+  reachSw.id = 'hm-reach-switch';
+  drawReach();
+  const reachCard = card(h('div', { class: 'hm-keyline' }, reachTest), reachLast);
+  reachCard.classList.add('hm-key');
 
   const keyState = {}, keyResult = {}, sent = {};
   function keyRow(profile, labelKey) {
@@ -153,6 +181,10 @@ export async function hermesSection({ S, tx, ask, reload }) {
     const next = await ask('hermes.status');
     if (myGen !== gen || !next.ok) return;
     st = next;
+    const seen = await ask('hermes.reach.status');
+    if (myGen !== gen) return;
+    if (seen.ok) reach = seen;
+    drawReach();
     sw.set(enabledNow());
     drawState();
     drawKeys();
@@ -166,6 +198,7 @@ export async function hermesSection({ S, tx, ask, reload }) {
 
   return [section(tx('hmTitle')), note(tx('hmSub')),
     group(sw), stateText, engineOff,
+    section(tx('hmReachTitle')), group(reachSw), reachNeeds, reachCard, note(tx('hmReachNote')),
     section(tx('hmGroupKeys')), keyOnline, keyLocal, note(tx('hmKeyNote')), relayCard, note(tx('hmRelayNote')),
     section(tx('hmGroupToday')), mindOff, statCard, budgetCard];
 }

@@ -102,6 +102,47 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         Assert.Equal(["MindBridges.Jobs.cs"], writers);
     }
 
+    // ---- 0.30 «بتوصلني من برا» ----
+
+    [Fact]
+    public async Task Reach_IsOff_ItsOwnOpWritesIt_AndTellsHer()
+    {
+        Assert.False(SettingsStore.Load(SettingsPath).ReachEnabled);
+        var r = await Ask("""{"id":1,"type":"hermes.reach.enabled","value":true}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        Assert.True(SettingsStore.Load(SettingsPath).ReachEnabled);
+        Assert.Equal(1, _engine.Reloads);
+        Assert.False((await Ask("""{"id":2,"type":"hermes.reach.enabled","value":1}""")).GetProperty("ok").GetBoolean());
+        Assert.False((await Ask("""{"id":3,"type":"set","key":"reachEnabled","value":false}""")).GetProperty("ok").GetBoolean());
+        Assert.True(SettingsStore.Load(SettingsPath).ReachEnabled);
+    }
+
+    [Theory]
+    [InlineData("ok@1764800000", "ok", 1764800000L)]
+    [InlineData("failed@5", "failed", 5L)]
+    [InlineData("sending", "sending", 0L)]
+    [InlineData("-", null, 0L)]
+    [InlineData("<b>@1", null, 0L)]
+    public async Task Reach_Status_IsACodeAndATime(string last, string? code, long at)
+    {
+        _engine.Replies["reach-status"] = new() { ["on"] = "true", ["last"] = last, ["mind"] = "true" };
+        var r = await Ask("""{"id":1,"type":"hermes.reach.status"}""");
+        Assert.True(r.GetProperty("engine").GetBoolean());
+        Assert.True(r.GetProperty("mind").GetBoolean());
+        Assert.Equal(code, r.GetProperty("last").GetString());
+        Assert.Equal(at, r.GetProperty("at").GetInt64());
+    }
+
+    [Fact]
+    public async Task Reach_Test_AsksTheEngine_AndNothingElseTravels()
+    {
+        _engine.Replies["reach-op"] = new() { ["ok"] = "true" };
+        Assert.True((await Ask("""{"id":1,"type":"hermes.reach.test","text":"سر"}""")).GetProperty("ok").GetBoolean());
+        Assert.DoesNotContain("سر", string.Join('|', _engine.Calls.SelectMany(c => c.Args?.Values ?? Enumerable.Empty<string>())));
+        _engine.Replies["reach-op"] = new() { ["ok"] = "false" };
+        Assert.Equal("off", (await Ask("""{"id":2,"type":"hermes.reach.test"}""")).GetProperty("error").GetString());
+    }
+
     // ---- the budget ----
 
     [Theory]
@@ -456,6 +497,7 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         public bool MindUp = true;
         public bool Listed = true;
         public readonly List<(string Name, Dictionary<string, string>? Args)> Calls = [];
+        public readonly Dictionary<string, Dictionary<string, string>> Replies = [];
         public Task<bool> ReloadAsync(bool askHello = false) { Reloads++; return Task.FromResult(true); }
         public Task<(bool Ok, string? Reason)> TryShortcutAsync(string value) => Task.FromResult((true, (string?)null));
         public Task<CityResult> FindCityAsync(string text) => Task.FromResult(new CityResult(null, null));
@@ -465,6 +507,7 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         {
             if (!Running) return Task.FromResult<IReadOnlyDictionary<string, string>?>(null);
             Calls.Add((name, args));
+            if (Replies.TryGetValue(name, out var set)) return Task.FromResult<IReadOnlyDictionary<string, string>?>(set);
             static string J(string s) => Convert.ToBase64String(Encoding.UTF8.GetBytes(s));
             IReadOnlyDictionary<string, string> r = name switch
             {

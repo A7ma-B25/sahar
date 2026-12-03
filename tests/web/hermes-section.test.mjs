@@ -249,3 +249,45 @@ test('S1: the first key shows while «شغلي» is not in the sidebar — the a
   const listed = await draw({ caps: { pages: ['online', 'jobs'] } });
   assert.equal(listed.reloads.length, 0);
 });
+
+// ---- 0.30 «بتوصلني من برا» ----
+const REACH = { ok: true, engine: true, mind: true, last: 'ok', at: 1764800000 };
+
+test('reach: off by default, its own op, says what leaves and that Telegram carries it', async () => {
+  const { roots, asks } = await draw({ reply: { 'hermes.reach.status': () => ({ ...REACH, last: null, at: 0 }) } });
+  const sw = byId(roots, 'hm-reach-switch');
+  assert.equal(sw.getAttribute('aria-checked'), 'false');
+  assert.equal(byId(roots, 'hm-reach-test').disabled, true);
+  assert.match(whole(roots), /تيليغرام/);
+  assert.match(whole(roots), /مو مشفّرة/);
+  await sw.click();
+  assert.deepEqual(asks.find((a) => a[0] === 'hermes.reach.enabled'), ['hermes.reach.enabled', { value: true }]);
+  assert.ok(!asks.some((a) => a[0] === 'set'));
+  assert.equal(byId(roots, 'hm-reach-test').disabled, false);
+});
+
+test('reach: a refused switch goes back', async () => {
+  const { roots } = await draw({ reply: { 'hermes.reach.status': () => REACH, 'hermes.reach.enabled': () => ({ ok: false }) } });
+  await byId(roots, 'hm-reach-switch').click();
+  assert.equal(byId(roots, 'hm-reach-switch').getAttribute('aria-checked'), 'false');
+});
+
+test('reach: «جرّب» sends nothing of its own and shows how it went, in words', async () => {
+  const on = { hermesEnabled: true, hermesDailyBudget: 25, reachEnabled: true };
+  let last = 'sending';
+  const { roots, asks } = await draw({ value: on, reply: { 'hermes.reach.status': () => ({ ...REACH, last }) } });
+  assert.equal(text(byId(roots, 'hm-reach-last')), tx('hmReach_sending'));
+  await byId(roots, 'hm-reach-test').click();
+  assert.deepEqual(asks.find((a) => a[0] === 'hermes.reach.test'), ['hermes.reach.test', undefined]);
+  for (last of ['ok', 'no-hermes', 'failed', 'timeout']) {
+    const d = await draw({ value: on, reply: { 'hermes.reach.status': () => ({ ...REACH, last }) } });
+    assert.equal(text(byId(d.roots, 'hm-reach-last')), tx(`hmReach_${last}`));
+    assert.notEqual(tx(`hmReach_${last}`), `hmReach_${last}`);
+  }
+});
+
+test('reach: with Hermes off it says so', async () => {
+  const { roots } = await draw({ status: { ...STATUS, enabled: false }, value: { hermesEnabled: false, hermesDailyBudget: 25, reachEnabled: true } });
+  assert.equal(byId(roots, 'hm-reach-needs').hidden, false);
+  assert.equal(byId(roots, 'hm-reach-test').disabled, true);
+});
