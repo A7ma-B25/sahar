@@ -63,7 +63,13 @@ class UiStagesTests(unittest.TestCase):
         self.assertIn("function Stage-Eyes", read("tests", "ui", "eyes.ps1"))   # 0.24
         self.assertIn("function Stage-Journal", read("tests", "ui", "journal.ps1"))   # 0.26
         self.assertIn("function Stage-Jarvis", read("tests", "ui", "jarvis.ps1"))     # 0.27
-        self.assertEqual(set(ALL) - {"look", "voice", "eyes", "journal", "jarvis"}, names)
+        self.assertEqual(set(ALL) - {"look", "voice", "eyes", "journal", "jarvis", "learn"}, names)
+
+    def test_learn_owns_what_she_studies(self):
+        # 0.28 «مهاراتي»
+        self.assertIn("function Stage-Learn", read("tests", "ui", "learn.ps1"))
+        for f in ("tests/ui/learn.ps1", "tests/ui/fake_learn.py", "src/Sahar.Core/Mind/Learn/StudyRunner.cs", "src/Sahar.Mind/Learn/StudyHost.cs", "src/Sahar.Engine/Mind/MindEngine.Learn.cs"):
+            self.assertEqual(["smoke", "learn"], select({f: None}))
 
     def test_jarvis_owns_the_job_loop_its_stage_and_its_fake(self):
         # 0.27 «جارفيس»: the research flow on Windows against the fake Hermes

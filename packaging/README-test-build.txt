@@ -1,5 +1,18 @@
-سَحَر · Sahar — نسخة تجريبية 0.27.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.28.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.28.0 — سحر بتتعلّم وبتدرس لحالها 🎓📖
+-------------------------------------------------
+- صفحة جديدة بالإعدادات «مهاراتي»: بتعطيها رابط أو ملف، وهي بتدرسو لحالها لما الجهاز يكون فاضي (مش وإنت بلعبة أو فيلم أو مكالمة).
+- شو بتقدر تدرس: صفحات النت، فيديوهات يوتيوب يلي عليها كلام مكتوب، PDF (وحتى المصوّر، بعيونها)، Word، نصوص، صوت وفيديو (بسمعها)، وصور.
+- بتكتب ملاحظاتها، وبتلخّص، وبتمتحن حالها 5 أسئلة. بتشوف علامتها: «فهمت 5/5».
+- كل مهارة إلها مرحلة: «عم أدرس» ← «فهمت» ← «جرّبت ونجحت». وما بتطلع مرحلة بلا دليل. وإذا فشلت 3 مرات ورا بعض بتقول «بدي مساعدة فيها».
+- لما تسألها عن شي درستو، بتجاوب منو وبتقول من وين (اسم المصدر والصفحة). وإذا لسا ما خلّصتو أو ما فهمتو منيح، بتقلّك بصراحة.
+- فيك تعلّمها خطوة خطوة بالحكي: «بدي علمك كيف…»، احكي الخطوات، و«خلصنا». بتعيدها عليك بكلامها، وبتجرّبها لما تقلّها.
+- ملفاتك بتضل عندك: بتدرسها بعقلها المحلي بس، وبصندوق لحالو بيمسحو «امسح كل شي عني». ومهاراتها بتضل إلها.
+- شي مكتوب جوّا صفحة أو ملف ما فيه يأمرها: أي فعل بعد ما تقرا منو بتسألك عنو أول.
+- أول مرة بتنزّل ملفين صغار وبتقلّك قبل: ملف البحث حسب المعنى (639 ميغا)، وأداة يوتيوب (24 ميغا، بس إذا عطيتها فيديو).
+- البحث صار لحالو: سحر بتشغّل هيرمز بنفسها لما تطلب بحث، وبتستنى النت إذا بطيء، وبترجع تجرّب الصفحات يلي ما فتحت، بلا طلبات جديدة.
 
 شو الجديد بـ 0.27.0 — جارفيس: بحث بخيارات موثّقة 🔎
 -------------------------------------------------
@@ -249,7 +262,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.27.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.28.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -283,7 +296,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  1. ثبّتها من Sahar-Setup-0.27.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  1. ثبّتها من Sahar-Setup-0.28.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   2. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   3. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   4. افتح «النماذج» وكبّس «نزّليه» (≈ 5 غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -439,12 +452,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.27.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.28.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.27.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.28.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -499,8 +512,26 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.27.0 (Windows)
+Sahar — test build 0.28.0 (Windows)
 ==================================
+
+What's new in 0.28.0 — Sahar learns and studies on her own 🎓📖
+-------------------------------------------------
+- A new settings page «مهاراتي» (My skills): give her a link or a file and she studies it by herself when the laptop is free (not during
+  your game, film or call).
+- What she can study: web pages, YouTube videos with written words, PDF (scanned ones too, with her eyes), Word, text, sound and video
+  (she listens), and pictures.
+- She writes notes, a summary, and tests herself with 5 questions. You see her mark: «Understood 5/5».
+- Each skill has a stage: studying → understood → tried and worked. No step up without proof. Three failures in a row and she says she
+  needs help.
+- Ask her about something she studied and she answers from it and names the source (and the page). If she has not finished it, or did
+  not understand it well, she says so.
+- You can teach her step by step in chat: «بدي علمك كيف…», your steps, then «خلصنا». She says it back in her words and tries it when you ask.
+- Your files stay with you: only her local brain studies them, in a box of their own that «Erase everything about me» takes. Her skills stay hers.
+- Nothing written inside a page or a file can order her: any action after reading from it asks you first.
+- The first time, she downloads two helper files and tells you before: the search-by-meaning model (639 MB) and the YouTube tool (24 MB,
+  only if you give her a video).
+- Research needs no hands now: she starts Hermes herself, waits out a slow network, and retries pages that did not open, with no new requests.
 
 What's new in 0.27.0 — Jarvis: research with verified options 🔎
 -------------------------------------------------
@@ -750,7 +781,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.27.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.28.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -910,11 +941,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.27.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.28.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.27.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.28.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".

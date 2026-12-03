@@ -1,7 +1,7 @@
 # UI tests for the engine on a real Windows desktop (GitHub windows-latest).
 # Stages build on each other; later plans add stages after "smoke".
 param(
-    [ValidateSet('smoke', 'idle', 'gallery', 'motion', 'events', 'perf', 'life', 'menu', 'senses', 'prayer', 'games', 'shell', 'face', 'settings', 'activities', 'mind', 'install', 'look', 'diag', 'bubble', 'persona', 'quranbar', 'voice', 'eyes', 'journal', 'jarvis', 'mindeval')][string[]]$Stage = @('smoke'),
+    [ValidateSet('smoke', 'idle', 'gallery', 'motion', 'events', 'perf', 'life', 'menu', 'senses', 'prayer', 'games', 'shell', 'face', 'settings', 'activities', 'mind', 'install', 'look', 'diag', 'bubble', 'persona', 'quranbar', 'voice', 'eyes', 'journal', 'jarvis', 'learn', 'mindeval')][string[]]$Stage = @('smoke'),
     [string]$Exe = "$PSScriptRoot\..\..\artifacts\engine\Sahar.Engine.exe",
     [string]$Out = "$PSScriptRoot\..\..\artifacts\ui",
     [string]$Setup = "$PSScriptRoot\..\..\artifacts\installer"
@@ -4582,7 +4582,7 @@ function Stage-Settings {
         Reload-Settings | Out-Null
         Start-SettingsApp | Out-Null
         [Mouse]::Move([int]$Work.Right - 2, [int]$Work.Bottom - 2)   # no hover in the owner's pictures
-        $titles = [ordered]@{ sahar = 'سحورة'; menu = 'القائمة'; brain = 'عقلي'; persona = 'شخصية سحر'; heart = 'قلبها'; journal = 'دفتري'; online = 'العقل أونلاين'; tools = 'الأدوات'; models = 'النماذج'; you = 'شو فهمت عنك'; today = 'شو عملت اليوم'; prayer = 'الصلاة'; listen = 'الاستماع'; activities = 'النشاطات'; general = 'عام'; privacy = 'الخصوصية'; claude = 'باب Claude'; about = 'عن سحر' }
+        $titles = [ordered]@{ sahar = 'سحورة'; menu = 'القائمة'; brain = 'عقلي'; persona = 'شخصية سحر'; heart = 'قلبها'; journal = 'دفتري'; skills = 'مهاراتي'; online = 'العقل أونلاين'; tools = 'الأدوات'; models = 'النماذج'; you = 'شو فهمت عنك'; today = 'شو عملت اليوم'; prayer = 'الصلاة'; listen = 'الاستماع'; activities = 'النشاطات'; general = 'عام'; privacy = 'الخصوصية'; claude = 'باب Claude'; about = 'عن سحر' }
         $order = @(Js "[...document.querySelectorAll('.nav-item, .nav-about')].map(e => e.dataset.page).join(',')") -split ','
         if (($order -join ',') -ne ($titles.Keys -join ',')) { throw "sidebar order: $($order -join ',')" }
         foreach ($theme in 'light', 'dark') {
@@ -4674,7 +4674,7 @@ function Stage-Settings {
         SNav 'sahar'
         SOk 'eval' ('{"code64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("document.activeElement?.blur(); true")) + '"}')
         $seen = @()
-        foreach ($i in 1..21) {   # 0.14: four more sidebar entries (her brain's pages) before the page's controls; 0.17: «العقل أونلاين»; 0.22: «قلبي»; 0.26: «دفتري»
+        foreach ($i in 1..22) {   # 0.14: four more sidebar entries (her brain's pages) before the page's controls; 0.17: «العقل أونلاين»; 0.22: «قلبي»; 0.26: «دفتري»; 0.28: «مهاراتي»
             SKey 'Tab'
             $f = Text64 (SKv 'state').focus64
             if ($f -eq 'body' -or -not $f) { throw "Tab $i reached the body" }
@@ -4846,7 +4846,7 @@ function Stage-Settings {
         $r = SSend '{"type":"cmd","name":"nav","args":{"page":"jobs"}}'
         if ($r.ok) { throw '«شغلي» opened before Hermes is set up' }
         $n = [int](Js "document.querySelectorAll('.nav-item, .nav-about').length")
-        if ($n -ne 18) { throw "the sidebar has $n entries" }   # 0.13: «النشاطات»; 0.14: her brain's four; 0.16: «شخصية سحر»; 0.17: «العقل أونلاين»; 0.19: «الأدوات»; 0.21: «باب Claude»; 0.22: «قلبي»; 0.26: «دفتري»
+        if ($n -ne 19) { throw "the sidebar has $n entries" }   # 0.13: «النشاطات»; 0.14: her brain's four; 0.16: «شخصية سحر»; 0.17: «العقل أونلاين»; 0.19: «الأدوات»; 0.21: «باب Claude»; 0.22: «قلبي»; 0.26: «دفتري»
         if ((Text64 (SKv 'state').title64) -ne 'إعدادات سَحَر') { throw 'window title' }
         SNav 'about'
         if ((Text64 (SKv 'state').h1_64) -ne 'عن سحر') { throw 'the last page is not «عن سحر»' }
@@ -5299,6 +5299,7 @@ function Stage-Activities {
 . (Join-Path $PSScriptRoot 'eyes.ps1')    # 0.24 Mark I-b: her eyes (the fake brain answers pictures, fake OpenRouter vision)
 . (Join-Path $PSScriptRoot 'journal.ps1')   # 0.26 «دفتري»: her diary by her local brain, the page, offline said plainly
 . (Join-Path $PSScriptRoot 'jarvis.ps1')    # 0.27 «جارفيس»: research handed to a fake Hermes on 127.0.0.1, end to end
+. (Join-Path $PSScriptRoot 'learn.ps1')   # 0.28 «مهاراتي»: she studies a page and a PDF end to end
 function Stage-Mind {
     Stage-MindRuntime
     Stage-MindMemory
@@ -6417,6 +6418,7 @@ try {
             'eyes' { Stage-Eyes }
             'journal' { Stage-Journal }
             'jarvis' { Stage-Jarvis }
+            'learn' { Stage-Learn }
         }
     }
 }

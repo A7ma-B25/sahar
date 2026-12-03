@@ -63,7 +63,7 @@ public static class ArabicFix
         return new string(chars);
     }
 
-    private static bool Ltr(char c) => char.IsAsciiLetterOrDigit(c) || c is >= '٠' and <= '٩';
+    private static bool Ltr(char c) => char.IsAsciiLetterOrDigit(c) || char.IsDigit(c);
 
     /// <summary>A point, a dash or a space between two left-to-right characters belongs to them («1.5», «Visual Studio»).</summary>
     private static bool Inside(char[] s, int i) => i > 0 && i + 1 < s.Length && Ltr(s[i - 1]) && Ltr(s[i + 1]) && s[i] is '.' or ',' or '-' or '/' or ':' or '_' or '@' or '\'' or ' ';

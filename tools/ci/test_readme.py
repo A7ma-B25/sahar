@@ -37,16 +37,21 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_27_0_everywhere(self):
-        self.assertIn("<Version>0.27.0</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.27.0"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.27.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_28_0_everywhere(self):
+        self.assertIn("<Version>0.28.0</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.28.0"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.28.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_28_0(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.28.0", "What's new in 0.28.0", "test build 0.28.0", "«مهاراتي»", "639"):
+            self.assertIn(needle, text)
+        self.assertIn("PdfPig", read("packaging", "THIRD-PARTY.txt"))
 
     def test_the_readme_says_what_is_new_in_0_27_0(self):
         text = read("packaging", "README-test-build.txt")
         self.assertIn("شو الجديد بـ 0.27.0", text)
         self.assertIn("What's new in 0.27.0", text)
-        self.assertIn("test build 0.27.0", text)
         self.assertIn("«sahar_jobs»", text)
 
     def test_the_runbook_has_the_exact_settings_and_the_checks(self):
