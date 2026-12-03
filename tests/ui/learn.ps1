@@ -28,7 +28,7 @@ function Lr-Warm {
 # «learn-now» until she takes it (her Mind may still be saying hello).
 function Lr-Now([switch]$MayBeNone) {
     $script:lrSaid = ''
-    Wait-Until { $script:lrSaid = (Send '{"type":"cmd","name":"learn-now"}').error; $script:lrSaid -match ($MayBeNone ? 'learn=(study|running|none)' : 'learn=(study|running)') } 30000 "learn-now: $($script:lrSaid)"
+    Wait-Until { $script:lrSaid = (Send '{"type":"cmd","name":"learn-now"}').error; $script:lrSaid -match $(if ($MayBeNone) { 'learn=(study|running|none)' } else { 'learn=(study|running)' }) } 30000 "learn-now: $($script:lrSaid)"
 }
 function Lr-Source([string]$part) { Js ("([...document.querySelectorAll('[id^=sk-source-]')].find(e => e.textContent.includes('" + $part + "'))?.textContent ?? '')") }
 function Lr-Id([string]$prefix, [string]$part) { Js ("([...document.querySelectorAll('[id^=$prefix]')].find(e => e.closest('.m-card').textContent.includes('" + $part + "'))?.id ?? '')") }
