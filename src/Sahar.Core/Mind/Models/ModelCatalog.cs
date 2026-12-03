@@ -41,7 +41,14 @@ public static class ModelCatalog
     public static ProjectorPin Projector { get; } = new("gemma-4-e4b-mmproj-f16", "unsloth/gemma-4-E4B-it-GGUF",
         "bfc15c382204943c3a8fff0c750b94ae2364d7a3", "mmproj-F16.gguf", 990_372_672, "ddf46c21d7078e95338cfc22306b19b276a29a5ad089023449dd54d4b6170a51");
 
-    public static Uri ProjectorUrl() => new($"https://huggingface.co/{Projector.Repo}/resolve/{Projector.Commit}/{Uri.EscapeDataString(Projector.File)}");
+    public static Uri ProjectorUrl() => PinUrl(Projector);
+
+    /// <summary>0.28: finds what she studied by meaning (Apache-2.0, 100+ languages, 1024-dimensional vectors; HF API
+    /// 2026-11-30). Downloaded the first time she studies something, announced with its size, checked against this SHA-256.</summary>
+    public static ProjectorPin Embedding { get; } = new("qwen3-embedding-0.6b-q8", "Qwen/Qwen3-Embedding-0.6B-GGUF",
+        "370f27d7550e0def9b39c1f16d3fbaa13aa67728", "Qwen3-Embedding-0.6B-Q8_0.gguf", 639_150_592, "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439");
+
+    public static Uri PinUrl(ProjectorPin p) => new($"https://huggingface.co/{p.Repo}/resolve/{p.Commit}/{Uri.EscapeDataString(p.File)}");
 
     /// <summary>The projector belongs to Gemma 4 E4B (both of her pinned quants); any other brain has no eyes.</summary>
     public static bool ProjectorFits(string? modelId) => modelId is "gemma-4-e4b-q4km" or "gemma-4-e4b-q5km";
