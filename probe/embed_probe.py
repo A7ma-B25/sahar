@@ -44,6 +44,25 @@ for name, pre in (('arabic-instruct', INS), ('english-instruct', 'Instruct: Give
         best = max(range(len(s)), key=s.__getitem__); ok += best == want; hit.append(round(s[want], 2))
     for q, v in zip(off, emb([pre + q for q in off])): miss.append(round(max(sum(a * b for a, b in zip(v, d)) for d in dv), 2))
     print(name, 'top1', ok, '/', len(qs), 'hits', sorted(hit), 'unrelated-max', sorted(miss))
+import re
+STOP = set('شو كيف قديش هل ليش لازم بدي مين وين هو هي على من في عن شي هاد هي اذا'.split())
+def words(t):
+    t = t.lower().translate(str.maketrans('أإآةى', 'اااهي'))
+    out = set()
+    for w in re.findall(r'[\w]+', t):
+        w = re.sub(r'^[وفبلك]?ال', '', w) if len(w) > 4 else w
+        if len(w) >= 3 and w not in STOP: out.add(w)
+    return out
+def shared(q, d):
+    return sum(1 for a in words(q) if any(a == b or (len(a) >= 4 and len(b) >= 4 and a[:4] == b[:4]) for b in words(d)))
+for name, pre in (('arabic-instruct', INS), ('none', '')):
+    for by in (0.08, 0.12):
+        ok, hit, miss = 0, [], []
+        sc = lambda q, v: [sum(a * b for a, b in zip(v, d)) + by * min(2, shared(q, t)) for d, t in zip(dv, docs)]
+        for (q, want), v in zip(qs, emb([pre + q for q, _ in qs])):
+            s = sc(q, v); ok += max(range(len(s)), key=s.__getitem__) == want; hit.append(round(s[want], 2))
+        for q, v in zip(off, emb([pre + q for q in off])): miss.append(round(max(sc(q, v)), 2))
+        print('words', by, name, 'top1', ok, 'hits', sorted(hit), 'unrelated-max', sorted(miss))
 long = ' '.join(docs)[:1800]
 t = time.time(); emb([long]); print('1800 chars', round(time.time() - t, 2), 's')
 p.kill()
