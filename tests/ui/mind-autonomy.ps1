@@ -327,8 +327,7 @@ function Stage-MindAutonomy {
         SClick ('#fb-up-' + $noteLine.id)
         Wait-Until { (@((Mind-Log).entries | Where-Object id -eq $noteLine.id)[0]).feedback -eq 1 } 3000 'the thumbs-up kept'
         SClick '#today-days-1'
-        Start-Sleep -Milliseconds 500
-        if ((SText '#today-log') -notmatch 'لسا ما عملت شي هون') { throw 'yesterday is not empty' }
+        Wait-Until { (SText '#today-log') -match 'لسا ما عملت شي هون' } 5000 'yesterday is not empty'
         Stop-SettingsApp
     }
 

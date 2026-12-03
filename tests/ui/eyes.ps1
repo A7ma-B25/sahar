@@ -18,6 +18,13 @@ function Ey {
     $k
 }
 function Ey-Pictures { $m = (Ey).mind; if ($m -and $m.test) { [int]$m.test.pictures } else { 0 } }
+Add-Type -TypeDefinition @"
+public static class EyFront {
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern System.IntPtr GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetWindowText(System.IntPtr h, System.Text.StringBuilder s, int n);
+    public static string Title() { var b = new System.Text.StringBuilder(256); GetWindowText(GetForegroundWindow(), b, 256); return b.ToString(); }
+}
+"@
 function Ey-Window([string]$title, [string]$kind = 'plain') {
     $script = @"
 Add-Type -AssemblyName System.Windows.Forms
@@ -47,8 +54,12 @@ if ('$kind' -eq 'blink') {
     Start-Sleep -Milliseconds 300
     # A real click takes the foreground (Windows refuses a new process it otherwise); the password box gets the click.
     $click = if ($kind -eq 'password') { '400,366' } else { '480,420' }
-    & agent-desktop --headed mouse-click --xy $click 2>&1 | Out-Null
-    Start-Sleep -Milliseconds 500
+    # a slow runner may take the click before the window is really there: it must be the one in front
+    foreach ($i in 1..8) {
+        & agent-desktop --headed mouse-click --xy $click 2>&1 | Out-Null
+        Start-Sleep -Milliseconds 500
+        if ([EyFront]::Title() -eq $title) { break }
+    }
     $p
 }
 function Ey-Chat([string]$text) {

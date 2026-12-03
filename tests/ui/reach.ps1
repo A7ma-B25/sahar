@@ -154,6 +154,8 @@ function Stage-Reach {
             $job = Rc-PostAsync 'كيفك سنجابمن' $rcKey
             Wait-Until { (Rc-Count (Rc-Log) 'mind: turn outside') -gt $turns } 20000 'the outside turn did not start'
             Start-Sleep -Seconds 1
+            Send '{"type":"cmd","name":"menu-open"}' | Out-Null
+            Wait-Menu 'true' 2000 'card open' | Out-Null
             Chat-Line 'احكيلي عن سنجابمن شوي'
             if (-not ($job | Wait-Job -Timeout 15)) { throw 'his phone still waits' }
             $said = "$($job | Receive-Job)"
