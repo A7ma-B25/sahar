@@ -262,4 +262,33 @@ public class PageFetcherTests
         Assert.DoesNotContain("compatible", h.Agent!, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(PageFetcher.UserAgent, h.Agent);
     }
+
+    // 0.28 Task 4: the study read — the page as it is (her article reader picks the text), up to 5 MB, Arabic Windows too.
+    [Fact]
+    public async Task Study_RawHtml_Upto5MB()
+    {
+        var big = "<article>" + new string('a', PageFetcher.MaxBytes + 10) + "</article>";
+        Assert.Equal(big, await new PageFetcher(new FakeHandler(_ => Page(big)), PublicDns).HtmlAsync("https://a.test/x", default));
+        var huge = new string('a', PageFetcher.StudyMaxBytes + 10);
+        Assert.Null(await new PageFetcher(new FakeHandler(_ => Page(huge)), PublicDns).HtmlAsync("https://a.test/x", default));
+    }
+
+    [Fact]
+    public async Task Study_ArabicWindowsCharset()
+    {
+        var body = new ByteArrayContent([0xD3, 0xCD, 0xD1]) { Headers = { { "Content-Type", "text/html; charset=windows-1256" } } };
+        var f = new PageFetcher(new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = body }), PublicDns);
+        Assert.Equal("سحر", await f.HtmlAsync("https://a.test/x", default));
+    }
+
+    [Fact]
+    public async Task Study_SameWalls_PrivateAndHttpRefused()
+    {
+        var h = new FakeHandler(u => u.Host == "a.test" ? Redirect("https://internal.test/s") : Page("leak"));
+        var f = new PageFetcher(h, (host, _) => Task.FromResult(host == "internal.test" ? new[] { IPAddress.Parse("10.0.0.5") } : new[] { Pub }));
+        Assert.Null(await f.HtmlAsync("https://a.test/x", default));
+        Assert.Null(await f.HtmlAsync("http://a.test/x", default));
+        Assert.Null(await new PageFetcher(new FakeHandler(_ => Page("%PDF", "application/pdf")), PublicDns).HtmlAsync("https://a.test/x", default));
+        Assert.Single(h.Seen);
+    }
 }

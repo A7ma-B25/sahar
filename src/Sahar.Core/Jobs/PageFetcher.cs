@@ -17,25 +17,33 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
 {
     public const int MaxRedirects = 3;
     public const int MaxBytes = 2 * 1024 * 1024;
+    /// <summary>0.28: a page he gave her to study may be longer.</summary>
+    public const int StudyMaxBytes = 5 * 1024 * 1024;
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(25);
+    public static readonly TimeSpan StudyTimeout = TimeSpan.FromSeconds(20);
     /// <summary>Final fix wave I4: a fixed, browser-like User-Agent (fewer bot blocks on the pages he will read); no token names her.</summary>
     public const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-    public async Task<string?> TextAsync(string url, CancellationToken ct)
+    public Task<string?> TextAsync(string url, CancellationToken ct) => TwiceAsync(url, MaxBytes, Timeout, study: false, ct);
+
+    /// <summary>0.28 Task 4: the page as it is, for her article reader — the same walls, 5 MB, Arabic Windows pages too.</summary>
+    public Task<string?> HtmlAsync(string url, CancellationToken ct) => TwiceAsync(url, StudyMaxBytes, StudyTimeout, study: true, ct);
+
+    private async Task<string?> TwiceAsync(string url, int max, TimeSpan timeout, bool study, CancellationToken ct)
     {
         // A fault or a timeout is tried once more (his line is slow at times); an answer of any kind is final.
         for (var attempt = 0; ; attempt++)
         {
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            budget.CancelAfter(Timeout);
-            try { return await FetchAsync(url, budget.Token).ConfigureAwait(false); }
+            budget.CancelAfter(timeout);
+            try { return await FetchAsync(url, max, study, budget.Token).ConfigureAwait(false); }
             // Everything the server (or a redirect it chose) can provoke — bad gzip/br bodies, over-long hosts, malformed Location —
             // is "unreachable". Only the caller's own cancellation propagates.
             catch (Exception) when (!ct.IsCancellationRequested) { if (attempt > 0) return null; }
         }
     }
 
-    private async Task<string?> FetchAsync(string url, CancellationToken ct)
+    private async Task<string?> FetchAsync(string url, int max, bool study, CancellationToken ct)
     {
         using var http = new HttpClient(inner, disposeHandler: false) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
@@ -57,17 +65,17 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
             var type = res.Content.Headers.ContentType?.MediaType;
             if (!string.Equals(type, "text/html", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(type, "text/plain", StringComparison.OrdinalIgnoreCase)) return null;
-            if (res.Content.Headers.ContentLength > MaxBytes) return null;
+            if (res.Content.Headers.ContentLength > max) return null;
 
-            var body = await ReadCappedAsync(res.Content, ct).ConfigureAwait(false);
+            var body = await ReadCappedAsync(res.Content, max, ct).ConfigureAwait(false);
             if (body is null) return null;
-            if (DecodeBody(body, res.Content.Headers.ContentType?.CharSet) is not { } decoded) return null;   // a charset it cannot read: ⚠
-            var text = HtmlText.From(decoded);
+            if (DecodeBody(body, res.Content.Headers.ContentType?.CharSet, study) is not { } decoded) return null;   // a charset it cannot read: ⚠
+            var text = study ? decoded : HtmlText.From(decoded);
             return string.IsNullOrWhiteSpace(text) ? null : text;
         }
     }
 
-    private static async Task<byte[]?> ReadCappedAsync(HttpContent content, CancellationToken ct)
+    private static async Task<byte[]?> ReadCappedAsync(HttpContent content, int max, CancellationToken ct)
     {
         await using var s = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         using var ms = new MemoryStream();
@@ -75,7 +83,7 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
         int n;
         while ((n = await s.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
         {
-            if (ms.Length + n > MaxBytes) return null;
+            if (ms.Length + n > max) return null;
             ms.Write(buf, 0, n);
         }
         return ms.ToArray();
@@ -84,12 +92,14 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
     /// <summary>The body in its declared charset (none = UTF-8). Final fix wave I4: a charset this build cannot decode (e.g.
     /// windows-1256 without the code-pages provider) is null = unreachable (⚠), never a silent UTF-8 decode whose garbage would
     /// read as «the quote is not on the page» (✖).</summary>
-    private static string? DecodeBody(byte[] body, string? charset)
+    private static string? DecodeBody(byte[] body, string? charset, bool codePages)
     {
         Encoding enc = Encoding.UTF8;
         if (!string.IsNullOrWhiteSpace(charset))
         {
-            try { enc = Encoding.GetEncoding(charset.Trim('"', '\'', ' ')); }
+            var name = charset.Trim('"', '\'', ' ');
+            if (codePages && CodePagesEncodingProvider.Instance.GetEncoding(name) is { } old) return old.GetString(body);
+            try { enc = Encoding.GetEncoding(name); }
             catch (ArgumentException) { return null; }
         }
         return enc.GetString(body);
