@@ -15,15 +15,16 @@ public static class ActionLogView
     public static IReadOnlyList<ActionEntry> Pick(IActionLog log, string? day, DateTimeOffset now)
     {
         var today = DateOnly.FromDateTime(now.ToLocalTime().DateTime);
-        // 0.31 «own»: what she decided by herself, for «استقلاليتي» (Claude's own questions are not hers). The other lists: what was done.
-        if (day == "own") return [.. log.All().Where(e => e.Source == ActSource.Self && e.Tool != "claude.permission")];
         var list = day switch
         {
-            "yesterday" => log.Day(today.AddDays(-1)),
-            "all" => log.All(),
+            "yesterday" or "own-yesterday" => log.Day(today.AddDays(-1)),
+            "all" or "own" => log.All(),
             _ => log.Day(today),
         };
-        return [.. list.Where(e => !OwnDecisions.Is(e))];
+        // 0.31 «own…»: what she decided by herself, for «استقلاليتي» (Claude's own questions are not hers). The other lists: what was done.
+        return day?.StartsWith("own", StringComparison.Ordinal) == true
+            ? [.. list.Where(e => e.Source == ActSource.Self && e.Tool != "claude.permission")]
+            : [.. list.Where(e => !OwnDecisions.Is(e))];
     }
 
     public static string Outcome(ActionOutcome o) => o switch

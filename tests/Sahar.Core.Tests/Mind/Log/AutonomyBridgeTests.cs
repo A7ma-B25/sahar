@@ -37,9 +37,9 @@ public sealed class AutonomyBridgeTests
 
     private static readonly DateTimeOffset Now = new(2026, 11, 13, 10, 12, 0, TimeSpan.FromHours(3));
 
-    private static async Task<JsonElement> Ask(IEngineLink engine, string json)
+    private static async Task<JsonElement> Ask(IEngineLink engine, string json, string? settings = null)
     {
-        var bridge = new SettingsBridge(Path.Combine(Path.GetTempPath(), "sahar-none-" + Guid.NewGuid().ToString("n") + ".json"), engine,
+        var bridge = new SettingsBridge(settings ?? Path.Combine(Path.GetTempPath(), "sahar-none-" + Guid.NewGuid().ToString("n") + ".json"), engine,
             new NoLocator(), () => Now, Path.GetTempPath());
         return JsonDocument.Parse(await bridge.HandleAsync(json)).RootElement.Clone();
     }
@@ -92,6 +92,45 @@ public sealed class AutonomyBridgeTests
             Assert.False((await Ask(new Engine((_, _) => null), """{"id":6,"type":"mind-feedback","entry":"x","value":7}""")).GetProperty("ok").GetBoolean());
         }
         finally { MindBridges.AutonomyOfflineLog = keep; }
+    }
+
+    /// <summary>0.31 «استقلاليتي»: her suggestions come from his answers in the box, and his «لا» is kept there.</summary>
+    [Fact]
+    public async Task Trust_HintsFromTheBox_AndHisNo()
+    {
+        var box = new Box();
+        var log = MindParts.ActionLog(box, _ => null, () => Now);
+        for (int i = 0; i < TrustHints.Last; i++) log.Append("music.control", "سألتك", ActSource.Self, null, ActionOutcome.AskedYes, null);
+        var path = Path.Combine(Path.GetTempPath(), "sahar-trust-" + Guid.NewGuid().ToString("n") + ".json");
+        SettingsStore.Save(path, new SaharSettings { MindTrustMusic = TrustLevel.Ask });
+        var (keepLog, keepBox) = (MindBridges.AutonomyOfflineLog, MindBridges.AutonomyBox);
+        MindBridges.AutonomyOfflineLog = () => MindParts.ActionLog(box, _ => null, () => Now);
+        MindBridges.AutonomyBox = () => box;
+        try
+        {
+            var engine = new Engine((_, _) => null);
+            var hint = Assert.Single((await Ask(engine, """{"id":1,"type":"mind-trust"}""", path)).GetProperty("hints").EnumerateArray());
+            Assert.Equal(("music", "alone", 5), (hint.GetProperty("kind").GetString(), hint.GetProperty("to").GetString(), hint.GetProperty("count").GetInt32()));
+            foreach (var bad in new[] { "\"money\"", "1", "\"7\"", "null" })
+                Assert.Equal("bad-request", (await Ask(engine, $$"""{"id":2,"type":"mind-trust-decline","kind":{{bad}}}""", path)).GetProperty("error").GetString());
+            Assert.True((await Ask(engine, """{"id":3,"type":"mind-trust-decline","kind":"music"}""", path)).GetProperty("ok").GetBoolean());
+            Assert.Empty((await Ask(engine, """{"id":4,"type":"mind-trust"}""", path)).GetProperty("hints").EnumerateArray());
+            Assert.Empty(engine.Calls);
+        }
+        finally
+        {
+            (MindBridges.AutonomyOfflineLog, MindBridges.AutonomyBox) = (keepLog, keepBox);
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Log_Own_IsAskedForByName()
+    {
+        var engine = new Engine((_, _) => null);
+        foreach (var day in new[] { "own", "own-today", "own-yesterday", "own-money" })
+            await Ask(engine, $$"""{"id":1,"type":"mind-log","day":"{{day}}"}""");
+        Assert.Equal(["own", "own-today", "own-yesterday", "today"], engine.Calls.Select(c => c.Item2!["day"]));
     }
 
     [Fact]

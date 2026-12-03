@@ -1,7 +1,9 @@
 using System.Text;
 using System.Text.Json;
 using Sahar.Core.Mind;
+using Sahar.Core.Mind.Autonomy;
 using Sahar.Core.Mind.Log;
+using Sahar.Core.Mind.Memory;
 
 namespace Sahar.Core.Settings;
 
@@ -12,12 +14,15 @@ public static partial class MindBridges
     public static Func<IActionLog> AutonomyOfflineLog { get; set; } = () =>
         MindParts.ActionLog(MindParts.SecretBox(MindPaths.Personal), _ => null, () => DateTimeOffset.Now);
 
+    /// <summary>0.31: where his «لا» to her suggestions is kept.</summary>
+    public static Func<ISecretBox> AutonomyBox { get; set; } = () => MindParts.SecretBox(MindPaths.Personal);
+
     static partial void AddAutonomy(Dictionary<string, Handler> t, MindBridgeContext ctx)
     {
-        // {day: today|yesterday|all|own} → {engine, log:{entries, counts}}. She answers (she knows what can still be undone).
+        // {day: today|yesterday|all|own|own-today|own-yesterday} → {engine, log:{entries, counts}}. She answers (she knows what can still be undone).
         t["mind-log"] = async req =>
         {
-            var day = AutStr(req, "day") is "yesterday" or "all" or "own" ? AutStr(req, "day")! : "today";
+            var day = AutStr(req, "day") is "yesterday" or "all" or "own" or "own-today" or "own-yesterday" ? AutStr(req, "day")! : "today";
             var kv = await ctx.Engine.CommandAsync("mind-log", new() { ["day"] = day });
             string? json = kv is not null && kv.TryGetValue("json64", out var b64) ? AutDecode(b64) : null;
             bool engine = json is not null;
@@ -50,6 +55,35 @@ public static partial class MindBridges
             var kv = await ctx.Engine.CommandAsync("mind-feedback", new() { ["id"] = id, ["value"] = value.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             if (kv is null) AutonomyOfflineLog().Feedback(id, value);   // she is off: nobody else writes the log now
             return new MindBridgeReply(true, _ => { });
+        };
+        // 0.31 «استقلاليتي»: {} → {hints:[{kind, to, count}]}: levels his answers earned. He changes the level (mindTrust…), never she.
+        t["mind-trust"] = _ =>
+        {
+            var s = SettingsStore.Readable(ctx.SettingsPath) ? SettingsStore.Load(ctx.SettingsPath) : new SaharSettings();
+            var hints = TrustHints.For(AutonomyOfflineLog().All(), k => Trust.Of(s, k), TrustNo.Load(AutonomyBox()), ctx.Now());
+            return Task.FromResult(new MindBridgeReply(true, w =>
+            {
+                w.WriteStartArray("hints");
+                foreach (var h in hints)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("kind", h.Kind.ToString().ToLowerInvariant());
+                    w.WriteString("to", h.To.ToString().ToLowerInvariant());
+                    w.WriteNumber("count", h.Count);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }));
+        };
+        // {kind} → his «لا»: not suggested again for a while.
+        t["mind-trust-decline"] = req =>
+        {
+            TrustKind? kind = AutStr(req, "kind") switch
+            {
+                "time" => TrustKind.Time, "music" => TrustKind.Music, "play" => TrustKind.Play, "notes" => TrustKind.Notes, _ => null,
+            };
+            return Task.FromResult(kind is not { } k ? MindBridgeReply.Fail("bad-request")
+                : TrustNo.Add(AutonomyBox(), k, ctx.Now()) ? new MindBridgeReply(true, _ => { }) : MindBridgeReply.Fail("busy"));
         };
     }
 

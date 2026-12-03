@@ -60,7 +60,7 @@ p, .pr { text-wrap: pretty; }
   .brand { padding-block-end: 12px; }
   .nav-group { gap: 1px; margin-block-end: 6px; }
   .nav-about { block-size: 28px; }
-  .nav-item { block-size: 25px; }   /* 0.28: «مهاراتي» one more; 0.27: «شغلي» cut «عن سحر» by 37 px at 28; 0.19: «الأدوات» made it 2 px too tall at 680; 0.21: «باب Claude» 15 px; 0.22: «قلبي» 26 px at 32; 0.26: «دفتري» 26 px at 30 */
+  .nav-item { block-size: 24px; }   /* 0.31: «استقلاليتي» — the floor; another page needs the sidebar redesigned; 0.28: «مهاراتي» one more; 0.27: «شغلي» cut «عن سحر» by 37 px at 28; 0.19: «الأدوات» made it 2 px too tall at 680; 0.21: «باب Claude» 15 px; 0.22: «قلبي» 26 px at 32; 0.26: «دفتري» 26 px at 30 */
 }
 .page.enter { animation: page-in .14s ease; }
 @keyframes page-in { from { opacity: 0; } to { opacity: 1; } }

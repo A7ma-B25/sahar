@@ -37,14 +37,19 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_30_0_everywhere(self):
-        self.assertIn("<Version>0.30.0</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.30.0"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.30.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_31_0_everywhere(self):
+        self.assertIn("<Version>0.31.0</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.31.0"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.31.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_31_0(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.31.0", "What's new in 0.31.0", "test build 0.31.0", "استقلاليتي"):
+            self.assertIn(needle, text)
 
     def test_the_readme_says_what_is_new_in_0_30_0(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.30.0", "What's new in 0.30.0", "test build 0.30.0", "راقبيلي هالصفحة"):
+        for needle in ("شو الجديد بـ 0.30.0", "What's new in 0.30.0", "راقبيلي هالصفحة"):
             self.assertIn(needle, text)
 
     def test_the_readme_says_what_is_new_in_0_29_0(self):

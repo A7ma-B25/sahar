@@ -1,4 +1,4 @@
-// «عقلي» (0.14 stream A; mockup PSettingsBrain): her status, what she does by herself, what she learns from (each
+// «عقلي» (0.14 stream A; mockup PSettingsBrain): her status, what she learns from (each
 // opt-in), her voice, and the PC (unload, GPU, backend + the optional CUDA pack). Every change saves at once.
 import { h, title, sub, section, group, switchRow, row, segmented, note, ghost, input, newId } from '../controls.js';
 import { mount } from '../sahar-preview.js';
@@ -11,7 +11,6 @@ import '../strings/eyes.js';
 import { netLine } from '../net-use.js';
 
 const lower = (v) => String(v ?? '').toLowerCase();
-const LEVELS = ['often', 'normal', 'rare', 'off'];
 const UNLOAD = [1, 5, 15, 30];
 const BACKENDS = ['auto', 'vulkan', 'cuda'];
 let preview = null;
@@ -133,11 +132,6 @@ export async function render(ctx) {
 
   const sw = (key, label, hint) => switchRow(tx(label), tx(hint), !!v[key], (on) => set(key, on), key);
 
-  const initId = newId('ini');
-  const level = Math.max(0, LEVELS.indexOf(lower(v.mindInitiative)));
-  const rules = [['shield', 'ruleAsk', 'ruleAskHint'], ['terminal', 'ruleClaude', 'ruleClaudeHint'], ['blocked', 'ruleNever', 'ruleNeverHint']]
-    .map(([icon, a, b]) => item({ icon: HAND[icon], line: tx(a), under: [h('span', { class: 'desc', text: tx(b) })] }));
-
   const voiceId = newId('vo');
   const voice = lower(v.mindVoice) === 'self' ? 1 : 0;
   const voiceHint = h('span', { class: 'desc', id: 'voice-hint', text: voice ? tx('voiceSelf') : tx('voiceComplementary') });
@@ -158,12 +152,6 @@ export async function render(ctx) {
     title(tx('pageBrain')),
     sub(tx('brainSub')),
     status,
-    section(tx('groupSelf')),
-    group(
-      sw('mindSelfActions', 'swSelf', 'swSelfHint'),
-      row(tx('initLabel'), segmented(initId, tx('initLevels'), level, (i) => set('mindInitiative', LEVELS[i]), 'initiative'), { desc: tx('initHint'), labelId: initId }),
-      h('div', { class: 'm-sep' }),
-      ...rules),
     ...(await eyesSection(ctx)),   // 0.24 «عيوني»: her local brain sees
     section(tx('groupLearn')),
     group(

@@ -155,6 +155,11 @@ public sealed class ActionLogTests
         Assert.All(own, e => Assert.False(string.IsNullOrEmpty(e.Why)));
         Assert.All(own.Take(7), e => Assert.Null(e.UndoToken));
         Assert.Equal(2, ActionLogView.DoneToday(log, _now));
+        _now = _now.AddDays(1);
+        OwnDecisions.Add(log, "line", "اليوم");
+        Assert.Equal(9, ActionLogView.Pick(log, "own", _now).Count);
+        Assert.Single(ActionLogView.Pick(log, "own-today", _now));
+        Assert.Equal(8, ActionLogView.Pick(log, "own-yesterday", _now).Count);
     }
 
     [Fact]

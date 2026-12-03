@@ -74,7 +74,7 @@ public sealed class SettingsBridgeTests : IDisposable
         var caps = r.GetProperty("caps");
         Assert.True(caps.GetProperty("engine").GetBoolean());
         Assert.False(caps.GetProperty("broken").GetBoolean());
-        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "today", "prayer", "listen", "activities", "general", "privacy", "claude", "about"],
+        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "freedom", "today", "prayer", "listen", "activities", "general", "privacy", "claude", "about"],
             caps.GetProperty("pages").EnumerateArray().Select(p => p.GetString()!));
         Assert.Equal(6, caps.GetProperty("reciters").GetArrayLength());
         Assert.Equal("ar.alafasy", caps.GetProperty("reciters")[0].GetProperty("id").GetString());
@@ -97,7 +97,7 @@ public sealed class SettingsBridgeTests : IDisposable
         _hermesSetUp = setUp;
         var pages = (await Ask("""{"id":1,"type":"get"}""")).GetProperty("caps").GetProperty("pages").EnumerateArray().Select(p => p.GetString()!).ToList();
         Assert.Equal(setUp, pages.Contains("jobs"));
-        Assert.Equal(setUp ? 20 : 19, pages.Count);
+        Assert.Equal(setUp ? 21 : 20, pages.Count);
         Assert.Contains("online", pages);
         if (setUp) Assert.Equal(pages.IndexOf("tools") + 1, pages.IndexOf("jobs"));
     }
@@ -374,7 +374,7 @@ public sealed class SettingsBridgeTests : IDisposable
 
     [Fact]
     public void Pages_ActivitiesAfterListening() =>
-        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "today", "prayer", "listen", "activities", "general", "privacy", "claude", "about"], SettingsBridge.Pages);   // 0.14: her brain's four after the menu; 0.16: «شخصية سحر» after «عقلي»
+        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "freedom", "today", "prayer", "listen", "activities", "general", "privacy", "claude", "about"], SettingsBridge.Pages);   // 0.14: her brain's four after the menu; 0.16: «شخصية سحر» after «عقلي»
 
     [Fact]
     public async Task Claude_LinkStatusUnlink()

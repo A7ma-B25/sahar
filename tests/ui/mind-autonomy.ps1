@@ -277,6 +277,51 @@ function Stage-MindAutonomy {
         Mind-Line ('{"v":1,"t":"say","id":"' + $id + '","text":"","final":true}')
     }
 
+    Step '0.31 «استقلاليتي»: his level is hers at once (asks, refuses, alone); what she decided alone is there, not in «شو عملت اليوم»' {
+        function Her-Note([string]$level, [int]$seg) {
+            Start-SettingsApp | Out-Null
+            SNav 'freedom'
+            Wait-Until { (SText 'h1') -eq 'استقلاليتي' } 5000 'the page title'
+            SClick "#trust-notes-$seg"
+            Wait-Settings ('"mindTrustNotes"\s*:\s*"' + $level + '"') 3000 "notes: $level"
+            Stop-SettingsApp
+            Send '{"type":"cmd","name":"menu-close"}' | Out-Null
+            Wait-Menu 'false' 2000 'card closed' | Out-Null
+            $g = Kva 'mind-test-initiative' '{"force":"true"}'
+            $id = Last-Turn 'initiative'
+            Mind-Line ('{"v":1,"t":"call","id":"' + $id + '","call":1,"tool":"note.save","data":"{\"text\":\"SENTINEL-FREE-' + $level + '\"}","why":"x"}')
+            Start-Sleep -Milliseconds 300
+            Write-Host "    ${level}: gate=$($g.gate) ask=$((Auto).ask)"
+            $id
+        }
+        $id = Her-Note 'ask' 1
+        if ((Auto).ask -ne 'bubble') { throw "on «بسألك» she did not ask: $((Auto).ask) $((Auto).gate)" }
+        Start-Sleep -Milliseconds 9000
+        if ((Mind-Sent) -notmatch "tool-result:${id}::1:no:asked-no") { throw "sent: $(Mind-Sent)" }
+        Mind-Line ('{"v":1,"t":"say","id":"' + $id + '","text":"","final":true}')
+        $id = Her-Note 'no' 2
+        if ((Auto).ask -ne 'none' -or (Mind-Sent) -notmatch "tool-result:${id}::1:no:refused") { throw "on «لا»: $((Auto).ask) $(Mind-Sent)" }
+        Mind-Line ('{"v":1,"t":"say","id":"' + $id + '","text":"","final":true}')
+        if ((Notes-Text) -match 'SENTINEL-FREE') { throw 'a note was saved without his yes' }
+        $id = Her-Note 'alone' 0
+        if ((Mind-Sent) -notmatch "tool-result:${id}::1:ok") { throw "on «لحالي»: $((Auto).gate) $(Mind-Sent)" }
+        Mind-Line ('{"v":1,"t":"say","id":"' + $id + '","text":"حفظتلك ملاحظة صغيرة","final":true}')
+        Wait-Until { (Mind-Log 'own').entries | Where-Object { $_.tool -eq 'own.line' -and $_.summary -match 'حفظتلك ملاحظة' -and $_.why } } 3000 'her line in what she decided'
+        if ((Mind-Log 'all').entries | Where-Object { $_.tool -like 'own.*' }) { throw 'her own words are in «شو عملت اليوم»' }
+        Start-SettingsApp | Out-Null
+        SNav 'freedom'
+        Wait-Until { (SText '#own-log') -match 'حفظتلك ملاحظة' } 5000 'her line on the page'
+        if ((Js "document.querySelectorAll('#trust-time, #trust-music, #trust-play, #trust-notes, #initiative, [data-key=mindSelfActions], #mindSelfActions').length") -lt 5) { throw 'a control is missing' }
+        foreach ($theme in 'light', 'dark') {
+            SOk 'emulate' ('{"theme":"' + $theme + '"}')
+            Wait-Until { (SKv 'state').theme -eq $theme } 3000 $theme
+            Start-Sleep -Milliseconds 600
+            Capture "app-freedom-own-$theme"
+        }
+        SOk 'emulate' '{"theme":""}'
+        Stop-SettingsApp
+    }
+
     Step 'mind (autonomy): the gate is checked again before she speaks or acts on her own' {
         Send '{"type":"cmd","name":"menu-close"}' | Out-Null
         Wait-Menu 'false' 2000 'card closed' | Out-Null

@@ -48,6 +48,37 @@ export function iconFor(e) {
   return HAND.bulb;
 }
 
+/** One line of her log: icon, words, when and why, «رجّعيها» while it applies, «منيح» / «مش منيح» (0.31: «استقلاليتي» too). */
+export function logRow({ tx, ask, rerender, status }, e, { showDay = false, judged = true } = {}) {
+  const feedbackButton = (value) => {
+    const on = e.feedback === value;
+    const btn = h('button', {
+      class: 'm-icon-btn hv', type: 'button', 'aria-label': tx(value > 0 ? 'todayGood' : 'todayBad'), 'aria-pressed': on ? 'true' : 'false',
+      id: `fb-${value > 0 ? 'up' : 'down'}-${e.id}`,
+    }, hand(value > 0 ? HAND.up : HAND.down, 17));
+    btn.addEventListener('click', async () => {
+      const next = e.feedback === value ? 0 : value;
+      const res = await ask('mind-feedback', { entry: e.id, value: next });
+      if (res.ok) { e.feedback = next; rerender(true); }
+    });
+    return btn;
+  };
+  const end = [];
+  if (e.undo) {
+    end.push(ghost(tx(e.tool === 'note.save' ? 'todayUndoNote' : 'todayUndo'), async () => {
+      const res = await ask('mind-undo', { entry: e.id });
+      if (res.ok) rerender(true);
+      else status.textContent = tx(res.error === 'engine-off' ? 'todayOff' : 'todayTooLate');
+    }, { id: `undo-${e.id}` }));
+  }
+  if (judged) end.push(feedbackButton(1), feedbackButton(-1));
+  return item({
+    icon: iconFor(e), line: e.summary,
+    under: meta(metaLine(tx, e, showDay)),
+    end: end.length ? h('span', { class: 't-actions' }, ...end) : [],
+  });
+}
+
 export async function render({ tx, ask, render: rerender }) {
   const r = await ask('mind-log', { day: DAYS[day] });
   const life = await ask('mind-life');   // 0.26: her thinking minutes today (her diary's budget)
@@ -69,36 +100,7 @@ export async function render({ tx, ask, render: rerender }) {
 
   const status = h('p', { class: 'desc t-status', role: 'status', 'aria-live': 'polite', id: 'today-status', text: engine ? '' : tx('todayOff') });
 
-  function feedbackButton(e, value) {
-    const on = e.feedback === value;
-    const btn = h('button', {
-      class: 'm-icon-btn hv', type: 'button', 'aria-label': tx(value > 0 ? 'todayGood' : 'todayBad'), 'aria-pressed': on ? 'true' : 'false',
-      id: `fb-${value > 0 ? 'up' : 'down'}-${e.id}`,
-    }, hand(value > 0 ? HAND.up : HAND.down, 17));
-    btn.addEventListener('click', async () => {
-      const next = e.feedback === value ? 0 : value;
-      const res = await ask('mind-feedback', { entry: e.id, value: next });
-      if (res.ok) { e.feedback = next; rerender(true); }
-    });
-    return btn;
-  }
-
-  const rows = log.entries.map((e) => {
-    const end = [];
-    if (e.undo) {
-      end.push(ghost(tx(e.tool === 'note.save' ? 'todayUndoNote' : 'todayUndo'), async () => {
-        const res = await ask('mind-undo', { entry: e.id });
-        if (res.ok) rerender(true);
-        else status.textContent = tx(res.error === 'engine-off' ? 'todayOff' : 'todayTooLate');
-      }, { id: `undo-${e.id}` }));
-    }
-    end.push(feedbackButton(e, 1), feedbackButton(e, -1));
-    return item({
-      icon: iconFor(e), line: e.summary,
-      under: meta(metaLine(tx, e, DAYS[day] === 'all')),
-      end: h('span', { class: 't-actions' }, ...end),
-    });
-  });
+  const rows = log.entries.map((e) => logRow({ tx, ask, rerender, status }, e, { showDay: DAYS[day] === 'all' }));
   const list = group(...(rows.length ? rows : [h('p', { class: 'note', text: tx('todayEmpty') })]));
   list.setAttribute('aria-label', tx('todayLogLabel'));
   list.id = 'today-log';
