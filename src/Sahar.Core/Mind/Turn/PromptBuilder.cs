@@ -135,7 +135,7 @@ public static class PromptBuilder
 
     /// <summary>The whole request: prefix, history (newest kept within budget), then the moment and his line.</summary>
     public static List<ChatMessage> Build(string prefix, IReadOnlyList<(string User, string Her)> history, string personal, Situation? situation,
-        string source, string? line)
+        string source, string? line, string? library = null)
     {
         var msgs = new List<ChatMessage> { new("system", prefix) };
         var kept = new List<(string, string)>();
@@ -156,6 +156,7 @@ public static class PromptBuilder
         var sit = SituationBlock(situation);
         if (sit.Length > 0) b.AppendLine(Data("اللحظة", sit));   // 0.27: the diary's number is in it; its sentence made a 4B model open his notes
         if (personal.Length > 0) b.AppendLine(Data("شو بعرف عنه (مؤكّد)", Clip(personal, PersonalTokens * 3)));
+        if (library is { Length: > 0 }) b.AppendLine(library);   // 0.28: what she studied (quoted; his own turns only)
         b.Append(source switch
         {
             "initiative" => "[مبادرة] ما حكى شي. إذا في شي مفيد عنه هلق قوليه بجملة قصيرة، وإلا خلّي say فاضي."

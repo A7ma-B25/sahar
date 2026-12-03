@@ -40,6 +40,8 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
     public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
     public Action<string>? Log { get; init; }
+    /// <summary>0.28: what her library gives this turn (public links only: the router keeps his own files local).</summary>
+    public Learn.LibraryContext Library { get; init; } = Learn.LibraryContext.None;
     /// <summary>0.20: her tool events in this conversation (Core templates), for the online brain.</summary>
     public Tools.ToolEvents? ToolEvents { get; init; }
     /// <summary>0.22: the Mind's MCP and media tools, for «شو بقدر هلق» (online replies never run them: the router sends
@@ -70,6 +72,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         string? restReason = chain.Any(c => state.Exhausted(c.P.Id)) ? OnlineErrors.Quota : null;
         if (usable.Count == 0) return new(false, null, OnlineErrors.Quota, FailLine(chain, restReason), 0, 0, 0);
         io.Send(new MindMsg { T = "state", Id = id, Phase = "thinking" });
+        var lib = turn.Link == true || Library.His ? Learn.LibraryContext.None : Library;
         bool link = turn.Link == true;   // 0.21: the link conversation: nothing of his in, nothing kept
         // 0.22: her real abilities (the engine's tools and, for his own lines, the Mind's), named per provider below.
         IReadOnlyList<Tools.ToolSpec> engineTools = hello.Tools ?? [];
@@ -90,7 +93,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         foreach (var (p, key) in usable)
         {
             tried++;
-            var messages = OnlinePrompt.Build(PersonaFor(p), onlinePairs, personal, turn.Situation is { } sit ? sit with { Seen = null } : null, line, p.PromptCap, link ? null : ToolEvents?.Note());
+            var messages = OnlinePrompt.Build(PersonaFor(p), onlinePairs, personal, turn.Situation is { } sit ? sit with { Seen = null } : null, line, p.PromptCap, link ? null : ToolEvents?.Note(), lib.Block());
             string? model = null;
             for (int attempt = 1; attempt <= 2; attempt++)
             {
@@ -123,11 +126,11 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                         Wipe();
                         return new(false, p.Id, "handoff", TakeRestLine(restReason), 0, (int)sw.ElapsedMilliseconds, 0);
                     }
-                    var guarded = Guard(said, english);
+                    var guarded = Guard(lib.Finish(said), english);
                     // 0.26.1: the rest's line goes BEFORE the final say (the engine drops a note after its turn ended).
                     if (TakeRestLine(restReason) is { } told) io.Send(new MindMsg { T = "say", Id = id, Text = told, Final = false, Kind = "note", Brain = "local" });
                     io.Send(new MindMsg { T = "say", Id = id, Text = guarded.Text, Mood = guarded.Mood, Final = true, Brain = "online" });
-                    if (!link) history.Add(line, guarded.Text ?? said, "online");
+                    if (!link) history.Add(line, lib.Any ? lib.Kept : guarded.Text ?? said, "online");
                     return new(true, p.Id, null, null, first < 0 ? (int)sw.ElapsedMilliseconds : first, (int)sw.ElapsedMilliseconds, reply.OutputTokens);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested && cap.IsCancellationRequested)

@@ -87,7 +87,7 @@ public static class OnlinePrompt
     private const string DiaryVoice = "الدفتر دفترك إنتِ مو دفتره. إذا كتبتي: «كتبتي بدفترك اليوم؟» → «إي، كتبت بدفتري». «مين بيفتح دفترك؟» → «إنت بس بتفتح دفتري».";
 
     public static List<ChatMessage> Build(string persona, IReadOnlyList<HistoryTurn> history, string personal, Situation? s, string line, int maxTokens = MaxTokens,
-        string? toolNote = null)
+        string? toolNote = null, string? library = null)
     {
         var system = persona.Length > 0 ? persona + "\n\n" + Rules : Rules;
         if (Intents.Diary(line) && PromptBuilder.DiaryLine(s) is { Length: > 0 } diary) system += "\n" + diary + "\n" + DiaryVoice;   // the count, never its text
@@ -96,6 +96,7 @@ public static class OnlinePrompt
         if (moment.Length > 0) b.AppendLine(PromptBuilder.Data("اللحظة", moment));
         if (personal.Length > 0) b.AppendLine(PromptBuilder.Data("شو بعرف عنه (مؤكّد)", personal));
         if (toolNote is { Length: > 0 }) b.AppendLine(PromptBuilder.Data("شو صار بالأدوات بهالحديث", toolNote));   // 0.20: Core templates only
+        if (library is { Length: > 0 }) b.AppendLine(library);   // 0.28: what she studied from public links (quoted)
         b.Append(PromptBuilder.Quote(line));
         var user = b.ToString();
         int used = PromptBuilder.Tokens(system) + PromptBuilder.Tokens(user);

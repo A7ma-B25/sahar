@@ -45,9 +45,10 @@ public sealed class OnlineTurnTests
     private TurnHistory History => _history ??= new TurnHistory(_box, () => _now, () => 30);
     private TurnHistory? _history;
 
-    private OnlineTurn Turn() => new((p, _) => new Scripted(this, p.Id), new FakePrompts(), new FakeStore(), State, History)
+    private OnlineTurn Turn(Sahar.Core.Mind.Learn.LibraryContext? lib = null) => new((p, _) => new Scripted(this, p.Id), new FakePrompts(), new FakeStore(), State, History)
     {
         Delay = (d, _) => { _waits.Add(d); return Task.CompletedTask; },
+        Library = lib ?? Sahar.Core.Mind.Learn.LibraryContext.None,
     };
 
     private static readonly MindMsg Hello = new() { T = "hello", Address = new MindAddress(Gender.Male, null) };
@@ -262,5 +263,22 @@ public sealed class OnlineTurnTests
         var r = await Turn().RunAsync(Line("x"), Hello, Chain("groq", "openrouter"), io, default);
         Assert.False(r.Answered);
         Assert.Equal("offline", r.LastError);
+    }
+
+    // 0.28 Task 7: a public source she studied, online — quoted, cited, its words never kept; his own file never sent.
+    [Fact]
+    public async Task Library_PublicCited_HisFileNeverSent()
+    {
+        var found = new Sahar.Core.Mind.Learn.Found(Sahar.Core.Mind.Learn.Source.New("web", "مقال القهوة", "https://a.test", false, _now), 0, "القهوة العربية بتنغلى خمس دقايق", null, 0.6);
+        foreach (var his in new[] { false, true })
+        {
+            Say("openrouter", "القهوة العربية بتنغلى");
+            var lib = new Sahar.Core.Mind.Learn.LibraryContext([found with { Source = found.Source with { His = his } }], null);
+            var io = new FakeIO();
+            await Turn(lib).RunAsync(Line("كيف القهوة"), Hello, Chain("openrouter"), io, default);
+            Assert.Equal(!his, _asked[^1].Req.Messages[^1].Content.Contains("مقال القهوة"));
+            Assert.Equal(!his, io.Final.Text!.Contains("📚 مقال القهوة"));
+        }
+        Assert.Contains(History.Recent(), h => h.Her == "جاوبتو من شي درستو: مقال القهوة");
     }
 }

@@ -13,6 +13,8 @@ public sealed record RouteInput(string Source, bool Window, string? Toggle, bool
     public IReadOnlyList<string> ToolWords { get; init; } = [];
     /// <summary>0.27 (fix round 2 ruling 5): research.start is offered now; otherwise «ابحثيلي…» routes as before 0.27.</summary>
     public bool ResearchOffered { get; init; }
+    /// <summary>0.28: the answer needs a piece of one of his own files: it never leaves the laptop.</summary>
+    public bool HisFile { get; init; }
 }
 
 /// <summary>
@@ -41,6 +43,7 @@ public static class BrainRouter
         if (Intents.Media(r.Line) || Intents.Names(r.Line, r.ToolWords)) return (BrainChoice.Local, "tool");
         // 0.26.1 (#10): «شو شايفة على شاشة الجهاز؟» is her local eyes (the projector lives there), never the online brain.
         if (Intents.Screen(r.Line)) return (BrainChoice.Local, "screen");
+        if (r.HisFile) return (BrainChoice.Local, "his-file");
         if (!r.AnyOnline) return (BrainChoice.Local, "no-provider");
         return (BrainChoice.Online, "chat");
     }

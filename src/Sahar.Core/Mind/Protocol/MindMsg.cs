@@ -159,6 +159,8 @@ public static class MindTypes
         "job", "job-result",
         // 0.27 Task 19: Data = {check, used, keys:{online, local}} (HermesStatus.Json: a code, a number, yes/no — never a key or Hermes' text).
         "hermes-status",
+        // 0.28 learning: this turn read her library (a page or a file): whatever she does in it, he is asked first.
+        "tainted",
     };
 }
 

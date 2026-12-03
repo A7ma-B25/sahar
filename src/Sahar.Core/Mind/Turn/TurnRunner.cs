@@ -38,6 +38,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     public IMindTools? MindTools { get; init; }
     /// <summary>0.24: her eyes now (the projector is here and fits; «عيوني» is on), for «شو بقدر هلق».</summary>
     public Func<(bool Ready, bool On)>? Eyes { get; init; }
+    /// <summary>0.28: what her library gives this turn (set before each one; his own lines only).</summary>
+    public Learn.LibraryContext Library { get; set; } = Learn.LibraryContext.None;
     /// <summary>0.20: what her tools did in this conversation (template lines), shared with the online brain.</summary>
     public ToolEvents? ToolEvents { get; init; }
     /// <summary>0.19 spec §7: at most this many Mind-side runs per turn.</summary>
@@ -98,14 +100,15 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 io.Send(new MindMsg { T = "say", Id = id, Text = text, Mood = "distress", Final = true });
                 return;
             }
+            var lib = chat && source != "draft" && !link ? Library : Learn.LibraryContext.None;
             // A draft (Ruling 6: «اكتبلي رد بأسلوبي…») is words only: no tool is announced, so nothing can run or send.
             var tools = Tools(hello, source, link);
             var registry = MindParts.ToolRegistry(tools);
             var schema = registry.DecisionSchema();
             var messages = PromptBuilder.Build(Prefix(hello, source, tools, link), source == "draft" || link ? [] : Recent(),
-                (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line);
+                (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line, lib.Block());
             var budget = source == "reflect" ? ReflectBudget : ChatBudget;
-            bool learn = !link && hello.Caps?.Learn != false && !(_distressAt is { } at && Now() - at < DistressQuiet);
+            bool learn = !link && !lib.Any && hello.Caps?.Learn != false && !(_distressAt is { } at && Now() - at < DistressQuiet);
             var clock = new Stopwatch();
             var outcomes = new List<Outcome>();
             int calls = 0, steps = 0, promptTokens = 0, outTokens = 0, mindRuns = 0;
@@ -154,6 +157,13 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 return;
             }
 
+            if (lib.Any)
+            {
+                // 0.28: a page or a file is in front of her: the engine asks him before anything she does in this turn, and her
+                // history keeps only where the answer came from.
+                io.Send(new MindMsg { T = "tainted", Id = id });
+                keepInstead = lib.Kept;
+            }
             for (int step = 1; step <= MaxSteps; step++)
             {
                 steps = step;
@@ -300,6 +310,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             var final = Final(say, outcomes, invalid);
             if (final == ToolTemplates.NothingDone) Dropped?.Invoke("claims-undone");
             if (chat && final.Trim().Length == 0) { Dropped?.Invoke("empty-say"); final = ToolTemplates.BadOutput; }   // he asked: never silence
+            final = lib.Finish(final);
             if (chat && source != "draft" && !link && !Fallback(final)) Keep(line, keepInstead ?? final);
             io.Send(new MindMsg { T = "say", Id = id, Text = final, Mood = mood, Final = true, Risk = risk });
             if (firstWord < 0) firstWord = turnClock.ElapsedMilliseconds;
