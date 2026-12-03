@@ -51,10 +51,24 @@ public static class OutsideDoor
                 else last = r.GetString() == "user" ? text.Trim() : null;
             }
             if (!marked || string.IsNullOrEmpty(last)) return null;
-            return new OutsideAsk(last.Length > MaxText ? last[..MaxText] : last, root.TryGetProperty("stream", out var s) && s.ValueKind == JsonValueKind.True);
+            return new OutsideAsk(last.Length > MaxText ? last[..MaxText] : last, Streams(root));
         }
         catch (JsonException) { return null; }
     }
+
+    /// <summary>For a request that is not his line (<see cref="Parse"/> said null): the shape of the empty answer to it.</summary>
+    public static bool WantsStream(ReadOnlySpan<byte> body)
+    {
+        try
+        {
+            var reader = new Utf8JsonReader(body);
+            using var doc = JsonDocument.ParseValue(ref reader);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && Streams(doc.RootElement);
+        }
+        catch (JsonException) { return false; }
+    }
+
+    private static bool Streams(JsonElement root) => root.TryGetProperty("stream", out var s) && s.ValueKind == JsonValueKind.True;
 
     private static string Words(JsonElement content)
     {

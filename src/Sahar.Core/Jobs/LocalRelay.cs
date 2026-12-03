@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using Sahar.Core.Mind.Memory;
+using Sahar.Core.Mind.Reach;
 
 namespace Sahar.Core.Jobs;
 
@@ -25,9 +26,14 @@ public sealed class LocalRelay(int port, Func<string> relayKey, Func<(Uri Endpoi
     public const string BoxName = "relay";
     private const string ChatPath = "/v1/chat/completions";
     private const string ModelsPath = "/v1/models";
+    private const string OutsidePath = "/sahar/v1/chat/completions";
+    private const string OutsideModelsPath = "/sahar/v1/models";
     private const int MaxHeaderBytes = 16 * 1024;
     private const int MaxBodyBytes = 8 * 1024 * 1024;
     private static readonly TimeSpan ReceiveTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>0.30 her outside door; null while it is not hers to answer (then its paths are not there at all).</summary>
+    public Func<OutsideAsk, CancellationToken, Task<string>>? Outside { get; init; }
 
     private readonly object _gate = new();
     private TcpListener? _listener;
@@ -105,6 +111,24 @@ public sealed class LocalRelay(int port, Func<string> relayKey, Func<(Uri Endpoi
             var req = await ReadRequest(s, recv.Token).ConfigureAwait(false);
             if (req.Status != 0) { await Reply(s, req.Status).ConfigureAwait(false); return; }
 
+            if (Outside is { } outside && (req.Method, req.Path) is ("POST", OutsidePath) or ("GET", OutsideModelsPath))
+            {
+                if (!KeyMatches(req.Authorization)) { await Reply(s, 401).ConfigureAwait(false); return; }
+                if (req.Path == OutsideModelsPath) { await Ok(s, "application/json", OutsideDoor.Models()).ConfigureAwait(false); return; }
+                // Hermes' own side request (a title, a summary) is no turn of hers: an empty answer, never an error it would retry.
+                var ask = OutsideDoor.Parse(req.Body);
+                var text = "";
+                if (ask is not null)
+                {
+                    using var gone = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    var watching = Watch(s, gone);
+                    text = await outside(ask, gone.Token).ConfigureAwait(false);
+                    try { gone.Cancel(); } catch (ObjectDisposedException) { }
+                }
+                var (type, answer) = OutsideDoor.Reply(text, ask?.Stream ?? OutsideDoor.WantsStream(req.Body));
+                await Ok(s, type, answer).ConfigureAwait(false);
+                return;
+            }
             var isChat = req.Method == "POST" && req.Path == ChatPath;
             if (!isChat && !(req.Method == "GET" && req.Path == ModelsPath)) { await Reply(s, 404).ConfigureAwait(false); return; }
             if (!KeyMatches(req.Authorization)) { await Reply(s, 401).ConfigureAwait(false); return; }
@@ -210,6 +234,22 @@ public sealed class LocalRelay(int port, Func<string> relayKey, Func<(Uri Endpoi
         for (var i = 0; i + 3 < len; i++)
             if (b[i] == '\r' && b[i + 1] == '\n' && b[i + 2] == '\r' && b[i + 3] == '\n') return i;
         return -1;
+    }
+
+    /// <summary>One request per connection: anything that ends the reading side means the client left.</summary>
+    private static async Task Watch(NetworkStream s, CancellationTokenSource gone)
+    {
+        try { while (await s.ReadAsync(new byte[256], gone.Token).ConfigureAwait(false) > 0) { } }
+        catch (Exception) { }
+        try { gone.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
+    private static async Task Ok(NetworkStream s, string type, byte[] body)
+    {
+        var head = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n");
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await s.WriteAsync(head, cts.Token).ConfigureAwait(false);
+        await s.WriteAsync(body, cts.Token).ConfigureAwait(false);
     }
 
     private static async Task Reply(NetworkStream s, int status)

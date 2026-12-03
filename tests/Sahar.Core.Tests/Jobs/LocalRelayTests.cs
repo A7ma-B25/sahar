@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text;
 using Sahar.Core.Jobs;
 using Sahar.Core.Mind.Memory;
+using Sahar.Core.Mind.Reach;
 using Sahar.Core.Settings;
 
 namespace Sahar.Core.Tests.Jobs;
@@ -92,6 +93,93 @@ public sealed class LocalRelayTests : IDisposable
         if (key is not null) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         if (body is not null) req.Content = new StringContent(body, Encoding.UTF8, "application/json");
         return req;
+    }
+
+    // 0.30 the outside door: his Telegram line, through Hermes, to her own turn.
+    private int Door(Func<OutsideAsk, CancellationToken, Task<string>>? outside, int[]? count = null)
+    {
+        var port = FreePort();
+        var relay = new LocalRelay(port, () => RelayKey, () => null, () => { if (count is not null) count[0]++; }) { Outside = outside };
+        relay.Start();
+        _toDispose.Add(new StopOnDispose(relay));
+        return port;
+    }
+
+    private static string Line(string system, bool stream = false) =>
+        $$"""{"model":"sahar","stream":{{(stream ? "true" : "false")}},"messages":[{"role":"system","content":"{{system}}"},{"role":"user","content":"مرحبا"}]}""";
+
+    [Fact]
+    public async Task OutsideDoor_AsksHer_WithHerServerDown_AndNeverCounts()
+    {
+        OutsideAsk? got = null;
+        var count = new[] { 0 };
+        var port = Door((a, _) => { got = a; return Task.FromResult("أهلين"); }, count);
+        var resp = await _http.SendAsync(Req(HttpMethod.Post, port, "/sahar/v1/chat/completions", body: Line(OutsideDoor.Marker)));
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        Assert.Equal("application/json", resp.Content.Headers.ContentType!.MediaType);
+        using var doc = System.Text.Json.JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        Assert.Equal("أهلين", doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString());
+        Assert.Equal("مرحبا", got!.Text);
+        Assert.Equal(0, count[0]);
+    }
+
+    [Fact]
+    public async Task OutsideDoor_Streams_WhenAsked()
+    {
+        var port = Door((_, _) => Task.FromResult("hi"));
+        var resp = await _http.SendAsync(Req(HttpMethod.Post, port, "/sahar/v1/chat/completions", body: Line(OutsideDoor.Marker, stream: true)));
+        Assert.Equal("text/event-stream", resp.Content.Headers.ContentType!.MediaType);
+        var text = await resp.Content.ReadAsStringAsync();
+        Assert.Contains("\"hi\"", text);
+        Assert.EndsWith("data: [DONE]\n\n", text);
+    }
+
+    [Fact]
+    public async Task OutsideDoor_SideRequestOfHermes_IsAnsweredEmpty_AndNeverHers()
+    {
+        int asked = 0;
+        var port = Door((_, _) => { asked++; return Task.FromResult("x"); });
+        var resp = await _http.SendAsync(Req(HttpMethod.Post, port, "/sahar/v1/chat/completions", body: Line("write a title")));
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        using var doc = System.Text.Json.JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        Assert.Equal("", doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString());
+        Assert.Equal(0, asked);
+        resp = await _http.SendAsync(Req(HttpMethod.Post, port, "/sahar/v1/chat/completions", body: Line("write a title", stream: true)));
+        Assert.Equal("text/event-stream", resp.Content.Headers.ContentType!.MediaType);
+    }
+
+    [Fact]
+    public async Task OutsideDoor_WrongKey_401_AndModels_200()
+    {
+        int asked = 0;
+        var port = Door((_, _) => { asked++; return Task.FromResult("x"); });
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.SendAsync(Req(HttpMethod.Post, port, "/sahar/v1/chat/completions", "bad", Line(OutsideDoor.Marker)))).StatusCode);
+        Assert.Equal(0, asked);
+        var models = await _http.SendAsync(Req(HttpMethod.Get, port, "/sahar/v1/models"));
+        Assert.Equal(HttpStatusCode.OK, models.StatusCode);
+        Assert.Contains("\"sahar\"", await models.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task OutsideDoor_NotThere_404()
+    {
+        var port = Door(null);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.SendAsync(Req(HttpMethod.Post, port, "/sahar/v1/chat/completions", body: Line(OutsideDoor.Marker)))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.SendAsync(Req(HttpMethod.Get, port, "/sahar/v1/models"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task OutsideDoor_HermesHangsUp_HerTurnIsToldToStop()
+    {
+        var stopped = new TaskCompletionSource();
+        var port = Door(async (_, ct) =>
+        {
+            try { await Task.Delay(Timeout.Infinite, ct); } catch (OperationCanceledException) { stopped.SetResult(); throw; }
+            return "";
+        });
+        using var cts = new CancellationTokenSource(300);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _http.SendAsync(Req(HttpMethod.Post, port, "/sahar/v1/chat/completions", body: Line(OutsideDoor.Marker)), cts.Token));
+        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [Fact]
