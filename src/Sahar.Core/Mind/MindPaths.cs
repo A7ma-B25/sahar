@@ -25,6 +25,9 @@ public static class MindPaths
     /// key first): %AppData%\Sahar\jobs.</summary>
     public static string Jobs => Home is { } h ? Path.Combine(h, Settings.DataEraser.JobsFolder)
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sahar", Settings.DataEraser.JobsFolder);
+    /// <summary>0.28 her skills and library (hers; <c>learn\his</c> holds what comes from his own files): %AppData%\Sahar\learn.</summary>
+    public static string Learn => Home is { } h ? Path.Combine(h, Settings.DataEraser.LearnFolder)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sahar", Settings.DataEraser.LearnFolder);
     /// <summary>0.27 the loopback relay's key box (spec §7.1): a machine key, not about him, so no erase flow touches it (the
     /// local Hermes profile holds a copy): %LocalAppData%\Sahar\relay, beside the models.</summary>
     public static string Relay => Home is { } h ? Path.Combine(h, "relay")

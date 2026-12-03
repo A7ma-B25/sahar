@@ -22,6 +22,7 @@ public static partial class MindBridges
 public sealed class MemoryBridge(string personal, string models, string runtime, MindBridgeContext ctx, Func<TimeSpan, Task>? waitMindGone = null)
 {
     /// <summary>0.26: her life folder sits beside the mind folder (%AppData%\Sahar\life).</summary>
+    private readonly string _learn = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(personal))!, DataEraser.LearnFolder);
     private readonly string _life = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(personal))!, DataEraser.LifeFolder);
 
     public void Register(Dictionary<string, MindBridges.Handler> t)
@@ -221,7 +222,7 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         // store that saw the old key never makes a new one anyway).
         await ctx.Engine.CommandAsync("mind-stop", null);
         await (waitMindGone ?? WaitMindGone)(TimeSpan.FromSeconds(5));
-        DataEraser.ForgetAll(personal, _life, ctx.Now(), Settings().Language == UiLanguage.English, KeyWrap.Default);
+        DataEraser.ForgetAll(personal, _life, ctx.Now(), Settings().Language == UiLanguage.English, KeyWrap.Default, learnFolder: _learn);
         bool model = r.ValueKind == JsonValueKind.Object && r.TryGetProperty("model", out var m) && m.ValueKind == JsonValueKind.True;
         if (model)
             foreach (var folder in new[] { models, runtime })

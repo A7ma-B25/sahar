@@ -22,6 +22,12 @@ public static class DataEraser
     /// <summary>0.26: her inner life's folder (the diary's own box inside it, and her own things).</summary>
     public const string LifeFolder = "life";
 
+    /// <summary>0.28: her skills and what she studied from public sources: no forget and no erase touches them (owner 30/11).</summary>
+    public const string LearnFolder = "learn";
+
+    /// <summary>0.28: what she keeps of his own files (its own key): both «انسي كل شي» and «امسح كل شي عني» shred it.</summary>
+    public static string HisLearnFolder(string learnFolder) => Path.Combine(learnFolder, "his");
+
     /// <summary>
     /// «انسي كل شي» (spec §7.8; owner 30/11, 0.26): erases what is about him — her memory of him (the mind box) and the
     /// diary she wrote from his days (its own box) — each key first, then its files. What she acquired herself (the life
@@ -29,9 +35,10 @@ public static class DataEraser
     /// with a first page dated today holding one fixed line, written here (never by the model).
     /// </summary>
     public static void ForgetAll(string mindFolder, string lifeFolder, DateTimeOffset now, bool english,
-        Sahar.Core.Mind.Memory.IKeyWrap wrap, Action<string>? deleting = null)
+        Sahar.Core.Mind.Memory.IKeyWrap wrap, Action<string>? deleting = null, string? learnFolder = null)
     {
         Shred(new Sahar.Core.Mind.Memory.SecretBox(mindFolder, wrap), deleting);
+        if (learnFolder is not null) Shred(new Sahar.Core.Mind.Memory.SecretBox(HisLearnFolder(learnFolder), wrap), deleting);
         var diary = Sahar.Core.Mind.Life.JournalStore.DiaryFolder(lifeFolder);
         Shred(new Sahar.Core.Mind.Memory.SecretBox(diary, wrap), deleting);
         Sahar.Core.Mind.Life.JournalStore.Open(lifeFolder, wrap).NewBook(DateOnly.FromDateTime(now.DateTime), now, english);
@@ -67,7 +74,7 @@ public static class DataEraser
             try
             {
                 delete(entry);
-                removed++;
+                if (!IsLearn(entry)) removed++;   // 0.28: hers stays
             }
             catch (Exception)
             {
@@ -106,8 +113,18 @@ public static class DataEraser
 
     private static void DeleteEntry(string entry) => DeleteEntry(entry, null);
 
+    private static bool IsLearn(string entry) => string.Equals(Path.GetFileName(entry), LearnFolder, StringComparison.OrdinalIgnoreCase);
+
     private static void DeleteEntry(string entry, Action<string>? deleting)
     {
+        if (IsLearn(entry) && Directory.Exists(entry))
+        {
+            // 0.28: only what she kept of his files; her skills and her public library stay.
+            var his = HisLearnFolder(entry);
+            Sahar.Core.Mind.Memory.SecretBox.Shred(his, deleting);
+            if (Directory.Exists(his)) Directory.Delete(his, recursive: true);   // in use: named as left, the next start finishes
+            return;
+        }
         if (Directory.Exists(entry) && string.Equals(Path.GetFileName(entry), MindFolder, StringComparison.OrdinalIgnoreCase))
         {
             // The key goes first: whatever stays behind (a file in use) can never be opened again.

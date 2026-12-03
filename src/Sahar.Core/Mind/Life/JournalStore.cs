@@ -113,6 +113,20 @@ public sealed class JournalStore(ISecretBox diary, ISecretBox life)
 
     public IReadOnlyList<ChangeItem> Changes() => Read(life, ChangesName, JournalJson.Default.ListChangeItem) ?? [];
 
+    public const int ChangesKept = 200;
+
+    /// <summary>0.28: one more line in «شو تغيّر فيني» (the newest last, the oldest of <see cref="ChangesKept"/> go).</summary>
+    public bool AddChange(ChangeItem item)
+    {
+        try
+        {
+            if (!life.TryRead(ChangesName, out _)) return false;   // busy or locked: never start over an unread list
+            life.Write(ChangesName, JsonSerializer.SerializeToUtf8Bytes([.. Changes().Append(item).TakeLast(ChangesKept)], JournalJson.Default.ListChangeItem));
+            return true;
+        }
+        catch (Exception e) when (e is MindStoreException or IOException or UnauthorizedAccessException) { return false; }
+    }
+
     // ---- the box ----
 
     private DiaryDay? Load(DateOnly day) => Read(diary, Name(day), JournalJson.Default.DiaryDay);
