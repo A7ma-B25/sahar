@@ -22,6 +22,7 @@ internal sealed partial class MindEngine
     private ISecretBox? _lifeBox;
     private DiaryState _diary = DiaryState.Empty;
     private string? _lifeId;               // the life job in flight (one at a time)
+    private string? _lifeOp;               // journal | note | study
     private DateOnly _lifeDay;             // the day it writes
     private DateTimeOffset _lifeSince;     // when it was asked (a Mind that died never answers: 20 min, then forgotten)
     private string? _lifeNoteFamily;       // the family of the note in flight
@@ -81,7 +82,7 @@ internal sealed partial class MindEngine
         ListenHeart();
         if (Settings().MindLifeMinutes == 0 && !force) return "off";
         if (!MindReady()) return "no-mind";
-        if (_lifeId is not null && DateTimeOffset.Now - _lifeSince > TimeSpan.FromMinutes(20)) { _lifeId = null; Log.Write("life: no reply, forgotten"); }
+        ForgetLateLife();
         if (_lifeId is not null) return "running";
         var m = LifeNow();
         var job = force ? LifeJob.Journal : LifeSchedule.Due(m);
@@ -107,6 +108,15 @@ internal sealed partial class MindEngine
         return SendLife("journal", day, data.ToString(), null) ? (job == LifeJob.CatchUp ? "catch-up" : "journal") : "no-mind";
     }
 
+    /// <summary>A Mind that died never answers: after 20 quiet minutes its job is forgotten.</summary>
+    private void ForgetLateLife()
+    {
+        if (_lifeId is null || DateTimeOffset.Now - _lifeSince <= TimeSpan.FromMinutes(20)) return;
+        _lifeId = null;
+        StudyFace(false);
+        Log.Write("life: no reply, forgotten");
+    }
+
     /// <summary>Today's budget is spent (read from her life box): no job is sent, so her brain is not even started.</summary>
     private bool BudgetSpent(DateTimeOffset now)
     {
@@ -123,6 +133,7 @@ internal sealed partial class MindEngine
         var id = "l" + (++_lifeSeq).ToString(CultureInfo.InvariantCulture);
         if (!SendMind(new MindMsg { T = "life", Id = id, Op = op, Data = data })) return false;
         _lifeId = id;
+        _lifeOp = op;
         _lifeSince = DateTimeOffset.Now;
         _lifeDay = day;
         _lifeNoteFamily = family;
@@ -149,6 +160,7 @@ internal sealed partial class MindEngine
         if (m.T != "life-done") return;
         if (m.Id is null || m.Id != _lifeId) { Log.Write("life: late reply dropped"); return; }
         _lifeId = null;
+        if (m.Op == "study") { StudyEnded(m); return; }   // 0.28
         var day = _lifeDay;
         var now = DateTimeOffset.Now;
         if (m.Op == "note")

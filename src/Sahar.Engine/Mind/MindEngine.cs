@@ -89,11 +89,13 @@ internal sealed partial class MindEngine
         AttachVoice();   // 0.23
         AttachEyes();    // 0.24
         AttachLife();    // 0.26 «دفتري»
+        AttachLearn();   // 0.28 «مهاراتي»
         AttachJobs();    // 0.27 Jarvis: research jobs, the result card
     }
 
     partial void AttachLife();
     partial void AttachJobs();
+    partial void AttachLearn();
 
     partial void AttachVoice();
     partial void AttachEyes();
