@@ -1,0 +1,274 @@
+name: test-build
+
+# Builds the portable test build and the setup after every check passes; both are always kept as workflow artifacts.
+# Publishing the "test-build" pre-release (publish: true) signs the update manifest Sahar trusts, so it is refused
+# anywhere but main: a dispatch on a branch, or a tag push, stops at the signing step.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the "test-build" pre-release
+        type: boolean
+        default: false
+      force_ui:
+        description: Run every UI stage here even when a "ui-test all" run already passed on this commit
+        type: boolean
+        default: false
+      mind_eval:
+        description: Her real brain (mind-eval.yml) alongside — auto (when her brain's files changed since the last published test build, or since origin/main on a branch, and no mind-eval passed on this commit), yes, or no
+        type: choice
+        options: [auto, 'yes', 'no']
+        default: auto
+  push:
+    tags: ["v0.*-test"]
+    # Until this workflow is on main (dispatch needs it there), packaging changes on v1 branches build the zip
+    # as an artifact only; branch pushes never publish.
+    branches: ["v1/**"]
+    paths: ["packaging/**", ".github/workflows/test-build.yml"]
+
+permissions:
+  contents: write
+  actions: read   # to find a full ui-test pass (and a mind-eval) on this commit
+
+concurrency:
+  group: test-build
+  cancel-in-progress: false
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      # 0.14.1 (review follow-up): a publish anywhere but main stops here, before 40 minutes of Windows checks.
+      - name: Publish only from main
+        if: ${{ inputs.publish && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::publish=true is refused on ${GITHUB_REF} (only main signs and publishes)"
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/Sahar.Core.Tests -c Release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The settings page's pure JS (node --test)
+        run: node --test "tests/web/*.test.mjs"
+      - run: python3 -I -m unittest discover -s tools/art -p 'test_*.py' -v
+      - run: python3 -I -m unittest discover -s tools/ci -p 'test_*.py' -v
+
+  # Her real brain on the runner's CPU (~25 min, beside the windows job): only when her brain's files changed since
+  # the last published test build (on main) or since origin/main (a branch), or when asked; never twice on a commit.
+  # Its score is for the release notes by hand: it does not hold the publish back.
+  mind-eval-plan:
+    runs-on: ubuntu-latest
+    outputs:
+      mindeval: ${{ steps.plan.outputs.mindeval }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASKED: ${{ inputs.mind_eval || 'auto' }}
+        run: |
+          if [ "$ASKED" = yes ]; then on=true
+          elif [ "$ASKED" = no ]; then on=false
+          else
+            base=origin/main
+            if [ "$GITHUB_REF" = refs/heads/main ]; then
+              base=$(gh release view test-build -R "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish 2>/dev/null || true)
+              git rev-parse --verify -q "$base^{commit}" >/dev/null || base=HEAD~1
+            fi
+            brain=$(python3 -I tools/ci/ui_stages.py brain --base "$base")
+            done=$(python3 -I tools/ci/prior_runs.py mindeval --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA")
+            if [ "$brain" = brain=true ] && [ "$done" = run= ]; then on=true; else on=false; fi
+            echo "since $base: $brain, prior mind-eval: $done"
+          fi
+          echo "mindeval=$on" | tee -a "$GITHUB_OUTPUT"
+
+  mind-eval:
+    needs: mind-eval-plan
+    if: ${{ needs.mind-eval-plan.outputs.mindeval == 'true' }}
+    uses: ./.github/workflows/mind-eval.yml
+    with:
+      model: gemma-4-e4b-q4km
+      budget: '240'
+
+  windows:
+    needs: core
+    runs-on: windows-latest
+    timeout-minutes: 100   # every stage in one job (settings, activities, mind and install included) + the installer, or a wait for ui-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install agent-desktop
+        run: npm i -g agent-desktop@1.2.0
+      # NuGet packages, and the pinned llama.cpp zips with the mind stage's tiny model (plan Ruling 4, 291.5 MB; never
+      # the 5 GB model): cached by their pins.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+      - uses: actions/cache@v4
+        with:
+          path: artifacts/mind/downloads
+          key: mind-runtime-vulkan-cpu-model-${{ hashFiles('tools/mind/pins.json') }}
+      - name: Publish engine (Native AOT)
+        run: dotnet publish src/Sahar.Engine -c Release -r win-x64 -o artifacts/engine
+      - name: Publish the settings app (self-contained, next to the engine)
+        run: dotnet publish src/Sahar.Settings -c Release -r win-x64 -o artifacts/engine/Sahar.Settings
+      # 0.19 AOT gate: the MCP client package (ModelContextProtocol.Core 2.4.0) must add no trim/AOT warning (baseline 0).
+      - name: Publish her brain's process (Native AOT, next to the engine; zero IL warnings)
+        shell: pwsh
+        run: |
+          dotnet publish src/Sahar.Mind -c Release -r win-x64 -o artifacts/mind-exe 2>&1 | Tee-Object -FilePath mind-publish.log
+          if ($LASTEXITCODE -ne 0) { throw "the Mind did not publish ($LASTEXITCODE)" }
+          $il = @(Select-String -Path mind-publish.log -Pattern 'warning IL\d+' | ForEach-Object { $_.Line } | Sort-Object -Unique)
+          Write-Host "Mind publish: $($il.Count) IL (trim/AOT) warning(s)"
+          if ($il.Count) { $il | ForEach-Object { Write-Host "  $_" }; throw 'the Mind publish has trim/AOT warnings (0.19 gate: zero)' }
+      # 0.21 AOT gate: «باب Claude»'s stdio MCP server (ModelContextProtocol.Core 2.4.0, server side) — zero IL warnings too.
+      - name: Publish Sahar.Link (Native AOT, next to the engine; zero IL warnings)
+        shell: pwsh
+        run: |
+          dotnet publish src/Sahar.Link -c Release -r win-x64 -o artifacts/link-exe 2>&1 | Tee-Object -FilePath link-publish.log
+          if ($LASTEXITCODE -ne 0) { throw "Sahar.Link did not publish ($LASTEXITCODE)" }
+          $il = @(Select-String -Path link-publish.log -Pattern 'warning IL\d+' | ForEach-Object { $_.Line } | Sort-Object -Unique)
+          Write-Host "Link publish: $($il.Count) IL (trim/AOT) warning(s)"
+          if ($il.Count) { $il | ForEach-Object { Write-Host "  $_" }; throw 'the Sahar.Link publish has trim/AOT warnings (0.21 gate: zero)' }
+          Copy-Item artifacts/link-exe/Sahar.Link.exe artifacts/engine/
+      # 0.21.1: Sahar.mcpb, the one-click Claude extension (official MCPB CLI 2.1.2, pinned with its lockfile), beside the engine.
+      - name: Sahar.mcpb (Claude extension)
+        shell: pwsh
+        run: ./packaging/mcpb/pack.ps1 -Version (Select-Xml -Path Directory.Build.props -XPath '//Version').Node.InnerText -Link artifacts/link-exe/Sahar.Link.exe -Out artifacts/engine/Sahar.mcpb
+      # 0.21 CI only: an MCP client (the official SDK's client side) that starts Sahar.Link.exe as Claude would; never packaged.
+      - name: The link probe (CI only)
+        run: dotnet publish tests/fakes/LinkProbe -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/engine/ci-fakes
+      # 0.19 CI only: the stdio MCP test program (the official SDK's server side) for the mind stage; never packaged.
+      - name: The MCP test program (CI only)
+        run: dotnet publish tests/fakes/McpFake -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/engine/ci-fakes
+      - name: Her brain's runtime (official llama.cpp release, pinned SHA-256 and GitHub's digest)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Copy-Item artifacts/mind-exe/Sahar.Mind.exe artifacts/engine/
+          ./tools/mind/fetch.ps1 -Runtime vulkan,cpu -Whisper -Out artifacts/mind
+          New-Item -ItemType Directory -Force -Path artifacts/engine/runtime | Out-Null
+          Copy-Item artifacts/mind/runtime/cpu artifacts/engine/runtime/cpu -Recurse
+          Copy-Item artifacts/mind/runtime/whisper artifacts/engine/runtime/whisper -Recurse   # 0.23: her ear (whisper.cpp v1.9.2)
+          Copy-Item artifacts/mind/runtime/vulkan artifacts/engine/runtime/vulkan -Recurse
+      - name: The WebView2 runtime is installed (the settings app needs it)
+        shell: pwsh
+        run: |
+          $key = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $pv = @("HKLM:\SOFTWARE\WOW6432Node\$key", "HKCU:\Software\$key") | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
+          if (-not $pv) { throw 'The WebView2 runtime is not installed on this runner: the settings app cannot run.' }
+          Write-Host "WebView2 runtime $pv"
+      - name: The mind stage's tiny model (pinned)
+        shell: pwsh
+        run: ./tools/mind/fetch.ps1 -Model -Out artifacts/mind
+      - name: The voice stage's ear files (pinned)
+        shell: pwsh
+        run: ./tools/mind/fetch.ps1 -WhisperModels -Out artifacts/mind
+      - name: Version
+        shell: pwsh
+        run: |
+          $v = (Select-Xml -Path Directory.Build.props -XPath '//Version').Node.InnerText
+          "SAHAR_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+      # Sahar-Setup-<version>.exe and its .sha256 (the in-app update checks it): pinned official Inno Setup.
+      - name: Installer
+        shell: pwsh
+        run: ./packaging/installer/build.ps1 -Version $env:SAHAR_VERSION
+      # A commit that already passed every UI stage (a successful "ui-test all" run on the same SHA, published or
+      # not): only smoke and gallery run here (the zip's engine starts; the release carries gallery.png). A "ui-test
+      # all" still running on this SHA (started with this build) is waited for, up to 40 min. Otherwise, or with
+      # force_ui, every stage, as before (~37 min).
+      - name: A full UI pass on this commit?
+        id: prior
+        if: ${{ !inputs.force_ui }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -I tools/ci/prior_runs.py ui --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --wait-minutes 40
+      - name: UI tests (all stages)
+        if: steps.prior.outputs.run == ''
+        shell: pwsh
+        run: ./tests/ui/run.ps1 -Stage smoke,idle,gallery,motion,events,perf,life,menu,senses,prayer,games,shell,face,settings,persona,activities,quranbar,mind,install,look,diag,bubble,voice,eyes,journal,jarvis,learn
+      - name: UI tests (smoke, gallery; ui-test run ${{ steps.prior.outputs.run }} passed every stage on this commit)
+        if: steps.prior.outputs.run != ''
+        shell: pwsh
+        run: ./tests/ui/run.ps1 -Stage smoke,gallery
+      - name: Package
+        shell: pwsh
+        run: |
+          $dir = "artifacts/Sahar-$env:SAHAR_VERSION-test-win-x64"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item artifacts/engine/Sahar.Engine.exe $dir
+          Copy-Item artifacts/engine/Sahar.Mind.exe $dir
+          Copy-Item artifacts/engine/Sahar.Link.exe $dir
+          Copy-Item artifacts/engine/Sahar.mcpb $dir
+          Copy-Item artifacts/engine/Sahar.Settings $dir -Recurse
+          # 0.14: llama-server ships for Vulkan only (its CPU backends run when there is no GPU); CUDA is downloaded on his yes.
+          New-Item -ItemType Directory -Force -Path "$dir/runtime" | Out-Null
+          Copy-Item artifacts/engine/runtime/vulkan "$dir/runtime/vulkan" -Recurse
+          Copy-Item artifacts/engine/runtime/whisper "$dir/runtime/whisper" -Recurse   # 0.23: her ear
+          Copy-Item packaging/THIRD-PARTY.txt $dir
+          Get-ChildItem "$dir/Sahar.Settings" -Filter *.pdb -Recurse | Remove-Item
+          Copy-Item packaging/README-test-build.txt $dir
+          Compress-Archive -Path "$dir/*" -DestinationPath "$dir.zip" -Force
+          $names = (Get-ChildItem $dir).Name | Sort-Object
+          Write-Host "zip contains: $($names -join ', ')"
+          if (($names -join ',') -ne 'README-test-build.txt,runtime,Sahar.Engine.exe,Sahar.Link.exe,Sahar.mcpb,Sahar.Mind.exe,Sahar.Settings,THIRD-PARTY.txt') { throw "unexpected zip contents: $names" }
+          if (-not (Test-Path "$dir/runtime/vulkan/llama-server.exe") -or -not (Test-Path "$dir/runtime/whisper/whisper-server.exe")) { throw 'the runtime is incomplete' }
+          if (-not (Test-Path "$dir/Sahar.Settings/Sahar.Settings.exe") -or -not (Test-Path "$dir/Sahar.Settings/web/index.html")) { throw 'the settings app is incomplete' }
+          Write-Host ("zip size: {0:0.0} MB" -f ((Get-Item "$dir.zip").Length / 1MB))
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sahar-${{ env.SAHAR_VERSION }}-test-win-x64
+          path: artifacts/Sahar-${{ env.SAHAR_VERSION }}-test-win-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sahar-Setup-${{ env.SAHAR_VERSION }}
+          path: |
+            artifacts/installer/Sahar-Setup-${{ env.SAHAR_VERSION }}.exe
+            artifacts/installer/Sahar-Setup-${{ env.SAHAR_VERSION }}.exe.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sahar-mcpb-${{ env.SAHAR_VERSION }}
+          path: artifacts/engine/Sahar.mcpb
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui
+          path: artifacts/ui/
+      # The signing key (an Actions secret) reaches this step only, and only main may use it. A build that does not
+      # publish never signs (no key needed); publishing without the key stops here, before anything is released.
+      - name: Sign the update manifest (main only)
+        if: startsWith(github.ref, 'refs/tags/') || inputs.publish
+        shell: pwsh
+        env:
+          SAHAR_UPDATE_KEY: ${{ secrets.SAHAR_UPDATE_KEY }}
+        run: |
+          if ($env:GITHUB_REF -ne 'refs/heads/main') { throw "only main signs and publishes (this run is $env:GITHUB_REF)" }
+          if (-not $env:SAHAR_UPDATE_KEY) { throw 'SAHAR_UPDATE_KEY (an Actions secret) is not set: a release cannot be published unsigned' }
+          ./packaging/installer/manifest.ps1 -Version $env:SAHAR_VERSION -Setup "artifacts/installer/Sahar-Setup-$env:SAHAR_VERSION.exe" -Out artifacts/installer
+      - name: Publish the "test-build" pre-release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:GITHUB_REF -ne 'refs/heads/main') { throw "only main signs and publishes (this run is $env:GITHUB_REF)" }
+          gh release delete test-build --yes --cleanup-tag 2>$null
+          gh release create test-build "artifacts/Sahar-$env:SAHAR_VERSION-test-win-x64.zip" "artifacts/installer/Sahar-Setup-$env:SAHAR_VERSION.exe" "artifacts/installer/Sahar-Setup-$env:SAHAR_VERSION.exe.sha256" artifacts/engine/Sahar.mcpb artifacts/installer/Sahar-update.json artifacts/installer/Sahar-update.json.sig artifacts/ui/gallery.png --prerelease `
+            --target $env:GITHUB_SHA --title "Sahar $env:SAHAR_VERSION test build" `
+            --notes "Test build ($env:GITHUB_SHA). Install: download Sahar-Setup-$env:SAHAR_VERSION.exe and run it (SmartScreen: More info, Run anyway). Portable: the zip, extract, run Sahar.Engine.exe. Claude: open Sahar.mcpb (or «ضيف سحر لـ Claude» in her settings). Sahar's own update check reads Sahar-update.json and checks its signature. See README-test-build.txt."

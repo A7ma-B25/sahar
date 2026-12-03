@@ -1,0 +1,98 @@
+name: mind-eval
+# 0.14.1, opt-in (by hand only): her REAL brain end to end on the runner's CPU — the real pinned model (~5 GB, pinned
+# SHA-256, cached), the real engine and Sahar.Mind.exe, the golden lines of tests/mind/golden/eval.jsonl typed into her
+# card, and what became visible scored (tools/ci/mind_eval_score.py). Artifact: prompts, her replies, tool calls,
+# the scored summary. Never on its own on push: a full run is ~20–30 min of Windows time. ui-test and test-build call it
+# when her brain's files changed (tools/ci/ui_stages.py BRAIN) and no mind-eval passed on the commit yet, or when asked.
+run-name: mind-eval ${{ inputs.model }} ${{ inputs.only }}
+
+on:
+  # ui-test.yml calls it for `-f stages=mindeval` (a branch's own workflow_dispatch file is not dispatchable until it
+  # is on main).
+  workflow_call:
+    inputs:
+      model: { type: string, default: gemma-4-e4b-q4km }
+      only: { type: string, default: '' }
+      budget: { type: string, default: '240' }
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Which pinned model (tools/mind/pins.json evalModels)
+        type: choice
+        options: [gemma-4-e4b-q4km, jais-3-7b-q4km]
+        default: gemma-4-e4b-q4km
+      only:
+        description: Only these golden ids (comma-separated), or empty for all
+        type: string
+        default: ''
+      budget:
+        description: Her chat budget on this CPU runner, seconds (the app keeps 20 s)
+        type: string
+        default: '240'
+
+jobs:
+  eval:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install agent-desktop (screenshots)
+        run: npm i -g agent-desktop@1.2.0
+      # NuGet packages and the pinned llama.cpp CPU zip, by their pins (the model has its own cache below).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+      - uses: actions/cache@v4
+        with:
+          path: artifacts/mind/downloads
+          key: mind-runtime-cpu-${{ hashFiles('tools/mind/pins.json') }}
+      - name: Publish the engine and her brain's process (Native AOT)
+        shell: pwsh
+        run: |
+          dotnet publish src/Sahar.Engine -c Release -r win-x64 -o artifacts/engine
+          dotnet publish src/Sahar.Mind -c Release -r win-x64 -o artifacts/mind-exe
+          Copy-Item artifacts/mind-exe/Sahar.Mind.exe artifacts/engine/
+      - name: Her brain's runtime (official llama.cpp CPU build, pinned SHA-256 and GitHub's digest)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./tools/mind/fetch.ps1 -Runtime cpu -Out artifacts/mind
+          New-Item -ItemType Directory -Force -Path artifacts/engine/runtime | Out-Null
+          Copy-Item artifacts/mind/runtime/cpu artifacts/engine/runtime/cpu -Recurse
+      - uses: actions/cache@v4
+        with:
+          path: artifacts/mind/eval-model
+          key: mind-eval-model-${{ inputs.model }}-${{ hashFiles('tools/mind/pins.json') }}
+      - name: The real model (Hugging Face at the pinned commit, SHA-256 checked)
+        shell: pwsh
+        run: ./tools/mind/fetch.ps1 -EvalModel '${{ inputs.model }}' -Out artifacts/mind
+      - name: Eval (real engine + Mind + model)
+        shell: pwsh
+        env:
+          SAHAR_EVAL_MODEL: ${{ inputs.model }}
+          SAHAR_EVAL_ONLY: ${{ inputs.only }}
+          SAHAR_EVAL_BUDGET_S: ${{ inputs.budget }}
+        run: ./tests/ui/run.ps1 -Stage mindeval
+      - name: Score
+        if: always()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path artifacts/ui/mind-eval.jsonl)) { Write-Host 'no eval rows'; exit 0 }
+          python -I tools/ci/mind_eval_score.py artifacts/ui/mind-eval.jsonl --json artifacts/ui/mind-eval-summary.json --md artifacts/ui/mind-eval-summary.md | Out-Null
+          Get-Content artifacts/ui/mind-eval-summary.md -Encoding utf8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          # 0.26.1 (#2): she speaks of herself in the feminine — one masculine self-form fails the job (artifact still uploads)
+          $sum = Get-Content artifacts/ui/mind-eval-summary.json -Raw -Encoding utf8 | ConvertFrom-Json
+          if ($sum.feminine.failures -gt 0) { Write-Host "masculine self-forms: $($sum.feminine.ids -join ', ')"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mind-eval-${{ inputs.model }}
+          path: artifacts/ui/

@@ -1,0 +1,77 @@
+name: voice-samples
+on:
+  push:
+    branches: [lab/voice-samples]
+permissions:
+  contents: read
+jobs:
+  omni:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { repo: k2-fsa/OmniVoice, tag: omni }
+          - { repo: oddadmix/lahgtna-omnivoice-v2, tag: lahgtna }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu && pip install -q omnivoice==0.2.1
+      - run: python lab/omni.py ${{ matrix.repo }} ${{ matrix.tag }}
+      - run: sudo apt-get install -yq ffmpeg >/dev/null && for f in out/*.wav; do ffmpeg -loglevel error -y -i "$f" -b:a 96k "${f%.wav}.mp3"; done; ls out
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'samples-${{ matrix.tag }}', path: out/ }
+  habibi-audar:
+    needs: omni
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [habibi, audar]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/download-artifact@v4
+        with: { name: samples-omni, path: ref }
+      - run: pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: habibi
+        if: matrix.engine == 'habibi'
+        run: |
+          pip install -q habibi-tts torchcodec==0.7.0; sudo apt-get install -yq ffmpeg >/dev/null; mkdir -p out
+          for v in girl young; do python - <<P
+          import json,subprocess,time
+          L=json.load(open('lab/lines.json',encoding='utf-8'))
+          for i,t in enumerate(L):
+              s=time.time()
+              subprocess.run(['habibi-tts_infer-cli','--dialect','LEV','--ref_audio','ref/omni-$v-2.wav','--ref_text',L[1],'--gen_text',t,'-o','out','-w',f'habibi-$v-{i+1}.wav'])
+              print('habibi $v',i+1,round(time.time()-s),'s',flush=True)
+          P
+          done
+      - name: audar
+        if: matrix.engine == 'audar'
+        run: |
+          pip install -q llama-cpp-python neucodec soundfile librosa huggingface_hub
+          git clone -q --depth 1 https://github.com/AudarAI/Audar-TTS-V1 ../audar; mkdir -p out
+          for tier in flash turbo; do for v in girl young; do TIER=$tier V=$v python - <<'P'
+          import json,subprocess,time,os
+          L=json.load(open('lab/lines.json',encoding='utf-8')); tier=os.environ['TIER']; v=os.environ['V']
+          for i,t in enumerate(L):
+              s=time.time()
+              subprocess.run(['python','../audar/examples/synthesize_gguf.py',t,'--ref',f'ref/omni-{v}-2.wav','--ref-text',L[1],'--tier',tier,'--out',f'out/audar-{tier}-{v}-{i+1}.wav'])
+              print('audar',tier,v,i+1,round(time.time()-s),'s',flush=True)
+          P
+          done; done
+      - run: sudo apt-get install -yq ffmpeg >/dev/null; for f in out/*.wav; do ffmpeg -loglevel error -y -i "$f" -b:a 96k "${f%.wav}.mp3"; done; ls out
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'samples-${{ matrix.engine }}', path: out/ }
