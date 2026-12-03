@@ -69,6 +69,7 @@ internal sealed class ResearchHost : IDisposable
         _pages = new PageFetcher(PageFetcher.CreateHandler(PageFetcher.SystemResolve, test), PageFetcher.SystemResolve, test);
         if (test is not null) MindLog.Write($"jobs: test hosts {test.Count}");   // a count only, never a name
         _settings = settings;
+        _testMode = testMode;
         _send = send;
         _runtime = runtime;
         _registry = registry;
@@ -132,6 +133,21 @@ internal sealed class ResearchHost : IDisposable
         EnsureRelay();
         await WakeAsync(_quit.Token);
     }
+
+    /// <summary>0.30: a line of hers to him out there; its code goes back (and to the log), never the line.</summary>
+    public void ReachOut(string text) => _ = Task.Run(async () =>
+    {
+        _used();
+        await _sending.WaitAsync(_quit.Token);   // one at a time, in their order
+        string code = "off";
+        try { if (_settings().ReachOn()) code = await HermesSend.RunAsync(GatewayProcess.Find(_testMode), text, _quit.Token); }
+        finally { _sending.Release(); }
+        MindLog.Write($"reach: sent {code}");
+        _send(new MindMsg { T = "reach-status", Data = code });
+    });
+
+    private readonly SemaphoreSlim _sending = new(1, 1);
+    private readonly bool _testMode;
 
     /// <summary>Who she talks to and in which language (from «hello»), for her line above the card.</summary>
     public Func<(MindAddress Who, bool English)> Voice { get; init; } = () => (new MindAddress(Gender.Unknown, null), false);

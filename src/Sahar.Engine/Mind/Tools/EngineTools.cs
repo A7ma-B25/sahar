@@ -420,6 +420,7 @@ internal sealed class EngineTools
         _m.Director.Post(EventKind.Reminder, TimeSpan.FromSeconds(60));
         _m.Speech.Say("⏰ " + r.Text);
         _m.SpeakOwn(r.Text);   // 0.23: her reminder aloud when nothing says quiet
+        if (!r.Self) _m.ReachHim("reminder", "⏰ " + r.Text);   // 0.30: he is not here
     }
 
     // ---- settings.set: the settings app's own path (SettingsPatch → settings.json → settings-reload) ----

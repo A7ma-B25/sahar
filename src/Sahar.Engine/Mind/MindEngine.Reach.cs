@@ -2,6 +2,9 @@ using Sahar.Core.Mind.Autonomy;
 using Sahar.Core.Mind.Log;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Reach;
+using Sahar.Core.Protocol;
+using Sahar.Core.Settings;
+using Sahar.Core.Text;
 using Sahar.Engine.Diagnostics;
 
 namespace Sahar.Engine.Mind;
@@ -14,8 +17,50 @@ internal sealed partial class MindEngine
 {
     private string? _outsideTurn;
 
+    private readonly ReachOut _reach = new();
+    private Windows.System.DispatcherQueueTimer? _reachTimer;
+    private string _reachStatus = "-";   // the last line to him: a code and when
+
+    partial void AttachReach()
+    {
+        Pipe.Register("reach-op", r =>
+        {
+            if (Arg(r, "op") != "test") return new PipeReply(false, "bad reach op");
+            if (!Settings().ReachOn()) return new PipeReply(true, "ok=false");
+            _reachStatus = "sending";
+            bool sent = Send(new MindMsg { T = "reach", Text = ReachOut.TestLine });   // his own press: not counted
+            Log.Write($"mind: reach test{(sent ? "" : ", no mind")}");
+            return new PipeReply(sent, sent ? "ok=true" : "no mind");
+        });
+        Pipe.Register("reach-status", _ => new PipeReply(true, $"on={Settings().ReachOn().ToString().ToLowerInvariant()} last={_reachStatus} mind={MindUp.ToString().ToLowerInvariant()}"));
+        // His line can only reach a running Mind: with «بتوصلني من برا» on it is started, and started again if it went.
+        _reachTimer = Ui.CreateTimer();
+        _reachTimer.Interval = TimeSpan.FromSeconds(TestMode ? 5 : 60);
+        _reachTimer.Tick += (_, _) => Safe(() =>
+        {
+            if (Settings() is { MindEnabled: true } s && s.ReachOn() && !MindUp && Send(new MindMsg { T = "job-op", Op = "resume" })) Log.Write("mind: started for the outside door");
+        });
+        _reachTimer.Start();
+    }
+
+    /// <summary>A line of hers to him, when he is not at the laptop (she already said it here too). Logged: what kind, never the line.</summary>
+    internal bool ReachHim(string kind, string text)
+    {
+        var now = DateTimeOffset.Now;
+        if (!_reach.May(Settings().ReachOn(), Idle.Away || SessionLocked(), QuietHours(), now)) return false;
+        if (!Send(new MindMsg { T = "reach", Text = Address.For(Address.You, ChatWords(text)) })) return false;
+        _reach.Sent(now);
+        Log.Write($"mind: reach {kind}");
+        return true;
+    }
+
     private void OnReach(MindMsg m)
     {
+        if (m.T == "reach-status")
+        {
+            _reachStatus = (m.Data ?? "-") + "@" + DateTimeOffset.Now.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return;
+        }
         if (m.T != "outside" || m.Id is not { } id) return;
         if (m.Op == "gone")
         {

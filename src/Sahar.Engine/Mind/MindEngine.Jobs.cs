@@ -203,6 +203,7 @@ internal sealed partial class MindEngine
         if (r.Line is { } line) JobSay(line, chat: !r.Card);   // a raw card already carries «فشلت لأنو…» as its head
         if (r.Face is { } face) ResearchFace(face, end: true);
         if (r.Speak) { _doneUnsaid = DateTimeOffset.Now; SayDone(); }
+        if (r.Speak && j.State == "ready" && !resend) ReachHim("research", Sahar.Core.Mind.Reach.ReachOut.ResearchLine(j.Confirmed));   // 0.30: he is not here
         JobTimer();
     }
 
