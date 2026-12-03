@@ -28,7 +28,9 @@ MASCULINE = ["منيح", "شايف", "تعبان", "فرحان", "مبسوط", "
 _ADVERB = "(?:كتير|هلق|والله|بس|دايما|الحمدلله|اليوم)"
 _FORM = "(?:" + "|".join(MASCULINE) + ")"
 _WORD = r"[^\s.!؟?،,؛:]+"
-_SELF = re.compile(r"(?<!\w)[وفلب]?(?:انا|اني)\s+(?:" + _WORD + r"\s+){0,2}و?" + _FORM + r"(?!\w)")
+# «أنا حالي منيح»: the form agrees with her «حالي», a masculine noun, not with her.
+_HERS = r"(?:حالي|وضعي|مزاجي|يومي|نهاري)"
+_SELF = re.compile(r"(?<!\w)[وفلب]?(?:انا|اني)\s+(?:(?!" + _HERS + r"\s)" + _WORD + r"\s+){0,2}و?" + _FORM + r"(?!\w)")
 # a sentence-initial form counts only as the whole reply or with a self-answer continuation («منيح، وإنت؟»)
 _OPENING = re.compile(r"(?:^|[.!؟?،,؛:\n])[^\w.!؟?،,؛:]*" + _FORM + r"(?=[^\w؟?]*$|[،,.!…:]?\s*(?:و?انت|الحمدلله|كتير|والله)(?!\w))")
 
