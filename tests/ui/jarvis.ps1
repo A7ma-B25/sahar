@@ -124,6 +124,7 @@ function Stage-Jarvis {
     $env:SAHAR_MIND_HOME = $jvHome
     $env:SAHAR_MIND_SCRIPT = $script_
     $env:SAHAR_TEST_RESOLVE = $jvHost
+    $env:SAHAR_HERMES_EXE = Join-Path $jvHome 'hermes-start.cmd'   # 0.28: absent until the «she starts it herself» step writes it
     try {
         Step 'jarvis: a certificate for the page''s name, trusted for this run; the fake Hermes is up on 127.0.0.1:8642' {
             $rsa = [Security.Cryptography.RSA]::Create(2048)
@@ -406,8 +407,8 @@ function Stage-Jarvis {
             $script:jvFake.Kill(); $script:jvFake.WaitForExit(5000) | Out-Null
             Jv-ChatOpen
             $id = Jv-Ask
-            Wait-Until { Start-Sleep -Milliseconds 300; $j = Jv-Job $id; $j.state -eq 'queued' -and $j.error -eq 'down' } 30000 "not queued as down: $((Jv-Job $id) | ConvertTo-Json -Compress)"
-            Wait-Until { (Jv-HerCount 'هيرمز مو شغّال هلق') -eq 1 } 10000 'no «هيرمز مو شغّال هلق» line'
+            Wait-Until { Start-Sleep -Milliseconds 300; $j = Jv-Job $id; $j.state -eq 'queued' -and $j.error -eq 'no-hermes' } 30000 "not queued as no-hermes: $((Jv-Job $id) | ConvertTo-Json -Compress)"
+            Wait-Until { (Jv-HerCount 'ما لقيت برنامج هيرمز') -eq 1 } 10000 'no «ما لقيت برنامج هيرمز» line'
             $engineLines = Jv-Count (Jv-Log) "mind: job $id "
             $mindLines = Jv-Count (Jv-MindLog) "job: $id "
             $mind = (Jv-Mind)[0].Id
@@ -416,7 +417,7 @@ function Stage-Jarvis {
             if ((Jv-Mind).Count -eq 0 -or (Jv-Mind)[0].Id -ne $mind) { throw 'her Mind went away while the job waited (the quiet would prove nothing)' }
             if ((Jv-Count (Jv-Log) "mind: job $id ") -ne $engineLines) { throw 'the engine heard about the waiting job again' }
             if ((Jv-Count (Jv-MindLog) "job: $id ") -ne $mindLines) { throw 'her Mind wrote the waiting job again' }
-            if ((Jv-HerCount 'هيرمز مو شغّال هلق') -ne 1) { throw 'told more than once' }
+            if ((Jv-HerCount 'ما لقيت برنامج هيرمز') -ne 1) { throw 'told more than once' }
             Start-SettingsApp | Out-Null
             SNav 'jobs'
             Wait-Until { (Js "!!document.getElementById('jb-stop-$id')") -eq 'true' } 10000 '«شغلي» has no «وقّف» for the waiting job'
@@ -425,8 +426,19 @@ function Stage-Jarvis {
             Jv-WaitState $id 'stopped' 10000 '«وقّف» did not stop it'
             Wait-Until { (SText "#jb-state-$id") -eq 'وقّفتها' } 15000 "«شغلي» does not show it stopped: $(SText "#jb-state-$id")"
             Stop-SettingsApp
+        }
+        Step 'jarvis 0.28 Task 0b: Hermes down and its program there — she starts it herself, hidden, and the research runs' {
+            $py = (Get-Command python).Source
+            $args_ = "-I `"$PSScriptRoot\fake_hermes.py`" --port 8642 --key $($script:jvKey) --page-port $($script:jvPagePort) --page-host $($script:jvHost) --cert `"$($script:jvCertPem)`" --keyfile `"$($script:jvKeyPem)`""
+            Set-Content -Path $env:SAHAR_HERMES_EXE -Encoding ascii -Value "@`"$py`" $args_"
+            Jv-ChatOpen
+            $id = Jv-Ask
+            Jv-WaitState $id 'ready' 90000 'she did not start Hermes and finish the research'
+            if (-not ((Jv-MindLog) -match 'jobs: hermes started')) { throw 'her Mind does not say it started Hermes' }
+            Remove-Item $env:SAHAR_HERMES_EXE
+            Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -match 'fake_hermes' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
             $script:jvFake = Jv-StartFake
-            Wait-Until { try { (Jv-Stats).scenario -eq 'ok' } catch { $false } } 15000 'fake_hermes.py did not start again'
+            Wait-Until { try { (Jv-Stats).scenario -eq 'ok' } catch { $false } } 40000 'fake_hermes.py did not start again'
         }
         Step 'jarvis §11: her mind asleep — «شغلي» says so plainly (never «no jobs»), and opening it does not wake her' {
             if (Test-Path (Join-Path $jvHome 'jobs\pending')) { throw 'the pending marker stayed with every job finished' }
@@ -505,7 +517,7 @@ function Stage-Jarvis {
         }
         Copy-Item (Join-Path $jvHome 'mind.log') (Join-Path $Out 'mind-jarvis.log') -ErrorAction SilentlyContinue
         Jv-Reports | Where-Object { $reportsBefore -notcontains $_.FullName } | Remove-Item -ErrorAction SilentlyContinue   # this run's own files
-        Remove-Item Env:SAHAR_MIND_HOME, Env:SAHAR_MIND_SCRIPT, Env:SAHAR_TEST_RESOLVE, Env:FAKE_HERMES -ErrorAction SilentlyContinue
+        Remove-Item Env:SAHAR_MIND_HOME, Env:SAHAR_MIND_SCRIPT, Env:SAHAR_TEST_RESOLVE, Env:SAHAR_HERMES_EXE, Env:FAKE_HERMES -ErrorAction SilentlyContinue
         if ($kept) { Set-Content -Path $script:SettingsFile -Value $kept -Encoding UTF8 } else { Remove-Item $script:SettingsFile -ErrorAction SilentlyContinue }
         Remove-Item -Recurse -Force $jvHome -ErrorAction SilentlyContinue
     }

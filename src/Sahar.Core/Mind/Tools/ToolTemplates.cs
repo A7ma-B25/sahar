@@ -117,6 +117,14 @@ public static class ToolTemplates
     public const string ResearchOff = "هيرمز موقّف من الإعدادات، فما بعتت البحث.";
     /// <summary>Spec §5.1 / §13: Hermes does not answer; the job waits in the queue.</summary>
     public const string ResearchDown = "هيرمز مو شغّال هلق، حطّيت البحث بالدور وببلش أول ما يرجع.";
+    /// <summary>0.28 Task 0b: why a research waits, each said once, with where he fixes it.</summary>
+    public const string ResearchNoHermes = "ما لقيت برنامج هيرمز على جهازك، فالبحث ناطر. لما تنزّله ببلّش لحالي؛ ومفاتيحه بصفحة «هيرمز» بالإعدادات.";
+    public const string ResearchNotStarted = "جرّبت شغّل هيرمز وما اشتغل، فالبحث ناطر. شوف حالته بصفحة «هيرمز» بالإعدادات، وأنا بجرّب كمان مرة بعد شوي.";
+    public const string ResearchSlowNet = "النت بطيء كتير هلق، وما بدي ضيّع حصتك عالفاضي. البحث ناطر، وببلّش فيه أول ما يتحسّن.";
+    /// <summary>The pages that did not answer were asked again and some answered now (<paramref name="confirmed"/>: options newly verified).</summary>
+    public static string ResearchRechecked(int confirmed) => confirmed > 0
+        ? $"رجعت فحصت الصفحات يلي ما كانت عم تفتح، وتأكدت من {Num(confirmed)} كمان. حدّثت البطاقة ✔"
+        : "رجعت فحصت الصفحات يلي ما كانت عم تفتح، وحدّثت البطاقة.";
     public const string ResearchStopped = "وقّفت البحث.";
     /// <summary>«احفظ التقرير»: the folder only, never the file's name.</summary>
     public const string ResearchSaved = "حفظت التقرير بمجلد «بحث» بالمستندات 📄";
@@ -143,7 +151,9 @@ public static class ToolTemplates
     {
         "loop" or "velocity" => "علقت بحلقة",
         "quota" or "quota-short" => "خلصت حصة اليوم",
-        "down" => "هيرمز مو شغّال",
+        "down" or "not-started" => "هيرمز مو شغّال",
+        "no-hermes" => "ما لقيت هيرمز على جهازك",
+        "slow-net" => "النت بطيء كتير",
         "key-bad" => "مفتاح هيرمز مو مزبوط",
         "missing-profile" => "ملف البحث مو موجود عند هيرمز",
         "tools-extra" or "tools-empty" => "أدوات ملف البحث مو مزبوطة",

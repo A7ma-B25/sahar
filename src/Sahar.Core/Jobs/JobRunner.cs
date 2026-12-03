@@ -62,6 +62,15 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     /// right after the run settled (before the pages are checked) or when the flow ends any other way. The caller unloads its
     /// research-only runtime (her own brain is left alone).</summary>
     public Func<Task>? ReleaseBigModel { get; init; }
+    /// <summary>0.28 Task 0b: Hermes is down — she starts it (<see cref="HermesGateway"/>). "ok" = it is up now; else the code the
+    /// job waits with (<c>no-hermes</c>, <c>not-started</c>, <c>down</c>). Null = nobody starts it here.</summary>
+    public Func<CancellationToken, Task<string>>? Wake { get; init; }
+    /// <summary>0.28 Task 0b: the network can carry a research now (asked before any quota is spent). Null = not asked.</summary>
+    public Func<CancellationToken, Task<bool>>? NetworkOk { get; init; }
+
+    /// <summary>Codes a queued job waits with: tried again quietly (nothing written, nothing sent) until the reason is gone.</summary>
+    public static bool Waits(string? code) => code is "down" or "no-hermes" or "not-started" or SlowNet;
+    public const string SlowNet = "slow-net";
 
     private readonly SemaphoreSlim _one = new(1, 1);
     private readonly object _gate = new();
@@ -208,12 +217,12 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                     case JobState.Queued:
                         if (Asked(jobId) == Kind.Stop) return await ParkAsync(job, JobState.Stopped, null);
                         if (Killed(strict: true)) return job;   // the switch is off: nothing new starts
-                        if (job.Error == "down" && !await HermesUpAsync(ct)) return job;   // still down: nothing written, nothing sent
+                        if (Waits(job.Error) && !await ReadyAgainAsync(job.Error!, ct)) return job;   // still so: nothing written, nothing sent
                         job = await MoveAsync(job, JobState.Running, j => j with { Error = null });
                         break;
                     case JobState.Running:
                         job = await AttemptAsync(job, ct);
-                        if (job.State == JobState.Running || job.State == JobState.Queued && job.Error is "down" or "killed") return job;
+                        if (job.State == JobState.Running || job.State == JobState.Queued && (Waits(job.Error) || job.Error == "killed")) return job;
                         break;
                     case JobState.Verifying:
                         return await VerifyAsync(job, ct);
@@ -237,10 +246,27 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         }
     }
 
-    private async Task<bool> HermesUpAsync(CancellationToken ct)
+    private async Task<bool> ReadyAgainAsync(string code, CancellationToken ct)
     {
-        try { return await Call(hermes(JobBrain.Online).HealthAsync, ct) == "ok"; }
-        catch (HermesException) { return false; }
+        if (code == SlowNet) return await NetOkAsync(ct);
+        string health;
+        try { health = await Call(hermes(JobBrain.Online).HealthAsync, ct); }
+        catch (HermesException) { health = "down"; }
+        return health == "ok" || await WakeAsync(ct) == "ok";
+    }
+
+    private async Task<string> WakeAsync(CancellationToken ct)
+    {
+        if (Wake is null) return "down";
+        try { return await Wake(ct); }
+        catch (Exception) when (!ct.IsCancellationRequested) { return "down"; }
+    }
+
+    private async Task<bool> NetOkAsync(CancellationToken ct)
+    {
+        if (NetworkOk is null) return true;
+        try { return await NetworkOk(ct); }
+        catch (Exception) when (!ct.IsCancellationRequested) { return false; }
     }
 
     /// <summary>The switch and his stop, checked again at each step before a run exists (1 s can pass between them). Null = go on;
@@ -270,8 +296,12 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             // down keeps the job queued (any attempt it holds stays held: the same key on resume)
             if (await Call(h.HealthAsync, ct) is not "ok" and var health)
             {
-                Checks.Set(b, health);
-                return health == "down" ? await MoveAsync(job, JobState.Queued, j => j with { Error = "down" }) : await FailAsync(job, health);
+                var woken = health == "down" ? await WakeAsync(ct) : health;
+                if (woken != "ok")
+                {
+                    Checks.Set(b, health);
+                    return health == "down" ? await MoveAsync(job, JobState.Queued, j => j with { Error = woken }) : await FailAsync(job, health);
+                }
             }
             if (!await Call(h.RunsSupportedAsync, ct)) { Checks.Set(b, "no-runs"); return await FailAsync(job, "no-runs"); }
             if (ToolsetInvariant.Problem(await Call(h.ToolsAsync, ct)) is { } problem) { Checks.Set(b, "tools-" + problem); return await FailAsync(job, "tools-" + problem); }
@@ -281,6 +311,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         catch (HermesException e) when (e.Code == "down") { Checks.Set(b, "down"); return await MoveAsync(job, JobState.Queued, j => j with { Error = "down" }); }
         catch (HermesException e) { Checks.Set(b, e.Code); return await FailAsync(job, e.Code); }
 
+        // a job that already holds an attempt goes on with its key; only a fresh one waits for a better line
+        if (job.Reserved == 0 && !await NetOkAsync(ct)) return await MoveAsync(job, JobState.Queued, j => j with { Error = SlowNet });
         if (await GateAsync(job) is { } beforeLoad) return beforeLoad;
         // the 0.18 guard passed (chooser) but the load failed: «بكرا» like §7 case 3, with its own code so she can say why
         if (b == JobBrain.Local && !await LoadBigAsync(ct)) return await ParkAsync(job, JobState.PausedQuota, "local-failed");
@@ -414,7 +446,57 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         // final fix wave I4: the per-source outcome counts, so the laptop trial can tell blocked pages from wrong quotes (numbers only)
         var all = checks.SelectMany(c => c).ToList();
         Log?.Invoke($"job: {job.Id} sources verified={all.Count(c => c == SourceCheck.Verified)} not-found={all.Count(c => c == SourceCheck.NotFound)} unreachable={all.Count(c => c == SourceCheck.Unreachable)}");
-        return await MoveAsync(job, JobState.Ready, j => j with { Verified = verified });
+        return await MoveAsync(job, JobState.Ready, j => j with { Verified = verified, CheckedAt = now() });
+    }
+
+    // ---- 0.28 Task 0b: pages that did not answer are asked again by herself (no new request) ----
+
+    public const int MaxRechecks = 2;
+    public static readonly TimeSpan RecheckAfter = TimeSpan.FromMinutes(15), RecheckUntil = TimeSpan.FromHours(6);
+
+    private bool MayRecheck(Job j) => j is { State: JobState.Ready, Verified: { } v, CheckedAt: { } at, Rechecks: < MaxRechecks }
+        && now() - at < RecheckUntil && v.Options.Any(o => o.Checks.Contains(SourceCheck.Unreachable));
+
+    /// <summary>A ready job still has pages to ask again (her Mind stays up for it).</summary>
+    public bool RecheckWaits() => ledger.All().Any(MayRecheck);
+
+    /// <summary>The pages of ready jobs that did not answer, asked again (twice at most, a quarter of an hour apart). Returns the
+    /// jobs whose result changed. A source that answered before is never asked again and never changes.</summary>
+    public async Task<IReadOnlyList<Job>> RecheckAsync(CancellationToken ct)
+    {
+        var changedJobs = new List<Job>();
+        foreach (var j in ledger.All().Where(j => MayRecheck(j) && now() - j.CheckedAt >= RecheckAfter).ToList())
+        {
+            var v = j.Verified!;
+            var pages = new Dictionary<string, string?>(StringComparer.Ordinal);
+            bool news = false;
+            var options = new List<VerifiedOption>(v.Options.Count);
+            foreach (var o in v.Options)
+            {
+                var checks = o.Checks.ToArray();
+                for (var i = 0; i < checks.Length && i < o.Option.Sources.Count; i++)
+                {
+                    if (checks[i] != SourceCheck.Unreachable) continue;
+                    var s = o.Option.Sources[i];
+                    if (!pages.TryGetValue(s.Url, out var text))
+                    {
+                        if (pages.Count >= MaxPages) continue;
+                        pages[s.Url] = text = await PageAsync(s.Url, ct);
+                    }
+                    checks[i] = QuoteCheck.Check(s.Quote, text);
+                    news |= checks[i] != SourceCheck.Unreachable;
+                }
+                options.Add(o with { Checks = checks, Confirmed = checks.Contains(SourceCheck.Verified) });
+            }
+            try
+            {
+                if (ledger.Reverified(j.Id, v with { Options = options }, now()) is not { } kept) continue;
+                Log?.Invoke($"job: {j.Id} pages asked again {kept.Rechecks}/{MaxRechecks}{(news ? ", changed" : "")}");
+                if (news) changedJobs.Add(kept);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log?.Invoke($"job: {j.Id} recheck not written ({e.GetType().Name})"); }
+        }
+        return changedJobs;
     }
 
     private async Task<string?> PageAsync(string url, CancellationToken ct)

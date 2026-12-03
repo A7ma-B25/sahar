@@ -25,11 +25,12 @@ public sealed record JobProposal(string Intent, string Source, string Touches, s
 /// <see cref="Shown"/> (Task 18 fix round 2): the engine put the result card in his chat (its «shown» op); a Ready result is
 /// re-sent after a restart only while this is false. <see cref="FinishRunId"/> (final fix wave M4): the «اكتب يلي عندك» run of the
 /// current attempt, written before it is watched, so a restart asks that run again instead of starting a whole new attempt.
+/// <see cref="Rechecks"/>/<see cref="CheckedAt"/> (0.28): how often its unreachable pages were asked again, and when they last were.
 /// </summary>
 public sealed record Job(string Id, string Type, string Goal, int Minutes, int Attempt, JobState State, JobBrain? Brain,
     string? RunId, string? SessionId, int Reserved, int Used, int Steps, DateTimeOffset Created, DateTimeOffset? Started,
     string? Error, JobProposal Proposal, ResearchReport? Report, VerifiedReport? Verified, string? Choice, string? Raw = null, int QuotaRetries = 0,
-    bool Shown = false, string? FinishRunId = null)
+    bool Shown = false, string? FinishRunId = null, int Rechecks = 0, DateTimeOffset? CheckedAt = null)
 {
     /// <summary>Sent as the <c>Idempotency-Key</c> header (lesson 15-16): a new attempt is a new key.</summary>
     public string IdempotencyKey => $"sahar-{Id}-{Attempt}";

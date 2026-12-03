@@ -27,6 +27,8 @@ public sealed class JobRunnerTests : IDisposable
         ["https://a.example/page"] = "Review: the battery lasts for twelve hours easily, even under load.",
         ["https://b.example/page"] = "Something else entirely.",
     };
+    private Func<string>? _wake;          // null = she cannot start Hermes (the runner is told "down")
+    private bool _slowNet;
     private Func<CancellationToken, Task>? _gate;   // holds every page until it lets go
     private bool _killed, _bigReady, _switchUnreadable;
     private int _missesLeft;   // the next n switch reads fail (then it reads fine again)
@@ -59,6 +61,8 @@ public sealed class JobRunnerTests : IDisposable
         {
             Delay = (_, ct) => Task.Delay(1, ct),
             Log = l => { lock (_log) _log.Add(l); },
+            Wake = _ => Task.FromResult(_wake?.Invoke() ?? "down"),
+            NetworkOk = _ => Task.FromResult(!_slowNet),
             ReleaseBigModel = () => { lock (_changes) _releasedAt.Add(_changes[^1].State); return Task.CompletedTask; },
         };
     }
@@ -120,6 +124,118 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal("tools-extra", job.Error);
         Assert.Empty(_online.Starts);
         Assert.Equal(25, _budget.Left);                  // nothing reserved
+    }
+
+    // ---- 0.28 Task 0b: research without hands ----
+
+    [Fact]
+    public async Task HermesDown_SheStartsIt_AndTheJobRuns()
+    {
+        _online.Health = "down";
+        _online.Outputs.Add(GoodReport);
+        int wakes = 0;
+        _wake = () => { wakes++; _online.Health = "ok"; return "ok"; };
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal(1, wakes);
+        Assert.DoesNotContain(_changes, c => c.Error == "down");   // he never hears it was down
+    }
+
+    [Fact]
+    public async Task HermesUp_IsNeverStartedAgain()
+    {
+        _wake = () => throw new InvalidOperationException("started for nothing");
+        _online.Outputs.Add(GoodReport);
+        Assert.Equal(JobState.Ready, (await RunNew()).State);
+    }
+
+    [Theory]
+    [InlineData("no-hermes")] [InlineData("not-started")]
+    public async Task HermesCannotStart_WaitsWithItsOwnCode_ThenQuiet(string code)
+    {
+        _online.Health = "down";
+        _wake = () => code;
+        var job = await RunNew();
+        Assert.Equal(JobState.Queued, job.State);
+        Assert.Equal(code, job.Error);
+        Assert.Empty(_online.Starts);
+        Assert.Equal(25, _budget.Left);
+        int before = _changes.Count;
+        await _runner.ResumeAsync(CancellationToken.None);          // still down: nothing written, nothing sent
+        Assert.Equal(before, _changes.Count);
+        _online.Health = "ok";                                        // he fixed it
+        _online.Outputs.Add(GoodReport);
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal(JobState.Ready, _ledger.Get(job.Id)!.State);
+    }
+
+    [Fact]
+    public async Task SlowNetwork_WaitsBeforeAnyQuota_ThenGoesOn()
+    {
+        _slowNet = true;
+        var job = await RunNew();
+        Assert.Equal(JobState.Queued, job.State);
+        Assert.Equal("slow-net", job.Error);
+        Assert.Empty(_online.Starts);
+        Assert.Equal(25, _budget.Left);
+        int before = _changes.Count;
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal(before, _changes.Count);
+        _slowNet = false;
+        _online.Outputs.Add(GoodReport);
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal(JobState.Ready, _ledger.Get(job.Id)!.State);
+    }
+
+    [Fact]
+    public async Task UnreachablePages_CheckedAgain_TwiceQuarterHourApart_NoNewRequest()
+    {
+        _pages.Remove("https://a.example/page");
+        _online.Outputs.Add(GoodReport);
+        var job = await RunNew();
+        Assert.Equal([SourceCheck.Unreachable], job.Verified!.Options[0].Checks);
+        int starts = _online.Starts.Count, used = _budget.Left;
+
+        Assert.Empty(await _runner.RecheckAsync(CancellationToken.None));            // too early
+        Assert.Equal(0, _ledger.Get(job.Id)!.Rechecks);
+        _now += TimeSpan.FromMinutes(15);
+        Assert.Empty(await _runner.RecheckAsync(CancellationToken.None));            // still gone: one try used, nothing new to show
+        Assert.Equal(1, _ledger.Get(job.Id)!.Rechecks);
+        _pages["https://a.example/page"] = "the battery lasts for twelve hours easily";
+        _now += TimeSpan.FromMinutes(15);
+        var again = Assert.Single(await _runner.RecheckAsync(CancellationToken.None));
+        Assert.True(again.Verified!.Options[0].Confirmed);
+        Assert.Equal([SourceCheck.NotFound], again.Verified.Options[1].Checks);       // the others stay as they were
+        Assert.Equal(starts, _online.Starts.Count);
+        Assert.Equal(used, _budget.Left);
+        Assert.Equal(JobState.Ready, again.State);
+    }
+
+    [Fact]
+    public async Task UnreachablePages_NeverAThirdTime_AndNeverWhenAllAnswered()
+    {
+        _online.Outputs.Add(GoodReport);
+        var fine = await RunNew();
+        _pages.Remove("https://a.example/page");
+        _online.Outputs.Add(GoodReport);
+        var job = await RunNew();
+        for (int i = 0; i < 4; i++) { _now += TimeSpan.FromMinutes(16); await _runner.RecheckAsync(CancellationToken.None); }
+        Assert.Equal(2, _ledger.Get(job.Id)!.Rechecks);
+        Assert.Equal(0, _ledger.Get(fine.Id)!.Rechecks);
+        Assert.False(_runner.RecheckWaits());
+    }
+
+    [Fact]
+    public async Task Recheck_OldJobsFromBefore028_AreLeftAlone()
+    {
+        _pages.Remove("https://a.example/page");
+        _online.Outputs.Add(GoodReport);
+        var job = await RunNew();
+        _now += TimeSpan.FromHours(7);                                               // asked long ago: the card is old news
+        Assert.Empty(await _runner.RecheckAsync(CancellationToken.None));
+        Assert.Equal(0, _ledger.Get(job.Id)!.Rechecks);
     }
 
     [Fact]

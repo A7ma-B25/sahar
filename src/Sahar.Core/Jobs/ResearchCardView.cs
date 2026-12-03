@@ -54,6 +54,10 @@ public static class ResearchCardView
     public const string Saved = "حفظته", Chosen = "اخترته", Why = "نصيحتي", Pros = "مزايا", Cons = "عيوب", Sources = "المصادر", Gaps = "شو ناقص",
         Label = "بحث هيرمز";
 
+    /// <summary>0.28: options confirmed now that were not on the card he has (the pages were asked again).</summary>
+    public static int NewlyConfirmed(VerifiedReport before, VerifiedReport now) =>
+        now.Options.Where((o, i) => o.Confirmed && (i >= before.Options.Count || !before.Options[i].Confirmed)).Count();
+
     /// <summary>Every fixed word the card shows.</summary>
     public static IEnumerable<string> Labels => [Pick, Deeper, Save, Open, Saved, Chosen, Why, Pros, Cons, Sources, Gaps, Label,
         ToolTemplates.ResearchConfirmed, ToolTemplates.ResearchUnverified, ToolTemplates.ResearchQuotaShort, ToolTemplates.ResearchTomorrow,

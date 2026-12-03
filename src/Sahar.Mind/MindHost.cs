@@ -586,7 +586,7 @@ internal sealed class MindHost : ITurnIO
             var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, battery, s.MindUnloadMinutes);
             if (step == IdleStep.Unload && _eyes.KeepsLoaded(DateTimeOffset.UtcNow)) continue;   // 0.24: glances keep her brain up (a reload each costs more)
             if (step == IdleStep.Unload) { await Unload(); _lastUse = DateTimeOffset.UtcNow; }
-            else if (step == IdleStep.Exit && !_ear.On && !_eyes.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); }   // 0.23: her ear keeps her up; 0.24: her eyes too
+            else if (step == IdleStep.Exit && !_research.Waits && !_ear.On && !_eyes.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); }   // 0.23: her ear keeps her up; 0.24: her eyes too
         }
     }
 

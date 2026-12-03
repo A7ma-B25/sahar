@@ -29,7 +29,8 @@ public sealed class JobWatch
     private sealed class Seen1
     {
         public DateTimeOffset? Since;
-        public bool ToldLocal, ToldDown, ToldStart;
+        public bool ToldLocal, ToldStart;
+        public readonly HashSet<string> ToldWaits = new(StringComparer.Ordinal);
     }
 
     private readonly Dictionary<string, Seen1> _jobs = new(StringComparer.Ordinal);
@@ -70,7 +71,14 @@ public sealed class JobWatch
         string? line = null;
         bool live = j.State is "queued" or "running" or "verifying";
         if (live && j.Brain == "local" && !s.ToldLocal) { s.ToldLocal = true; line = ToolTemplates.ResearchLocal; }
-        else if (j.State == "queued" && j.Error == "down" && !s.ToldDown) { s.ToldDown = true; line = ToolTemplates.ResearchDown; }
+        else if (j.State == "queued" && j.Error is { } code && JobRunner.Waits(code) && s.ToldWaits.Add(code))
+            line = code switch
+            {
+                "no-hermes" => ToolTemplates.ResearchNoHermes,
+                "not-started" => ToolTemplates.ResearchNotStarted,
+                JobRunner.SlowNet => ToolTemplates.ResearchSlowNet,
+                _ => ToolTemplates.ResearchDown,
+            };
         if (j.State is "running" or "verifying") s.Since ??= now;
         else s.Since = null;
         if (!live) _jobs.Remove(j.Id);

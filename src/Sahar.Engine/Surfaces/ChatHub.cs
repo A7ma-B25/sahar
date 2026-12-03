@@ -295,6 +295,22 @@ internal sealed class ChatHub
     /// <summary>Ruling 3: the result card of this job is already in his chat.</summary>
     public bool HasResearch(string jobId) => Sahar.Core.Jobs.ResearchCardData.InChat(_store, jobId);
 
+    /// <summary>0.28: the pages of a result were asked again — its card in the thread is updated. The card as it was, or null when
+    /// it is not in his chat.</summary>
+    public Sahar.Core.Jobs.ResearchCardData? UpdateResearch(string jobId, Func<Sahar.Core.Jobs.ResearchCardData, Sahar.Core.Jobs.ResearchCardData> change)
+    {
+        if (Sahar.Core.Jobs.ResearchCardData.ConversationOf(_store, jobId) is not { } conv) return null;
+        var msgs = _store.Load(conv);
+        for (int i = msgs.Count - 1; i >= 0; i--)
+        {
+            if (msgs[i].Kind != ChatLine.Research || Sahar.Core.Jobs.JobWire.CardFrom(msgs[i].Data) is not { Ask: null } card || card.JobId != jobId) continue;
+            _store.ReplaceAt(conv, i, x => x with { Data = Sahar.Core.Jobs.JobWire.Card(change(card)) });
+            if (_open) Push();
+            return card;
+        }
+        return null;
+    }
+
     /// <summary>«افتح النتيجة» on the «شغلي» page: his chat opens on the conversation holding this job's result card; false when
     /// there is none (the page says so).</summary>
     public bool OpenResearch(string jobId)

@@ -168,6 +168,15 @@ internal sealed partial class MindEngine
     {
         _board.Seen(m);
         if (m.JobInfo is not { } j) return;
+        if (m.Op == "recheck")
+        {
+            // 0.28 Task 0b: the pages that did not answer were asked again — his card changes, one line in the chat, nothing aloud
+            if (JobWire.ResultFrom(m.Data) is not { } again) return;
+            var old = Chat?.UpdateResearch(j.Id, d => d with { Report = again });
+            Log.Write($"mind: job {j.Id} pages asked again, confirmed {j.Confirmed}/{j.Options}{(old is null ? ", no card" : "")}");
+            if (old?.Report is { } before) Chat?.JobLine(ToolTemplates.ResearchRechecked(ResearchCardView.NewlyConfirmed(before, again)));
+            return;
+        }
         bool resend = m.Op == "resend";   // fix round 2: a result never shown, sent again after a restart: quietly
         // ruling 3: the card he already has is not shown twice (and the Mind hears it is shown)
         if (j.State == "ready" && Chat?.HasResearch(j.Id) == true) { Log.Write($"mind: job {j.Id} result already shown"); ResultShown(j.Id); return; }

@@ -43,6 +43,10 @@ internal sealed class ResearchHost : IDisposable
     // Task 20 ruling 1: jobs\pending (the count only) while a job is unfinished — the engine wakes her at boot to resume it.
     private readonly JobsPending _pending = new(MindPaths.Jobs);
     private readonly JobRunner _runner;
+    private readonly HermesGateway _gateway;   // 0.28 Task 0b: she starts Hermes herself, and stops only what she started
+    private DateTimeOffset _busyAt;
+    private static readonly TimeSpan GatewayIdle = TimeSpan.FromMinutes(10);
+    private volatile bool _recheckWaits;
     // Final fix wave I2: the last fixed check per profile — the runner's (before a job) and «افحص هلق»'s, one result each.
     private readonly HermesChecks _checks = new();
     /// <summary>One profile's on-demand check gets this long (three calls); longer = down.</summary>
@@ -72,12 +76,49 @@ internal sealed class ResearchHost : IDisposable
         var box = MindParts.SecretBox(MindPaths.Jobs);
         _ledger = new JobLedger(box, () => DateTimeOffset.UtcNow);
         var budget = _budget = new JobBudget(box, () => DateTimeOffset.UtcNow, () => Math.Clamp(settings().HermesDailyBudget, 5, 50));
+        _gateway = new HermesGateway(() => GatewayProcess.Find(testMode), GatewayProcess.Start,
+            async ct => await Client(JobBrain.Online).HealthAsync(ct) == "ok", () => DateTimeOffset.UtcNow);
         _runner = new JobRunner(_ledger, budget, Client, _pages.TextAsync, () => KillSwitch.Killed(SettingsStore.DefaultPath), BigReady, LoadBigAsync, Changed, () => DateTimeOffset.UtcNow)
         {
             Log = MindLog.Write,
             ReleaseBigModel = ReleaseBigAsync,
             Checks = _checks,
+            Wake = WakeAsync,
+            NetworkOk = test is null ? NetworkOkAsync : null,   // the UI tests' names are not on the network
         };
+    }
+
+    private async Task<string> WakeAsync(CancellationToken ct)
+    {
+        _used();
+        var code = await _gateway.EnsureAsync(ct);
+        MindLog.Write($"jobs: hermes {(code != "ok" ? code : _gateway.Mine ? "started" : "up")}");
+        return code;
+    }
+
+    /// <summary>Small pages everybody can reach; a line that cannot bring two of the three in 10 s cannot carry a research.</summary>
+    private static readonly string[] NetProbes = ["https://www.wikipedia.org/", "https://example.com/", "https://www.bing.com/"];
+
+    private async Task<bool> NetworkOkAsync(CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(10));
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        async Task<bool> One(string u) { try { return await _pages.TextAsync(u, cts.Token) is not null; } catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; } }
+        int ok = (await Task.WhenAll(NetProbes.Select(One))).Count(x => x);
+        MindLog.Write($"jobs: network {ok}/{NetProbes.Length} in {sw.ElapsedMilliseconds}ms");
+        return ok >= 2;
+    }
+
+    /// <summary>Her Mind stays up: a ready job still has pages to ask again (0.28 Task 0b).</summary>
+    public bool Waits => _recheckWaits;
+
+    /// <summary>0.28: the pages that did not answer, asked again; a changed result updates his card quietly.</summary>
+    private async Task RecheckAsync()
+    {
+        foreach (var j in await _runner.RecheckAsync(_quit.Token))
+            _send(new MindMsg { T = "job-result", Op = "recheck", Id = j.Id, JobInfo = JobInfo.From(j), Data = JobWire.Result(j.Verified!) });
+        _recheckWaits = _runner.RecheckWaits();
     }
 
     /// <summary>Who she talks to and in which language (from «hello»), for her line above the card.</summary>
@@ -498,7 +539,15 @@ internal sealed class ResearchHost : IDisposable
         {
             try { await Task.Delay(WaitingEvery, _quit.Token); }
             catch (OperationCanceledException) { return; }
-            if (Busy) continue;   // the running flow watches the switch itself (1 s)
+            if (Busy) { _busyAt = DateTimeOffset.UtcNow; continue; }   // the running flow watches the switch itself (1 s)
+            if (_gateway.Mine && (Killed() || DateTimeOffset.UtcNow - _busyAt > GatewayIdle))
+            {
+                _gateway.Stop();
+                MindLog.Write("jobs: hermes stopped (hers, idle)");
+            }
+            try { if (!Killed()) await RecheckAsync(); }
+            catch (OperationCanceledException) { return; }
+            catch (Exception e) { MindLog.Write($"jobs: recheck failed ({e.GetType().Name})"); }
             try
             {
                 var jobs = _ledger.All();
@@ -513,6 +562,7 @@ internal sealed class ResearchHost : IDisposable
 
     public void Dispose()
     {
+        _gateway.Dispose();   // only one she started; Hermes itself keeps what its run was doing
         _quit.Cancel();   // a running job stays Running in the ledger: the next start resumes it (spec §8)
         lock (_gate)
         {

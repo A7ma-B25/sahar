@@ -66,6 +66,18 @@ public sealed class JobLedger(ISecretBox box, Func<DateTimeOffset> now)
         }
     }
 
+    /// <summary>0.28: its unreachable pages were asked again — the new checks, counted. Null when it is no longer Ready.</summary>
+    public Job? Reverified(string id, VerifiedReport verified, DateTimeOffset at)
+    {
+        lock (_gate)
+        {
+            if (Load(id) is not { State: JobState.Ready } job) return null;
+            var next = job with { Verified = verified, Rechecks = job.Rechecks + 1, CheckedAt = at };
+            Save(next);
+            return next;
+        }
+    }
+
     public Job? Get(string id)
     {
         lock (_gate) return Load(id);

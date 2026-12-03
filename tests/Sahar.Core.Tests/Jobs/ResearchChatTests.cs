@@ -88,6 +88,11 @@ public sealed class ResearchChatTests
         yield return ToolTemplates.ResearchDone;
         yield return ToolTemplates.ResearchOff;
         yield return ToolTemplates.ResearchDown;
+        yield return ToolTemplates.ResearchNoHermes;
+        yield return ToolTemplates.ResearchNotStarted;
+        yield return ToolTemplates.ResearchSlowNet;
+        yield return ToolTemplates.ResearchRechecked(1);
+        yield return ToolTemplates.ResearchRechecked(3);
         yield return ToolTemplates.ResearchStopped;
         yield return ToolTemplates.ResearchSaved;
         yield return ToolTemplates.ResearchDecided("a1b2", "B");
@@ -262,6 +267,30 @@ public sealed class ResearchChatTests
         Assert.Equal(ToolTemplates.ResearchDown, w.Seen(Info("queued", brain: null, error: "down"), T0).Line);
         Assert.Null(w.Seen(Info("queued", brain: null, error: "down"), T0).Line);
         Assert.Null(w.Seen(Info("queued", brain: null), T0).Face);   // queued is not searching
+    }
+
+    [Fact]
+    public void Watch_EachWaitingReasonToldOnce()
+    {
+        var w = new JobWatch();
+        JobReaction See(string error) => w.Seen(Info("queued", brain: null, error: error), T0);
+        Assert.Equal(ToolTemplates.ResearchNoHermes, See("no-hermes").Line);
+        Assert.Null(See("no-hermes").Line);
+        Assert.Equal(ToolTemplates.ResearchNotStarted, See("not-started").Line);
+        Assert.Equal(ToolTemplates.ResearchSlowNet, See("slow-net").Line);
+        Assert.Null(See("slow-net").Line);
+        Assert.Contains("«هيرمز»", ToolTemplates.ResearchNotStarted);      // where he fixes it
+        Assert.All(new[] { "no-hermes", "not-started", "slow-net", "down" }, c => Assert.True(JobRunner.Waits(c)));
+        Assert.False(JobRunner.Waits("killed"));
+    }
+
+    [Fact]
+    public void Recheck_NewConfirmations_CountedAgainstTheOldCard()
+    {
+        static VerifiedReport R(params bool[] ok) => new([.. ok.Select((c, i) => new VerifiedOption(
+            new ReportOption("" + (char)('A' + i), "t", "s", [], [], []), [], c))], null, null, []);
+        Assert.Equal(2, ResearchCardView.NewlyConfirmed(R(false, true, false), R(true, true, true)));
+        Assert.Equal(0, ResearchCardView.NewlyConfirmed(R(true), R(true)));
     }
 
     [Fact]
