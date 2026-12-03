@@ -70,7 +70,7 @@ function Stage-Voice {
     $env:SAHAR_MIND_ONLINE_BASE = "http://127.0.0.1:$voPort"
     try {
         Step 'voice: the fakes are up (127.0.0.1 only), her ear files are pinned and in place' {
-            Wait-Until { try { Vo-Fake '/_stats' | Out-Null; $true } catch { $false } } 10000 'fake_tools.py did not start'
+            Wait-Until { try { Vo-Fake '/_stats' | Out-Null; $true } catch { $false } } 40000 'fake_tools.py did not start'
             if (-not (Test-Path (Join-Path (Split-Path $Exe) 'runtime\whisper\whisper-server.exe'))) { throw 'no runtime\whisper\whisper-server.exe beside the engine' }
             foreach ($f in 'ggml-small-q5_1.bin', 'ggml-silero-v6.2.0.bin') { if (-not (Test-Path (Join-Path $voHome "ear\$f"))) { throw "no ear\$f" } }
         }
