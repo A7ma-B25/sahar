@@ -113,6 +113,11 @@ public sealed record SaharSettings
     public Sahar.Core.Mind.Initiative.InitiativeLevel MindInitiative { get; set; } = Sahar.Core.Mind.Initiative.InitiativeLevel.Often;
     /// <summary>«اعملي شغلاتي الصغيرة لحالي»: class-A self actions.</summary>
     public bool MindSelfActions { get; set; } = true;
+    /// <summary>0.31 «استقلاليتي»: each kind of her own acts (<see cref="Sahar.Core.Mind.Autonomy.Trust"/>).</summary>
+    public Sahar.Core.Mind.Autonomy.TrustLevel MindTrustTime { get; set; }
+    public Sahar.Core.Mind.Autonomy.TrustLevel MindTrustMusic { get; set; }
+    public Sahar.Core.Mind.Autonomy.TrustLevel MindTrustPlay { get; set; }
+    public Sahar.Core.Mind.Autonomy.TrustLevel MindTrustNotes { get; set; }
     public Sahar.Core.Mind.Memory.MindVoice MindVoice { get; set; } = Sahar.Core.Mind.Memory.MindVoice.Complementary;
     public Sahar.Core.Mind.Runtime.Backend MindBackend { get; set; } = Sahar.Core.Mind.Runtime.Backend.Auto;
     public bool MindUseGpu { get; set; } = true;

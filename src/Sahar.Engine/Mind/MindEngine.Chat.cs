@@ -807,7 +807,7 @@ internal sealed partial class MindEngine
         return new AutonomyContext(
             Away: Idle.Away, Locked: false, Fullscreen: Director.Where != Sahar.Core.Brain.FullscreenWhere.None, CameraMic: CameraMic.InUse,
             AdhanQuiet: Director.Adhan, Typing: SinceKeyboard() < TimeSpan.FromSeconds(InitiativeGate.TypingSeconds), MenuOpen: Menu.IsOpen,
-            OnBattery: onBattery, BatteryPercent: percent, SelfActionsOn: Settings().MindSelfActions,
+            OnBattery: onBattery, BatteryPercent: percent, SelfActionsOn: Settings().MindSelfActions, Trust: k => Sahar.Core.Mind.Autonomy.Trust.Of(Settings(), k),
             ForConfirmedGoalOrRoutine: kind == "routine", CallStarting: CameraMic.InUse && now - _cameraSince < TimeSpan.FromSeconds(30),
             SelfAsksThisHour: _selfAsks.Count);
     }

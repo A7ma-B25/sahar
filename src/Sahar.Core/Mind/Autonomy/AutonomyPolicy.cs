@@ -45,8 +45,9 @@ public sealed class AutonomyPolicy : IAutonomyPolicy
 
         // Her own: never while he is away, locked, in adhan quiet, fullscreen, or on a call (spec §3.7 row C) — except
         // pausing the music the moment a call starts.
-        if (ctx.CameraMic && ctx.CallStarting && call.Tool == "music.control" && Op(call) == "pause")
-            return ctx.SelfActionsOn ? new(Verdict.Act) : Refuse("self-off");
+        var trust = Trust.KindOf(call) is { } kind ? ctx.Trust?.Invoke(kind) ?? TrustLevel.Alone : TrustLevel.Alone;
+        if (ctx.CameraMic && ctx.CallStarting && call.Tool == "music.control" && Op(call) == "pause" && trust != TrustLevel.Ask)
+            return !ctx.SelfActionsOn ? Refuse("self-off") : trust == TrustLevel.No ? Refuse("trust-no") : new(Verdict.Act);
         if (ctx.Away) return Refuse("away");
         if (ctx.Locked) return Refuse("locked");
         if (ctx.AdhanQuiet) return Refuse("adhan");
@@ -58,6 +59,8 @@ public sealed class AutonomyPolicy : IAutonomyPolicy
         if (cls == ActionClass.A)
         {
             if (!ctx.SelfActionsOn) return Refuse("self-off");
+            if (trust == TrustLevel.No) return Refuse("trust-no");
+            if (trust == TrustLevel.Ask && !ctx.ForConfirmedGoalOrRoutine) return ctx.SelfAsksThisHour >= SelfAsksPerHour ? Refuse("rate") : new(Verdict.Ask, "trust-ask");
             if (HerWorld.Contains(call.Tool) || ctx.ForConfirmedGoalOrRoutine || IsActivity(call)) return new(Verdict.Act);
             return ctx.SelfAsksThisHour >= SelfAsksPerHour ? Refuse("rate") : new(Verdict.Ask, "self-a");
         }

@@ -22,10 +22,12 @@ public sealed record AutonomyContext(
     /// <summary>0.19 spec §7: untrusted tool output is already in this turn — every further call asks him again.</summary>
     bool Tainted = false,
     /// <summary>His own line this turn: what he names in it needs no second yes (<see cref="Asked"/>); null = unknown, so she asks.</summary>
-    string? Line = null);
+    string? Line = null,
+    /// <summary>0.31 what he lets her do by herself, kind by kind; null = alone, as before.</summary>
+    Func<TrustKind, TrustLevel>? Trust = null);
 
 /// <summary>The policy's answer. <see cref="Reason"/> for Refuse: c-class | away | locked | adhan | fullscreen |
-/// camera | self-off | rate | not-allowed; for Ask: b-class | self-a. <see cref="PointTo"/>: where he can do it
+/// camera | self-off | trust-no | rate | not-allowed; for Ask: b-class | self-a | trust-ask. <see cref="PointTo"/>: where he can do it
 /// himself («هاد بتعملو إنت من الإعدادات»), or null.</summary>
 public sealed record AutonomyDecision(Verdict Verdict, string? Reason = null, string? PointTo = null);
 

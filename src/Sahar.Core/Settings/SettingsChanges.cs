@@ -29,7 +29,8 @@ public static class SettingsChanges
             || a.ActScreenTime != b.ActScreenTime || a.LyricsEnabled != b.LyricsEnabled || a.LyricsConsented != b.LyricsConsented
             || a.MusicPausedKeep != b.MusicPausedKeep || a.ShelfScreenshots != b.ShelfScreenshots) list.Add("activities");
         if (a.MindEnabled != b.MindEnabled || a.MindUnloadMinutes != b.MindUnloadMinutes || a.MindInitiative != b.MindInitiative
-            || a.MindSelfActions != b.MindSelfActions || a.MindVoice != b.MindVoice || a.MindBackend != b.MindBackend
+            || a.MindSelfActions != b.MindSelfActions || a.MindTrustTime != b.MindTrustTime || a.MindTrustMusic != b.MindTrustMusic
+            || a.MindTrustPlay != b.MindTrustPlay || a.MindTrustNotes != b.MindTrustNotes || a.MindVoice != b.MindVoice || a.MindBackend != b.MindBackend
             || a.MindUseGpu != b.MindUseGpu || a.MindLearnChats != b.MindLearnChats || a.MindLearnImports != b.MindLearnImports
             || a.MindLearnExamples != b.MindLearnExamples || a.MindLearnMusic != b.MindLearnMusic
             || a.MindEpisodeDays != b.MindEpisodeDays || a.MindLocalOnly != b.MindLocalOnly || a.MindOnlineConsent != b.MindOnlineConsent
