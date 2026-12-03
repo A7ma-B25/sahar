@@ -142,15 +142,15 @@ internal sealed class WhisperHost : IAsyncDisposable
 
     /// <summary>What local whisper hears in <paramref name="wav"/> (the first <paramref name="durationMs"/> only when
     /// given); null when it could not run.</summary>
-    public async Task<string?> TranscribeAsync(byte[] wav, string? prompt, int? durationMs, CancellationToken ct)
+    public async Task<string?> TranscribeAsync(byte[] wav, string? prompt, int? durationMs, CancellationToken ct, string language = "ar", int limitSeconds = 30)
     {
         if (!await EnsureAsync(ct)) return null;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(TimeSpan.FromSeconds(30));
+        limit.CancelAfter(TimeSpan.FromSeconds(limitSeconds));
         try
         {
             using var form = Form(wav, prompt, durationMs is { } d ? ("duration", d.ToString(System.Globalization.CultureInfo.InvariantCulture)) : null);
-            form.Add(new StringContent("ar"), "language");
+            form.Add(new StringContent(language), "language");
             using var res = await _http.PostAsync($"http://127.0.0.1:{_port}/inference", form, limit.Token);
             if (!res.IsSuccessStatusCode) return null;
             return Text(await res.Content.ReadAsStringAsync(limit.Token));

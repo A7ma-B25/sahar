@@ -217,6 +217,33 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
         }
     }
 
+    /// <summary>0.28: a picture or a scanned page he gave her to study, read by her local brain (inside the study's own turn);
+    /// null when her eyes are not here. The caller owns and clears the picture.</summary>
+    public async Task<string?> ReadAsync(byte[] png, CancellationToken ct)
+    {
+        if (!Fits || !ProjectorReady) { MindLog.Write("eyes: page skipped (no-eyes)"); return null; }
+        await _one.WaitAsync(ct);
+        try
+        {
+            _wantDeep = true;
+            if (runtime is RuntimeHost rh && rh.Loaded && !rh.Vision)
+            {
+                MindLog.Write("eyes: her brain restarts with her eyes");
+                await rh.UnloadAsync();
+            }
+            if (!runtime.Loaded) send(new MindMsg { T = "ready", Ready = await runtime.WarmAsync(ct) });
+            var sw = Stopwatch.StartNew();
+            var text = (await runtime.Llm.CompleteAsync(EyePrompt.Page(png), null, ct)).Text.Trim();
+            MindLog.Write(FormattableString.Invariant($"eyes: page ok {sw.ElapsedMilliseconds}ms {text.Length} chars"));
+            return text;
+        }
+        finally
+        {
+            _wantDeep = false;
+            _one.Release();
+        }
+    }
+
     public void SendStatus()
     {
         var s = settings();

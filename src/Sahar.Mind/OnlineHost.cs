@@ -69,9 +69,10 @@ internal sealed class OnlineHost(Func<SaharSettings> settings, Action<MindMsg> s
     }
 
     public OnlineTurn Turn(IPromptParts prompts, IMindStore store, Sahar.Core.Mind.Tools.ToolEvents? events = null, IMindTools? tools = null,
-        Func<(bool Ready, bool On)>? eyes = null) => new(Client, prompts, store, State, History)
+        Func<(bool Ready, bool On)>? eyes = null, Sahar.Core.Mind.Learn.LibraryContext? library = null) => new(Client, prompts, store, State, History)
     {
         Eyes = eyes,
+        Library = library ?? Sahar.Core.Mind.Learn.LibraryContext.None,   // 0.28: pieces of public pages only (his own files never go online)
         ToolEvents = events,
         MindTools = tools,   // 0.22: «شو بقدر هلق» lists his MCP servers and the media tools too   // 0.20: what her tools did in this conversation (template lines)
         Log = kind => MindLog.Write($"online: {kind}"),

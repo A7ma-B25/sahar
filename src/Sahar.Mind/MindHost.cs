@@ -45,6 +45,8 @@ internal sealed class MindHost : ITurnIO
     private readonly Voice.EarHost _ear;       // 0.23: her ear («سحر» locally, his words to Groq)
     private readonly Eyes.EyesHost _eyes;      // 0.24: her eyes (a window the engine checked, seen by her local brain)
     private readonly Hermes.ResearchHost _research;   // 0.27 Jarvis: research handed to Hermes, verified here
+    private readonly Learn.StudyHost _study;          // 0.28 «مهاراتي»: her library, what she studies, what he teaches her
+    private readonly Sahar.Core.Mind.Learn.Teach _teach;
 
     public MindHost(NamedPipeClientStream pipe, string? script, bool testMode = false)
     {
@@ -61,6 +63,8 @@ internal sealed class MindHost : ITurnIO
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
         _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => _turn is not null, () => _hello, testMode);
         if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
+        _study = new Learn.StudyHost(Send, () => new LazyLlm(_runtime), Life, _ear.Local, _eyes.ReadAsync, testMode);
+        _teach = new Sahar.Core.Mind.Learn.Teach(_study.Skills, () => DateTimeOffset.Now, MindLog.Write);
     }
 
     private (bool Ready, bool On) EyesNow() => (_eyes.ProjectorReady && _eyes.Fits, _eyes.On);
@@ -128,6 +132,7 @@ internal sealed class MindHost : ITurnIO
         _voice.Stop();
         await _ear.DisposeAsync();      // 0.23: the mic closes, local whisper stops
         _eyes.Dispose();
+        _study.Dispose();               // 0.28: what was read and noted is kept; the next start goes on
         _research.Dispose();            // 0.27: a running job stays in the ledger; the next start resumes it (spec §8)
         MindLog.Write("mind: exit");
         return 0;
@@ -149,6 +154,7 @@ internal sealed class MindHost : ITurnIO
                     _big.Start();
                 }
                 _ = Task.Run(async () => { try { await _online.HandleAsync(new MindMsg { T = "online", Op = "status" }, _quit.Token); } catch (Exception e) when (e is not OperationCanceledException) { MindLog.Write($"online: status failed ({e.GetType().Name})"); } catch (OperationCanceledException) { } });
+                _study.Begin();
                 _research.Begin();   // 0.27: the relay to her big brain, and the jobs left from before (spec §8)
                 break;
             case "online": Online(m); break;
@@ -179,6 +185,7 @@ internal sealed class MindHost : ITurnIO
                 _research.Handle(m);
                 if (m.Op is "key" or "refresh") _tools.SendStatus();
                 break;
+            case "learn" when m.Op == "poke": _lastUse = DateTimeOffset.UtcNow; _study.Begin(); break;   // 0.28
             case "model": Model(m); break;
         }
     }
@@ -216,19 +223,40 @@ internal sealed class MindHost : ITurnIO
                     Send(new MindMsg { T = "say", Id = id, Text = why, Final = true, Brain = "local" });
                     return;
                 }
+                // 0.28: what he teaches her, a link to study, and what her library or her skills have for this line.
+                var lib = Sahar.Core.Mind.Learn.LibraryContext.None;
+                Sahar.Core.Mind.Learn.Skill? skill = null;
+                if (!direct && source is "chat" or "voice" && turn.Link != true && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is null)
+                {
+                    var asked = turn.Text ?? "";
+                    if (Sahar.Core.Mind.Learn.LearnIntents.Parse(asked) is { Link: { } link })
+                    {
+                        Send(new MindMsg { T = "say", Id = id, Text = _study.Add(link), Final = true, Brain = "local" });
+                        return;
+                    }
+                    var taught = await _teach.HandleAsync(asked, new WarmLlm(_runtime, Send), _hello.Lang == "en", cts.Token);
+                    if (taught is { Try: null } reply)
+                    {
+                        Send(new MindMsg { T = "say", Id = id, Text = reply.Say, Final = true, Brain = "local" });
+                        return;
+                    }
+                    skill = taught?.Try ?? Sahar.Core.Mind.Learn.Teach.For(asked, _study.Skills);
+                    if (skill is null) lib = await _study.ForAsync(asked, cts.Token);
+                    if (skill is not null || lib.Any) MindLog.Write(FormattableString.Invariant($"turn: {(skill is null ? "library" : "skill")} pieces={lib.Found.Count}{(lib.His ? " his" : "")}"));
+                }
                 // 0.17: the chat window's free words may go online (spec §5); everything else stays local, untouched.
-                if (source == "chat" && turn.Window == true)
+                if (source == "chat" && turn.Window == true && skill is null)   // 0.28: a skill he taught uses tools: her local brain
                 {
                     var s = Settings();
                     var chain = _online.Chain();
                     // Review I2: a distress cue goes to the local runner (the fixed reply, and her quiet day after).
                     bool distressCue = MindParts.PromptParts(Store).Distress(turn.Text ?? "") is not null;
                     var (brain, reason) = BrainRouter.Decide(new RouteInput(source, true, turn.Brain, s.MindLocalOnly, s.MindOnlineConsent, turn.Text ?? "", _online.AnyUsable(chain), distressCue)
-                        { ToolWords = _tools.Words, ResearchOffered = _tools.ResearchOffered });   // 0.19 review: a line naming one of his tools runs locally; 0.27: «ابحثيلي…» only when offered
+                        { ToolWords = _tools.Words, ResearchOffered = _tools.ResearchOffered, HisFile = lib.His });   // 0.19 review: a line naming one of his tools runs locally; 0.27: «ابحثيلي…» only when offered
                     MindLog.Write($"turn: route {(brain == BrainChoice.Online ? "online" : "local")} ({reason})");
                     if (brain == BrainChoice.Online)
                     {
-                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow).RunAsync(turn with { Id = id }, _hello, chain, this, cts.Token);
+                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow, lib).RunAsync(turn with { Id = id }, _hello, chain, this, cts.Token);
                         MindLog.Write(o.Answered
                             ? FormattableString.Invariant($"turn: online {o.Provider ?? "fixed"} first={o.FirstMs}ms total={o.TotalMs}ms out={o.OutTokens}")
                             : $"turn: online fell through ({o.LastError ?? "none"}){(o.Note is OnlineTurn.ToldLine or OnlineTurn.BlockedLine or OnlineTurn.QuotaLine ? ", told" : o.Note is not null ? ", offline told" : "")}");
@@ -274,7 +302,9 @@ internal sealed class MindHost : ITurnIO
                         MindTools = _tools,         // 0.19: MCP servers he added, image.make, voice.make
                         ToolEvents = _events,       // 0.20: shared with the online brain
                         Eyes = EyesNow,             // 0.24: «شو بقدر هلق» says her eyes
+                        Tried = (used, acted) => Sahar.Core.Mind.Learn.Tries.Record(_study.Skills, used, acted),   // 0.28: what worked and what did not
                     };
+                    if (_runner is TurnRunner tr) (tr.Library, tr.Skill) = (lib, skill);
                     await _runner.RunAsync(turn with { Id = id }, _hello, this, cts.Token);
                 }
             }
@@ -308,6 +338,13 @@ internal sealed class MindHost : ITurnIO
 
     private int SlowToday() => _slow.Day == DateOnly.FromDateTime(DateTime.Now) ? _slow.Count : 0;
 
+    private Sahar.Core.Mind.Life.LifeContext Life()
+    {
+        var s = Settings();
+        return new Sahar.Core.Mind.Life.LifeContext(s.MindLifeMinutes, s.MindLearnChats, _hello.Lang == "en",
+            _hello.Address ?? new MindAddress(Gender.Unknown, null));
+    }
+
     private Sahar.Core.Mind.Life.LifeRunner LifeRunner() => new(
         new LazyLlm(_runtime),
         Sahar.Core.Mind.Life.JournalStore.Open(MindPaths.Life, KeyWrap.Default),
@@ -316,17 +353,14 @@ internal sealed class MindHost : ITurnIO
             .Where(h => DateOnly.FromDateTime(h.At.LocalDateTime) == day && h.User.Length > 0)
             .Select(h => Sahar.Core.Mind.Life.LifeParse.Cut(h.User.ReplaceLineEndings(" "), 120))
             .TakeLast(8)],
-        () =>
-        {
-            var s = Settings();
-            return new Sahar.Core.Mind.Life.LifeContext(s.MindLifeMinutes, s.MindLearnChats, _hello.Lang == "en",
-                _hello.Address ?? new MindAddress(Gender.Unknown, null));
-        },
+        Life,
         () => DateTimeOffset.Now, SlowToday, MindLog.Write)
     {
         // The model's load is not her thinking time, and a refused job never loads it (the runner calls this in between).
-        Warm = async ct => { if (!_runtime.Loaded) Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(ct) }); },
+        Warm = WarmAsync,
     };
+
+    private async Task WarmAsync(CancellationToken ct) { if (!_runtime.Loaded) Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(ct) }); }
 
     private void StartLife(MindMsg req)
     {
@@ -337,7 +371,8 @@ internal sealed class MindHost : ITurnIO
             return;
         }
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_quit.Token);
-        cts.CancelAfter(TimeSpan.FromMinutes(10) + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0));
+        // 0.28: a study he asked for goes on as long as a book needs (each piece is kept as she goes).
+        cts.CancelAfter((req.Op == "study" ? TimeSpan.FromHours(2) : TimeSpan.FromMinutes(10)) + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0));
         _turn = (id, "life", cts);
         _lastUse = DateTimeOffset.UtcNow;
         _ = Task.Run(async () =>
@@ -345,7 +380,7 @@ internal sealed class MindHost : ITurnIO
             var sw = Stopwatch.StartNew();
             try
             {
-                Send(await LifeRunner().RunAsync(req with { Id = id }, cts.Token));
+                Send(req.Op == "study" ? await _study.StudyAsync(req with { Id = id }, WarmAsync, cts.Token) : await LifeRunner().RunAsync(req with { Id = id }, cts.Token));
             }
             catch (OperationCanceledException) { Send(new MindMsg { T = "life-done", Id = id, Op = req.Op, Ok = false, Error = "cancelled" }); }
             catch (MindRuntimeException e) { MindLog.Write($"life: dropped {e.Code}"); Send(new MindMsg { T = "life-done", Id = id, Op = req.Op, Ok = false, Error = "model" }); }
@@ -580,7 +615,7 @@ internal sealed class MindHost : ITurnIO
         {
             try { await Task.Delay(TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("SAHAR_MIND_FAST_IDLE") == "1" ? 2 : 15), _quit.Token); }
             catch (OperationCanceledException) { return; }
-            if (_turn is not null || _download is not null || Volatile.Read(ref _busy) > 0 || _research.Busy) continue;   // 0.27: never unloaded or gone under a job
+            if (_turn is not null || _download is not null || Volatile.Read(ref _busy) > 0 || _research.Busy || _study.Busy) continue;   // 0.27: never unloaded or gone under a job
             var s = Settings();
             bool battery = Native.OnBattery();
             var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, battery, s.MindUnloadMinutes);
@@ -612,6 +647,16 @@ internal sealed class MindHost : ITurnIO
     private sealed class Reporter(Action<DownloadProgress> on) : IProgress<DownloadProgress>
     {
         public void Report(DownloadProgress value) => on(value);
+    }
+
+    /// <summary>0.28: her brain for the few words of a teaching, loaded when it is first asked.</summary>
+    private sealed class WarmLlm(IMindRuntime runtime, Action<MindMsg> send) : ILlm
+    {
+        public async Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
+        {
+            if (!runtime.Loaded) send(new MindMsg { T = "ready", Ready = await runtime.WarmAsync(ct) });
+            return await runtime.Llm.CompleteAsync(request, partial, ct);
+        }
     }
 
     /// <summary>The runtime's LLM, looked up per call (the server's port changes after an unload).</summary>

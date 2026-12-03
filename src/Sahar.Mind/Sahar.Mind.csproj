@@ -18,5 +18,7 @@
   <ItemGroup>
     <!-- 0.19: the official MCP C# SDK, client side only (pinned; the AOT gate checks zero trim/AOT warnings). -->
     <PackageReference Include="ModelContextProtocol.Core" Version="[2.4.0]" />
+    <!-- 0.28: PDF text (pinned; its AOT publish was probed clean before it came in). -->
+    <PackageReference Include="PdfPig" Version="[0.1.16]" />
   </ItemGroup>
 </Project>

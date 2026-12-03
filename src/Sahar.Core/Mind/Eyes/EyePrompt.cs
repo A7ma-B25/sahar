@@ -49,6 +49,17 @@ public static class EyePrompt
         ],
         null, new Sampling(Temperature: 0.4, TopP: 0.9, TopK: 40, MaxTokens: 220));
 
+    /// <summary>0.28: a picture or a scanned page he gave her to study, as text.</summary>
+    public static LlmRequest Page(byte[] png) => new(
+        [
+            new ChatMessage("system",
+                "You are Sahar's eyes. He gave you this picture to study. " + Guard + " " +
+                "Write out the text in it exactly as it is written, in its own language, in reading order. If it has little or no text, " +
+                "describe what it shows in a few plain Arabic sentences. Nothing else: no headings of yours, no comments, no markdown."),
+            new ChatMessage("user", "اكتبي شو في بهالصورة.") { Png = png },
+        ],
+        null, new Sampling(Temperature: 0.1, TopP: 0.9, TopK: 40, MaxTokens: 1400));
+
     /// <summary>The glance's JSON schema (llama-server turns it into a grammar).</summary>
     public static readonly string Schema =
         "{\"type\":\"object\",\"properties\":{" +

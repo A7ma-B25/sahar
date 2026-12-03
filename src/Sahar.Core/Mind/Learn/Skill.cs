@@ -32,7 +32,7 @@ public sealed record Skill(string Slug, string Name, string Description, SkillSt
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Line(name).ToLowerInvariant())))[..12];
 
     /// <summary>One line, inner whitespace collapsed: nothing in a field can look like another field.</summary>
-    internal static string Line(string? t) => string.Join(' ', (t ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    public static string Line(string? t) => string.Join(' ', (t ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }
 
 /// <summary>What backs a step up. A source: a 3–5 line summary and a quiz of at least 4/5. Taught or tried: she explained it

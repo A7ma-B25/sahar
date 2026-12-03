@@ -30,6 +30,8 @@ internal sealed class EarHost : IAsyncDisposable
     private readonly bool _testMode;
     private readonly Mic _mic = new();
     private readonly WhisperHost _whisper = new();
+    /// <summary>0.28: the same local ear, for a recording he gave her to study.</summary>
+    internal WhisperHost Local => _whisper;
     private readonly GroqEar _groq = new();
     private readonly WakeEar _waiting = new();
     private readonly EnergyVad _listenVad = new();

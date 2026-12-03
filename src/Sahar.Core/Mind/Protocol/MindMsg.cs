@@ -138,6 +138,8 @@ public static class MindTypes
         // Task 19 (the «هيرمز» page): key (Id = online | local, Text = the key: sealed by the Mind, never logged) | status (answered by
         // "hermes-status") | refresh (the switch or budget changed: tools-status and hermes-status again).
         "job-op",
+        // 0.28 learning: Op poke (his page changed her library or her skills).
+        "learn",
     };
     public static readonly IReadOnlySet<string> ToEngine = new HashSet<string>
     {
@@ -161,6 +163,9 @@ public static class MindTypes
         "hermes-status",
         // 0.28 learning: this turn read her library (a page or a file): whatever she does in it, he is asked first.
         "tainted",
+        // 0.28 learning: Op say (Kind announce | started | done | failed; Text = her line, never logged) | progress (Phase, Data
+        // {done, total}) | read (a source is read or added: ask for a study now).
+        "learn",
     };
 }
 
