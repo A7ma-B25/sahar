@@ -1,0 +1,16 @@
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
+using UglyToad.PdfPig.Writer;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Fonts.Standard14Fonts;
+var b = new PdfDocumentBuilder();
+var page = b.AddPage(PageSize.A4);
+page.AddText("Hello first line", 12, new PdfPoint(50, 700), b.AddStandard14Font(Standard14Font.Helvetica));
+var two = b.AddPage(PageSize.A4);
+var ttf = b.AddTrueTypeFont(File.ReadAllBytes(@"C:\Windows\Fonts\arial.ttf"));
+two.AddText("مرحبا كيفك اليوم", 12, new PdfPoint(50, 700), ttf);
+using var d = PdfDocument.Open(b.Build());
+Console.OutputEncoding = System.Text.Encoding.UTF8;
+foreach (var p in d.GetPages()) Console.WriteLine($"page {p.Number}: {ContentOrderTextExtractor.GetText(p)} | letters {p.Letters.Count}");
+Console.WriteLine("nfkc same: " + ("\uFEE3".Normalize(System.Text.NormalizationForm.FormKC) == "\u0645"));
