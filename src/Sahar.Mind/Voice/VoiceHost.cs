@@ -49,7 +49,7 @@ internal sealed class VoiceHost
                 _cts = new CancellationTokenSource();
                 var q = _queue;
                 var ct = _cts.Token;
-                _ = Task.Run(() => RunAsync(q, ct));
+                _ = Task.Run(() => RunAsync(id, q, ct));
             }
             _queue.Writer.TryWrite((id, text));
         }
@@ -73,10 +73,10 @@ internal sealed class VoiceHost
         _queue = null;
         _cts = null;
         Player.Stop();
-        if (_speaking) { _speaking = false; _send(new MindMsg { T = "speaking", Phase = "off" }); }
+        if (_speaking) { _speaking = false; _send(new MindMsg { T = "speaking", Phase = "off", Id = _id }); }
     }
 
-    private async Task RunAsync(Channel<(string Id, string Text)> q, CancellationToken ct)
+    private async Task RunAsync(string id, Channel<(string Id, string Text)> q, CancellationToken ct)
     {
         Task<byte[]?>? next = null;
         try
@@ -93,7 +93,7 @@ internal sealed class VoiceHost
                 }
                 if (wav is null) { Drop(q); break; }
                 if (q.Reader.TryRead(out var after)) next = MakeAsync(after.Text, ct);   // the next sentence is made while this one plays
-                if (!_speaking) { _speaking = true; _send(new MindMsg { T = "speaking", Phase = "on" }); }
+                if (!_speaking) { _speaking = true; _send(new MindMsg { T = "speaking", Phase = "on", Id = id }); }
                 Interlocked.Increment(ref _spoken);
                 bool played = Player.Play(wav);
                 var length = Wav.Read(wav)?.Duration ?? TimeSpan.Zero;
@@ -115,7 +115,7 @@ internal sealed class VoiceHost
             lock (_gate)
             {
                 if (ReferenceEquals(_queue, q)) { _queue = null; _cts = null; }
-                if (_speaking && _queue is null) { _speaking = false; _send(new MindMsg { T = "speaking", Phase = "off", Ok = !ct.IsCancellationRequested }); }   // ok: she finished by herself
+                if (_speaking && _queue is null) { _speaking = false; _send(new MindMsg { T = "speaking", Phase = "off", Id = id, Ok = !ct.IsCancellationRequested }); }   // ok: she finished by herself
             }
         }
     }

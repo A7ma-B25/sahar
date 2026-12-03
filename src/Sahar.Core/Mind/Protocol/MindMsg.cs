@@ -126,7 +126,7 @@ public static class MindTypes
     {
         "hello", "turn", "tool-result", "answer", "cancel", "warm", "unload", "quit", "store-changed", "download", "bench", "model", "online", "tools",
         // 0.23 voice: the ear (on/off/wake/stop/clear/status/feed in test mode), a sentence to say, stop talking.
-        "ear", "speak", "speak-stop",
+        "ear", "speak", "speak-end", "speak-stop",
         // 0.24 eyes: on/off/status/look (a window handle; the picture is taken and kept in the Mind, never on this pipe).
         "eyes",
         // 0.26 «دفتري»: a life job on her local brain — Op journal | note; Data {day, catchUp, heart:[{at,f,v,ev}], note:{f,ev}}.

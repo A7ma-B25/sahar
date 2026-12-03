@@ -14,6 +14,8 @@ public static class EarPhase
 
     /// <summary>Her honest line when she could not understand him (spec §3: never pretends).</summary>
     public const string CouldNot = "ما قدرت افهم، النت مقطوع؟";
+    /// <summary>The net answered, with no words in it.</summary>
+    public const string NoWords = "ما سمعت كلام واضح، عيدها.";
     public const string Heard = "سمعتك";
 }
 

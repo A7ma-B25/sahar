@@ -177,12 +177,26 @@ function Stage-Voice {
             Vo-Feed 'voice-wake.wav' 'wake'
             Wait-Until { (Vo-Voice).sentences -gt $spoken } 60000 'no reply was spoken'
             Vo-FeedDone
-            Wait-Until { (Vo-Voice).ear -eq 'listening' } 60000 "her ear did not open after her reply: $((Vo-Voice).ear)"
+            Wait-Until { (Vo-Voice).speaking -eq 'false' } 60000 'she did not finish'
+            Wait-Until { (Vo-Voice).ear -eq 'listening' } 2500 "her ear did not open at the end of her reply: $((Vo-Voice).ear)"
+            # the switch off closes the open ear: what is said then stays here
+            $before = Vo-Count '/groq/audio/transcriptions'
             SClick '#voice-follow'
+            Wait-Until { (Vo-Voice).ear -eq 'waiting' } 10000 "the switch did not close her open ear: $((Vo-Voice).ear)"
+            Vo-Feed 'voice-noname.wav' 'none'
+            Vo-FeedDone
+            if ((Vo-Count '/groq/audio/transcriptions') -ne $before) { throw 'his words went to Groq after he turned talking on off' }
+            SClick '#voice-follow'
+            $spoken = (Vo-Voice).sentences
+            Vo-Feed 'voice-wake.wav' 'wake'
+            Wait-Until { (Vo-Voice).sentences -gt $spoken } 60000 'no reply was spoken'
+            Vo-FeedDone
+            Wait-Until { (Vo-Voice).ear -eq 'listening' } 60000 "her ear did not open after her reply: $((Vo-Voice).ear)"
             $before = Vo-Count '/groq/audio/transcriptions'
             Vo-Feed 'voice-noname.wav' 'none'
             Wait-Until { (Vo-Count '/groq/audio/transcriptions') -gt $before } 60000 'his words without her name were not heard'
             Vo-FeedDone
+            SClick '#voice-follow'
             Wait-Until { (Vo-Voice).ear -eq 'waiting' } 60000 'her ear did not go back to waiting'
             Wait-Until { (Kv 'debug-autonomy').chatTurn -eq '-' } 60000 'the turn did not end'
         }

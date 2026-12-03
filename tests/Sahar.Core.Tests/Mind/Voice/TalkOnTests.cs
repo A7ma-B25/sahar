@@ -19,6 +19,12 @@ public sealed class TalkOnTests
     [InlineData("[موسيقى]")]
     [InlineData("…")]
     [InlineData("Thanks for watching!")]
+    [InlineData("شكرا للمشاهدة شكرا للمشاهدة")]
+    [InlineData("اشتركوا بالقناة")]
+    [InlineData("المترجم للقناة")]
+    [InlineData("شكرا على مشاهدتكم")]
+    [InlineData("سحر. شكرا للمشاهدة")]   // her name whisper was led to write, and a subtitle
+    [InlineData("(تصفيق)")]
     public void NoiseIsNeverARequest(string text) => Assert.True(TalkOn.Noise(text));
 
     [Theory]
@@ -26,13 +32,41 @@ public sealed class TalkOnTests
     [InlineData("حطيلي موسيقى")]
     [InlineData("دوريلي على قناة طبخ")]
     [InlineData("إي")]
+    [InlineData("10.")]
+    [InlineData("٥")]
+    [InlineData("سحر")]        // only her name: she listens
+    [InlineData("سحر …")]
+    [InlineData("موسيقى")]     // after her name it may be all of his request
+    [InlineData("سحر موسيقى")]
     public void HisWordsAreNotNoise(string text) => Assert.False(TalkOn.Noise(text));
+
+    [Theory]
+    [InlineData("موسيقى")]
+    [InlineData("Music")]
+    [InlineData("you")]
+    public void ALoneSoundWord_IsNoiseOnlyWhileTalkingOn(string text)
+    {
+        Assert.True(TalkOn.Noise(text, follow: true));
+        Assert.False(TalkOn.Noise(text));
+    }
 
     [Theory]
     [InlineData("خلص", true)]
     [InlineData("خلص شكراً", true)]
     [InlineData("يعطيكي العافية", true)]
     [InlineData("باي", true)]
+    [InlineData("باي باي", true)]
+    [InlineData("شكرا شكرا", true)]
+    [InlineData("خلاص", true)]
+    [InlineData("تمام، شكراً يا سحر", true)]
+    [InlineData("يسلموا", true)]
+    [InlineData("يعطيك العافية", true)]
+    [InlineData("الله يعطيكي العافية", true)]
+    [InlineData("إي", false)]            // his answer to «بدك كمّل؟»
+    [InlineData("طيب", false)]
+    [InlineData("تمام", false)]
+    [InlineData("سحر", false)]
+    [InlineData("بس 5", false)]
     [InlineData("خلصي الملف وابعتيه", false)]
     [InlineData("شكراً، وهلق افتحي كروم", false)]
     public void Goodbye_EndsTheTalk(string text, bool ends) => Assert.Equal(ends, TalkOn.Goodbye(text));
@@ -73,5 +107,22 @@ public sealed class TalkOnTests
         t.Named();
         t.Heard("شو الساعة");
         Assert.True(t.MayFollow(true, false));
+    }
+
+    [Theory]
+    [InlineData("سحر", true)]
+    [InlineData("سحر …", true)]
+    [InlineData("يا سحر!", true)]
+    [InlineData("سحر 5", false)]
+    [InlineData("سحر وقفي", false)]
+    [InlineData("", false)]
+    public void OnlyHerName(string text, bool only) => Assert.Equal(only, TalkOn.OnlyName(text));
+
+    [Fact]
+    public void EveryWordOfThePipeArrives()
+    {
+        // what the engine says to the Mind about her talking (a type the wire does not know is dropped without a word)
+        foreach (var t in new[] { "speak", "speak-end", "speak-stop", "ear" })
+            Assert.Equal(t, Sahar.Core.Mind.Protocol.MindWire.Decode(Sahar.Core.Mind.Protocol.MindWire.Encode(new() { T = t, Id = "v1" }))?.T);
     }
 }

@@ -32,28 +32,53 @@ public sealed class TalkOn
         capped ? WakeNext.Listen : hit.Rest.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length switch { 0 => WakeNext.Listen, 1 => WakeNext.Short, _ => WakeNext.SameBreath };
 
     // whole lines whisper is known to write when nobody spoke (they come from video subtitles)
-    private static readonly string[] Ghosts = ["شكرا للمشاهده", "شكرا لمشاهدتكم", "شكرا على المشاهده", "اشتركوا في القناه", "لا تنسوا الاشتراك في القناه", "ترجمه نانسي قنقر",
-        "نانسي قنقر", "سبحان الله وبحمده", "موسيقى", "thanks for watching", "thank you for watching", "please subscribe", "music", "you"];
-    private static readonly HashSet<string> GhostSet = [.. Ghosts.Select(Plain)];
+    private static readonly string[][] Ghosts = Phrases("شكرا للمشاهده", "شكرا لمشاهدتكم", "شكرا على المشاهده", "شكرا على مشاهدتكم", "اشتركوا في القناه", "اشتركوا بالقناه",
+        "لا تنسوا الاشتراك في القناه", "ترجمه نانسي قنقر", "نانسي قنقر", "المترجم للقناه", "سبحان الله وبحمده", "thanks for watching", "thank you for watching", "please subscribe");
+    // a word alone that may be all of his request after her name, and is only a sound in the room without it
+    private static readonly string[][] Sounds = Phrases("موسيقى", "music", "you");
 
-    public static bool Noise(string text)
+    /// <summary>Nobody spoke to her: a subtitle (after her name too: whisper is led to write it), a «[sound]», a stray letter.</summary>
+    public static bool Noise(string text, bool follow = false)
     {
-        var said = Plain(text);
-        return said.Length < 2 || GhostSet.Contains(said);
+        var t = text.Trim();
+        if (t.Length > 1 && (t[0], t[^1]) is ('[', ']') or ('(', ')') or ('*', '*') || t.StartsWith('♪')) return true;
+        var said = Words(text);
+        var rest = Unnamed(said);
+        if (rest.Count == 0) return said.Count == 0;
+        return rest is [{ Length: 1 } one] && !char.IsDigit(one[0]) || Covered(rest, Ghosts) || follow && Covered(rest, Sounds);
     }
 
-    private static readonly string[] Byes = ["خلص", "خلصنا", "بس", "شكرا", "شكرا الك", "يسلمو", "يعطيكي العافيه", "تسلمي", "باي", "سلام", "مع السلامه", "تصبحي على خير", "لا شكرا",
-        "bye", "thanks", "thank you", "that is all"];
+    /// <summary>Only «سحر», «يا سحر», «سحر…».</summary>
+    public static bool OnlyName(string text) => Words(text) is { Count: > 0 } said && Unnamed(said).Count == 0;
 
-    /// <summary>The whole line is goodbyes and her name, nothing else.</summary>
+    private static readonly string[][] Byes = Phrases("خلص", "خلاص", "خلصنا", "بس", "شكرا", "شكرا الك", "يسلمو", "يسلموا", "يعطيكي العافيه", "يعطيك العافيه", "الله يعطيكي العافيه",
+        "الله يعطيك العافيه", "تسلمي", "باي", "سلام", "مع السلامه", "تصبحي على خير", "لا شكرا", "bye", "thanks", "thank you", "that is all");
+    private static readonly string[][] Around = Phrases("تمام", "اي", "طيب", "كتير", "لا");
+
+    /// <summary>The whole line is goodbyes, small words around them and her name — and one real goodbye at least («إي» is an answer).</summary>
     public static bool Goodbye(string text)
     {
-        var said = " " + Plain(text) + " ";
-        foreach (var bye in Byes.Select(Plain).OrderByDescending(b => b.Length)) said = said.Replace(" " + bye + " ", "  ");
-        return Plain(text).Length > 0 && said.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => w is "يا" or "تمام" or "اي" or "طيب" or "كتير" || WakeWord.Forms.Contains(w));
+        var said = Unnamed(Words(text));
+        return Covered(said, [.. Byes, .. Around]) && !Covered(said, Around);
     }
 
-    /// <summary>Folded, letters only, one space between words.</summary>
-    private static string Plain(string text) =>
-        string.Join(' ', new string([.. ArabicFold.Fold(text).ToLowerInvariant().Select(c => char.IsLetter(c) ? c : ' ')]).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    private static string[][] Phrases(params string[] lines) => [.. lines.Select(l => Words(l).ToArray()).OrderByDescending(p => p.Length)];
+
+    private static List<string> Unnamed(List<string> words) => [.. words.Where(w => w != "يا" && !WakeWord.Forms.Contains(w))];
+
+    /// <summary>The words are these phrases one after another, with nothing between (the longest first).</summary>
+    private static bool Covered(List<string> words, string[][] phrases)
+    {
+        if (words.Count == 0) return false;
+        for (int at = 0; at < words.Count;)
+        {
+            if (phrases.FirstOrDefault(p => p.Length <= words.Count - at && words.Skip(at).Take(p.Length).SequenceEqual(p)) is not { } p) return false;
+            at += p.Length;
+        }
+        return true;
+    }
+
+    /// <summary>Folded, letters and digits only.</summary>
+    private static List<string> Words(string text) =>
+        [.. new string([.. ArabicFold.Fold(text).Select(c => char.IsLetterOrDigit(c) ? c : ' ')]).Split(' ', StringSplitOptions.RemoveEmptyEntries)];
 }

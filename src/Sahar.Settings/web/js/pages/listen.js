@@ -133,7 +133,7 @@ async function voiceSection({ S, tx, set, ask, render: rerender }) {
 
   return [
     section(tx('voiceGroup'), 'voice-title'),
-    h('p', { class: 'note', id: 'voice-sub', text: tx(S.value.voiceFollow ? 'voiceSubFollow' : 'voiceSub') }),
+    h('p', { class: 'note', id: 'voice-sub', text: tx(S.value.voiceWake && S.value.voiceFollow ? 'voiceSubFollow' : 'voiceSub') }),
     group(...[wake, follow, earRow, modelRow, keyRow, h('div', { class: 'row-error' }, message), micRow].filter(Boolean)),
     group(...[keptRow, status, note(tx('voiceKeptHint')), learned, v && !v.groqKey ? note(tx('voiceNoKey')) : null].filter(Boolean)),
   ];

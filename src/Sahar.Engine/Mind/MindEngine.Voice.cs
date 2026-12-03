@@ -33,6 +33,9 @@ internal sealed partial class MindEngine
     private int _sentencesSent;
     private string? _speakId;
     private string? _replyId;                  // 0.29: the last thing she said aloud to him (not a line of her own)
+    private string? _spokenId;                 // what she finished saying last, by herself
+    private bool _following;                   // her ear is open without her name
+    private Windows.System.DispatcherQueueTimer? _followWatch;
     private readonly TalkOn _talk = new();
 
     partial void AttachVoice()
@@ -98,6 +101,7 @@ internal sealed partial class MindEngine
     /// <summary>The wake word on or off (on starts her brain's process and keeps it up; it downloads her ear first).</summary>
     private void ApplyVoice(SaharSettings s)
     {
+        if (!s.VoiceFollow || !s.VoiceWake) EndFollow("off");
         if (s.VoiceWake) { Send(new MindMsg { T = "ear", Op = "on" }); SendIfRunning(new MindMsg { T = "ear", Op = "config" }); }
         else SendIfRunning(new MindMsg { T = "ear", Op = "off" });
     }
@@ -141,13 +145,41 @@ internal sealed partial class MindEngine
         !VoiceRoute.OwnLineAloud(Dnd.On, Director.Where != Sahar.Core.Brain.FullscreenWhere.None, VideoPlaying(), CameraMic.InUse, QuietHours(), Director.Adhan);
 
     /// <summary>0.29 «حكي متواصل»: she finished answering him aloud; her ear opens once more without her name.</summary>
-    private void TalkOnNow()
+    private void TalkOnNow(string? finished)
     {
-        if (_replyId is null || _replyId != _speakId || _voiceTurn is not null) return;
+        if (_replyId is null || _replyId != finished || _voiceTurn is not null) return;
         _replyId = null;
-        if (!_talk.MayFollow(Settings().VoiceWake && Settings().VoiceFollow, QuietNow())) return;
+        if (!_talk.MayFollow(FollowOn, FollowQuiet())) return;
         _talk.Followed();
         SendIfRunning(new MindMsg { T = "ear", Op = "follow" });
+    }
+
+    private bool FollowOn => Settings() is { VoiceWake: true, VoiceFollow: true };
+
+    /// <summary>Also when he hid her, the session is locked, or the Quran plays (its recitation is not his words).</summary>
+    private bool FollowQuiet() => QuietNow() || Director.AskedHidden || Director.Quran || Quran.Playing || SessionLocked();
+
+    /// <summary>While her ear is open without her name, the moment is looked at each second: a video, a call, fullscreen, hush,
+    /// quiet hours, the adhan, the Quran, hidden, locked, or the switch off closes it.</summary>
+    private void WatchFollow(bool on)
+    {
+        _following = on;
+        if (!on) { _followWatch?.Stop(); return; }
+        if (_followWatch is null)
+        {
+            _followWatch = Ui.CreateTimer();
+            _followWatch.Interval = TimeSpan.FromSeconds(1);
+            _followWatch.Tick += (_, _) => Safe(() => { if (!FollowOn || FollowQuiet()) EndFollow("quiet"); });
+        }
+        _followWatch.Start();
+    }
+
+    private void EndFollow(string why)
+    {
+        if (!_following) return;
+        WatchFollow(false);
+        SendIfRunning(new MindMsg { T = "ear", Op = "stop" });
+        Log.Write($"voice: talking on ended ({why})");
     }
 
     private void Speak(string id, string sentence)
@@ -181,17 +213,19 @@ internal sealed partial class MindEngine
             case "ear-state" when m.Phase is { } phase:
                 Ear = phase;
                 if (m.Error is "wake" or "hotkey" or "same-breath") _talk.Named();
+                WatchFollow(phase == EarPhase.Listening && m.Error == "follow");
                 Log.Write($"voice: ear {phase}{(m.Error is { } why ? " (" + why + ")" : "")}");
                 EarChanged?.Invoke(phase);
                 break;
             case "speaking":
                 Speaking = m.Phase == "on";
-                if (!Speaking && m.Ok == true) TalkOnNow();
+                if (!Speaking && m.Ok == true) { _spokenId = m.Id; TalkOnNow(m.Id); }
                 break;
             case "voice-status" when m.Data is { Length: < 8192 } json:
                 _voiceStatus = json;
                 break;
             case "heard":
+                if (m.Op == "follow" && (!FollowOn || FollowQuiet())) { Log.Write("voice: words dropped (quiet or off)"); break; }
                 if (m.Ok == true && m.Text is { Length: > 0 } said)
                 {
                     Log.Write($"voice: heard ({said.Length} chars, {m.Kind ?? "?"})");   // never the words
@@ -202,7 +236,7 @@ internal sealed partial class MindEngine
                 else
                 {
                     Log.Write($"voice: not understood ({m.Error ?? "?"})");
-                    var line = Address.ToYou(EarPhase.CouldNot);
+                    var line = Address.ToYou(m.Error == "empty" ? EarPhase.NoWords : EarPhase.CouldNot);
                     Speech.Say(line);
                     if (m.Error is not ("offline" or "timeout" or "no-key")) SpeakLine(line);   // offline: text only, never a hang
                 }
@@ -211,11 +245,13 @@ internal sealed partial class MindEngine
                 foreach (var s in f.Partial(partial)) Speak(m.Id, s);
                 break;
             case "say" when m.Id is not null && m.Id == _voiceTurn && m.Final != false && _feed is { } f && m.Text is { } final:
-                foreach (var s in f.Final(final)) Speak(m.Id, s);
+                bool more = false;
+                foreach (var s in f.Final(final)) { Speak(m.Id, s); more = true; }
                 _replyId = m.Id;
                 SendIfRunning(new MindMsg { T = "speak-end", Id = m.Id });
                 _voiceTurn = null;
                 _feed = null;
+                if (!more && !Speaking && _spokenId == m.Id) TalkOnNow(m.Id);   // she had finished before its last words came
                 break;
             case "error" when m.Id is not null && m.Id == _voiceTurn && m.Error != "timeout":
                 if (ErrorLine(m.Error) is { } err) SpeakLine(Address.ToYou(err));

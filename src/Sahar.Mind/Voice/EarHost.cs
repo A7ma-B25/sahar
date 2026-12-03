@@ -79,18 +79,18 @@ internal sealed class EarHost : IAsyncDisposable
         switch (m.Op)
         {
             case "on": _wakeOn = true; StartWaiting(); break;
-            case "off": _wakeOn = false; lock (_gate) if (_phase is EarPhase.Waiting or EarPhase.Missing or EarPhase.MicError) Rest(); break;
+            case "off": _wakeOn = false; lock (_gate) if (_phase is EarPhase.Waiting or EarPhase.Missing or EarPhase.MicError || Following) Rest(); break;
             case "wake": Wake(); break;
             case "follow":
                 lock (_gate)
                 {
+                    // what is being checked goes on: «سحر …» said over her last words is still his call
                     if (_phase != EarPhase.Waiting || _voice.Speaking || !OpenMic()) break;
-                    _waiting.Reset();
                     Listen("follow");
                     (_follow, _listenFor, _deaf) = (true, TalkOn.Window, EnergyVad.Rate * 3 / 10);
                 }
                 break;
-            case "stop": lock (_gate) if (_phase == EarPhase.Listening) Back(); break;
+            case "stop": lock (_gate) if (Following) { MindLog.Write("ear: talking on ended (quiet or off)"); Back(); } break;
             case "status": SendStatus(); break;
             case "clear":
                 try { MindLog.Write($"ear: recordings cleared ({Store.ClearRecordings()})"); } catch (Exception e) { MindLog.Write($"ear: clear failed ({e.GetType().Name})"); }
@@ -109,6 +109,9 @@ internal sealed class EarHost : IAsyncDisposable
             case "feed" when _testMode && m.Text is { } path: Feed(path, m.Kind); break;
         }
     }
+
+    /// <summary>Listening without her name now (nothing sent yet). Under the gate.</summary>
+    private bool Following => _follow && _phase == EarPhase.Listening;
 
     private void Phase(string phase, string? why = null)
     {
@@ -154,6 +157,7 @@ internal sealed class EarHost : IAsyncDisposable
     /// <summary>After listening: back to waiting for «سحر», or to rest.</summary>
     private void Back()
     {
+        _follow = false;
         _listenVad.Reset();
         _said.Clear();
         if (_wakeOn) { _waiting.Reset(); Phase(EarPhase.Waiting); }
@@ -168,6 +172,9 @@ internal sealed class EarHost : IAsyncDisposable
         {
             if (_phase == EarPhase.Listening)
             {
+                bool nothing = _said.Count == 0 && !_listenVad.InSpeech;
+                if (_follow && nothing) { Listen("hotkey"); return; }   // «كبسة: بسمعك», not a close
+                _follow = false;   // his key: a failure is told, as after her name
                 if (_listenVad.Flush() is { } seg) Understand(seg.Samples);
                 else if (_said.Count > 0) Understand([]);
                 else Back();
@@ -206,6 +213,7 @@ internal sealed class EarHost : IAsyncDisposable
                     }
                     break;
                 case EarPhase.Listening:
+                    if (_follow && _voice.Speaking) { Back(); break; }   // a reminder of hers started: she does not answer herself
                     if (_deaf > 0) { _deaf -= samples.Length; break; }   // the end of her own voice in the room
                     _listenSamples += samples.Length;
                     if (HearHim(samples)) break;
@@ -271,7 +279,7 @@ internal sealed class EarHost : IAsyncDisposable
             _voice.Stop();   // barge-in: her name stops her talking
             lock (_gate)
             {
-                if (_phase != EarPhase.Waiting || _waiting.Stale) return;
+                if ((_phase != EarPhase.Waiting && !Following) || _waiting.Stale) return;
                 var next = TalkOn.After(hit, seg.Capped);
                 if (next == WakeNext.SameBreath)
                 {
@@ -280,7 +288,8 @@ internal sealed class EarHost : IAsyncDisposable
                 }
                 else
                 {
-                    var carry = _waiting.Carry(seg);
+                    // what came after his call: kept while it was checked, then what her open ear already has
+                    short[] carry = Following ? [.. _waiting.Carry(seg), .. _said, .. _listenVad.Flush()?.Samples ?? []] : _waiting.Carry(seg);
                     _waiting.Reset();
                     Listen("wake");
                     if (next == WakeNext.Short)
@@ -303,7 +312,11 @@ internal sealed class EarHost : IAsyncDisposable
         try
         {
             var wav = Wav.Write(samples);
-            try { Store.Save(wav, DateTimeOffset.Now); } catch (Exception e) { MindLog.Write($"ear: recording not kept ({e.GetType().Name})"); }
+            void Keep()
+            {
+                try { Store.Save(wav, DateTimeOffset.Now); } catch (Exception e) { MindLog.Write($"ear: recording not kept ({e.GetType().Name})"); }
+            }
+            if (!follow) Keep();
             var prompt = Lexicon.Prompt();
             Interlocked.Increment(ref _groqSent);
             var (text, code) = await _groq.TranscribeAsync(wav, _key(), prompt, _quit.Token);
@@ -313,32 +326,36 @@ internal sealed class EarHost : IAsyncDisposable
                 text = await _whisper.TranscribeAsync(wav, prompt, null, _quit.Token);
                 kind = "local";
             }
-            if (string.IsNullOrWhiteSpace(text) || TalkOn.Noise(text))
+            if (string.IsNullOrWhiteSpace(text) || TalkOn.Noise(text, follow))
             {
                 MindLog.Write($"ear: not understood ({(string.IsNullOrWhiteSpace(text) ? code : "noise")}, {sw.ElapsedMilliseconds}ms{(follow ? ", talking on" : "")})");
                 if (follow) return;
-                _send(new MindMsg { T = "heard", Ok = false, Error = code == "ok" ? "empty" : code });
+                _send(new MindMsg { T = "heard", Ok = false, Error = !string.IsNullOrWhiteSpace(text) || code == "ok" ? "empty" : code });
                 return;
             }
-            if (WakeWord.Match(text) is { Woke: true } again) text = again.Rest;   // «سحر افتحي…» in one breath: her name is not the request
-            if (string.IsNullOrWhiteSpace(text))
+            if (follow) Keep();   // the room's noise is never kept
+            if (TalkOn.OnlyName(text))
             {
                 // only her name: she listens, as after «سحر» alone
                 MindLog.Write("ear: only her name");
                 lock (_gate) if (_phase == EarPhase.Understanding) Listen("wake");
                 return;
             }
+            if (WakeWord.Match(text) is { Woke: true, Rest.Length: > 0 } again) text = again.Rest;   // «سحر افتحي…» in one breath: her name is not the request
             try
             {
-                Lexicon.LearnTranscript(text);
-                Store.SaveLexicon(Lexicon);
+                if (!follow)   // it may be someone else in the room
+                {
+                    Lexicon.LearnTranscript(text);
+                    Store.SaveLexicon(Lexicon);
+                }
             }
             catch (Exception e) { MindLog.Write($"ear: learning not kept ({e.GetType().Name})"); }
             text = Lexicon.Fix(text);
             MindLog.Write($"ear: understood ({kind}, {samples.Length / (EnergyVad.Rate / 10) / 10.0:0.0}s audio, {sw.ElapsedMilliseconds}ms)");
-            _send(new MindMsg { T = "heard", Ok = true, Text = text, Kind = kind });
+            _send(new MindMsg { T = "heard", Ok = true, Text = text, Kind = kind, Op = follow ? "follow" : null });
         }
-        catch (Exception e) { MindLog.Write($"ear: understand failed ({e.GetType().Name})"); _send(new MindMsg { T = "heard", Ok = false, Error = "failed" }); }
+        catch (Exception e) { MindLog.Write($"ear: understand failed ({e.GetType().Name})"); if (!follow) _send(new MindMsg { T = "heard", Ok = false, Error = "failed" }); }
         finally { lock (_gate) if (_phase == EarPhase.Understanding) Back(); }
     }
 
