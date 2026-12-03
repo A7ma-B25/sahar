@@ -145,6 +145,8 @@ public static class MindTypes
         "learn",
         // 0.30 outside: her answer to his line from outside (Id, Text); reach: a line of hers to him out there (Text), or Op test.
         "outside-said", "reach",
+        // 0.30 a page he watches: Id, Text = its link (never logged); the reply «watch»: Ok, Data = its lines' fingerprints.
+        "watch",
     };
     public static readonly IReadOnlySet<string> ToEngine = new HashSet<string>
     {
@@ -174,6 +176,7 @@ public static class MindTypes
         // 0.30 outside: his line from outside (Id; Text, never logged); Op gone = nobody waits for its answer any more.
         // reach-status: the last line sent to him out there (Data = a code: ok | no-hermes | not-set | failed | timeout).
         "outside", "reach-status",
+        "watch",
     };
 }
 

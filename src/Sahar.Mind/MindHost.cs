@@ -189,6 +189,7 @@ internal sealed class MindHost : ITurnIO
                 break;
             case "learn" when m.Op == "poke": _lastUse = DateTimeOffset.UtcNow; _study.Poke(); break;   // 0.28
             case "reach" when m.Text is { Length: > 0 } outText: _research.ReachOut(outText); break;   // 0.30: a line of hers to him out there
+            case "watch" when m is { Id: { } page, Text: { } link }: _ = _study.LookAsync(page, link); break;   // 0.30
             case "learn" when m.Op == "pause": _study.Pause(); break;
             case "outside-said" when m.Id is { } asked && _outside.TryGetValue(asked, out var waits): waits.TrySetResult(m.Text ?? ""); break;   // 0.30
             case "model": Model(m); break;

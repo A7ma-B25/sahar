@@ -98,6 +98,27 @@ internal sealed class EngineTools
             return Ok(c, last.Count == 1 ? NoteToken(last[0]) : null);
         }, t => ParseNote(t) is { } n && _m.Notes.Store.Remove(n.Text, n.At), t => ParseNote(t) is { } n && _m.Notes.Store.Latest(Sahar.Core.Tools.NotesStore.MaxNotes)
             .Any(x => x.Text == n.Text && x.At.UtcTicks == n.At.UtcTicks));
+        Add("watch.add", c =>
+        {
+            if (Sahar.Core.Mind.Hands.HandsRules.HttpsUrl(Str(c, "url")) is not { } url) return ToolOutcome.Fail("invalid", ToolTemplates.Failed);
+            return _m.Watches.Add(url, Str(c, "label") ?? "") switch
+            {
+                "ok" => Ok(c, "watch:" + _m.Watches.Live[^1].Id),
+                "known" => new ToolOutcome(true, "عم راقبها من قبل."),
+                _ => ToolOutcome.Fail("failed", "عم راقب 10 صفحات، وهاد أكتر شي. وقّف وحدة أول."),
+            };
+        }, t => WatchId(t) is { } id && _m.Watches.StopById(id), t => WatchId(t) is { } id && _m.Watches.Find(id) is { Stopped: null });
+        Add("watch.list", c =>
+        {
+            var live = _m.Watches.Live;
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var text = live.Count == 0 ? "ما عم راقب شي." : string.Join('\n', live.Select((w, i) => $"{i + 1}) {w.Label}{(w.News || w.Told == today ? " (فيها جديد)" : "")}"));
+            return new ToolOutcome(true, Digits.Shown(text), JsonSerializer.Serialize(text, EngineToolsJson.Default.String));
+        });
+        Add("watch.stop", c => _m.Watches.Stop(Int(c, "n") ?? 0) is { } w
+            ? new ToolOutcome(true, $"وقّفت مراقبة «{w.Label}»", null, "watch:" + w.Id)
+            : ToolOutcome.Fail("invalid", "ما في صفحة بهالرقم."),
+            t => WatchId(t) is { } id && _m.Watches.Restart(id), t => WatchId(t) is { } id && _m.Watches.Find(id) is { Stopped: not null });
         Add("note.open", c => { _m.Menu.Close(); _m.Notes.Open(); return Ok(c); });
         Add("hush.on", c =>
         {
@@ -347,6 +368,8 @@ internal sealed class EngineTools
     private bool HiddenMatches(string t) =>
         t.StartsWith("hidden:", StringComparison.Ordinal) && long.TryParse(t.AsSpan(7), NumberStyles.Integer, CultureInfo.InvariantCulture, out long until)
         && until == _hiddenUntil && _m.Director.Hidden && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() < until;
+
+    private static string? WatchId(string t) => t.StartsWith("watch:", StringComparison.Ordinal) ? t[6..] : null;
 
     private static string? Id(string t) => t.StartsWith("reminder:", StringComparison.Ordinal) ? t[9..] : null;
 

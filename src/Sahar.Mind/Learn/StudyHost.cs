@@ -26,6 +26,7 @@ internal sealed class StudyHost : IDisposable
     private readonly bool _testMode;
     private readonly CancellationTokenSource _quit = new();
     private readonly SourceReader _reader;
+    private readonly PageFetcher _pages;
     private readonly HelperFile _embedFile, _ytDlp;
     private readonly EmbedHost _embed;
     private readonly Voice.WhisperHost _ear = new();   // her study's own: «سحر» never waits behind a recording
@@ -39,13 +40,13 @@ internal sealed class StudyHost : IDisposable
     {
         (_send, _llm, _context, _testMode) = (send, llm, context, testMode);
         var test = TestHosts.FromEnvironment(testMode);
-        var pages = new PageFetcher(PageFetcher.CreateHandler(PageFetcher.SystemResolve, test), PageFetcher.SystemResolve, test);
+        _pages = new PageFetcher(PageFetcher.CreateHandler(PageFetcher.SystemResolve, test), PageFetcher.SystemResolve, test);
         var dl = new Downloader(new SocketsHttpHandler { AllowAutoRedirect = false }, () => DateTimeOffset.Now, FreeBytes);
         HelperFile Helper(HelperPin pin, string folder) => new(pin, folder, (p, progress, ct) => dl.RunResumingAsync(p, progress, ct, HelperFile.Patience), p => Say("announce", LearnText.Announce(p)), () => DateTimeOffset.Now);
         _embedFile = Helper(HelperPin.Embedding, MindPaths.Models);
         _ytDlp = Helper(HelperPin.YtDlp, Path.Combine(MindPaths.Runtime, "tools"));
         _embed = new EmbedHost(_embedFile, testMode, _quit.Token);
-        _reader = new SourceReader(pages, _ear, look, async ct =>
+        _reader = new SourceReader(_pages, _ear, look, async ct =>
             _testMode ? null : await _ytDlp.EnsureAsync(null, ct) == "ok" ? _ytDlp.FullPath : null);
         if (Library.Sweep() is > 0 and var n) MindLog.Write(FormattableString.Invariant($"learn: swept {n}"));
     }
@@ -65,6 +66,18 @@ internal sealed class StudyHost : IDisposable
         lock (_gate)
             if (_read is { } r && Library.Find(r.Id) is null) r.Cts.Cancel();
         Begin();
+    }
+
+    /// <summary>0.30 a page he watches: the same walls as a page he gave her to study; only fingerprints of its lines go back.</summary>
+    public async Task LookAsync(string id, string url)
+    {
+        string? marks = null;
+        try
+        {
+            if (UrlGuard.PublicHost(url) && await _pages.HtmlAsync(url, _quit.Token) is { } html) marks = Sahar.Core.Mind.Initiative.WatchRules.Marks(ArticleText.From(html).Text);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { MindLog.Write($"watch: {e.GetType().Name}"); }
+        _send(new MindMsg { T = "watch", Id = id, Ok = marks is { Length: > 0 }, Data = marks });
     }
 
     /// <summary>His game, his film, a call or a low battery: the reading waits (a recording goes on where it stopped).</summary>

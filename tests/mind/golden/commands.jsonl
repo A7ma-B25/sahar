@@ -67,3 +67,6 @@
 {"id": "goal-ar-01", "text": "بدي خلص المشروع قبل الجمعة، تابعيني كل يوم", "expect": {"tool": "goal.add", "args": {"text": "خلّص المشروع قبل الجمعة", "checkEvery": "day"}}, "say": {"dialect": true, "maxChars": 220}}
 {"id": "typo-ar-01", "text": "شغيليلي موءقت ١٥", "expect": {"tool": "timer.start", "args": {"minutes": 15}}, "say": {"dialect": true, "maxChars": 220}}
 {"id": "digits-ar-01", "text": "مؤقت ٧ دقايق", "expect": {"tool": "timer.start", "args": {"minutes": 7}}, "say": {"dialect": true, "maxChars": 220}}
+{"id": "watch-ar-01", "text": "راقبيلي https://example.com/prices سميها اسعار وخبريني اذا نزل شي جديد", "expect": {"tool": "watch.add", "args": {"url": "https://example.com/prices", "label": "اسعار"}}, "say": {"dialect": true, "maxChars": 220}}
+{"id": "watch-ar-02", "text": "شو الصفحات يلي عم تراقبيها؟", "expect": {"tool": "watch.list", "args": {}}, "say": {"dialect": true, "maxChars": 220}}
+{"id": "watch-ar-03", "text": "وقفي مراقبة الصفحة رقم 1", "expect": {"tool": "watch.stop", "args": {"n": 1}}, "say": {"dialect": true, "maxChars": 220}}

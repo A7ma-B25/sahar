@@ -67,6 +67,10 @@ public static class ToolCatalog
         new("settings.set", "غيّري إعداد من إعداداتي", [new("key", ArgType.Enum, Values: [.. SettingsA, .. SettingsB]), new("value", ArgType.String)],
             ActionClass.A, Undoable: true),
         new("memory.remember", "اقترحي شي تتذكّريه عنه (هو بيأكّده)", [Str("text", 200), En("kind", true, "fact", "preference", "goal", "event")], ActionClass.A),
+        // 0.30 a page he asks her to watch
+        new("watch.add", "راقبي صفحة https وخبّريه إذا نزل عليها شي جديد (label = اسم قصير إلها)", [Str("url", 500), Str("label", 60)], ActionClass.A, Undoable: true),
+        new("watch.list", "شو الصفحات يلي عم تراقبيها", [], ActionClass.Read, ReadOnly: true),
+        new("watch.stop", "وقّفي مراقبة صفحة (n = رقمها من watch.list)", [Int("n", 1, 10)], ActionClass.A, Undoable: true),
         new("goal.add", "اقترحي هدف (هو بيأكّده)", [Str("text", 120), En("checkEvery", false, "day", "week"), Str("until", 10, false)], ActionClass.A),
     ];
 

@@ -97,7 +97,7 @@ public sealed class AbilitiesTests : IDisposable
         Assert.EndsWith(Abilities.Close, b);
         Assert.Contains("ما بقدر هلق", b);
         Assert.Contains("عقلي هلق", b);
-        Assert.Equal(680, Abilities.MaxChars);   // 0.23: her hands joined the list; 0.24: her eyes; 0.27: research's own line
+        Assert.Equal(700, Abilities.MaxChars);   // 0.23: her hands joined the list; 0.24: her eyes; 0.30: watching; 0.27: research's own line
     }
 
     /// <summary>0.27 live bug 4: research has its own line, and with everything on (the longest block) nothing is cut.</summary>

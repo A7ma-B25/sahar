@@ -654,7 +654,7 @@ internal sealed partial class MindEngine
         var spec = _registry.Announced.First(t => t.Name == call.Tool);
         var cls = _registry.ClassOf(call);
         // 0.23 spec §5: a link opens without asking only when it came from him in this turn (not a page, a file, a tool).
-        if (call.Tool == "web.open" && !Sahar.Core.Mind.Hands.HandsRules.FromHim(EngineTools.Str(call, "url") ?? "", _links.GetValueOrDefault(id) ?? [], _tainted.Contains(id)))
+        if (call.Tool is "web.open" or "watch.add" && !Sahar.Core.Mind.Hands.HandsRules.FromHim(EngineTools.Str(call, "url") ?? "", _links.GetValueOrDefault(id) ?? [], _tainted.Contains(id)))
             cls = ActionClass.B;
         var source = turn.Source;
         var ctx = Context(turn.Kind) with { Tainted = _tainted.Contains(id), Line = _linkTurns.Contains(id) ? null : turn.Line };   // 0.19: untrusted output in this turn → ask again

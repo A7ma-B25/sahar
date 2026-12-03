@@ -1,0 +1,75 @@
+using System.Globalization;
+using Sahar.Core.Mind.Initiative;
+using Sahar.Core.Mind.Protocol;
+using Sahar.Core.Protocol;
+using Sahar.Core.Text;
+using Sahar.Engine.Diagnostics;
+
+namespace Sahar.Engine.Mind;
+
+/// <summary>
+/// 0.30 the pages he asked her to watch: the book is here, the Mind opens the page and answers with fingerprints of its lines
+/// (the page's words never come here). What is new is said when her moment allows, at most one line a day for a page.
+/// Logs: counts and codes, never a link or a label.
+/// </summary>
+internal sealed partial class MindEngine
+{
+    private static readonly TimeSpan LookLimit = TimeSpan.FromMinutes(3);
+    private WatchBook? _watches;   // her personal box is there after AttachChat
+    private (string Id, DateTimeOffset At)? _look;   // one page at a time
+
+    internal WatchBook Watches => _watches ??= new WatchBook(_box, () => DateTimeOffset.Now);
+
+    partial void AttachWatch()
+    {
+        Received += OnWatch;
+        if (!TestMode) return;
+        Pipe.Register("watch-now", _ => new PipeReply(true, "did=" + LookTick(all: true)));
+        Pipe.Register("watch-say", _ => new PipeReply(true, "did=" + SayPages(DateTimeOffset.Now, _gate.Check(JobGate()).Open)));
+    }
+
+    /// <summary>Each minute (the work timer): the page that is due is looked at, when there is a network.</summary>
+    private string LookTick(bool all = false)
+    {
+        if (!Settings().MindEnabled) return "off";
+        if (_look is { } l)
+        {
+            if (DateTimeOffset.Now - l.At < LookLimit) return "looking";
+            _look = null;
+            Watches.Looked(l.Id, null);   // a Mind that died never answers
+        }
+        if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) return "offline";
+        if ((Watches.Due() ?? (all ? Watches.Live.FirstOrDefault() : null)) is not { } page) return "none";
+        if (!Send(new MindMsg { T = "watch", Id = page.Id, Text = page.Url })) return "no-mind";
+        _look = (page.Id, DateTimeOffset.Now);
+        return "asked";
+    }
+
+    private void OnWatch(MindMsg m)
+    {
+        if (m.T != "watch" || m.Id is not { } id || _look?.Id != id) return;
+        _look = null;
+        bool news = Watches.Looked(id, m.Ok == true ? m.Data : null);
+        Log.Write($"mind: watch {(m.Ok != true ? "unreachable" : news ? "news" : "same")}");
+    }
+
+    /// <summary>What changed, or a page that keeps failing: one line. Null: nothing to say.</summary>
+    private string? SayPages(DateTimeOffset now, bool here)
+    {
+        var news = Watches.Unsaid();
+        if (news.Count > 0)
+        {
+            var line = WatchRules.Line(news);
+            if (here) SayWork(line, now);
+            else if (!ReachHim("page", line)) return null;
+            Watches.Said(news);
+            Log.Write(FormattableString.Invariant($"mind: watch said {news.Count}{(here ? "" : " outside")}"));
+            return "page";
+        }
+        if (!here || Watches.Lost() is not { Count: > 0 } lost) return null;
+        SayWork(WatchRules.LostLine(lost[0]), now);
+        Watches.SaidLost([lost[0]]);
+        Log.Write("mind: watch lost said");
+        return "page-lost";
+    }
+}

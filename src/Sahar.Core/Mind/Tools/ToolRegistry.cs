@@ -57,6 +57,7 @@ public sealed class ToolRegistry(IReadOnlyList<ToolSpec> announced) : IToolRegis
             // 0.23 hands: set takes a level, the other ops none; a link is https; a file is an id from file.find; an app a name.
             "system.volume" or "system.brightness" => (Str(a, "op") == "set") == Has(a, "level") ? ToolCheck.Valid : Bad("level"),
             "web.open" => Hands.HandsRules.HttpsUrl(Str(a, "url")) is null ? Bad("url") : ToolCheck.Valid,
+            "watch.add" => Hands.HandsRules.HttpsUrl(Str(a, "url")) is { } page && Sahar.Core.Jobs.UrlGuard.PublicHost(page) ? string.IsNullOrWhiteSpace(Str(a, "label")) ? Bad("label") : ToolCheck.Valid : Bad("url"),
             "file.open" => Hands.FindTokens.IsId(Str(a, "id")) ? ToolCheck.Valid : Bad("id"),
             "app.open" => AppName(Str(a, "name")) ? ToolCheck.Valid : Bad("name"),
             "window.switch" or "window.minimize" or "window.maximize" or "app.close" or "text.type" => AppName(Str(a, "app")) ? ToolCheck.Valid : Bad("app"),

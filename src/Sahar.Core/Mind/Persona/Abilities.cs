@@ -13,7 +13,7 @@ namespace Sahar.Core.Mind.Persona;
 public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
 {
     /// <summary>0.23: 350 → 520 (her hands joined the list); 0.24: 600 (her eyes); 0.27: 680 (research's own line).</summary>
-    public const int MaxChars = 680;
+    public const int MaxChars = 700;
 
     /// <summary>0.24 Mark I-b: her eyes can see (the projector is on this PC and her brain fits it): «شو عالشاشة؟».</summary>
     public bool EyesReady { get; init; }
@@ -48,7 +48,7 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
     // Her abilities in his words, by tool, in the order she says them.
     private static readonly (string Tool, string Male, string Female)[] Things =
     [
-        ("timer.start", "مؤقت", "مؤقت"), ("reminder.set", "تذكير", "تذكير"), ("note.save", "ملاحظات", "ملاحظات"),
+        ("timer.start", "مؤقت", "مؤقت"), ("reminder.set", "تذكير", "تذكير"), ("note.save", "ملاحظات", "ملاحظات"), ("watch.add", "مراقبة صفحات", "مراقبة صفحات"),
         ("prayer.next", "أوقات الصلاة", "أوقات الصلاة"), ("quran.open", "القرآن", "القرآن"),
         ("music.control", "الموسيقى (تشغيل/وقف/التالي)", "الموسيقى (تشغيل/وقف/التالي)"), ("weather.now", "الطقس", "الطقس"),
         ("claude.status", "حالة Claude Code", "حالة Claude Code"), ("shelf.open", "رفّي", "رفّي"),

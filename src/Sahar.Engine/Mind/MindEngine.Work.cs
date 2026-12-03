@@ -26,7 +26,7 @@ internal sealed partial class MindEngine
         _workMemo = WorkMemo.Load(_box);
         _workTimer = Ui.CreateTimer();
         _workTimer.Interval = TimeSpan.FromMinutes(1);
-        _workTimer.Tick += (_, _) => Safe(() => WorkTick(DateTimeOffset.Now));
+        _workTimer.Tick += (_, _) => Safe(() => { LookTick(); WorkTick(DateTimeOffset.Now); });
         if (!TestMode) _workTimer.Start();
         // the UI stage: an hour of his day, the same gates
         else Pipe.Register("work-now", r =>
@@ -42,9 +42,10 @@ internal sealed partial class MindEngine
     {
         if (Settings() is not { MindEnabled: true } s || s.MindInitiative == InitiativeLevel.Off) return "off";
         if (_workSaid is { } said && now - said < BetweenWork) return "spacing";
-        bool morning = WorkNews.MorningDue(now, _workMemo.Morning);
-        if (!morning && _workLooked is { } looked && now - looked < JobsEvery) return "looked";
         var gate = _gate.Check(JobGate());
+        bool morning = WorkNews.MorningDue(now, _workMemo.Morning);
+        if (!morning && SayPages(now, gate.Open) is { } page) return page;
+        if (!morning && _workLooked is { } looked && now - looked < JobsEvery) return "looked";
         bool outside = gate.ClosedBy is "away" or "locked";
         if (!gate.Open && !outside) return gate.ClosedBy ?? "closed";
         if (morning && gate.Open) return Morning(now);
@@ -68,10 +69,12 @@ internal sealed partial class MindEngine
         if (!Keep(_workMemo with { Morning = DateOnly.FromDateTime(now.DateTime) })) return "not-kept";
         var jobs = Jobs();
         var due = _tools?.RemindersToday(now) ?? [];
+        var pages = Watches.Unsaid();
         var facts = new WorkFacts(due.Count, due.Count > 0 ? TimeOnly.FromDateTime(due[0].LocalDateTime) : null,
             jobs.Count(j => j is { State: JobState.Ready, Shown: true, Choice: null } && now - j.Created <= DecisionNudge.Until),
-            jobs.Count(j => j.State is JobState.Queued or JobState.Running or JobState.Verifying), 0);
+            jobs.Count(j => j.State is JobState.Queued or JobState.Running or JobState.Verifying), pages.Count);
         if (WorkNews.Morning(facts) is not { } line) { Log.Write("mind: work morning, nothing"); return "nothing"; }
+        Watches.Said(pages);   // he may ask which: watch.list knows
         SayWork(line, now);
         Log.Write(FormattableString.Invariant($"mind: work morning reminders={facts.Reminders} decisions={facts.Decisions} running={facts.Running} pages={facts.Pages}"));
         return "morning";
