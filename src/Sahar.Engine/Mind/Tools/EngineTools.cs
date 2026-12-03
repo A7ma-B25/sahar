@@ -380,7 +380,10 @@ internal sealed class EngineTools
     }
 
     /// <summary>0.25 «يوم مهم» (sheet E4 #97): one of his own reminders is due later today (never one she set herself).</summary>
-    public bool ReminderLaterToday(DateTimeOffset now) => _book.Pending().Any(r => !r.Self && r.Due > now && r.Due.Date == now.Date);
+    public bool ReminderLaterToday(DateTimeOffset now) => RemindersToday(now).Count > 0;
+
+    /// <summary>His own, still to come today, the first first.</summary>
+    public IReadOnlyList<DateTimeOffset> RemindersToday(DateTimeOffset now) => [.. _book.Pending().Where(r => !r.Self && r.Due > now && r.Due.Date == now.Date).Select(r => r.Due)];
 
     /// <summary>Her reminders after a restart: each is armed again (one that came due while she was off speaks now).</summary>
     public void ArmSaved()
