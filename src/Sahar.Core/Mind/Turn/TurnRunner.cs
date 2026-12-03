@@ -74,12 +74,15 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
 
     public string Prefix(MindMsg hello, string source = "chat") => Prefix(hello, source, Tools(hello, source));
 
-    private string Prefix(MindMsg hello, string source, IReadOnlyList<ToolSpec> tools, bool link = false) =>
+    private string Prefix(MindMsg hello, string source, IReadOnlyList<ToolSpec> tools, bool link = false, bool outside = false) =>
         PromptBuilder.Prefix(prompts.Persona(source == "draft" ? MindVoice.Self : hello.Caps?.Voice ?? MindVoice.Complementary,
-            Sahar.Core.Link.LinkTurns.Address(hello.Address, link), new Persona.Abilities(tools, null) { EyesReady = Eyes?.Invoke().Ready ?? false, EyesOn = Eyes?.Invoke().On ?? false }), tools);   // 0.22: «شو بقدر هلق»   // 0.21 review M2: in the link she talks to Claude
+            Sahar.Core.Link.LinkTurns.Address(hello.Address, link), new Persona.Abilities(tools, null) { EyesReady = !outside && (Eyes?.Invoke().Ready ?? false), EyesOn = !outside && (Eyes?.Invoke().On ?? false) }), tools);   // 0.22: «شو بقدر هلق»   // 0.21 review M2: in the link she talks to Claude
 
     /// <summary>The engine's tools, plus (his own chat/voice lines only) the Mind's MCP and media tools.</summary>
-    private IReadOnlyList<ToolSpec> Tools(MindMsg hello, string source, bool link = false)
+    private IReadOnlyList<ToolSpec> Tools(MindMsg hello, string source, bool link = false, bool outside = false) =>
+        Reach.OutsideDoor.Only(AllTools(hello, source, link), outside);   // 0.30: from outside, only the few that neither ask nor show
+
+    private IReadOnlyList<ToolSpec> AllTools(MindMsg hello, string source, bool link)
     {
         if (source == "draft") return [];
         var tools = hello.Tools ?? [];
@@ -95,6 +98,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         var source = turn.Source ?? "chat";
         bool chat = source is "chat" or "voice" or "draft";
         bool link = turn.Link == true;   // 0.21: the «تجربة Claude 🔗» conversation is never learned from
+        bool outside = turn.Outside == true;   // 0.30
         var line = turn.Text ?? "";
         io.Send(new MindMsg { T = "state", Id = id, Phase = "thinking" });
         try
@@ -106,14 +110,14 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 io.Send(new MindMsg { T = "say", Id = id, Text = text, Mood = "distress", Final = true });
                 return;
             }
-            var skill = chat && source != "draft" && !link ? Skill : null;
-            var lib = chat && source != "draft" && !link ? Library : Learn.LibraryContext.None;
+            var skill = chat && source != "draft" && !link && !outside ? Skill : null;
+            var lib = chat && source != "draft" && !link && !outside ? Library : Learn.LibraryContext.None;
             // A draft (Ruling 6: «اكتبلي رد بأسلوبي…») is words only: no tool is announced, so nothing can run or send.
-            var tools = Tools(hello, source, link);
+            var tools = Tools(hello, source, link, outside);
             var registry = MindParts.ToolRegistry(tools);
             var schema = registry.DecisionSchema();
-            var messages = PromptBuilder.Build(Prefix(hello, source, tools, link), source == "draft" || link ? [] : Recent(),
-                (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line, lib.Block(), skill is not null ? Learn.Teach.Block(skill) : chat && source != "draft" && !link && KnownSkill is { } known ? Learn.Teach.Block(known, now: false) : null);
+            var messages = PromptBuilder.Build(Prefix(hello, source, tools, link, outside), source == "draft" || link ? [] : Recent(),
+                (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line, lib.Block(), skill is not null ? Learn.Teach.Block(skill) : chat && source != "draft" && !link && !outside && KnownSkill is { } known ? Learn.Teach.Block(known, now: false) : null);
             var budget = source == "reflect" ? ReflectBudget : ChatBudget;
             bool learn = !link && !lib.Any && hello.Caps?.Learn != false && !(_distressAt is { } at && Now() - at < DistressQuiet);
             var clock = new Stopwatch();

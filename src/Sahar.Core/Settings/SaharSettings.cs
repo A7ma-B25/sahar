@@ -176,4 +176,9 @@ public sealed record SaharSettings
     public bool HermesEnabled { get; set; } = true;
     /// <summary>0.27 «حصة هيرمز باليوم» (spec §7): the Hermes requests a UTC day may use (5–50).</summary>
     public int HermesDailyBudget { get; set; } = 25;
+    /// <summary>0.30 «بتوصلني من برا»: he may write to her from Telegram and she may write to him there (through Hermes). Off until
+    /// he turns it on; written only by the «هيرمز» page's own op.</summary>
+    public bool ReachEnabled { get; set; }
+    /// <summary>Hermes' own switch comes first: with it off nothing reaches her or leaves her.</summary>
+    public bool ReachOn() => ReachEnabled && HermesEnabled;
 }

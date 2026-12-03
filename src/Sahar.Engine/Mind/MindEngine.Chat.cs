@@ -507,6 +507,11 @@ internal sealed partial class MindEngine
                 break;
             case "error" when m.Id is not null:
                 Log.Write($"mind: turn error {m.Error}");
+                if (m.Id == _outsideTurn)
+                {
+                    if (m.Error != "timeout") OutsideEnd(m.Error is "cancelled" or "busy" ? Sahar.Core.Mind.Reach.OutsideDoor.Busy : ErrorLine(m.Error) ?? Sahar.Core.Mind.Reach.OutsideDoor.Late);
+                    break;
+                }
                 if (m.Id == _chatTurn) EndWork(cancelled: m.Error is not ("model-missing" or "load-failed" or "oom" or "busy"));
                 if (m.Id == _chatTurn && FromWindow(m.Id))
                 {
@@ -537,6 +542,9 @@ internal sealed partial class MindEngine
                 break;
             case "online-back":
                 OnlineBack();
+                break;
+            case "outside" or "reach-status":   // 0.30
+                OnReach(m);
                 break;
         }
     }
@@ -572,6 +580,7 @@ internal sealed partial class MindEngine
             SpeakOwn(text);   // 0.23 §10.2: aloud too, unless hushed, fullscreen, a video, a call, quiet hours or the adhan
             return;
         }
+        if (id == _outsideTurn) { if (m.Final != false) OutsideEnd(Address.For(Address.You, ChatWords(m.Text ?? ""))); return; }   // 0.30: back to his phone, never drawn here
         _ran.Remove(id, out var ran);
         if (id == _chatTurn) EndWork();
         if (id != _chatTurn) { _turns.Remove(id); Forget(id); LinkGone(id); Log.Write("mind: said dropped (late)"); return; }   // a replaced turn's late words
@@ -663,6 +672,8 @@ internal sealed partial class MindEngine
         {
             if (!link) Append(call.Tool, call, source, why, how, null, summary);   // 0.21 review M3: Claude's are not his
         }
+        if (turn.Kind == "outside" && Sahar.Core.Mind.Reach.OutsideDoor.Guard(call.Tool, d.Verdict) is var v2 && v2 != d.Verdict)
+            d = new AutonomyDecision(v2, "outside", Sahar.Core.Mind.Reach.OutsideDoor.NeedsYou);   // 0.30: from outside nothing asks him, and only the few tools
         bool callPause = ctx.CallStarting && call.Tool == "music.control" && EngineTools.Str(call, "op") == "pause";
         if (source == ActSource.Self && d.Verdict != Verdict.Refuse && !callPause && _gate.Check(GateInputs()) is { Open: false } closed)
             d = new AutonomyDecision(Verdict.Refuse, "gate:" + closed.ClosedBy);   // her own action waits for a calm moment, re-checked now

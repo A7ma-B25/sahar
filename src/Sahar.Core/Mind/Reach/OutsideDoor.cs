@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Text;
 using System.Text.Json;
+using Sahar.Core.Mind.Autonomy;
 using Sahar.Core.Mind.Tools;
 
 namespace Sahar.Core.Mind.Reach;
@@ -31,6 +32,9 @@ public static class OutsideDoor
 
     public static IReadOnlyList<ToolSpec> Only(IReadOnlyList<ToolSpec> tools, bool outside) =>
         outside ? [.. tools.Where(t => Tools.Contains(t.Name))] : tools;
+
+    /// <summary>What the engine does with a call of an outside turn: nothing asks him there, and the rest is for when he is here.</summary>
+    public static Verdict Guard(string tool, Verdict v) => v == Verdict.Act && Tools.Contains(tool) ? v : Verdict.Refuse;
 
     /// <summary>His last line, or null when this is not him talking through that profile.</summary>
     public static OutsideAsk? Parse(ReadOnlySpan<byte> body)

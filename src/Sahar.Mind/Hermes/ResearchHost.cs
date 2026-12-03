@@ -121,6 +121,18 @@ internal sealed class ResearchHost : IDisposable
         _recheckWaits = _runner.RecheckWaits();
     }
 
+    /// <summary>0.30: her answer to his line from outside (the relay's own route).</summary>
+    public Func<Sahar.Core.Mind.Reach.OutsideAsk, CancellationToken, Task<string>>? Outside { get; init; }
+
+    /// <summary>0.30: with «بتوصلني من برا» on, the relay is up and Hermes runs (his line comes through it); asked again every round
+    /// of the waiting loop, so a Hermes that went comes back.</summary>
+    private async Task ReachAsync()
+    {
+        if (!_settings().ReachOn()) return;
+        EnsureRelay();
+        await WakeAsync(_quit.Token);
+    }
+
     /// <summary>Who she talks to and in which language (from «hello»), for her line above the card.</summary>
     public Func<(MindAddress Who, bool English)> Voice { get; init; } = () => (new MindAddress(Gender.Unknown, null), false);
 
@@ -152,6 +164,7 @@ internal sealed class ResearchHost : IDisposable
         if (_registry.Find(ModelCatalog.BigId) is { Installed: true }) EnsureRelay();
         try { _pending.Seed(_ledger.All()); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: pending not read ({e.GetType().Name})"); }
+        _ = ReachAsync();
         ResendReady();   // ruling 3: a result the engine may not have shown before the restart
         Kick();
         _ = WaitingLoopAsync();
@@ -201,6 +214,7 @@ internal sealed class ResearchHost : IDisposable
                 // the switch or the budget changed; final fix wave M3: back on, a waiting job goes on now (not in up to 2 minutes)
                 SendHermesStatus();
                 if (!Killed()) Kick();
+                _ = ReachAsync();   // 0.30
                 break;
         }
     }
@@ -478,12 +492,12 @@ internal sealed class ResearchHost : IDisposable
         lock (_gate)
         {
             if (_relay is not null) return true;
-            if (_runtime is not RuntimeHost rh) return false;
+            var rh = _runtime as RuntimeHost;   // a scripted brain (tests) has no big one behind the relay, only her own door
             string? key;
             try { key = LocalRelay.KeyFrom(MindParts.SecretBox(MindPaths.Relay)); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { key = null; }
             if (key is null) { MindLog.Write("relay: key box busy, later"); return false; }
-            var relay = new LocalRelay(LocalRelay.ProductionPort, () => key, () => BigTarget(rh), () => { Interlocked.Increment(ref _localRequests); _used(); });
+            var relay = new LocalRelay(LocalRelay.ProductionPort, () => key, () => rh is null ? null : BigTarget(rh), () => { Interlocked.Increment(ref _localRequests); _used(); }) { Outside = Outside };
             try { relay.Start(); }
             catch (Exception e)
             {
@@ -540,11 +554,14 @@ internal sealed class ResearchHost : IDisposable
             try { await Task.Delay(WaitingEvery, _quit.Token); }
             catch (OperationCanceledException) { return; }
             if (Busy) { _busyAt = DateTimeOffset.UtcNow; continue; }   // the running flow watches the switch itself (1 s)
-            if (_gateway.Mine && (Killed() || DateTimeOffset.UtcNow - _busyAt > GatewayIdle))
+            if (_gateway.Mine && (Killed() || (!_settings().ReachOn() && DateTimeOffset.UtcNow - _busyAt > GatewayIdle)))
             {
                 _gateway.Stop();
                 MindLog.Write("jobs: hermes stopped (hers, idle)");
             }
+            try { await ReachAsync(); }
+            catch (OperationCanceledException) { return; }
+            catch (Exception e) { MindLog.Write($"reach: {e.GetType().Name}"); }
             try { if (!Killed()) await RecheckAsync(); }
             catch (OperationCanceledException) { return; }
             catch (Exception e) { MindLog.Write($"jobs: recheck failed ({e.GetType().Name})"); }

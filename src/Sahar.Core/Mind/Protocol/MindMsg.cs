@@ -70,6 +70,9 @@ public sealed record MindMsg
     /// <summary>0.21 turn: a line of the «تجربة Claude 🔗» conversation — never learned from (no proposals, no history in
     /// or out, no personal block): Claude's words are not his.</summary>
     public bool? Link { get; init; }
+    /// <summary>0.30 turn: his line came from outside (Telegram, through Hermes): almost no tools, nothing that asks, no files,
+    /// library or skills, and nothing of it drawn on the laptop.</summary>
+    public bool? Outside { get; init; }
     /// <summary>online-status: the providers, keys present, today's quota, the last key test and bench.</summary>
     public OnlineInfo? Online { get; init; }
 
@@ -140,6 +143,8 @@ public static class MindTypes
         "job-op",
         // 0.28 learning: Op poke (his page changed her library or her skills).
         "learn",
+        // 0.30 outside: her answer to his line from outside (Id, Text); reach: a line of hers to him out there (Text), or Op test.
+        "outside-said", "reach",
     };
     public static readonly IReadOnlySet<string> ToEngine = new HashSet<string>
     {
@@ -166,6 +171,9 @@ public static class MindTypes
         // 0.28 learning: Op say (Kind announce | started | done | failed; Text = her line, never logged) | progress (Phase, Data
         // {done, total}) | read (a source is read or added: ask for a study now).
         "learn",
+        // 0.30 outside: his line from outside (Id; Text, never logged); Op gone = nobody waits for its answer any more.
+        // reach-status: the last line sent to him out there (Data = a code: ok | no-hermes | not-set | failed | timeout).
+        "outside", "reach-status",
     };
 }
 

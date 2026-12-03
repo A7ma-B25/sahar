@@ -56,6 +56,7 @@ internal sealed class MindHost : ITurnIO
         _research = new Hermes.ResearchHost(Settings, Send, _runtime, _registry, () => _lastUse = DateTimeOffset.UtcNow, testMode)
         {
             Voice = () => (_hello.Address ?? new MindAddress(Gender.Unknown, null), _hello.Lang == "en"),   // her line above the card
+            Outside = OutsideAsync,   // 0.30
         };
         _online = new OnlineHost(Settings, Send);
         _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m) => _research.Start(q, m), () => _research.QuotaShort);   // 0.27: research.start
@@ -188,7 +189,40 @@ internal sealed class MindHost : ITurnIO
                 break;
             case "learn" when m.Op == "poke": _lastUse = DateTimeOffset.UtcNow; _study.Poke(); break;   // 0.28
             case "learn" when m.Op == "pause": _study.Pause(); break;
+            case "outside-said" when m.Id is { } asked && _outside.TryGetValue(asked, out var waits): waits.TrySetResult(m.Text ?? ""); break;   // 0.30
             case "model": Model(m); break;
+        }
+    }
+
+    // ---- 0.30: his line from outside (Telegram, through Hermes and the relay) ----
+
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<string>> _outside = new();
+    /// <summary>A cold brain may need its time to load; Hermes waits for a local model this long and more.</summary>
+    private static readonly TimeSpan OutsideWait = TimeSpan.FromSeconds(150);
+
+    /// <summary>The engine decides (off, busy, or a turn) and answers with her words. Logged: that it came, and how long it took.</summary>
+    private async Task<string> OutsideAsync(Sahar.Core.Mind.Reach.OutsideAsk ask, CancellationToken ct)
+    {
+        var id = "o" + Guid.NewGuid().ToString("n")[..12];
+        var waits = _outside[id] = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sw = Stopwatch.StartNew();
+        string end = "said";
+        try
+        {
+            Send(new MindMsg { T = "outside", Id = id, Text = ask.Text });
+            return await waits.Task.WaitAsync(OutsideWait, ct);
+        }
+        catch (TimeoutException) { end = "late"; return Sahar.Core.Mind.Reach.OutsideDoor.Late; }
+        catch (OperationCanceledException) { end = "left"; throw; }
+        finally
+        {
+            _outside.TryRemove(id, out _);
+            if (end != "said")
+            {
+                if (_turn is { } t && t.Id == id) t.Cts.Cancel();
+                Send(new MindMsg { T = "outside", Op = "gone", Id = id });
+            }
+            MindLog.Write($"outside: {end} {sw.ElapsedMilliseconds}ms");
         }
     }
 
@@ -208,7 +242,8 @@ internal sealed class MindHost : ITurnIO
         // his «إي»/«لا» (review X1: a 25 s net cut the confirmation after his yes).
         // 0.18: plus the model's load deadline (a cold big brain may take minutes to load inside the turn).
         cts.CancelAfter(source == "reflect" ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(3) + EvalBudget().GetValueOrDefault() + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0));
-        _turn = (id, source, cts);
+        bool outside = turn.Outside == true;
+        _turn = (id, outside ? "outside" : source, cts);   // 0.30: his line on the laptop cancels it
         _lastUse = DateTimeOffset.UtcNow;
         _ = Task.Run(async () =>
         {
@@ -216,7 +251,13 @@ internal sealed class MindHost : ITurnIO
             try
             {
                 // 0.27: plain research and a time/prayer question need no model: no «no pictures» line («…كاميرا للصور»), no load.
-                bool direct = source is "chat" or "voice" && DirectCalls.Is(turn.Text, [.. _hello.Tools ?? [], .. _tools.Announced]);
+                bool direct = source is "chat" or "voice" && DirectCalls.Is(turn.Text, Sahar.Core.Mind.Reach.OutsideDoor.Only([.. _hello.Tools ?? [], .. _tools.Announced], outside));
+                // 0.30: a picture or a clip is made on the laptop, with him there.
+                if (outside && Intents.MediaKind(turn.Text) is not null && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is null)
+                {
+                    Send(new MindMsg { T = "say", Id = id, Text = Sahar.Core.Mind.Reach.OutsideDoor.NeedsYou, Final = true, Brain = "local" });
+                    return;
+                }
                 // 0.20: a picture or a clip she cannot offer now: she says plainly why (never pretends, never a turn).
                 if (!direct && source is "chat" or "voice" && Intents.MediaKind(turn.Text) is { } kind && _tools.Unavailable(kind) is { } why
                     && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is null)   // a distress cue always gets the fixed reply first
@@ -228,7 +269,7 @@ internal sealed class MindHost : ITurnIO
                 // 0.28: what he teaches her, a link to study, and what her library or her skills have for this line.
                 var lib = Sahar.Core.Mind.Learn.LibraryContext.None;
                 Sahar.Core.Mind.Learn.Skill? skill = null, known = null;
-                if (!direct && source is "chat" or "voice" && turn.Link != true && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is null)
+                if (!direct && !outside && source is "chat" or "voice" && turn.Link != true && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is null)
                 {
                     var asked = turn.Text ?? "";
                     if (Sahar.Core.Mind.Learn.LearnIntents.Parse(asked) is { Link: { } link })
@@ -625,7 +666,7 @@ internal sealed class MindHost : ITurnIO
             var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, battery, s.MindUnloadMinutes);
             if (step == IdleStep.Unload && _eyes.KeepsLoaded(DateTimeOffset.UtcNow)) continue;   // 0.24: glances keep her brain up (a reload each costs more)
             if (step == IdleStep.Unload) { await Unload(); _lastUse = DateTimeOffset.UtcNow; }
-            else if (step == IdleStep.Exit && !_study.Busy && !_research.Waits && !_ear.On && !_eyes.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); }   // 0.23: her ear keeps her up; 0.24: her eyes too
+            else if (step == IdleStep.Exit && !s.ReachOn() && !_study.Busy && !_research.Waits && !_ear.On && !_eyes.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); }   // 0.23: her ear keeps her up; 0.24: her eyes too; 0.30: his door from outside
         }
     }
 
