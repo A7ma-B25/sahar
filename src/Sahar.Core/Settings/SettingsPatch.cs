@@ -29,7 +29,7 @@ public static class SettingsPatch
         "mindLearnChats", "mindLearnImports", "mindLearnExamples", "mindLearnMusic", "mindEpisodeDays", "mindLifeMinutes",
         "allowCapture",
         "mindLocalOnly", "mindOnlineConsent", "mindOnlineChain", "mindGroqModel", "mindOpenRouterModel", "mindCustomUrl", "mindCustomModel", "mindChatBrain",
-        "voiceWake", "voiceHotkey", "voiceMic",
+        "voiceWake", "voiceFollow", "voiceHotkey", "voiceMic",
         "eyesOn", "eyesEveryMinutes", "eyesBlockedApps", "eyesOnlineModel",
     ];
 
@@ -117,6 +117,7 @@ public static class SettingsPatch
             // 0.23 «صوتها»: the wake word, the listening hotkey (empty = none; another program's is checked when she registers
             // it), the microphone by its Windows name (empty = Windows' default).
             "voiceWake" => Bool(value) is { } vw ? s with { VoiceWake = vw } : null,
+            "voiceFollow" => Bool(value) is { } vf ? s with { VoiceFollow = vf } : null,
             "voiceHotkey" => value.ValueKind == JsonValueKind.String ? VoiceKey(s, value.GetString()!, out error) : null,
             "voiceMic" => value.ValueKind == JsonValueKind.String && value.GetString()!.Trim() is var mic && mic.Length <= 64 && !mic.Any(char.IsControl)
                 ? s with { VoiceMic = mic.Length == 0 ? null : mic } : null,

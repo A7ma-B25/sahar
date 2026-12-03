@@ -48,6 +48,12 @@ async function voiceSection({ S, tx, set, ask, render: rerender }) {
   }, 'voiceWake');
   wake.id = 'voice-wake';
 
+  const follow = switchRow(tx('voiceFollow'), tx('voiceFollowHint'), !!S.value.voiceFollow, async (on) => {
+    const res = await set('voiceFollow', on);
+    redraw();
+    return res;
+  }, 'voiceFollow');
+  follow.id = 'voice-follow';
   const earRow = h('div', { class: 'row', id: 'voice-ear' },
     h('span', { class: 'label', text: tx('voiceEarNow') }),
     h('span', { class: 'desc', id: 'voice-ear-state', text: tx(`voiceEar_${String(ear).replace('-', '_')}`) }));
@@ -127,8 +133,8 @@ async function voiceSection({ S, tx, set, ask, render: rerender }) {
 
   return [
     section(tx('voiceGroup'), 'voice-title'),
-    h('p', { class: 'note', id: 'voice-sub', text: tx('voiceSub') }),
-    group(...[wake, earRow, modelRow, keyRow, h('div', { class: 'row-error' }, message), micRow].filter(Boolean)),
+    h('p', { class: 'note', id: 'voice-sub', text: tx(S.value.voiceFollow ? 'voiceSubFollow' : 'voiceSub') }),
+    group(...[wake, follow, earRow, modelRow, keyRow, h('div', { class: 'row-error' }, message), micRow].filter(Boolean)),
     group(...[keptRow, status, note(tx('voiceKeptHint')), learned, v && !v.groqKey ? note(tx('voiceNoKey')) : null].filter(Boolean)),
   ];
 }

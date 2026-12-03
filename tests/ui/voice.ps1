@@ -161,6 +161,31 @@ function Stage-Voice {
             Wait-Until { -not @(Get-ChildItem (Join-Path $voHome 'voice') -Filter 'rec-*' -ErrorAction SilentlyContinue).Count } 10000 'the recordings were not deleted'
             if (-not (Test-Path (Join-Path $voHome 'voice\voice-lexicon.enc'))) { throw 'the learning went with the recordings' }
         }
+        Step 'voice: «كمّل الحكي معي بلا اسمي» — off, her ear waits for «سحر» after she answers; on, his next words reach her without it' {
+            Wait-Until { (Vo-Voice).ear -eq 'waiting' } 60000 'her ear is not waiting'
+            if ((Js "document.getElementById('voice-follow').getAttribute('aria-checked')") -ne 'false') { throw 'talking on is not off by default' }
+            $spoken = (Vo-Voice).sentences
+            Vo-Feed 'voice-wake.wav' 'wake'
+            Wait-Until { (Vo-Voice).sentences -gt $spoken } 60000 'no reply was spoken'
+            Vo-FeedDone
+            Wait-Until { (Vo-Voice).speaking -eq 'false' } 60000 'she did not finish'
+            Start-Sleep -Seconds 2
+            if ((Vo-Voice).ear -ne 'waiting') { throw "her ear opened by itself with the switch off: $((Vo-Voice).ear)" }
+            SClick '#voice-follow'
+            Wait-Until { (SText '#voice-sub') -match '6' } 10000 'the page does not say what the switch changes'
+            $spoken = (Vo-Voice).sentences
+            Vo-Feed 'voice-wake.wav' 'wake'
+            Wait-Until { (Vo-Voice).sentences -gt $spoken } 60000 'no reply was spoken'
+            Vo-FeedDone
+            Wait-Until { (Vo-Voice).ear -eq 'listening' } 60000 "her ear did not open after her reply: $((Vo-Voice).ear)"
+            SClick '#voice-follow'
+            $before = Vo-Count '/groq/audio/transcriptions'
+            Vo-Feed 'voice-noname.wav' 'none'
+            Wait-Until { (Vo-Count '/groq/audio/transcriptions') -gt $before } 60000 'his words without her name were not heard'
+            Vo-FeedDone
+            Wait-Until { (Vo-Voice).ear -eq 'waiting' } 60000 'her ear did not go back to waiting'
+            Wait-Until { (Kv 'debug-autonomy').chatTurn -eq '-' } 60000 'the turn did not end'
+        }
         Step 'voice: recordings are kept encrypted; no log holds his words, a file name, the key or audio' {
             foreach ($f in Get-ChildItem (Join-Path $voHome 'voice') -File -ErrorAction SilentlyContinue) {
                 $bytes = [IO.File]::ReadAllBytes($f.FullName)

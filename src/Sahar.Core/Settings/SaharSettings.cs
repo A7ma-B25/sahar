@@ -153,6 +153,9 @@ public sealed record SaharSettings
     /// <summary>0.23 «صوتها»: the wake word «سحر» (the mic stays open locally; off until he turns it on: it downloads her
     /// ear's 190 MB model first).</summary>
     public bool VoiceWake { get; set; }
+    /// <summary>0.29 «حكي متواصل»: after she answers aloud she listens six seconds more without her name. Off until he turns it
+    /// on: what is said in those seconds goes where his words after «سحر» go.</summary>
+    public bool VoiceFollow { get; set; }
     /// <summary>0.23: the optional listening hotkey (empty = none).</summary>
     public string VoiceHotkey { get; set; } = "Ctrl+Space";
     /// <summary>0.23: the microphone by its Windows name (null = Windows' default).</summary>

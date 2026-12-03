@@ -55,6 +55,12 @@ internal sealed class VoiceHost
         }
     }
 
+    /// <summary>0.29 her reply has no more sentences: when the last one is played she has finished (no wait for another).</summary>
+    public void End(string id)
+    {
+        lock (_gate) if (_id == id) _queue?.Writer.TryComplete();
+    }
+
     public void Stop()
     {
         lock (_gate) StopLocked();
@@ -109,7 +115,7 @@ internal sealed class VoiceHost
             lock (_gate)
             {
                 if (ReferenceEquals(_queue, q)) { _queue = null; _cts = null; }
-                if (_speaking && _queue is null) { _speaking = false; _send(new MindMsg { T = "speaking", Phase = "off" }); }
+                if (_speaking && _queue is null) { _speaking = false; _send(new MindMsg { T = "speaking", Phase = "off", Ok = !ct.IsCancellationRequested }); }   // ok: she finished by herself
             }
         }
     }

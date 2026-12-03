@@ -20,12 +20,17 @@ test('voice: every word in both languages, none empty; her ear\'s phases all nam
   assert.match(strings.ar.voiceKeptHint, /التسجيل نفسه بيضل مشفّر عجهازك/);
   assert.match(strings.en.voiceKeptHint, /Groq/);
   assert.doesNotMatch(strings.en.voiceKeptHint, /never goes online/);
+  // 0.29: with talking on, words without her name go too, for six seconds: both the switch and the promise say so.
+  assert.match(strings.ar.voiceFollowHint, /6 ثواني/);
+  assert.match(strings.ar.voiceFollowHint, /Groq/);
+  assert.match(strings.ar.voiceSubFollow, /6 ثواني/);
+  assert.doesNotMatch(strings.ar.voiceSubFollow, /ولا كلمة/);
 });
 
 test('voice: the section uses textContent only and its bridge requests and settings keys', () => {
   const src = readFileSync(new URL('../../src/Sahar.Settings/web/js/pages/listen.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /innerHTML|insertAdjacentHTML|outerHTML/);
-  for (const t of ["'mind-voice'", "'mind-voice-clear'", "'voiceWake'", "'voiceHotkey'", "'voiceMic'"]) assert.ok(src.includes(t), t);
+  for (const t of ["'mind-voice'", "'mind-voice-clear'", "'voiceWake'", "'voiceHotkey'", "'voiceMic'", "'voiceFollow'"]) assert.ok(src.includes(t), t);
   assert.match(src, /stopPoll\('voice'\)/);   // the page's poller ends when he leaves
 });
 

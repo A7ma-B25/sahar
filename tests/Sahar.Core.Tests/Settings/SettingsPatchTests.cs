@@ -75,6 +75,7 @@ public class SettingsPatchTests
         ("mindChatBrain", "\"local\""),
         ("voiceWake", "true"),                // 0.23 «صوتي وسمعي»
         ("voiceHotkey", "\"Ctrl+Alt+V\""),
+        ("voiceFollow", "true"),
         ("voiceMic", "\"Microphone (Realtek)\""),
         ("eyesOn", "true"), ("eyesEveryMinutes", "1"), ("eyesBlockedApps", "[\"whatsapp\"]"), ("eyesOnlineModel", "\"google/gemma-3-27b-it:free\""),   // 0.24
     ];

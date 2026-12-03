@@ -172,6 +172,7 @@ internal sealed class MindHost : ITurnIO
             // 0.23 voice: her ear and her voice (audio never crosses this pipe; a test file's path only in test mode)
             case "ear": _lastUse = DateTimeOffset.UtcNow; _ear.Handle(m); break;
             case "speak": _voice.Say(m.Id ?? "", m.Text ?? ""); break;
+            case "speak-end": _voice.End(m.Id ?? ""); break;
             case "speak-stop": _voice.Stop(); break;
             // 0.24 eyes: on/off/status/look (a window handle; the picture stays in this process)
             case "eyes": if (m.Op is "look" or "on") _lastUse = DateTimeOffset.UtcNow; _eyes.Handle(m); break;
