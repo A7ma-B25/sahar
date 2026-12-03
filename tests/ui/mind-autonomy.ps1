@@ -298,6 +298,8 @@ function Stage-MindAutonomy {
         if ((Auto).ask -ne 'bubble') { throw "on «بسألك» she did not ask: $((Auto).ask) $((Auto).gate)" }
         Start-Sleep -Milliseconds 9000
         if ((Mind-Sent) -notmatch "tool-result:${id}::1:no:asked-no") { throw "sent: $(Mind-Sent)" }
+        Mind-Line ('{"v":1,"t":"call","id":"' + $id + '","call":2,"tool":"note.save","data":"{\"text\":\"SENTINEL-FREE-again\"}","why":"x"}')   # after his «لا»: not asked again for an hour
+        Wait-Until { (Mind-Sent) -match "tool-result:${id}::2:no:refused" } 3000 'no second question within the hour'
         Mind-Line ('{"v":1,"t":"say","id":"' + $id + '","text":"","final":true}')
         $id = Her-Note 'no' 2
         if ((Auto).ask -ne 'none' -or (Mind-Sent) -notmatch "tool-result:${id}::1:no:refused") { throw "on «لا»: $((Auto).ask) $(Mind-Sent)" }
@@ -365,7 +367,7 @@ function Stage-MindAutonomy {
         Capture 'app-today-dark'
         SOk 'emulate' '{"theme":""}'
         # «امسحيها» on her note, from the page
-        $noteLine = @((Mind-Log).entries | Where-Object { $_.tool -eq 'note.save' -and $_.undo })[0]
+        $noteLine = @((Mind-Log).entries | Where-Object { $_.tool -eq 'note.save' -and $_.undo -and $_.source -eq 'user' })[0]   # his note (0.31: she saved one by herself)
         if (-not $noteLine) { throw 'no note to delete' }
         SClick ('#undo-' + $noteLine.id)
         Wait-Until { -not ((Notes-Text) -match 'SENTINEL-NOTE') } 3000 'the note deleted from the page'
