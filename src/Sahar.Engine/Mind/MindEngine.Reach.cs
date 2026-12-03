@@ -50,6 +50,7 @@ internal sealed partial class MindEngine
         if (!_reach.May(Settings().ReachOn(), Idle.Away || SessionLocked(), QuietHours(), now)) return false;
         if (!Send(new MindMsg { T = "reach", Text = Address.For(Address.You, ChatWords(text)) })) return false;
         _reach.Sent(now);
+        Sahar.Core.Mind.Log.OwnDecisions.Add(_log, "reach");   // 0.31
         Log.Write($"mind: reach {kind}");
         return true;
     }

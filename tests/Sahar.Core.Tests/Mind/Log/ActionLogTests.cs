@@ -113,6 +113,60 @@ public sealed class ActionLogTests
         Assert.Equal(80, log.All()[1].Why!.Length);
     }
 
+    /// <summary>0.31: a box that is busy now and then; «busy» reads as nothing, like SecretBox.</summary>
+    private sealed class BusyBox(Box inner) : ISecretBox
+    {
+        public bool Busy { get; set; }
+        public byte[]? Read(string name) => Busy ? null : inner.Read(name);
+        public bool TryRead(string name, out byte[]? data) { data = Read(name); return !Busy; }
+        public void Write(string name, ReadOnlySpan<byte> data) => inner.Write(name, data);
+        public void Delete(string name) => inner.Delete(name);
+    }
+
+    [Fact]
+    public void Log_ABusyBoxLosesOneLine_NeverTheThirtyDays()
+    {
+        Log().Append("timer.start", "قديم", ActSource.User, null, ActionOutcome.Done, null);
+        var busy = new BusyBox(_box) { Busy = true };
+        var log = MindParts.ActionLog(busy, _ => null, () => _now);
+        log.Append("timer.start", "ضاع", ActSource.User, null, ActionOutcome.Done, null);
+        Assert.Empty(log.All());
+        busy.Busy = false;
+        Assert.Equal(["قديم"], log.All().Select(e => e.Summary));
+    }
+
+    [Fact]
+    public void Own_HerSpokenDecisions_HaveTheirOwnList_AndAreNotCountedAsThingsSheDid()
+    {
+        var log = Log();
+        log.Append("timer.start", "هو", ActSource.User, "x", ActionOutcome.Done, null);
+        log.Append("music.control", "هي", ActSource.Self, "مكالمة", ActionOutcome.Done, null);
+        log.Append("claude.permission", "Claude", ActSource.Self, null, ActionOutcome.Refused, null);
+        _now = _now.AddMinutes(1);
+        foreach (var kind in OwnDecisions.Kinds) OwnDecisions.Add(log, kind, "سطر");
+        Assert.Equal(7, OwnDecisions.Kinds.Count);
+        Assert.Equal(2, log.All().Count(e => e.Source == ActSource.Self && e.Tool is "music.control" or "claude.permission"));
+        Assert.Equal(3, ActionLogView.Pick(log, "today", _now).Count);
+        Assert.Equal(3, ActionLogView.Pick(log, "all", _now).Count);
+        var own = ActionLogView.Pick(log, "own", _now);
+        Assert.Equal(8, own.Count);   // the seven, and what she did by herself
+        Assert.Equal("هي", own[^1].Summary);
+        Assert.All(own, e => Assert.Equal(ActSource.Self, e.Source));
+        Assert.All(own, e => Assert.False(string.IsNullOrEmpty(e.Why)));
+        Assert.All(own.Take(7), e => Assert.Null(e.UndoToken));
+        Assert.Equal(2, ActionLogView.DoneToday(log, _now));
+    }
+
+    [Fact]
+    public void Own_ALineIsQuotedShort_AndNeverBreaksAnEmoji()
+    {
+        var log = Log();
+        OwnDecisions.Add(log, "line", new string('أ', OwnDecisions.Quote - 1) + "🌙 والباقي");
+        var s = log.All()[0].Summary;
+        Assert.True(s.Length < OwnDecisions.Quote + 30);
+        Assert.DoesNotContain(s, c => char.IsSurrogate(c));
+    }
+
     [Fact]
     public void Log_BrokenBoxStartsEmpty()
     {

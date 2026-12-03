@@ -262,6 +262,7 @@ internal sealed partial class MindEngine
             Log.Write($"eyes: said a line ({ev})");
             Speech.Say(line, comment: true);
             SpeakOwn(line);
+            Sahar.Core.Mind.Log.OwnDecisions.Add(_log, "line", line);   // 0.31
             return;
         }
     }

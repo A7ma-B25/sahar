@@ -579,6 +579,7 @@ internal sealed partial class MindEngine
             Log.Write($"mind: initiative line ({text.Length} chars)");
             Speech.Say(text, comment: true);
             SpeakOwn(text);   // 0.23 §10.2: aloud too, unless hushed, fullscreen, a video, a call, quiet hours or the adhan
+            OwnDecisions.Add(_log, "line", text);   // 0.31
             return;
         }
         if (id == _outsideTurn) { if (m.Final != false) OutsideEnd(Address.For(Address.You, ChatWords(m.Text ?? ""))); return; }   // 0.30: back to his phone, never drawn here
@@ -1001,7 +1002,7 @@ internal sealed partial class MindEngine
     {
         var tools = string.Join(',', _registry.Announced.Select(t => t.Name));
         return $"chatTurn={_chatTurn ?? "-"} windowTurn={_windowTurn ?? "-"} ask={_ask.Where ?? "none"} ask64={Convert.ToBase64String(Encoding.UTF8.GetBytes(_ask.Text ?? ""))} " +
-            $"{Menu.MindDescribe()} gate={_lastGate} linesToday={LinesToday()} dismissed={_dismissed} logToday={_log.Day(DateOnly.FromDateTime(DateTime.Now)).Count} " +
+            $"{Menu.MindDescribe()} gate={_lastGate} linesToday={LinesToday()} dismissed={_dismissed} logToday={ActionLogView.Pick(_log, "today", DateTimeOffset.Now).Count} " +
             $"timer={(Timer.Running ? "true" : "false")} hush={(Dnd.On ? "true" : "false")} game={(Games.Running ? "true" : "false")} tools={tools}";
     }
 }

@@ -172,6 +172,7 @@ internal sealed partial class MindEngine
         if (m.Ok == true)
         {
             SaveDiary(_diary with { LastJournalDay = day });
+            Sahar.Core.Mind.Log.OwnDecisions.Add(_log, "diary");   // 0.31
             int ideas = 0;
             if (m.Text is { Length: > 0 } text)
             {

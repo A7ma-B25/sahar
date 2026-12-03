@@ -57,6 +57,7 @@ internal sealed partial class MindEngine
         {
             if (!Keep(next)) return "not-kept";
             SayWork(DecisionNudge.Line(job), now);
+            Sahar.Core.Mind.Log.OwnDecisions.Add(_log, "decision");   // 0.31
             Log.Write($"mind: work decision said {job.Id}");
             return "decision";
         }
@@ -77,6 +78,7 @@ internal sealed partial class MindEngine
         if (WorkNews.Morning(facts) is not { } line) { Log.Write("mind: work morning, nothing"); return "nothing"; }
         Watches.Said(pages);   // he may ask which: watch.list knows
         SayWork(line, now);
+        Sahar.Core.Mind.Log.OwnDecisions.Add(_log, "morning");   // 0.31
         Log.Write(FormattableString.Invariant($"mind: work morning reminders={facts.Reminders} decisions={facts.Decisions} running={facts.Running} pages={facts.Pages}"));
         return "morning";
     }

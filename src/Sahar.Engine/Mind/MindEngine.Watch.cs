@@ -68,7 +68,11 @@ internal sealed partial class MindEngine
         if (news.Count > 0)
         {
             var line = WatchRules.Line(news);
-            if (here) SayWork(line, now);
+            if (here)
+            {
+                SayWork(line, now);
+                Sahar.Core.Mind.Log.OwnDecisions.Add(_log, "page");   // 0.31 (outside: «reach» below)
+            }
             else if (!ReachHim("page", line)) return null;
             Watches.Said(news);
             Log.Write(FormattableString.Invariant($"mind: watch said {news.Count}{(here ? "" : " outside")}"));
@@ -76,6 +80,7 @@ internal sealed partial class MindEngine
         }
         if (!here || Watches.Lost() is not { Count: > 0 } lost) return null;
         SayWork(WatchRules.LostLine(lost[0]), now);
+        Sahar.Core.Mind.Log.OwnDecisions.Add(_log, "page");
         Watches.SaidLost([lost[0]]);
         Log.Write("mind: watch lost said");
         return "page-lost";

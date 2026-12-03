@@ -15,12 +15,15 @@ public static class ActionLogView
     public static IReadOnlyList<ActionEntry> Pick(IActionLog log, string? day, DateTimeOffset now)
     {
         var today = DateOnly.FromDateTime(now.ToLocalTime().DateTime);
-        return day switch
+        // 0.31 «own»: what she decided by herself, for «استقلاليتي» (Claude's own questions are not hers). The other lists: what was done.
+        if (day == "own") return [.. log.All().Where(e => e.Source == ActSource.Self && e.Tool != "claude.permission")];
+        var list = day switch
         {
             "yesterday" => log.Day(today.AddDays(-1)),
             "all" => log.All(),
             _ => log.Day(today),
         };
+        return [.. list.Where(e => !OwnDecisions.Is(e))];
     }
 
     public static string Outcome(ActionOutcome o) => o switch
@@ -70,7 +73,7 @@ public static class ActionLogView
 
     /// <summary>The header fact once a day: «عملت 3 شغلات اليوم» (what she did, not what she asked or refused).</summary>
     public static int DoneToday(IActionLog log, DateTimeOffset now) =>
-        log.Day(DateOnly.FromDateTime(now.ToLocalTime().DateTime)).Count(e => e.Outcome is ActionOutcome.Done or ActionOutcome.AskedYes or ActionOutcome.Undone);
+        log.Day(DateOnly.FromDateTime(now.ToLocalTime().DateTime)).Count(e => !OwnDecisions.Is(e) && e.Outcome is (ActionOutcome.Done or ActionOutcome.AskedYes or ActionOutcome.Undone));
 
     public static string DoneLine(int n) => n switch
     {

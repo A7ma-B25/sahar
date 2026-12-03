@@ -104,6 +104,7 @@ internal sealed partial class MindEngine
         StudyFace(false);
         Log.Write($"learn: study {(m.Ok == true ? "ok" : m.Error ?? "failed")}");
         if (m.Ok != true && m.Error is "model" or "bad-output" or "not-kept") _learnNotBefore = DateTimeOffset.Now + LearnRest;
+        if (m.Ok == true) Sahar.Core.Mind.Log.OwnDecisions.Add(_log, "study");   // 0.31
         if (m.Ok == true) Ui.TryEnqueue(() => Safe(() => LearnTick(force: false)));   // the next one, when there is one
     }
 

@@ -23,11 +23,11 @@ public sealed class ActionLog(ISecretBox box, Func<string, ITool?> tool, Func<Da
     {
         lock (_gate)
         {
-            var list = Load();
+            var list = Load(out bool busy);
             var e = new ActionEntry(Guid.NewGuid().ToString("n"), now(), tool, summary, source, Clip(why, 80), outcome,
                 outcome == ActionOutcome.Done || outcome == ActionOutcome.AskedYes ? undoToken : null);
             list.Add(e);
-            Save(list);
+            if (!busy) Save(list);   // busy: this line is lost, never the 30 days before it
             return e;
         }
     }
@@ -70,10 +70,17 @@ public sealed class ActionLog(ISecretBox box, Func<string, ITool?> tool, Func<Da
 
     private static string? Clip(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
 
-    private List<ActionEntry> Load()
+    private List<ActionEntry> Load() => Load(out _);
+
+    private List<ActionEntry> Load(out bool busy)
     {
         byte[]? bytes;
-        try { bytes = box.Read(File); }
+        busy = false;
+        try
+        {
+            busy = !box.TryRead(File, out bytes);
+            if (busy) return [];
+        }
         catch (Exception) { return []; }   // unreadable (a forgotten key): start empty; never throws
         if (bytes is null || bytes.Length == 0) return [];
         List<ActionEntry>? list;

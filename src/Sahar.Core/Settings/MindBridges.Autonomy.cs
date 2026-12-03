@@ -14,10 +14,10 @@ public static partial class MindBridges
 
     static partial void AddAutonomy(Dictionary<string, Handler> t, MindBridgeContext ctx)
     {
-        // {day: today|yesterday|all} → {engine, log:{entries, counts}}. She answers (she knows what can still be undone).
+        // {day: today|yesterday|all|own} → {engine, log:{entries, counts}}. She answers (she knows what can still be undone).
         t["mind-log"] = async req =>
         {
-            var day = AutStr(req, "day") is "yesterday" or "all" ? AutStr(req, "day")! : "today";
+            var day = AutStr(req, "day") is "yesterday" or "all" or "own" ? AutStr(req, "day")! : "today";
             var kv = await ctx.Engine.CommandAsync("mind-log", new() { ["day"] = day });
             string? json = kv is not null && kv.TryGetValue("json64", out var b64) ? AutDecode(b64) : null;
             bool engine = json is not null;
