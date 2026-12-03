@@ -75,6 +75,22 @@ public sealed class LifeJobTests : IDisposable
         return (d.RootElement.GetProperty("usedSeconds").GetInt32(), d.RootElement.GetProperty("limit").GetInt32());
     }
 
+    /// <summary>0.31 review I7: her own words are not «what you did» when she writes her diary.</summary>
+    [Fact]
+    public async Task HerOwnDecisions_AreNotInTheDiarysDay()
+    {
+        var llm = new Fake(this, TimeSpan.FromSeconds(1), JournalJson(Entry), ReviewJson);
+        await Runner(llm, actions:
+        [
+            new("1", T, "timer.start", "مؤقت", ActSource.Self, null, ActionOutcome.Done),
+            new("2", T, "own.line", "حكيتلك", ActSource.Self, "x", ActionOutcome.Done),
+            new("3", T, "own.diary", "كتبت", ActSource.Self, "x", ActionOutcome.Done),
+        ]).RunAsync(Req(), CancellationToken.None);
+        var prompt = string.Join('\n', llm.Asked.SelectMany(a => a.Messages).Select(m => m.Content));
+        Assert.Contains("timer.start", prompt);
+        Assert.DoesNotContain("own.", prompt);
+    }
+
     [Fact]
     public async Task LifeJob_Writes()
     {

@@ -24,10 +24,12 @@ public sealed record AutonomyContext(
     /// <summary>His own line this turn: what he names in it needs no second yes (<see cref="Asked"/>); null = unknown, so she asks.</summary>
     string? Line = null,
     /// <summary>0.31 what he lets her do by herself, kind by kind; null = alone, as before.</summary>
-    Func<TrustKind, TrustLevel>? Trust = null);
+    Func<TrustKind, TrustLevel>? Trust = null,
+    /// <summary>0.31 he said «لا» (or did not answer) to this kind in the last hour.</summary>
+    Func<TrustKind, bool>? SaidNo = null);
 
 /// <summary>The policy's answer. <see cref="Reason"/> for Refuse: c-class | away | locked | adhan | fullscreen |
-/// camera | self-off | trust-no | rate | not-allowed; for Ask: b-class | self-a | trust-ask. <see cref="PointTo"/>: where he can do it
+/// camera | self-off | trust-no | trust-asked | rate | not-allowed; for Ask: b-class | self-a | trust-ask. <see cref="PointTo"/>: where he can do it
 /// himself («هاد بتعملو إنت من الإعدادات»), or null.</summary>
 public sealed record AutonomyDecision(Verdict Verdict, string? Reason = null, string? PointTo = null);
 

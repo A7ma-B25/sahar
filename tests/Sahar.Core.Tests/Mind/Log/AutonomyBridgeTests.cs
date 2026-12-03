@@ -19,6 +19,14 @@ public sealed class AutonomyBridgeTests
         public void Delete(string name) => Files.Remove(name);
     }
 
+    private sealed class HeldBox : ISecretBox
+    {
+        public byte[]? Read(string name) => null;
+        public bool TryRead(string name, out byte[]? data) { data = null; return false; }
+        public void Write(string name, ReadOnlySpan<byte> data) => throw new IOException();
+        public void Delete(string name) { }
+    }
+
     private sealed class Engine(Func<string, Dictionary<string, string>?, IReadOnlyDictionary<string, string>?> answer) : IEngineLink
     {
         public readonly List<(string, Dictionary<string, string>?)> Calls = [];
@@ -116,6 +124,13 @@ public sealed class AutonomyBridgeTests
             Assert.True((await Ask(engine, """{"id":3,"type":"mind-trust-decline","kind":"music"}""", path)).GetProperty("ok").GetBoolean());
             Assert.Empty((await Ask(engine, """{"id":4,"type":"mind-trust"}""", path)).GetProperty("hints").EnumerateArray());
             Assert.Empty(engine.Calls);
+            // review M1, M2: his «لا» or his levels cannot be read now → nothing is suggested
+            MindBridges.AutonomyBox = () => new HeldBox();
+            Assert.Empty((await Ask(engine, """{"id":5,"type":"mind-trust"}""", path)).GetProperty("hints").EnumerateArray());
+            MindBridges.AutonomyBox = () => new Box();
+            Assert.Single((await Ask(engine, """{"id":6,"type":"mind-trust"}""", path)).GetProperty("hints").EnumerateArray());
+            File.WriteAllText(path, "{ not json");
+            Assert.Empty((await Ask(engine, """{"id":7,"type":"mind-trust"}""", path)).GetProperty("hints").EnumerateArray());
         }
         finally
         {

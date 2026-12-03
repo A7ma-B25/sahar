@@ -42,7 +42,8 @@ public static class TrustNo
 {
     public const string File = "trust-no";
 
-    public static IReadOnlyDictionary<TrustKind, DateTimeOffset> Load(ISecretBox box) => Read(box) ?? [];
+    /// <summary>Null = it cannot be read now: nothing is suggested then.</summary>
+    public static IReadOnlyDictionary<TrustKind, DateTimeOffset>? Load(ISecretBox box) => Read(box);
 
     public static bool Add(ISecretBox box, TrustKind kind, DateTimeOffset now)
     {

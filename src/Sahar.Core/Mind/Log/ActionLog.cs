@@ -81,6 +81,7 @@ public sealed class ActionLog(ISecretBox box, Func<string, ITool?> tool, Func<Da
             busy = !box.TryRead(File, out bytes);
             if (busy) return [];
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { busy = true; return []; }   // held: nothing is written over it
         catch (Exception) { return []; }   // unreadable (a forgotten key): start empty; never throws
         if (bytes is null || bytes.Length == 0) return [];
         List<ActionEntry>? list;

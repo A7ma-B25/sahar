@@ -18,6 +18,7 @@ internal sealed partial class MindEngine
     private string? _outsideTurn;
 
     private readonly ReachOut _reach = new();
+    private readonly Queue<bool> _reachOwn = new();   // each line on its way, in order: true = she decided it herself
     private Windows.System.DispatcherQueueTimer? _reachTimer;
     private string _reachStatus = "-";   // the last line to him: a code and when
 
@@ -29,6 +30,7 @@ internal sealed partial class MindEngine
             if (!Settings().ReachOn()) return new PipeReply(true, "ok=false");
             _reachStatus = "sending";
             bool sent = Send(new MindMsg { T = "reach", Text = ReachOut.TestLine });   // his own press: not counted
+            if (sent) _reachOwn.Enqueue(false);
             Log.Write($"mind: reach test{(sent ? "" : ", no mind")}");
             return new PipeReply(sent, sent ? "ok=true" : "no mind");
         });
@@ -50,7 +52,7 @@ internal sealed partial class MindEngine
         if (!_reach.May(Settings().ReachOn(), Idle.Away || SessionLocked(), QuietHours(), now)) return false;
         if (!Send(new MindMsg { T = "reach", Text = Address.For(Address.You, ChatWords(text)) })) return false;
         _reach.Sent(now);
-        Sahar.Core.Mind.Log.OwnDecisions.Add(_log, "reach");   // 0.31
+        _reachOwn.Enqueue(kind is "page" or "decision");   // 0.31: a reminder and a research are his
         Log.Write($"mind: reach {kind}");
         return true;
     }
@@ -59,6 +61,7 @@ internal sealed partial class MindEngine
     {
         if (m.T == "reach-status")
         {
+            if (_reachOwn.TryDequeue(out bool own) && own && m.Data == "ok") Sahar.Core.Mind.Log.OwnDecisions.Add(_log, "reach");   // only what Hermes really sent
             _reachStatus = (m.Data ?? "-") + "@" + DateTimeOffset.Now.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
             return;
         }
@@ -98,6 +101,7 @@ internal sealed partial class MindEngine
     /// <summary>Review I1: her Mind went and no new one is up: what was running there never ends by itself.</summary>
     private void TurnsGone()
     {
+        _reachOwn.Clear();
         lock (_mindGate) if (_outbox is not null) return;
         OutsideForget();
         if (_chatTurn is { } id) Raise(new MindMsg { T = "error", Id = id, Error = "gone" });

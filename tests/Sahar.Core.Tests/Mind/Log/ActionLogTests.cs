@@ -117,8 +117,9 @@ public sealed class ActionLogTests
     private sealed class BusyBox(Box inner) : ISecretBox
     {
         public bool Busy { get; set; }
+        public bool Throws { get; set; }
         public byte[]? Read(string name) => Busy ? null : inner.Read(name);
-        public bool TryRead(string name, out byte[]? data) { data = Read(name); return !Busy; }
+        public bool TryRead(string name, out byte[]? data) { if (Throws) throw new IOException("held"); data = Read(name); return !Busy; }
         public void Write(string name, ReadOnlySpan<byte> data) => inner.Write(name, data);
         public void Delete(string name) => inner.Delete(name);
     }
@@ -132,6 +133,9 @@ public sealed class ActionLogTests
         log.Append("timer.start", "ضاع", ActSource.User, null, ActionOutcome.Done, null);
         Assert.Empty(log.All());
         busy.Busy = false;
+        busy.Throws = true;   // review M10: an error while reading is busy too
+        log.Append("timer.start", "ضاع كمان", ActSource.User, null, ActionOutcome.Done, null);
+        busy.Throws = false;
         Assert.Equal(["قديم"], log.All().Select(e => e.Summary));
     }
 
@@ -144,22 +148,22 @@ public sealed class ActionLogTests
         log.Append("claude.permission", "Claude", ActSource.Self, null, ActionOutcome.Refused, null);
         _now = _now.AddMinutes(1);
         foreach (var kind in OwnDecisions.Kinds) OwnDecisions.Add(log, kind, "سطر");
-        Assert.Equal(7, OwnDecisions.Kinds.Count);
+        Assert.Equal(8, OwnDecisions.Kinds.Count);
         Assert.Equal(2, log.All().Count(e => e.Source == ActSource.Self && e.Tool is "music.control" or "claude.permission"));
         Assert.Equal(3, ActionLogView.Pick(log, "today", _now).Count);
         Assert.Equal(3, ActionLogView.Pick(log, "all", _now).Count);
         var own = ActionLogView.Pick(log, "own", _now);
-        Assert.Equal(8, own.Count);   // the seven, and what she did by herself
+        Assert.Equal(9, own.Count);   // the eight, and what she did by herself
         Assert.Equal("هي", own[^1].Summary);
         Assert.All(own, e => Assert.Equal(ActSource.Self, e.Source));
         Assert.All(own, e => Assert.False(string.IsNullOrEmpty(e.Why)));
-        Assert.All(own.Take(7), e => Assert.Null(e.UndoToken));
+        Assert.All(own.Take(8), e => Assert.Null(e.UndoToken));
         Assert.Equal(2, ActionLogView.DoneToday(log, _now));
         _now = _now.AddDays(1);
         OwnDecisions.Add(log, "line", "اليوم");
-        Assert.Equal(9, ActionLogView.Pick(log, "own", _now).Count);
+        Assert.Equal(10, ActionLogView.Pick(log, "own", _now).Count);
         Assert.Single(ActionLogView.Pick(log, "own-today", _now));
-        Assert.Equal(8, ActionLogView.Pick(log, "own-yesterday", _now).Count);
+        Assert.Equal(9, ActionLogView.Pick(log, "own-yesterday", _now).Count);
     }
 
     [Fact]

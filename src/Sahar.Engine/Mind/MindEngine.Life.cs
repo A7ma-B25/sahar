@@ -165,6 +165,7 @@ internal sealed partial class MindEngine
         var now = DateTimeOffset.Now;
         if (m.Op == "note")
         {
+            if (m.Ok == true) Sahar.Core.Mind.Log.OwnDecisions.Add(_log, "note");   // 0.31
             if (m.Ok == true && _lifeNoteFamily is { } fam) SaveDiary(_diary.Noted(day, fam));
             Log.Write($"life: note {(m.Ok == true ? "kept" : m.Error ?? "failed")}");
             return;

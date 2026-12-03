@@ -725,6 +725,7 @@ internal sealed partial class MindEngine
                     else
                     {
                         Rec(ActionOutcome.AskedNo, "سألتك: " + question);
+                        if (d.Reason == "trust-ask" && Trust.KindOf(call) is { } kind) _trustAsked.No(kind, DateTimeOffset.Now);   // 0.31
                         if (id == _chatTurn) _work.Ran(false, false, declined: true);
                         Reply(id, n, false, "asked-no", ToolTemplates.AskedNo);
                     }
@@ -799,6 +800,8 @@ internal sealed partial class MindEngine
     private void Reply(string id, int n, bool ok, string? error, string text, string? data = null) =>
         SendMind(new MindMsg { T = "tool-result", Id = id, Call = n, Ok = ok, Error = ok ? null : error ?? "failed", Text = text, Data = data });
 
+    private readonly Sahar.Core.Mind.Autonomy.TrustAsked _trustAsked = new();
+
     /// <summary>The state the policy reads (spec §3.7 ctx), from her senses.</summary>
     private AutonomyContext Context(string kind)
     {
@@ -809,6 +812,7 @@ internal sealed partial class MindEngine
             Away: Idle.Away, Locked: false, Fullscreen: Director.Where != Sahar.Core.Brain.FullscreenWhere.None, CameraMic: CameraMic.InUse,
             AdhanQuiet: Director.Adhan, Typing: SinceKeyboard() < TimeSpan.FromSeconds(InitiativeGate.TypingSeconds), MenuOpen: Menu.IsOpen,
             OnBattery: onBattery, BatteryPercent: percent, SelfActionsOn: Settings().MindSelfActions, Trust: k => Sahar.Core.Mind.Autonomy.Trust.Of(Settings(), k),
+            SaidNo: k => _trustAsked.SaidNo(k, now),
             ForConfirmedGoalOrRoutine: kind == "routine", CallStarting: CameraMic.InUse && now - _cameraSince < TimeSpan.FromSeconds(30),
             SelfAsksThisHour: _selfAsks.Count);
     }

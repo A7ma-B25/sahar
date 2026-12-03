@@ -9,7 +9,7 @@ public static class OwnDecisions
     public const string Prefix = "own.";
     public const int Quote = 60;
 
-    public static IReadOnlyList<string> Kinds { get; } = ["line", "morning", "decision", "page", "reach", "study", "diary"];
+    public static IReadOnlyList<string> Kinds { get; } = ["line", "morning", "decision", "page", "reach", "study", "diary", "note"];
 
     public static bool Is(ActionEntry e) => e.Tool.StartsWith(Prefix, StringComparison.Ordinal);
 
@@ -24,6 +24,7 @@ public static class OwnDecisions
         "page" => "خبّرتك عن صفحة عم راقبها",
         "reach" => "بعتلك رسالة عموبايلك",
         "study" => "درست مصدر من يلي عطيتني ياهن",
+        "note" => "كتبت كلمة بدفتري",
         _ => "كتبت صفحة بدفتري",
     };
 
@@ -35,6 +36,7 @@ public static class OwnDecisions
         "page" => "إنت طلبت راقبها",
         "reach" => "ما كنت عند اللابتوب",
         "study" => "إنت عطيتني ياه، واللابتوب كان فاضي",
+        "note" => "صار شي حسّيت فيه، واللابتوب كان فاضي",
         _ => "بكتب لما يخلص اليوم واللابتوب فاضي",
     };
 

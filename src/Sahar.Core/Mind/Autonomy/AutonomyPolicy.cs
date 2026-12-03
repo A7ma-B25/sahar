@@ -60,6 +60,7 @@ public sealed class AutonomyPolicy : IAutonomyPolicy
         {
             if (!ctx.SelfActionsOn) return Refuse("self-off");
             if (trust == TrustLevel.No) return Refuse("trust-no");
+            if (trust == TrustLevel.Ask && !ctx.ForConfirmedGoalOrRoutine && Trust.KindOf(call) is { } asked && ctx.SaidNo?.Invoke(asked) == true) return Refuse("trust-asked");
             if (trust == TrustLevel.Ask && !ctx.ForConfirmedGoalOrRoutine) return ctx.SelfAsksThisHour >= SelfAsksPerHour ? Refuse("rate") : new(Verdict.Ask, "trust-ask");
             if (HerWorld.Contains(call.Tool) || ctx.ForConfirmedGoalOrRoutine || IsActivity(call)) return new(Verdict.Act);
             return ctx.SelfAsksThisHour >= SelfAsksPerHour ? Refuse("rate") : new(Verdict.Ask, "self-a");

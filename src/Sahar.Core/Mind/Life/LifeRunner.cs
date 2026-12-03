@@ -128,7 +128,8 @@ public sealed class LifeRunner(
     private LifeDigest Digest(Data d, LifeContext ctx)
     {
         var day = actions(d.Day);
-        var kinds = day.GroupBy(a => a.Tool, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        // her own words and pages (own.*) are not what she did for him
+        var kinds = day.Where(a => !OwnDecisions.Is(a)).GroupBy(a => a.Tool, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         // «تعلّمي من حكينا» off: his chats are not even read.
         IReadOnlyList<string> gists = ctx.LearnChats ? LifeDigest.ForPrompt(true, chatGists(d.Day)) : [];
         return new LifeDigest(d.Day, d.CatchUp, d.Heart, kinds, gists, PerfDigest.From(day, slowTurns()), journal.Summary(d.Day.AddDays(-1)));

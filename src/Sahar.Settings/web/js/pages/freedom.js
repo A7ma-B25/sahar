@@ -24,17 +24,25 @@ export async function render({ S, tx, set, ask, render: rerender }) {
   const num = (n) => (getLang() === 'ar' ? shown(String(n)) : String(n));
   const log = (r.ok && r.log) || { entries: [] };
   const status = h('p', { class: 'desc t-status', role: 'status', 'aria-live': 'polite', id: 'own-status', text: r.engine ? '' : tx('todayOff') });
-  const save = async (key, value) => {
+  // Saved: the page is drawn again (a suggestion may be gone). Not saved: the choice goes back to what is.
+  const save = async (key, value, undo) => {
     const res = await set(key, value);
-    if (res.ok) rerender(true);
-    else status.textContent = tx('freeSaveFailed');
+    if (res.ok) { rerender(true); return; }
+    undo?.();
+    status.textContent = tx('freeSaveFailed');
+  };
+  const pick = (labelId, labels, now, key, values, id) => {
+    const track = segmented(labelId, labels, now, (i) => save(key, values[i], () => track.select(now)), id);
+    return track;
   };
 
   const kindRow = (kind) => {
     const id = newId('tr');
     const now = Math.max(0, TRUST.indexOf(lower(v[keyOf(kind)])));
-    return row(tx(KINDS[kind]), segmented(id, tx('freeLevels'), now, (i) => set(keyOf(kind), TRUST[i]), `trust-${kind}`), { desc: tx(`${KINDS[kind]}Hint`), labelId: id });
+    return row(tx(KINDS[kind]), pick(id, tx('freeLevels'), now, keyOf(kind), TRUST, `trust-${kind}`), { desc: tx(`${KINDS[kind]}Hint`), labelId: id });
   };
+  const master = switchRow(tx('swSelf'), tx('swSelfHint'), !!v.mindSelfActions, (on, btn) => save('mindSelfActions', on, () => btn.set(!on)), 'mindSelfActions');
+  master.id = 'free-self';
   const initId = newId('ini');
   const level = Math.max(0, LEVELS.indexOf(lower(v.mindInitiative)));
 
@@ -70,11 +78,12 @@ export async function render({ S, tx, set, ask, render: rerender }) {
   return [
     title(tx('pageFreedom')),
     sub(tx('freeSub')),
+    status,
     ...(hintGroup ? [section(tx('freeHints')), hintGroup] : []),
     section(tx('groupSelf')),
     group(
-      switchRow(tx('swSelf'), tx('swSelfHint'), !!v.mindSelfActions, (on) => save('mindSelfActions', on), 'mindSelfActions'),
-      row(tx('initLabel'), segmented(initId, tx('initLevels'), level, (i) => set('mindInitiative', LEVELS[i]), 'initiative'), { desc: tx('initHint'), labelId: initId })),
+      master,
+      row(tx('initLabel'), pick(initId, tx('initLevels'), level, 'mindInitiative', LEVELS, 'initiative'), { desc: tx('initHint'), labelId: initId })),
     section(tx('freeHow')),
     group(...[v.mindSelfActions ? null : h('p', { class: 'note', id: 'trust-off', text: tx('freeOff') }), ...Object.keys(KINDS).map(kindRow)].filter(Boolean)),
     section(tx('freeRules')),
@@ -82,6 +91,5 @@ export async function render({ S, tx, set, ask, render: rerender }) {
     section(tx('freeOwn')),
     h('div', { class: 't-bar' }, h('p', { class: 'desc', text: tx('freeOwnSub') }), days),
     list,
-    status,
   ];
 }

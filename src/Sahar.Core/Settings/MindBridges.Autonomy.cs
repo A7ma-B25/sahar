@@ -59,8 +59,12 @@ public static partial class MindBridges
         // 0.31 «استقلاليتي»: {} → {hints:[{kind, to, count}]}: levels his answers earned. He changes the level (mindTrust…), never she.
         t["mind-trust"] = _ =>
         {
-            var s = SettingsStore.Readable(ctx.SettingsPath) ? SettingsStore.Load(ctx.SettingsPath) : new SaharSettings();
-            var hints = TrustHints.For(AutonomyOfflineLog().All(), k => Trust.Of(s, k), TrustNo.Load(AutonomyBox()), ctx.Now());
+            IReadOnlyList<TrustHint> hints = [];   // his levels or his «لا» cannot be read now: nothing is suggested
+            if (SettingsStore.Readable(ctx.SettingsPath) && TrustNo.Load(AutonomyBox()) is { } no)
+            {
+                var s = SettingsStore.Load(ctx.SettingsPath);
+                hints = TrustHints.For(AutonomyOfflineLog().All(), k => Trust.Of(s, k), no, ctx.Now());
+            }
             return Task.FromResult(new MindBridgeReply(true, w =>
             {
                 w.WriteStartArray("hints");

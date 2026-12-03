@@ -34,7 +34,7 @@ const OWN = [
 ];
 const VALUE = { mindSelfActions: true, mindInitiative: 'normal', mindTrustTime: 'alone', mindTrustMusic: 'ask', mindTrustPlay: 'no', mindTrustNotes: 'alone' };
 
-async function draw({ tab = 0, hints = [], entries = OWN, engine = true, value = VALUE, answer = {} } = {}) {
+async function draw({ saves = true, tab = 0, hints = [], entries = OWN, engine = true, value = VALUE, answer = {} } = {}) {
   setLang('ar');
   const asked = [], saved = []; let drawn = 0;
   const ask = async (type, args) => {
@@ -44,7 +44,7 @@ async function draw({ tab = 0, hints = [], entries = OWN, engine = true, value =
     if (type === 'mind-log') return { ok: true, engine, log: { entries, counts: { all: entries.length, asked: 0, refused: 0 } } };
     return { ok: true };
   };
-  const set = async (k, v) => { saved.push([k, v]); return { ok: true }; };
+  const set = async (k, v) => { saved.push([k, v]); return { ok: saves }; };
   const ctx = { S: { value }, tx: t, ask, set, render: () => { drawn++; } };
   await byId(await page.render(ctx), `own-days-${tab}`).fire('click');   // the chosen day survives a re-render
   asked.length = 0; drawn = 0;
@@ -61,6 +61,22 @@ test('freedom: the four kinds show what he chose, and a pick saves at once', asy
   await byId(roots, 'trust-music-2').fire('click');
   await byId(roots, 'initiative-3').fire('click');
   assert.deepEqual(saved, [['mindTrustMusic', 'no'], ['mindInitiative', 'off']]);
+});
+
+test('freedom: what could not be saved is not shown as chosen (review I2)', async () => {
+  const { roots, drawn } = await draw({ saves: false });
+  await byId(roots, 'trust-music-2').fire('click');
+  await new Promise((r) => setTimeout(r));
+  assert.equal(picked(roots, 'trust-music'), 1);
+  await byId(roots, 'initiative-3').fire('click');
+  await new Promise((r) => setTimeout(r));
+  assert.equal(picked(roots, 'initiative'), 1);
+  const master = byId(roots, 'free-self');
+  await master.fire('click');
+  await new Promise((r) => setTimeout(r));
+  assert.equal(master.attrs['aria-checked'], 'true');
+  assert.ok(byId(roots, 'own-status').textContent.length > 0);
+  assert.equal(drawn(), 0);
 });
 
 test('freedom: an unknown saved value shows no lie — it falls to «لحالي» like her default', async () => {

@@ -5,7 +5,8 @@
 -------------------------------------------------
 - صفحة جديدة «استقلاليتي» بالإعدادات: بتختار لكل نوع (مؤقتات وتذكيرات، موسيقى، حركات وألعاب، ملاحظات ورف) إذا بتعمله لحالها، أو بتسألك أول، أو لا. نقلنا لهون «شو بعمل لحالي» من صفحة «عقلي».
 - ما بتغيّر ولا شي من هالاختيارات لحالها. إذا قلت «إي» 5 مرات ورا بعض، أو رجّعت شغلاتها، بتقترح عليك بس، وإنت بتقول «إي» أو «لا».
-- «شو قرّرت لحالي»: كل شي عملته أو قالته من حالها ومعه السبب، لليوم ولمبارح ولـ 30 يوم، مقفول على جهازك.
+- إذا قلتلها «لا»، ما بترجع تسألك عن نفس النوع لساعة.
+- «شو قرّرت لحالي»: شو عملت وشو حكت لحالها، وشو سألتك وشو ما عملت، ومعه السبب، لليوم ولمبارح ولـ 30 يوم، مقفول على جهازك. كلماتها السريعة عن يلي فاتحه ما بتنحفظ.
 - وتصليح: إذا كان سجلها مشغول لحظة، ما عاد فيها تكتب فوق الأيام القديمة.
 
 شو الجديد بـ 0.30.0 — بتوصلك وإنت برا البيت 📱
@@ -542,7 +543,8 @@ What's new in 0.31.0 — My freedom 🌱
 -------------------------------------------------
 - A new settings page, “My freedom”: for each kind (timers and reminders, music, moves and games, notes and shelf) choose whether she does it by herself, asks first, or not at all. “What I do by myself” moved here from “Mind”.
 - She never changes these herself. After 5 yeses in a row, or when you take her acts back, she only suggests, and you say “Yes” or “No”.
-- “What I decided by myself”: everything she did or said on her own, with the reason, for today, yesterday and 30 days, locked on your PC.
+- After your “No” she does not ask about that kind again for an hour.
+- “What I decided by myself”: what she did and said on her own, what she asked you and what she did not do, with the reason, for today, yesterday and 30 days, locked on your PC. Quick words about what you have open are not kept.
 - Fixed: when her log was busy for a moment, she could have written over the older days.
 
 What's new in 0.30.0 — she reaches you when you are out 📱
