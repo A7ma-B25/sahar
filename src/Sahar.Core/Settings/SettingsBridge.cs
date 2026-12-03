@@ -56,7 +56,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
 
     /// <summary>Every page that can show (plan Ruling 1: الأصوات and Claude Code stay hidden until they work); «شغلي» only once
     /// Hermes is set up (<see cref="PagesShown"/>).</summary>
-    public static IReadOnlyList<string> Pages { get; } = ["sahar", "menu", "brain", "persona", "heart", "journal", "online", "tools", "jobs", "models", "you", "today", "prayer", "listen", "activities", "general", "privacy", "claude", "about"];
+    public static IReadOnlyList<string> Pages { get; } = ["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "today", "prayer", "listen", "activities", "general", "privacy", "claude", "about"];
 
     /// <summary>Final fix wave S1: whether Hermes is set up — a profile key in her mind's box, read from its file names alone (the
     /// rule that gates research.start, <see cref="Sahar.Core.Jobs.Hermes.HermesProfiles.KeyPresence"/>). A seam for the tests.</summary>

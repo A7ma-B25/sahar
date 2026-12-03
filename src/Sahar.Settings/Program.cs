@@ -71,6 +71,9 @@ internal static class Program
             // 0.14 «النماذج»: «اختاري ملف» opens Windows' own file dialog for a .gguf.
             MindBridges.PickGguf = () => Task.FromResult(GgufDialog.Pick(window.Hwnd));
             MindBridges.PickExe = () => Task.FromResult(GgufDialog.PickExe(window.Hwnd));
+            // 0.28 «مهاراتي»: a file of his to study. The UI test names its fixture instead of driving Windows' dialog.
+            MindBridges.PickSource = () => Task.FromResult(options.TestMode && Environment.GetEnvironmentVariable("SAHAR_TEST_PICK") is { Length: > 0 } test
+                ? test : GgufDialog.PickSource(window.Hwnd));
             // 0.20: Groq's terms page for the voice model, in his browser (the bridge passes only that fixed link). Test
             // mode opens nothing (CI has no browser): it only says it would.
             MindBridges.OpenLink = url =>

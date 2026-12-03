@@ -1,0 +1,14 @@
+/* 0.28 «مهاراتي»: what she studies and what she learned — on the Porcelain tokens only (light and dark follow by themselves). */
+.sk-list { display: flex; flex-direction: column; gap: 10px; }
+.sk-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 14px; }
+.sk-add .input { flex: 1 1 16em; min-inline-size: 0; }
+.sk-add .input[dir=ltr] { text-align: left; }
+.sk-status { margin: 0; padding: 0 14px 12px; font-size: 13px; line-height: 1.6; color: var(--text-2); }
+.sk-status:empty { display: none; }
+.sk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.sk-name { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
+.sk-text { margin: 0; font-size: 14px; line-height: 1.8; color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
+.sk-why { margin: 0; font-size: 13px; line-height: 1.6; color: var(--warn); }
+.sk-sub { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.sk-lines { margin: 0; padding-inline-start: 18px; font-size: 14px; line-height: 1.7; color: var(--ink); overflow-wrap: anywhere; }
+.sk-sure { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

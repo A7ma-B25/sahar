@@ -7,6 +7,7 @@ export const pages = [
   { id: 'persona', group: 2, icon: 'smiley', available: true, title: 'pagePersona', fallback: { ar: 'شخصيتي', en: 'My personality' } },
   { id: 'heart', group: 2, icon: 'heart', available: true, title: 'pageHeart', fallback: { ar: 'قلبي', en: 'My heart' } },   // 0.22 «قلبها» (heart H1)
   { id: 'journal', group: 2, icon: 'book-open', available: true, title: 'pageJournal', fallback: { ar: 'دفتري', en: 'My diary' } },   // 0.26 «دفتري»
+  { id: 'skills', group: 2, icon: 'graduation-cap', available: true, title: 'pageSkills', fallback: { ar: 'مهاراتي', en: 'My skills' } },   // 0.28 «مهاراتي»
   { id: 'online', group: 2, icon: 'globe-simple', available: true, title: 'pageOnline', fallback: { ar: 'العقل أونلاين', en: 'Online brain' } },
   { id: 'tools', group: 2, icon: 'wrench', available: true, title: 'pageTools', fallback: { ar: 'الأدوات', en: 'Tools' } },
   { id: 'jobs', group: 2, icon: 'briefcase', available: true, title: 'pageJobs', fallback: { ar: 'شغلي', en: 'My work' } },   // 0.27 «شغلي» (Jarvis jobs and «هيرمز»)

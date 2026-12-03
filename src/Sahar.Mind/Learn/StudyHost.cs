@@ -79,14 +79,12 @@ internal sealed class StudyHost : IDisposable
     /// <summary>A link from his chat: into her library (a page's own title names it once it is read). Her answer.</summary>
     public string Add(string link)
     {
-        if (SourceKinds.OfLink(link) is not { } kind || !Uri.TryCreate(link, UriKind.Absolute, out var u)) return LearnText.NotKept;
-        if (Library.All().FirstOrDefault(s => s.Ref == link) is { State: not SourceState.Failed }) return LearnText.AlreadyThere;
-        var old = Library.All().FirstOrDefault(s => s.Ref == link);
-        bool ok = old is not null ? Library.Update(old.Id, s => s with { State = SourceState.Queued, Problem = null })
-            : Library.Add(Source.New(kind, u.Host, link, his: false, DateTimeOffset.Now));
-        MindLog.Write($"learn: added {kind} {(ok ? "ok" : "not kept")}");
-        if (ok) _send(new MindMsg { T = "learn", Op = "read" });   // the engine looks at once
-        return ok ? LearnText.Added(u.Host) : LearnText.NotKept;
+        var code = Library.GiveLink(link, DateTimeOffset.Now);
+        MindLog.Write($"learn: link {code}");
+        if (code == "already") return LearnText.AlreadyThere;
+        if (code != Library.Given) return LearnText.NotKept;
+        _send(new MindMsg { T = "learn", Op = "read" });   // the engine looks at once
+        return LearnText.Added(new Uri(link).Host);
     }
 
     private static bool Open(Source s) => s.State is SourceState.Queued or SourceState.Studying;

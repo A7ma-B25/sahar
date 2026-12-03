@@ -35,6 +35,10 @@ internal static unsafe partial class GgufDialog
     /// <summary>0.19 «الأدوات»: an MCP server program (.exe only).</summary>
     public static string? PickExe(nint owner) => Pick(owner, "Program (*.exe)\0*.exe\0\0", "اختار البرنامج");
 
+    /// <summary>0.28 «مهاراتي»: one of his files to study (the kinds she can read).</summary>
+    public static string? PickSource(nint owner) => Pick(owner,
+        "PDF, Word, TXT, MP3, MP4, PNG…\0*.pdf;*.docx;*.txt;*.md;*.markdown;*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.mp4;*.m4v;*.mov;*.wmv;*.avi;*.mkv;*.png;*.jpg;*.jpeg;*.bmp\0\0", "اختار الملف");
+
     private static string? Pick(nint owner, string filter, string title)
     {
         const int OFN_FILEMUSTEXIST = 0x1000, OFN_PATHMUSTEXIST = 0x800, OFN_NOCHANGEDIR = 0x8, OFN_EXPLORER = 0x80000;

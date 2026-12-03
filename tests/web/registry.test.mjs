@@ -10,8 +10,8 @@ test('registry: visible pages (0.14: her brain is group 2; 0.16: «شخصية س
   assert.deepEqual(v.map((p) => p.group), [1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 5]);
 });
 
-test('registry: all twenty pages are known (0.17: «العقل أونلاين»; 0.19: «الأدوات»; 0.21: «باب Claude» shown; 0.22: «قلبها»; 0.26: «دفتري»); sounds is not available', () => {
-  assert.equal(pages.length, 20);
+test('registry: all twenty-one pages are known (0.17: «العقل أونلاين»; 0.19: «الأدوات»; 0.21: «باب Claude» shown; 0.22: «قلبها»; 0.26: «دفتري»); sounds is not available', () => {
+  assert.equal(pages.length, 21);
   assert.equal(pages.findIndex((p) => p.id === 'tools'), pages.findIndex((p) => p.id === 'online') + 1);
   assert.equal(pages.find((p) => p.id === 'sounds').available, false);
   assert.equal(pages.find((p) => p.id === 'claude').available, true);

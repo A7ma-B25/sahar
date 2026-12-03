@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using Sahar.Core.Mind.Learn.Readers;
 using Sahar.Core.Mind.Memory;
 
 namespace Sahar.Core.Mind.Learn;
@@ -50,6 +51,27 @@ public sealed class Library(ISecretBox hers, ISecretBox his)
 
     public bool Update(string id, Func<Source, Source> change) =>
         Find(id) is { } s && change(s) is { } after && after.Id == s.Id && after.His == s.His && Add(after);
+
+    /// <summary>What <see cref="GiveLink"/>, <see cref="GiveFile"/> and <see cref="Retry"/> answer when the source now waits to be studied.</summary>
+    public const string Given = "ok";
+
+    /// <summary>A link he gives her: ok | already | bad-link | busy. One that failed before is asked again.</summary>
+    public string GiveLink(string link, DateTimeOffset at) =>
+        SourceKinds.OfLink(link) is { } kind ? Give(kind, new Uri(link).Host, link, his: false, at) : "bad-link";
+
+    /// <summary>One of his files: ok | already | kind (she has no way to read it) | busy.</summary>
+    public string GiveFile(string path, DateTimeOffset at) =>
+        SourceKinds.OfFile(path) is { } kind ? Give(kind, Path.GetFileName(path), path, his: true, at) : "kind";
+
+    /// <summary>A failed source, once more: ok | not-found | not-failed | busy.</summary>
+    public string Retry(string id) =>
+        Find(id) is not { } s ? "not-found" : s.State != SourceState.Failed ? "not-failed"
+        : Update(id, x => x with { State = SourceState.Queued, Problem = null }) ? Given : "busy";
+
+    private string Give(string kind, string label, string @ref, bool his, DateTimeOffset at) =>
+        All().FirstOrDefault(s => string.Equals(s.Ref, @ref, his ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) is { } old
+            ? (Retry(old.Id) is var again && again == "not-failed" ? "already" : again)
+            : Add(Source.New(kind, label, @ref, his, at)) ? Given : "busy";
 
     /// <summary>The text in pieces, once read. Her notes start from none.</summary>
     public bool SetPieces(string id, IReadOnlyList<Piece> pieces) =>
