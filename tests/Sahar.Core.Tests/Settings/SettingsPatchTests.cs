@@ -55,7 +55,7 @@ public class SettingsPatchTests
         ("mindUnloadMinutes", "15"),
         ("mindInitiative", "\"rare\""),
         ("mindSelfActions", "false"),
-        ("mindTrustTime", "\"ask\""), ("mindTrustMusic", "\"no\""), ("mindTrustPlay", "\"alone\""), ("mindTrustNotes", "\"ask\""),
+        ("mindTrustTime", "\"ask\""), ("mindTrustMusic", "\"no\""), ("mindTrustPlay", "\"no\""), ("mindTrustNotes", "\"ask\""),
         ("mindVoice", "\"self\""),
         ("mindBackend", "\"cuda\""),
         ("mindUseGpu", "false"),
