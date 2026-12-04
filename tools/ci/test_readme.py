@@ -37,14 +37,24 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_31_0_everywhere(self):
-        self.assertIn("<Version>0.31.0</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.31.0"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.31.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_32_0_everywhere(self):
+        self.assertIn("<Version>0.32.0</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.32.0"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.32.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_32_0(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.32.0", "What's new in 0.32.0", "test build 0.32.0", "اسمحيلي افتح صفحات الويب"):
+            self.assertIn(needle, text)
+
+    def test_local_only_never_promises_that_nothing_leaves(self):
+        text = read("packaging", "README-test-build.txt")
+        for untrue in ("«محلي فقط»: ولا كلمة", "«محلي فقط» (nothing leaves"):
+            self.assertNotIn(untrue, text)
 
     def test_the_readme_says_what_is_new_in_0_31_0(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.31.0", "What's new in 0.31.0", "test build 0.31.0", "استقلاليتي"):
+        for needle in ("شو الجديد بـ 0.31.0", "What's new in 0.31.0", "استقلاليتي"):
             self.assertIn(needle, text)
 
     def test_the_readme_says_what_is_new_in_0_30_0(self):
