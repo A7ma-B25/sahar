@@ -292,6 +292,12 @@ test('reach: with her brain off it says so too', async () => {
   assert.equal(byId(roots, 'hm-reach-test').disabled, true);
 });
 
+test('reach: under «محلي فقط» it says so too', async () => {
+  const { roots } = await draw({ value: { hermesEnabled: true, hermesDailyBudget: 25, reachEnabled: true, mindLocalOnly: true }, reply: { 'hermes.reach.status': () => REACH } });
+  assert.equal(byId(roots, 'hm-reach-needs').hidden, false);
+  assert.equal(byId(roots, 'hm-reach-test').disabled, true);
+});
+
 test('reach: with Hermes off it says so', async () => {
   const { roots } = await draw({ status: { ...STATUS, enabled: false }, value: { hermesEnabled: false, hermesDailyBudget: 25, reachEnabled: true } });
   assert.equal(byId(roots, 'hm-reach-needs').hidden, false);

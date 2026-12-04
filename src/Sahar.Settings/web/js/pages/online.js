@@ -50,7 +50,12 @@ export async function render({ S, tx, set, ask, render: rerender, reload }) {
 
   const local = switchRow(tx('onLocalOnly'), tx('onLocalOnlyHint'), !!v.mindLocalOnly, async (on) => { await set('mindLocalOnly', on); rerender(); }, 'mindLocalOnly');
   local.id = 'on-localonly';
-  const localGroup = group(local);
+  // 0.32.0 (spec §8.3): for her own research only, off each time «محلي فقط» changes; not there without it.
+  const webLocal = v.mindLocalOnly
+    ? switchRow(tx('onWebLocal'), tx('onWebLocalHint'), !!v.mindWebUnderLocalOnly, async (on) => { const r = await set('mindWebUnderLocalOnly', on); if (!r.ok) webLocal.set(!on); }, 'mindWebUnderLocalOnly')
+    : null;
+  if (webLocal) webLocal.id = 'on-web-local';
+  const localGroup = group(local, webLocal);
   localGroup.classList.add('on-local');
   const top = [title(tx('pageOnline')), sub(tx('onSub')), status, localGroup];
   if (v.mindLocalOnly) return [...top, ...hermes];
