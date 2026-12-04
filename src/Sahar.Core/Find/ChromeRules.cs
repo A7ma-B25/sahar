@@ -27,6 +27,16 @@ public static class ChromeRules
         return Rule(w with { Title = u.Host + " " + Uri.UnescapeDataString(u.AbsolutePath) });   // not the query: that is what he searched for
     }
 
+    /// <summary>The find code for a refusal of <see cref="Check"/> (or <see cref="Changed"/>): a password, payment or sign-in
+    /// page or a private window → <see cref="FindCode.Private"/>; Chrome on her block list → <see cref="FindCode.ChromeBlocked"/>;
+    /// anything else she could not make sure of keeps its own code (she says she could not read the page).</summary>
+    public static string Code(string why) => why switch
+    {
+        "password-field" or "password-manager" or "bank" or "login" or "private" => FindCode.Private,
+        "blocked" => FindCode.ChromeBlocked,
+        _ => why,
+    };
+
     /// <summary>The same page: the scheme and the #part do not count. Null on either side = not the same.</summary>
     public static bool Same(string? a, string? b)
     {

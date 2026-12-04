@@ -17,7 +17,10 @@ namespace Sahar.Engine.Mind;
 /// </summary>
 internal sealed class FindWindows(BrowserClient browser, Func<IReadOnlyList<string>> blocked) : IFindWindow
 {
-    private static readonly TimeSpan ReadLimit = TimeSpan.FromSeconds(12), Load = TimeSpan.FromSeconds(8), Settled = TimeSpan.FromSeconds(1);
+    // The page in front of him: 12 s (its cap is 15 s). After she opens a link: 4 s to load + 5 s to read, inside the 10 s
+    // search cap; each result page shares the 12 s read cap.
+    private static readonly TimeSpan ReadLimit = TimeSpan.FromSeconds(12), OpenedRead = TimeSpan.FromSeconds(5),
+        Load = TimeSpan.FromSeconds(4), Settled = TimeSpan.FromSeconds(1);
     private HashSet<string> _results = [];
 
     public Task<SearchReply> SearchAsync(string query, CancellationToken ct) => browser.SearchAsync(query, ct);
@@ -26,34 +29,38 @@ internal sealed class FindWindows(BrowserClient browser, Func<IReadOnlyList<stri
 
     public async Task<SearchReply> ChromeSearchAsync(string query, CancellationToken ct)
     {
-        if (!await OpenAsync("https://www.google.com/search?q=" + Uri.EscapeDataString(query), ct)) return new(FindCode.NoChrome, []);
-        var (page, results) = await ReadAsync(ct);
+        if (await OpenAsync("https://www.google.com/search?q=" + Uri.EscapeDataString(query), ct) is var opened && opened != FindCode.Ok) return new(opened, []);
+        var (page, results) = await ReadAsync(OpenedRead, ct);
         _results = new(results.Select(r => r.Url), StringComparer.Ordinal);
-        return new(page.Code, page.Code == FindCode.Ok ? results : []);
+        // she just started it: no Chrome window yet means it is slow, not missing
+        return new(page.Code == FindCode.NoChrome ? FindCode.Time : page.Code, page.Code == FindCode.Ok ? results : []);
     }
 
     /// <summary>Null: the page in front of him now. Else one of the last results, opened in his Chrome first.</summary>
     public async Task<ChromePage> ChromeReadAsync(string? url, CancellationToken ct)
     {
         if (url is not null && !_results.Contains(url)) return new(FindCode.Refused, "", "", "");
-        if (url is not null && !await OpenAsync(url, ct)) return new(FindCode.NoChrome, "", "", "");
-        return (await ReadAsync(ct)).Page;
+        if (url is null) return (await ReadAsync(ReadLimit, ct)).Page;
+        if (await OpenAsync(url, ct) is var opened && opened != FindCode.Ok) return new(opened, "", "", "");
+        return (await ReadAsync(OpenedRead, ct)).Page;
     }
 
-    private Task<(ChromePage Page, IReadOnlyList<SearchHit> Results)> ReadAsync(CancellationToken ct) =>
-        Task.Run(() => UiaPage.Read(UiaPage.TopChrome(), ReadLimit, blocked()), ct);
+    private Task<(ChromePage Page, IReadOnlyList<SearchHit> Results)> ReadAsync(TimeSpan limit, CancellationToken ct) =>
+        Task.Run(() => UiaPage.Read(UiaPage.TopChrome(), limit, blocked()), ct);
 
-    /// <summary>Opens <paramref name="url"/> in Chrome and waits until its title stays the same for a second (8 s at most).</summary>
-    private static async Task<bool> OpenAsync(string url, CancellationToken ct)
+    /// <summary>Opens <paramref name="url"/> in Chrome and waits until its title stays the same for a second (4 s at most).
+    /// ok, chrome-missing (not installed), or no-chrome (not a safe link, or Chrome would not start).</summary>
+    private static async Task<string> OpenAsync(string url, CancellationToken ct)
     {
-        if (HandsRules.HttpsUrl(url) is not { } safe || !UrlGuard.PublicHost(safe) || ChromePath() is not { } exe) return false;
+        if (HandsRules.HttpsUrl(url) is not { } safe || !UrlGuard.PublicHost(safe)) return FindCode.NoChrome;
+        if (ChromePath() is not { } exe) return FindCode.ChromeMissing;
         try
         {
             var start = new ProcessStartInfo(exe) { UseShellExecute = false };
             start.ArgumentList.Add(safe);
             using var _ = Process.Start(start);
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return FindCode.NoChrome; }
         var all = Stopwatch.StartNew();
         var same = Stopwatch.StartNew();
         string last = "";
@@ -64,7 +71,7 @@ internal sealed class FindWindows(BrowserClient browser, Func<IReadOnlyList<stri
             if (title != last) { last = title; same.Restart(); }
             else if (title.Length > 0 && same.Elapsed >= Settled) break;
         }
-        return true;
+        return FindCode.Ok;
     }
 
     /// <summary>chrome.exe as Windows registered it (App Paths), or null: Chrome is not installed.</summary>
