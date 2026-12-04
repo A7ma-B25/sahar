@@ -22,7 +22,7 @@ on:
         options: [gemma-4-e4b-q4km, jais-3-7b-q4km]
         default: gemma-4-e4b-q4km
       only:
-        description: Only these golden ids (comma-separated), or empty for all
+        description: Only these golden ids (comma-separated), empty for all, or find (0.32.1 probe 4, FindEval at context 8192)
         type: string
         default: ''
       budget:
@@ -33,7 +33,8 @@ on:
 jobs:
   eval:
     runs-on: windows-latest
-    timeout-minutes: 75
+    # 0.32.1 probe 4 (only=find): 20 questions of 12,000 letters each on the runner's CPU, a few minutes each.
+    timeout-minutes: ${{ inputs.only == 'find' && 180 || 75 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

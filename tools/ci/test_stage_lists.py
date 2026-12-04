@@ -23,6 +23,20 @@ class StageListsTests(unittest.TestCase):
         self.assertFalse(set(OPT_IN) & set(ALL))
         self.assertIn("-Stage mindeval", read(".github", "workflows", "mind-eval.yml"))
 
+    def test_mind_eval_only_find_runs_the_probe_4_eval(self):
+        # 0.32.1 G2: a branch cannot add a dispatch input before main has it, so the free-text `only` carries "find"
+        yml = read(".github", "workflows", "mind-eval.yml")
+        self.assertRegex(yml, r"only:\s*\n\s*description:[^\n]*\n\s*type: string")
+        self.assertIn("inputs.only == 'find'", yml)   # the 20 long questions get more time than the chat rows
+        ps1 = read("tests", "ui", "mind-eval.ps1")
+        self.assertIn("$env:SAHAR_EVAL_ONLY -eq 'find'", ps1)
+        method = re.search(r"-method '([\w.]+)'", ps1).group(1)
+        cs = read("tests", "Sahar.Core.Tests", "Find", "FindEval.cs")
+        self.assertIn("namespace " + method.rsplit(".", 2)[0] + ";", cs)
+        self.assertIn("class " + method.rsplit(".", 2)[1], cs)
+        self.assertIn("Task " + method.rsplit(".", 1)[1] + "()", cs)
+        self.assertIn('"-c", "8192"', ps1)
+
     def test_test_build_full_run_is_every_stage(self):
         yml = read(".github", "workflows", "test-build.yml")
         full = re.search(r"name: UI tests \(all stages\)[\s\S]*?-Stage ([a-z,]+)", yml).group(1).split(",")
