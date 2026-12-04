@@ -249,14 +249,33 @@ public class PageFetcherTests
         Assert.Equal("café crème", await f.TextAsync("https://a.test/x", default));
     }
 
-    private sealed class HeaderHandler : HttpMessageHandler
+    private sealed class HeaderHandler(Func<Uri, HttpResponseMessage>? reply = null) : HttpMessageHandler
     {
         public string? Agent;
+        public List<string> Agents { get; } = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
-            Agent = r.Headers.UserAgent.ToString();
-            return Task.FromResult(Page("<p>ok</p>"));
+            Agents.Add(Agent = r.Headers.UserAgent.ToString());
+            return Task.FromResult(reply?.Invoke(r.RequestUri!) ?? Page("<p>ok</p>"));
         }
+    }
+
+    /// <summary>0.32: Wikipedia's pages are read under her own honest name, hop by hop; every other site as before.</summary>
+    [Theory]
+    [InlineData("https://ar.wikipedia.org/wiki/x", true)]
+    [InlineData("https://en.m.wikipedia.org/wiki/x", true)]
+    [InlineData("https://wikipedia.org.evil.example/", false)]
+    [InlineData("https://notwikipedia.org/", false)]
+    [InlineData("https://evil.example/.wikipedia.org", false)]
+    [InlineData("https://ar.wikipedia.org@evil.example/", false)]
+    public void Agent(string u, bool honest) => Assert.Equal(honest ? WebSearch.UserAgent : PageFetcher.UserAgent, PageFetcher.AgentFor(new Uri(u)));
+
+    [Fact]
+    public async Task Agent_FollowsTheHop()
+    {
+        var h = new HeaderHandler(u => u.Host == "ar.wikipedia.org" ? Redirect("https://a.test/y") : Page("<p>x</p>"));
+        await new PageFetcher(h, PublicDns).HtmlAsync("https://ar.wikipedia.org/wiki/x", default);
+        Assert.Equal([WebSearch.UserAgent, PageFetcher.UserAgent], h.Agents);
     }
 
     /// <summary>A browser-like User-Agent (fewer bot blocks), fixed, with no token that names her.</summary>

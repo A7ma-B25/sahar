@@ -24,6 +24,9 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
     /// <summary>Final fix wave I4: a fixed, browser-like User-Agent (fewer bot blocks on the pages he will read); no token names her.</summary>
     public const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+    /// <summary>0.32: Wikipedia asks for an honest name and gets it; every other site as before.</summary>
+    public static string AgentFor(Uri u) => u.Host.EndsWith(".wikipedia.org", StringComparison.OrdinalIgnoreCase) ? WebSearch.UserAgent : UserAgent;
+
     public Task<string?> TextAsync(string url, CancellationToken ct) => TwiceAsync(url, MaxBytes, Timeout, study: false, ct);
 
     /// <summary>0.28 Task 4: the page as it is, for her article reader — the same walls, 5 MB, Arabic Windows pages too.</summary>
@@ -51,7 +54,7 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
         {
             if (!await VettedAsync(uri, resolve, ct, test).ConfigureAwait(false)) return null;
             using var req = new HttpRequestMessage(HttpMethod.Get, uri);
-            req.Headers.UserAgent.ParseAdd(UserAgent);
+            req.Headers.UserAgent.ParseAdd(AgentFor(uri));
             req.Headers.Accept.ParseAdd("text/html,text/plain;q=0.9");
             using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (res.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
@@ -75,7 +78,7 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
         }
     }
 
-    private static async Task<byte[]?> ReadCappedAsync(HttpContent content, int max, CancellationToken ct)
+    internal static async Task<byte[]?> ReadCappedAsync(HttpContent content, int max, CancellationToken ct)
     {
         await using var s = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         using var ms = new MemoryStream();
