@@ -1,0 +1,71 @@
+using Sahar.Core.Find;
+using Sahar.Core.Mind.Eyes;
+
+namespace Sahar.Core.Tests.Find;
+
+public class ChromeRulesTests
+{
+    private static WindowFacts Facts(string title = "مقالة - Google Chrome", bool? focused = false) => new()
+    {
+        Exe = @"C:\Program Files\Google\Chrome\Application\chrome.exe", Class = "Chrome_WidgetWin_1", Title = title, PasswordFocused = focused,
+    };
+
+    private static string Check(string? url = "https://news.example/sy/today", string title = "مقالة", bool? password = false, bool? incognito = false,
+        WindowFacts? w = null, string[]? blocked = null) =>
+        ChromeRules.Check(w ?? Facts(), password, url, title, blocked ?? [], incognito);
+
+    [Fact] public void PlainPage_IsOk() => Assert.Equal(ChromeRules.Ok, Check());
+
+    [Fact] public void AnyPasswordField_Refuses()
+    {
+        Assert.Equal("password-field", Check(password: true));   // anywhere in the page, the focus is not in it
+        Assert.Equal("password-field", Check(w: Facts(focused: true)));
+    }
+
+    [Fact] public void Bank_Refuses()
+    {
+        Assert.Equal("bank", Check(url: "https://www.alrajhibank.com.sa/personal"));
+        Assert.Equal("bank", Check(url: "https://shop.example/checkout/payment"));
+        Assert.Equal("bank", Check(title: "PayPal: Summary"));
+        Assert.Equal("bank", Check(w: Facts("بنك الشام - Google Chrome")));
+    }
+
+    [Fact] public void Incognito_Refuses()
+    {
+        Assert.Equal("private", Check(incognito: true));   // from the browser's own controls: Chrome 158's title says nothing
+        Assert.Equal("private", Check(w: Facts("مقالة - Google Chrome (Incognito)")));
+    }
+
+    [Fact] public void BlockedList_Refuses() => Assert.Equal("blocked", Check(blocked: ["chrome.exe"]));
+
+    [Fact] public void ChromeInternal_Refuses()
+    {
+        foreach (var url in new[] { "chrome://settings/passwords", "file:///C:/Users/x/a.pdf", "view-source:https://news.example/", "about:blank", "chrome-extension://abc/x.html", "news.example/a" })
+            Assert.Equal(ChromeRules.NotWeb, Check(url: url));
+    }
+
+    [Fact] public void LoginPath_Refuses()
+    {
+        Assert.Equal("login", Check(url: "https://accounts.example.com/signin/v2"));
+        Assert.Equal("login", Check(url: "https://forum.example/login?next=/"));
+        Assert.Equal(ChromeRules.Ok, Check(url: "https://www.google.com/search?q=login+help"));   // his query is not the page
+    }
+
+    [Fact] public void ChangedWhileReading_Refuses()
+    {
+        Assert.False(ChromeRules.Same("https://news.example/a", "https://news.example/b"));   // another page or tab
+        Assert.False(ChromeRules.Same("https://news.example/a", null));
+        Assert.False(ChromeRules.Same(null, null));
+        Assert.True(ChromeRules.Same("https://news.example/a#top", "http://news.example/a"));
+        Assert.Equal("changed", ChromeRules.Changed);
+    }
+
+    [Fact] public void CannotTell_Refuses()
+    {
+        Assert.Equal("unsure", Check(password: null));
+        Assert.Equal("unsure", Check(incognito: null));
+        Assert.Equal("unsure", Check(url: null));
+        Assert.Equal("unsure", Check(w: Facts(focused: null)));
+        Assert.Equal("unsure", Check(w: Facts() with { Exe = "" }));
+    }
+}

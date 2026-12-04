@@ -1,0 +1,39 @@
+using Sahar.Core.Mind.Eyes;
+
+namespace Sahar.Core.Find;
+
+/// <summary>
+/// 0.32.1 his Chrome (spec §6): whether she may read the page in front of him. <see cref="EyeRules"/> on the window and on
+/// the page's title, then: a password box anywhere in the page, a private window (told by the browser's own controls: the
+/// title may say nothing), a page that is not http(s) (chrome:, file:, view-source:), and bank, payment or sign-in words in
+/// the site's host and path. Null = it could not tell = refuse. The engine asks before the read and again after it, and
+/// <see cref="Same"/> must hold between the two. Pure; returns a fixed code, never a title or a link.
+/// </summary>
+public static class ChromeRules
+{
+    public const string Ok = EyeRules.Ok, NotWeb = "not-web", Changed = "changed";
+
+    public static string Check(WindowFacts w, bool? anyPasswordField, string? url, string title, IReadOnlyList<string> blocked, bool? incognito)
+    {
+        string Rule(WindowFacts f) => EyeRules.Check(f, blocked).Reason;
+        var why = Rule(w);
+        if (why == Ok && !string.IsNullOrWhiteSpace(title)) why = Rule(w with { Title = title });
+        if (why != Ok) return why;
+        if (anyPasswordField != false) return anyPasswordField == true ? "password-field" : "unsure";
+        if (incognito != false) return incognito == true ? "private" : "unsure";
+        if (url is null) return "unsure";
+        if (Web(url) is not { } u) return NotWeb;
+        if (u.Host.Contains("bank", StringComparison.OrdinalIgnoreCase)) return "bank";   // alrajhibank.com: one word for EyeRules
+        return Rule(w with { Title = u.Host + " " + Uri.UnescapeDataString(u.AbsolutePath) });   // not the query: that is what he searched for
+    }
+
+    /// <summary>The same page: the scheme and the #part do not count. Null on either side = not the same.</summary>
+    public static bool Same(string? a, string? b)
+    {
+        static string? Key(string? x) => Web(x) is { } u ? u.Host + ":" + (u.IsDefaultPort ? "" : u.Port.ToString()) + u.PathAndQuery : null;
+        return Key(a) is { } k && k == Key(b);
+    }
+
+    private static Uri? Web(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp) && u.Host.Length > 0 ? u : null;
+}
