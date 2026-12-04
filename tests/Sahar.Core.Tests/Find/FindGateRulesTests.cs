@@ -176,6 +176,19 @@ public class FindGateRulesTests
         Assert.Equal(ChatKind.Timer, Kind("مؤقت 5 دقائق", ask));   // an old command never becomes a search
     }
 
+    /// <summary>The UI test waits for a find's end line («find: &lt;code&gt; kind=»). A refused start is also its end; an ok
+    /// start is not (it was logged as «find: ok kind=hers» at once, so every wait ended before the find did).</summary>
+    [Fact]
+    public void LogLines_OnlyTheEndReadsAsAnEnd()
+    {
+        var end = new System.Text.RegularExpressions.Regex(@"find: ([\w-]+) kind=");
+        Assert.False(end.IsMatch(FindGateRules.StartLine(FindCode.Ok, "hers")));
+        Assert.Equal("local-only", end.Match(FindGateRules.StartLine(FindCode.LocalOnly, "hers")).Groups[1].Value);
+        var u = new FindUse(new FindRequest(FindKind.Hers, "q"), Searches: 2, Renders: 1);
+        Assert.Equal("find: blocked kind=hers q=2 read=1 total=900", FindGateRules.EndLine(FindCode.Blocked, "hers", u, 900));
+        Assert.Equal("stopped", end.Match(FindGateRules.EndLine("cancelled", "hers", u, 1)).Groups[1].Value);   // the Mind's cancel
+    }
+
     [Fact]
     public void Wire_CarriesTheFindLines()
     {

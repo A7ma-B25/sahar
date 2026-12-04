@@ -35,7 +35,7 @@ public sealed record MindMsg
     public bool? Ok { get; init; }
     /// <summary>tool-result data (JSON text, already free of anything private) or call args (JSON object text).</summary>
     public string? Data { get; init; }
-    /// <summary>tool-result error: refused | asked-no | invalid | unavailable; error: model-missing | load-failed | oom | timeout | bad-output | busy | blocked.</summary>
+    /// <summary>tool-result error: refused | asked-no | invalid | unavailable; error: model-missing | load-failed | oom | timeout | bad-output | busy | blocked; a find's last say: how it ended (FindCode, «ok» too).</summary>
     public string? Error { get; init; }
     public bool? Yes { get; init; }
     /// <summary>download: start | pause | resume | cancel | check (reachability); model: use | add | remove | list.</summary>
