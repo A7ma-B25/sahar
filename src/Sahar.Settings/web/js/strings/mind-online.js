@@ -10,7 +10,7 @@ addStrings({
     onLocalOnly: 'محلي فقط',
     onLocalOnlyHint: 'ما بستعمل عقل أونلاين. وبوقّف كمان هيرمز وتلغرام والصفحات يلي براقبها وروابط الدراسة.',
     onWebLocal: 'اسمحيلي افتح صفحات الويب',
-    onWebLocalHint: 'بدوّر وبقرأ صفحات عامة بعقلي المحلي. كلمات البحث بس بتطلع، وموقع البحث والمواقع يلي بفتحها بتشوف عنوان جهازك. محادثاتك وملفاتك بتضل عندك.',
+    onWebLocalHint: 'المواقع يلي بفتحها بتشوف عنوان جهازك. محادثاتك وملفاتك بتضل عندك.',
     onConsentTitle: 'قبل ما نبلّش',
     onConsentSent: 'شو بيطلع: كلامك بنافذة المحادثة، وآخر حكينا، واسمك، وشغلات أكّدتلي ياها عنك ومو حساسة.',
     onConsentNever: 'شو ما بيطلع أبداً: الشغلات الحساسة، المحادثات اللي صدّرتها، أسماء البرامج والنوافذ، الأغاني، Claude Code، والأفعال.',
@@ -57,7 +57,7 @@ addStrings({
     onLocalOnly: 'Local only',
     onLocalOnlyHint: 'I use no online brain. Hermes, Telegram, watched pages and study links stop too.',
     onWebLocal: 'Let me open web pages',
-    onWebLocalHint: "I search and read public pages with my local brain. Only the search words go out, and the search site and the sites I open see your PC's address. Your chats and files stay with you.",
+    onWebLocalHint: "The sites I open see your PC's address. Your chats and files stay with you.",
     onConsentTitle: 'Before we start',
     onConsentSent: 'What is sent: your words in the chat window, our last turns, your name, and things you confirmed about you that are not sensitive.',
     onConsentNever: 'Never sent: sensitive things, chats you exported, app and window names, songs, Claude Code, and actions.',
@@ -101,7 +101,7 @@ addStrings({
 /** The key test's lines (the Mind's codes, spec §7). */
 export const TEST_LINES = {
   ar: { ok: 'يشتغل ✓', 'key-bad': 'المفتاح غلط', quota: 'خلصت طلبات اليوم', 'no-credit': 'الرصيد خلص عندهن', server: 'المزوّد واقع هلق، جرّب بعدين',
-    'local-only': '«محلي فقط» شغّال: ما بطلع شي برّا', 'no-key': 'ما في مفتاح محفوظ', 'model-bad': 'اسم الموديل غلط', 'no-consent': 'وافق أول عالملاحظة فوق', other: 'محجوب أو ما في نت' },
+    'local-only': '«محلي فقط» شغّال: ما بستعمل عقل أونلاين', 'no-key': 'ما في مفتاح محفوظ', 'model-bad': 'اسم الموديل غلط', 'no-consent': 'وافق أول عالملاحظة فوق', other: 'محجوب أو ما في نت' },
   en: { ok: 'Works ✓', 'key-bad': 'Wrong key', quota: 'No requests left today', 'no-credit': 'Out of credit there', server: 'The provider is down now, try later',
-    'local-only': '«Local only» is on: nothing goes out', 'no-key': 'No key saved', 'model-bad': 'Wrong model name', 'no-consent': 'Agree to the note above first', other: 'Blocked or no internet' },
+    'local-only': '«Local only» is on: I use no online brain', 'no-key': 'No key saved', 'model-bad': 'Wrong model name', 'no-consent': 'Agree to the note above first', other: 'Blocked or no internet' },
 };

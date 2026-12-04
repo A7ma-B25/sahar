@@ -9,6 +9,7 @@ addStrings({
     netPartGroq: 'الصوت والسمع من Groq',
     netPartVision: 'الرؤية أونلاين',
     netPartResearch: 'البحث مع هيرمز',
+    netPartWeb: 'صفحات الويب يلي بفتحها',
     brainOnLocal: 'عم فكّر من جوّا جهازك، بلا نت',
     brainOnNet: 'عم فكّر من جوّا جهازك. بطلع عالنت بس لما يلزم: {parts}',
     privacySubLocal: 'كل شي بيضل على جهازك.',
@@ -19,6 +20,7 @@ addStrings({
     netPartGroq: "Groq's voice and hearing",
     netPartVision: 'online vision',
     netPartResearch: 'research with Hermes',
+    netPartWeb: 'the web pages I open',
     brainOnLocal: 'Thinking inside your PC, offline',
     brainOnNet: 'Thinking inside your PC. Online only when needed: {parts}',
     privacySubLocal: 'Everything stays on your PC.',
@@ -28,9 +30,11 @@ addStrings({
 
 /** The online parts in use: 'brain' (an online brain he consented to, not «محلي فقط», chats not kept local), 'groq'
  *  (his Groq key: her voice clips and her hearing after «سحر»), 'vision' (an online vision model with his OpenRouter key),
- *  'research' (0.27: Hermes is set up — «شغلي» is listed in caps.pages — and on: his question goes to the web). */
+ *  'research' (0.27: Hermes is set up — «شغلي» is listed in caps.pages — and on: his question goes to the web),
+ *  'web' (0.32: «محلي فقط» with «اسمحيلي افتح صفحات الويب»; the only part left under «محلي فقط»). */
 export function onlineParts(v, caps) {
-  if (!v || v.mindLocalOnly) return [];
+  if (!v) return [];
+  if (v.mindLocalOnly) return v.mindWebUnderLocalOnly ? ['web'] : [];
   const keys = v.mindOnlineKeys || [];
   const parts = [];
   if (v.mindOnlineConsent && keys.length > 0 && v.mindChatBrain !== 'local') parts.push('brain');
@@ -40,7 +44,7 @@ export function onlineParts(v, caps) {
   return parts;
 }
 
-const WORD = { brain: 'netPartBrain', groq: 'netPartGroq', vision: 'netPartVision', research: 'netPartResearch' };
+const WORD = { brain: 'netPartBrain', groq: 'netPartGroq', vision: 'netPartVision', research: 'netPartResearch', web: 'netPartWeb' };
 
 /** One line from a local key and a net key ({parts}), in his language's list form. */
 export function netLine(v, tx, localKey, netKey, caps) {
