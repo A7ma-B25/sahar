@@ -18,6 +18,15 @@ test('bug 21: nothing online — the old honest lines', () => {
   assert.equal(netLine({ mindLocalOnly: true, mindOnlineKeys: ['groq'] }, tx, 'privacySubLocal', 'privacySubNet'), 'كل شي بيضل على جهازك.');
 });
 
+test('0.32: «محلي فقط» with web pages allowed names the pages, and only them', () => {
+  const v = { mindLocalOnly: true, mindWebUnderLocalOnly: true, mindOnlineKeys: ['groq'], mindOnlineConsent: true };
+  assert.deepEqual(onlineParts(v, { pages: ['jobs'] }), ['web']);
+  assert.equal(netLine(v, tx, 'privacySubLocal', 'privacySubNet'), 'كل شي بيضل على جهازك، إلا يلي بطلبه أونلاين لما يلزم: صفحات الويب يلي بفتحها.');
+  assert.doesNotMatch(netLine(v, tx, 'brainOnLocal', 'brainOnNet'), /بلا نت/);
+  assert.deepEqual(onlineParts({ mindWebUnderLocalOnly: true }), []);   // without «محلي فقط» it means nothing
+  assert.ok(strings.en.netPartWeb);
+});
+
 test('bug 21: an online brain, Groq, online vision — named, never «بلا نت»', () => {
   const v = { mindOnlineKeys: ['groq', 'openrouter'], mindOnlineConsent: true, mindChatBrain: 'online', eyesOnlineModel: 'google/gemini' };
   assert.deepEqual(onlineParts(v), ['brain', 'groq', 'vision']);

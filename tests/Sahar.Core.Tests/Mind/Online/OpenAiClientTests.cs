@@ -186,6 +186,7 @@ public sealed class OpenAiClientTests
         Assert.Equal("خلصت طلبات اليوم", OnlineErrors.Line("quota"));
         Assert.Equal("محجوب أو ما في نت", OnlineErrors.Line("blocked"));
         Assert.Equal("محجوب أو ما في نت", OnlineErrors.Line("offline"));
+        Assert.Equal("«محلي فقط» شغّال: ما بستعمل عقل أونلاين", OnlineErrors.Line("local-only"));   // 0.32: web pages may be open
         Assert.True(OnlineErrors.Retryable("quota"));
         Assert.True(OnlineErrors.Retryable("server"));
         Assert.False(OnlineErrors.Retryable("key-bad"));

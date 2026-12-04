@@ -28,6 +28,7 @@ globalThis.document = { createElement: (t) => new El(t), createElementNS: (_, t)
 globalThis.window ??= { matchMedia: () => ({ matches: false, addEventListener() {} }), sahar: {} };
 
 const { strings } = await import('../../src/Sahar.Settings/web/js/i18n.js');
+const { TEST_LINES } = await import('../../src/Sahar.Settings/web/js/strings/mind-online.js');
 const page = await import('../../src/Sahar.Settings/web/js/pages/online.js');
 
 const walk = function* (n) { if (!n || typeof n !== 'object' || !('children' in n)) return; yield n; for (const c of n.children) yield* walk(c); };
@@ -79,7 +80,8 @@ test('«اسمحيلي افتح صفحات الويب» shows only under «مح�
   assert.equal(row.attrs['aria-checked'], 'false');
   assert.equal(row.attrs['data-key'], 'mindWebUnderLocalOnly');
   assert.equal(text(row), 'اسمحيلي افتح صفحات الويب'
-    + 'بدوّر وبقرأ صفحات عامة بعقلي المحلي. كلمات البحث بس بتطلع، وموقع البحث والمواقع يلي بفتحها بتشوف عنوان جهازك. محادثاتك وملفاتك بتضل عندك.');
+    + 'المواقع يلي بفتحها بتشوف عنوان جهازك. محادثاتك وملفاتك بتضل عندك.');
+  assert.doesNotMatch(strings.en.onWebLocalHint, /search/i);   // 0.32.0: she does not search by herself yet
   row.click();
   assert.deepEqual(sets.at(-1), ['mindWebUnderLocalOnly', true]);
   const on = byId((await draw({ mindLocalOnly: true, mindWebUnderLocalOnly: true })).roots, 'on-web-local');
@@ -93,6 +95,8 @@ test('online page: «محلي فقط» says what it stops and promises nothing t
     assert.match(page, /ما بستعمل عقل أونلاين\. وبوقّف كمان هيرمز وتلغرام والصفحات يلي براقبها وروابط الدراسة\./);
   }
   assert.doesNotMatch(strings.en.onLocalOnlyHint, /not a word/i);
+  assert.equal(TEST_LINES.ar['local-only'], '«محلي فقط» شغّال: ما بستعمل عقل أونلاين');
+  assert.equal(TEST_LINES.en['local-only'], '«Local only» is on: I use no online brain');
   for (const k of ['onWebLocal', 'onWebLocalHint']) assert.ok(strings.en[k], k);
 });
 
