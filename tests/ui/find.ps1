@@ -63,9 +63,15 @@ function Fd-Bubble { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String
 function Fd-Hosts { @(Get-CimInstance Win32_Process -Filter "Name='Sahar.Settings.exe'" | Where-Object { $_.CommandLine -match '--browser' }) }
 function Fd-Shown { @(Fd-Hosts | Where-Object { (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle -ne 0 }).Count -gt 0 }
 # His Chrome has a window with its page's title (a cold runner's first start with a new profile takes longer than 4 s).
-function Fd-ChromeUp {
+# UI find round 6 (CI 47335753644: her read saw one document with no web address): a window title is not a page; wait
+# until the fake served this very page to Chrome, then until its title shows.
+function Fd-ChromeUp([string]$url) {
+    $u = [uri]$url
+    $key = "$($u.Host)$($u.AbsolutePath)"
+    try { Wait-Until { (Fd-Count $key) -ge 1 } 30000 "his Chrome never fetched the page" }
+    catch { throw "$_ (Chrome titles: $((Get-Process chrome -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle) -join ' | '))" }
     Wait-Until { @(Get-Process chrome -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -match '\p{L}' }).Count -gt 0 } 30000 'his Chrome showed no page'
-    Start-Sleep -Seconds 1
+    Start-Sleep -Seconds 2
 }
 function Fd-ChatOpen {
     Send '{"type":"cmd","name":"chat-open","args":{"fresh":"true"}}' | Out-Null
@@ -394,8 +400,12 @@ public static class FdText {
             if (-not $exe) { throw 'Chrome is not on this runner' }
             $chromeDir = Join-Path $fdHome 'chrome'
             $map = '--host-resolver-rules=' + (($names -split ',' | ForEach-Object { "MAP $_ 127.0.0.1" }) -join ',')
-            $script:fdChrome = Start-Process -FilePath $exe -PassThru -ArgumentList "--user-data-dir=`"$chromeDir`"", '--no-first-run', '--no-default-browser-check', $map, $fdSite.sets.ok[1]
-            Fd-ChromeUp
+            # Test-only flags (round 6): the run's own certificate and a fresh profile's screens are this runner's, not his Chrome's;
+            # what is tested is her read of a loaded page. Nothing here touches how she reads it.
+            $flags = @("--user-data-dir=`"$chromeDir`"", '--no-first-run', '--no-default-browser-check', '--ignore-certificate-errors',
+                '--disable-search-engine-choice-screen', '--hide-crash-restore-bubble', $map)
+            $script:fdChrome = Start-Process -FilePath $exe -PassThru -ArgumentList ($flags + $fdSite.sets.ok[1])
+            Fd-ChromeUp $fdSite.sets.ok[1]
             Fd-Script (1..40 | ForEach-Object { Fd-Answer @(, @(1, 'The Nasmeh 12 cooled our 18 square metre room in 14 minutes.', 'برّد غرفة 18 متر بـ 14 دقيقة.')) })
             Fd-ChatOpen
             if (($code = Fd-Find 'شو مكتوب بهالصفحة؟' 30000) -ne 'ok') { throw "his page: $code" }
@@ -405,8 +415,8 @@ public static class FdText {
             Wait-Surface 'chat' | Out-Null
             if ((Fd-Chat) -notmatch '14 دقيقة') { throw 'the answer was not kept in the chat (spec §12.5)' }
             Stop-Process -Id $script:fdChrome.Id -Force -ErrorAction SilentlyContinue
-            $script:fdChrome = Start-Process -FilePath $exe -PassThru -ArgumentList "--user-data-dir=`"$chromeDir`"", '--no-first-run', $map, $fdSite.sets.password[0]
-            Fd-ChromeUp
+            $script:fdChrome = Start-Process -FilePath $exe -PassThru -ArgumentList ($flags + $fdSite.sets.password[0])
+            Fd-ChromeUp $fdSite.sets.password[0]
             Fd-ChatOpen
             if (($code = Fd-Find 'شو مكتوب بهالصفحة؟' 30000) -ne 'private') { throw "the password page: $code" }   # review: FindCode.Private
             Fd-Script (1..40 | ForEach-Object { $good })
@@ -414,7 +424,8 @@ public static class FdText {
         Step 'find: Forget — her browser folder is empty' {
             Send '{"type":"cmd","name":"mind-stop"}' | Out-Null
             Send '{"type":"cmd","name":"mind-forgot"}' | Out-Null
-            Wait-Until { -not (Test-Path $fdBrowserDir) -or -not (Get-ChildItem $fdBrowserDir -Recurse -Force -ErrorAction SilentlyContinue) } 15000 'Browser.WebView2 is not empty'
+            # CI 47335753644: a walk over a folder being deleted threw «cannot find the file» (a gone child is not a failure)
+            Wait-Until { try { -not (Test-Path $fdBrowserDir) -or -not (Get-ChildItem $fdBrowserDir -Recurse -Force -ErrorAction SilentlyContinue) } catch { $false } } 15000 'Browser.WebView2 is not empty'
         }
         Step 'find: no log holds a query word, a host, a title or an answer' {
             foreach ($f in @((Join-Path $fdHome 'mind.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\settings.log'))) {

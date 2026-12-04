@@ -46,8 +46,17 @@ public static class ChromeRules
     /// <summary>UI find round 5 (CI 47325599081): the engine log for a read of his page that is not ok: its code, the Chrome
     /// windows seen, the reads and the failed calls, and in the last read the documents, those off screen and those with a web
     /// address. Codes and counts only.</summary>
-    public static string MissLine(string code, int windows, int tries, int failed, int docs, int offscreen, int web, long ms) => FormattableString.Invariant(
-        $"chrome: read {(code.Length > 0 && code.All(c => c is >= 'a' and <= 'z' or '-') ? code : "other")} windows={windows} tries={tries} failed={failed} docs={docs} offscreen={offscreen} web={web} ms={ms}");
+    public static string MissLine(string code, int windows, int tries, int failed, int docs, int offscreen, int web, string addr, long ms) => FormattableString.Invariant(
+        $"chrome: read {(code.Length > 0 && code.All(c => c is >= 'a' and <= 'z' or '-') ? code : "other")} windows={windows} tries={tries} failed={failed} docs={docs} offscreen={offscreen} web={web} addr={(addr is "none" or "web" or "chrome" or "about" ? addr : "other")} ms={ms}");
+
+    /// <summary>UI find round 6: the kind of a document's address for <see cref="MissLine"/> (none, web, chrome, about,
+    /// other), never the address.</summary>
+    public static string AddrKind(string? address) =>
+        string.IsNullOrEmpty(address) ? "none"
+        : address.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || address.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? "web"
+        : address.StartsWith("chrome", StringComparison.OrdinalIgnoreCase) ? "chrome"
+        : address.StartsWith("about:", StringComparison.OrdinalIgnoreCase) ? "about"
+        : "other";
 
     /// <summary>The same page: the scheme and the #part do not count. Null on either side = not the same.</summary>
     public static bool Same(string? a, string? b)

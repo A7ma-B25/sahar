@@ -75,10 +75,23 @@ public class ChromeRulesTests
     [Fact]
     public void MissLine_CountsOnly()
     {
-        Assert.Equal("chrome: read nothing windows=1 tries=8 failed=2 docs=3 offscreen=1 web=0 ms=8204",
-            ChromeRules.MissLine(FindCode.Nothing, windows: 1, tries: 8, failed: 2, docs: 3, offscreen: 1, web: 0, ms: 8204));
-        Assert.StartsWith("chrome: read other ", ChromeRules.MissLine("https://x.example/", 0, 0, 0, 0, 0, 0, 0));
+        Assert.Equal("chrome: read nothing windows=1 tries=8 failed=2 docs=3 offscreen=1 web=0 addr=chrome ms=8204",
+            ChromeRules.MissLine(FindCode.Nothing, windows: 1, tries: 8, failed: 2, docs: 3, offscreen: 1, web: 0, addr: "chrome", ms: 8204));
+        Assert.StartsWith("chrome: read other ", ChromeRules.MissLine("https://x.example/", 0, 0, 0, 0, 0, 0, "none", 0));
+        Assert.Contains(" addr=other ", ChromeRules.MissLine(FindCode.Nothing, 0, 0, 0, 0, 0, 0, "https://x.example/", 0));
     }
+
+    /// <summary>UI find round 6 (CI 47335753644: docs=1 web=0): the kind of address the biggest document had, never the address.</summary>
+    [Theory]
+    [InlineData(null, "none")]
+    [InlineData("", "none")]
+    [InlineData("https://nasmeh-shop.example/ac", "web")]
+    [InlineData("http://127.0.0.1:8765/", "web")]
+    [InlineData("chrome-error://chromewebdata/", "chrome")]
+    [InlineData("chrome://welcome/", "chrome")]
+    [InlineData("about:blank", "about")]
+    [InlineData("file:///C:/x.html", "other")]
+    public void AddrKind_NamesTheSchemeOnly(string? address, string kind) => Assert.Equal(kind, ChromeRules.AddrKind(address));
 
     /// <summary>UI find (CI 47302576213): his page ended «time» a few seconds into its 12. A cold Chrome failed one UI
     /// Automation call, and only an empty read was tried again. A failed read is tried again too, while one more fits.</summary>

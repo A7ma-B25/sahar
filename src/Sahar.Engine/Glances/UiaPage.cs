@@ -91,7 +91,7 @@ internal static unsafe partial class UiaPage
     {
         if (hwnd == 0 || Native.IsWindow(hwnd) == 0) return (No(FindCode.NoChrome), NoHits);
         var clock = Stopwatch.StartNew();
-        var seen = new int[5];   // reads, failed reads, and in the last read: documents, off screen, with a web address
+        var seen = new int[6];   // reads, failed reads, and in the last read: documents, off screen, with a web address, the biggest's address kind
         var t = Task.Run(() =>
         {
             var r = ReadOn(hwnd, blocked, seen);
@@ -110,12 +110,15 @@ internal static unsafe partial class UiaPage
         if (got.Page.Code != FindCode.Ok)
         {
             TopChrome(out int windows, all: true);
-            Log.Write(ChromeRules.MissLine(got.Page.Code, windows, seen[0], seen[1], seen[2], seen[3], seen[4], clock.ElapsedMilliseconds));
+            Log.Write(ChromeRules.MissLine(got.Page.Code, windows, seen[0], seen[1], seen[2], seen[3], seen[4], AddrKinds[seen[5]], clock.ElapsedMilliseconds));
         }
         return got;
     }
 
     private static ChromePage No(string code) => new(code, "", "", "");
+
+    /// <summary><c>seen[5]</c>: the index here of the biggest document's address kind (ChromeRules.AddrKind).</summary>
+    private static readonly string[] AddrKinds = ["none", "web", "chrome", "about", "other"];
 
     /// <summary>One read, counted in <paramref name="seen"/> (see <see cref="Read"/>).</summary>
     private static (ChromePage Page, IReadOnlyList<SearchHit> Results)? ReadOn(nint hwnd, IReadOnlyList<string> blocked, int[] seen)
@@ -177,7 +180,8 @@ internal static unsafe partial class UiaPage
     private static bool PickDocument(void* root, out void* doc, int[] seen)
     {
         doc = null;
-        seen[2] = seen[3] = seen[4] = 0;
+        seen[2] = seen[3] = seen[4] = seen[5] = 0;
+        long biggest = -1;
         void* cond = Condition(PControlType, new Variant { Vt = VT_I4, Int = CDocument }), cache = Cache(PBoundingRectangle, PIsOffscreen, PValue, PLegacyValue), all = null;
         try
         {
@@ -195,6 +199,7 @@ internal static unsafe partial class UiaPage
                 var address = CachedText(e, PValue) ?? CachedText(e, PLegacyValue);
                 bool web = address != null && (address.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || address.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
                 seen[2]++;
+                if (area > biggest) { biggest = area; seen[5] = Array.IndexOf(AddrKinds, ChromeRules.AddrKind(address)); }
                 if (off != 0) seen[3]++;
                 if (web) seen[4]++;
                 if (off == 0 && web && area > best) { Free(doc); doc = e; best = area; }
