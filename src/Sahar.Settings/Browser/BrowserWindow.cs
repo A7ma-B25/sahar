@@ -12,7 +12,8 @@ namespace Sahar.Settings.Browser;
 /// 0.32.1 her browser window: 420 × 520 DIP beside her, shown without taking his focus (it never comes to the front by
 /// itself; he may click it). Two windowed WebView2 views (probe 3: windowed, not composition): the bar (our own page, the
 /// only one that may talk to us) and the page, InPrivate and under the full Lock — the gate's flags (<see cref="BrowserArgs"/>),
-/// GET/HEAD/OPTIONS over https only, public hosts only, no frames of other sites, no windows, downloads, permissions,
+/// GET/HEAD/OPTIONS over https only, public hosts only, the page itself only on the site her search chose, no frames of
+/// other sites, no windows, downloads, permissions,
 /// dialogs, autofill, passwords, dev tools, menus, other programs, sound, and a policy on every document. Logs counts only.
 /// </summary>
 internal sealed class BrowserWindow
@@ -28,6 +29,8 @@ internal sealed class BrowserWindow
     private CoreWebView2Environment? _env;
     private CoreWebView2Controller? _bar, _page;
     private float _scale = 1f;
+    /// <summary>The host her search sent the page view to (<see cref="Go"/>); the only site it may go to (<see cref="BrowserArgs.MayGo"/>).</summary>
+    private string? _chosen;
 
     public nint Hwnd { get; }
     public CoreWebView2 Page => _page!.CoreWebView2;
@@ -115,7 +118,14 @@ internal sealed class BrowserWindow
     public void Hide()
     {
         SN.ShowWindow(Hwnd, SN.SW_HIDE);
-        try { Page.Navigate("about:blank"); } catch (Exception) { /* closing */ }
+        try { Go("about:blank"); } catch (Exception) { /* closing */ }
+    }
+
+    /// <summary>The page view goes to <paramref name="url"/>, and from now on only to that site.</summary>
+    public void Go(string url)
+    {
+        _chosen = Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.IdnHost : null;
+        Page.Navigate(url);
     }
 
     public void Theme(bool dark, string? lang)
@@ -204,7 +214,9 @@ internal sealed class BrowserWindow
         };
         view.NavigationStarting += (_, e) =>
         {
-            if (e.Uri == "about:blank" || UrlGuard.PublicHost(e.Uri)) return;
+            // Only where her search sent it: a page's link, script, form or a cross-site «download» (Chromium makes it a plain
+            // navigation) to another site is cut before any request leaves (UI find CI 47291722115).
+            if (BrowserArgs.MayGo(e.Uri, _chosen)) return;
             Count("navigation");
             e.Cancel = true;
         };
