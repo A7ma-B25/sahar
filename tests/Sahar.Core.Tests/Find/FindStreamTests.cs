@@ -117,4 +117,16 @@ public class FindStreamTests
         s.Push("""{"a":[""" + Good(1) + "," + Item(2, "The small bag costs 9 dollars", "الكيس الصغير بـ 9 دولار") + "," + Good(2) + "]}");
         Assert.Equal(["https://a.example/bn", "https://b.example/"], s.End(FindCode.Ok).Sources.Select(x => x.Url));
     }
+
+    [Fact]
+    public void ItemPage_IsItsSourceNumber()
+    {
+        // the card reads FindItem.Page as the 1-based place of its source in Sources
+        var s = New();
+        s.Push("""{"a":[""" + Item(2, "The small bag costs 9 dollars", "الكيس الصغير بـ 9 دولار") + "," + Good(1) + "," + Good(2) + "]}");
+        var a = s.End(FindCode.Ok);
+        Assert.Equal(["https://b.example/", "https://a.example/bn"], a.Sources.Select(x => x.Url));
+        Assert.Equal([1, 2, 2], a.Items.Select(i => i.Page));
+        Assert.All(a.Items, i => Assert.InRange(i.Page, 1, a.Sources.Count));
+    }
 }

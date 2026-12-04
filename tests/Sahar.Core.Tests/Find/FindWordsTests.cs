@@ -44,6 +44,15 @@ public class FindWordsTests
     }
 
     [Fact]
+    public void ChromeKept_IsTrue_SavedButNotLearned()
+    {
+        // spec §12 #5: a Chrome answer is saved in the chat (encrypted), never learned from
+        Assert.DoesNotContain("ما حفظت", FindWords.ChromeKept);
+        Assert.Contains("محفوظ", FindWords.ChromeKept);
+        Assert.Contains("ما بتعلّم", FindWords.ChromeKept);
+    }
+
+    [Fact]
     public void ToAWoman_OnlyTheWordsToHerChange()
     {
         // «افتح» in these lines is hers («ما زبط افتح…», the setting's own name): it never turns into «افتحي»

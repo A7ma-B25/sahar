@@ -50,11 +50,14 @@ public sealed class FindStream(string question, IReadOnlyList<FindPage> pages)
 
     /// <summary><paramref name="code"/>: how the call ended (ok, time, stopped…). An ok call with nothing true is
     /// <see cref="FindCode.Nothing"/>; any other end with true items is <see cref="FindAnswer.Partial"/>. Sources: the pages the
-    /// items cite, in that order.</summary>
+    /// items cite, in that order; each item's <see cref="FindItem.Page"/> becomes its source's 1-based place in that list (the
+    /// card reads it so).</summary>
     public FindAnswer End(string code)
     {
-        var sources = _items.Select(i => i.Page).Distinct().Select(n => pages.First(p => p.N == n)).Select(p => new FindSource(p.Url, p.Title, p.Date)).ToList();
-        return new FindAnswer(code == FindCode.Ok && _items.Count == 0 ? FindCode.Nothing : code, _items.ToList(), sources, code != FindCode.Ok && _items.Count > 0);
+        var cited = _items.Select(i => i.Page).Distinct().ToList();
+        var sources = cited.Select(n => pages.First(p => p.N == n)).Select(p => new FindSource(p.Url, p.Title, p.Date)).ToList();
+        var items = _items.Select(i => i with { Page = cited.IndexOf(i.Page) + 1 }).ToList();
+        return new FindAnswer(code == FindCode.Ok && _items.Count == 0 ? FindCode.Nothing : code, items, sources, code != FindCode.Ok && _items.Count > 0);
     }
 
     private bool Read(string json)

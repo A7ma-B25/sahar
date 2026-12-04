@@ -31,8 +31,9 @@ public static class FindWords
     public const string ChromePrivate = "هالصفحة فيها دفع أو كلمة سر، ما بقراها 🙈";
     public const string ChromeBlocked = "هالشباك بلستة المنع تبع «عيوني»، ما بقراه.";
 
-    /// <summary>Saved in the chat and the Mind history instead of a Chrome page's words.</summary>
-    public const string ChromeKept = "قريتلك صفحة من كرومك. ما حفظت شي منها.";
+    /// <summary>The saved line under a Chrome answer (spec §12 #5: the answer is kept in the chat, encrypted, and never learned
+    /// from or sent online).</summary>
+    public const string ChromeKept = "قريتلك صفحة من كرومك. الجواب محفوظ بالمحادثة بس، وما بتعلّم منو.";
 
     /// <summary>Kept in the Mind history for an answer from the web.</summary>
     public const string HistoryKept = "دوّرتلك بالنت وعطيتك جواب مع روابط.";
