@@ -5,6 +5,11 @@ on:
     branches: [main, "v1/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      probe:
+        description: search = the 20-question web search probe too (empty = the normal build only)
+        type: string
+        default: ''
 
 concurrency:
   group: build-${{ github.ref }}
@@ -53,3 +58,33 @@ jobs:
         with:
           name: engine-win-x64
           path: artifacts/engine/
+
+  # 0.32.1 lab branch only, by hand (-f probe=search): 20 questions on the real DuckDuckGo in a WebView2, numbers only.
+  # Two runners, one per page kind, so a block of one is not counted on the other. No secret, a read-only token.
+  search-probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.probe == 'search'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [html, normal]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build tools/lab/SearchProbe -c Release
+      - name: The probe (exit 1 = the gate failed, 3 = the probe itself failed)
+        env:
+          SAHAR_PROBE: "1"
+        run: dotnet run --no-build --project tools/lab/SearchProbe -c Release -- ${{ matrix.mode }} artifacts/search-${{ matrix.mode }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: search-probe-${{ matrix.mode }}
+          path: artifacts/search-*.json

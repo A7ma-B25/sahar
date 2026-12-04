@@ -12,6 +12,11 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <!-- 0.32.1 lab only: the pure parts of the search probe. -->
+  <ItemGroup>
+    <Compile Include="..\..\tools\lab\SearchProbe\ProbeParts.cs" Link="Lab\ProbeParts.cs" />
+    <Content Include="..\..\tools\lab\SearchProbe\questions.json" Link="questions.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sahar.Core\Sahar.Core.csproj" />
   </ItemGroup>
