@@ -124,6 +124,9 @@ public class TestHostsTests
         var study = File.ReadAllText(Path.Combine(src, "Sahar.Mind", "Learn", "StudyHost.cs"));   // 0.28: the same wiring for a page she studies
         Assert.Contains("TestHosts.FromEnvironment(testMode)", study);
         Assert.Contains("new PageFetcher(PageFetcher.CreateHandler(PageFetcher.SystemResolve, test), PageFetcher.SystemResolve, test)", study);
+        var find = File.ReadAllText(Path.Combine(src, "Sahar.Mind", "Find", "FindHost.cs"));   // 0.32.1: the pages of a find
+        Assert.Contains("TestHosts.FromEnvironment(testMode)", find);
+        Assert.Contains("new PageFetcher(PageFetcher.CreateHandler(PageFetcher.SystemResolve, test), PageFetcher.SystemResolve, test)", find);
         Assert.Contains("new Hermes.ResearchHost(Settings, Send, _runtime, _registry, () => _lastUse = DateTimeOffset.UtcNow, testMode)",
             File.ReadAllText(Path.Combine(src, "Sahar.Mind", "MindHost.cs")));
         Assert.Contains("new MindHost(pipe, Arg(\"--script\"), args.Contains(\"--test-mode\"))", File.ReadAllText(Path.Combine(src, "Sahar.Mind", "Program.cs")));
@@ -136,7 +139,7 @@ public class TestHostsTests
             var text = File.ReadAllText(f);
             Assert.DoesNotContain("SAHAR_TEST_RESOLVE", text);
             Assert.DoesNotContain("TestHosts.Parse(", text);
-            if (Path.GetFileName(f) is not ("ResearchHost.cs" or "StudyHost.cs" or "BrowserHost.cs")) Assert.DoesNotContain("TestHosts.FromEnvironment(", text);
+            if (Path.GetFileName(f) is not ("ResearchHost.cs" or "StudyHost.cs" or "BrowserHost.cs" or "FindHost.cs")) Assert.DoesNotContain("TestHosts.FromEnvironment(", text);
         }
     }
 
