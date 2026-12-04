@@ -66,6 +66,14 @@ internal sealed partial class MindEngine
         _ = FindWindow?.StopAsync();
     }
 
+    /// <summary>«انسي كل شي»: a running find stops and nothing of it stays. Lane F's mind-stop calls
+    /// <c>partial void FindForget()</c>; after F merges: <c>partial void FindForget() => FindForgetNow();</c></summary>
+    private void FindForgetNow()
+    {
+        FindStop("forget");
+        foreach (var id in _finds.Keys.ToList()) FindGone(id);
+    }
+
     /// <summary>A find turn ended (answered, failed, replaced): its proof goes.</summary>
     private void FindGone(string id)
     {
