@@ -73,16 +73,19 @@ public class BrowserWireTests
         Assert.Null(await parts.NextAsync(ct));
     }
 
+    // test-build's core job runs on Linux: the paths are built with this system's separator (CI 47353988306).
+    private static readonly string Her = Path.Combine(Path.GetTempPath(), "Apps", "Sahar");
+
     [Theory]
-    [InlineData(@"C:\Apps\Sahar\Sahar.Engine.exe", true)]
-    [InlineData(@"C:\Apps\Sahar\sahar.engine.EXE", true)]
-    [InlineData(@"C:\Apps\Sahar\Other.exe", false)]                 // another program in her folder
-    [InlineData(@"C:\Temp\Sahar.Engine.exe", false)]                // her name, another folder
-    [InlineData(@"C:\Apps\Sahar\Sahar.Settings\Sahar.Engine.exe", false)]
+    [InlineData("Sahar.Engine.exe", true)]
+    [InlineData("sahar.engine.EXE", true)]
+    [InlineData("Other.exe", false)]                     // another program in her folder
+    [InlineData("../../Temp/Sahar.Engine.exe", false)]   // her name, another folder
+    [InlineData("Sahar.Settings/Sahar.Engine.exe", false)]
     [InlineData("", false)]
     [InlineData(null, false)]
     public void Client_NotTheEngine_IsRefused(string? exe, bool ok) =>
-        Assert.Equal(ok, LinkTrust.Server(exe, @"C:\Apps\Sahar", null));
+        Assert.Equal(ok, LinkTrust.Server(string.IsNullOrEmpty(exe) ? exe : Path.Combine(Her, exe.Replace('/', Path.DirectorySeparatorChar)), Her, null));
 
     [Fact]
     public void Open_NotFromHits_IsRefused()
