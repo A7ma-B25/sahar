@@ -14,12 +14,12 @@ namespace Sahar.Core.Mind.Autonomy;
 internal static class Asked
 {
     // ponytail: word lists; a request in words not listed here only costs him one question.
-    private static HashSet<string> Set(string words) => new(words.Split(' ').Select(w => ArabicFold.Fold(w)), StringComparer.Ordinal);
+    internal static HashSet<string> Set(string words) => new(words.Split(' ').Select(w => ArabicFold.Fold(w)), StringComparer.Ordinal);
 
-    private static readonly HashSet<string> Before = Set("سحر يا ياسحر طيب تمام اوكي اوك خلص يلا هلا هلق اي ايه حبيبتي بليز please ok okay hey sahar");
-    private static readonly HashSet<string> After = Set("سحر يا هلا هلق الان حالا فورا بسرعة يلا شكرا حبيبتي بليز please now thanks sahar");
+    internal static readonly HashSet<string> Before = Set("سحر يا ياسحر طيب تمام اوكي اوك خلص يلا هلا هلق اي ايه حبيبتي بليز please ok okay hey sahar");
+    internal static readonly HashSet<string> After = Set("سحر يا هلا هلق الان حالا فورا بسرعة يلا شكرا حبيبتي بليز please now thanks sahar");
     private static readonly HashSet<string> Can = Set("فيكي فيك ممكن بدي بتقدري can could would");
-    private static readonly string[][] Please = [["لو", "سمحت"], ["لو", "سمحتي"], ["اذا", "سمحتي"], ["من", "فضلك"], ["الله", "يخليكي"]];
+    internal static readonly string[][] Please = [["لو", "سمحت"], ["لو", "سمحتي"], ["اذا", "سمحتي"], ["من", "فضلك"], ["الله", "يخليكي"]];
 
     /// <summary>Said to her (an order), and the form that follows «فيكي / ممكن / بدي» only.</summary>
     private sealed record Verb(string Order, string AfterCan)
