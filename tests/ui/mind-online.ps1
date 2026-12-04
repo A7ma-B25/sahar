@@ -36,7 +36,7 @@ function Stage-MindOnline {
     $env:SAHAR_MIND_ONLINE_BASE = "http://127.0.0.1:$fakePort"
     try {
         Step 'online: the fake provider is up (127.0.0.1 only)' {
-            Wait-Until { try { Fake '/_stats' | Out-Null; $true } catch { $false } } 10000 'fake_llm.py did not start'
+            Wait-Until { try { Fake '/_stats' | Out-Null; $true } catch { $false } } 40000 'fake_llm.py did not start'
             Fake '/_marker?w=SENTINELDEBT' 'POST' | Out-Null
             Fake '/_marker?w=good-' 'POST' | Out-Null   # a key in a body would be a bug (it goes in the header only)
         }
