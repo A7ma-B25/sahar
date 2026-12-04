@@ -231,6 +231,8 @@ internal sealed class MindHost : ITurnIO
     private void StartTurn(MindMsg turn)
     {
         var id = turn.Id ?? Guid.NewGuid().ToString("n");
+        // 0.32.1: a find is never a plain model turn. FindHost.RunAsync (E3, after lane B6's FindTurn) runs it here.
+        if (turn.Op == "find") { MindLog.Write("turn: find refused (not built)"); Send(new MindMsg { T = "error", Id = id, Error = "no-window" }); return; }
         string source = turn.Source ?? "chat";
         // 0.21 review I2: a line of «تجربة Claude 🔗» is never a draft (a draft is his style, his samples, his name).
         if (source == "draft" && !Sahar.Core.Link.LinkTurns.MayDraft(turn.Link == true, draftAsk: true)) source = "chat";

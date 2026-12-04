@@ -501,6 +501,9 @@ internal sealed partial class MindEngine
             case "call":
                 HandleCall(m);
                 break;
+            case "browse":   // 0.32.1: the Mind's find asks her window or his Chrome
+                Browse(m);
+                break;
             case "tool-out" when m.Id is { } outId:
                 ToolOut(outId, m);
                 break;
@@ -633,6 +636,7 @@ internal sealed partial class MindEngine
         _acting.Remove(id);
         _tainted.Remove(id);
         _links.Remove(id);
+        FindGone(id);   // 0.32.1
         if (id == _chatTurn || _chatTurn is null) _bubble = null;
     }
 
@@ -642,11 +646,13 @@ internal sealed partial class MindEngine
     {
         var id = m.Id ?? "";
         int n = m.Call ?? 0;
-        if (!_turns.TryGetValue(id, out var turn) || turn.Kind == "draft") { Reply(id, n, false, "refused", ToolTemplates.Failed); return; }   // not ours, or a draft: words only
+        // not ours, a draft (words only), or a find (0.32.1: page text is read with no tools)
+        if (!_turns.TryGetValue(id, out var turn) || turn.Kind is "draft" or "find") { Reply(id, n, false, "refused", ToolTemplates.Failed); return; }
         if (id == _chatTurn) _acting.Add(id);
         ToolCall call;
         try { call = new ToolCall(m.Tool ?? "", JsonDocument.Parse(m.Data ?? "{}").RootElement.Clone(), m.Why); }
         catch (JsonException) { Reply(id, n, false, "invalid", ToolTemplates.BadOutput); return; }
+        if (call.Tool is FindTools.Find or FindTools.Open) { FromBrain(id, n, call, turn.Kind); return; }
         var check = _registry.Validate(call);
         if (!check.Ok)
         {

@@ -38,6 +38,44 @@ public static class FindGateRules
         };
     }
 
+    /// <summary>A search's answer on the Mind pipe (the <c>browse</c> reply's Data): {"code":…,"hits":[{"u","t","e"}]}.</summary>
+    public static string HitsJson(SearchReply r)
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var w = new System.Text.Json.Utf8JsonWriter(buffer))
+        {
+            w.WriteStartObject();
+            w.WriteString("code", r.Code);
+            w.WriteStartArray("hits");
+            foreach (var h in r.Hits)
+            {
+                w.WriteStartObject();
+                w.WriteString("u", h.Url);
+                w.WriteString("t", h.Title);
+                w.WriteString("e", h.Excerpt);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    /// <summary><see cref="HitsJson"/> read back; anything unreadable is «none».</summary>
+    public static SearchReply ReadHits(string json)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            var hits = root.GetProperty("hits").EnumerateArray()
+                .Select(h => new SearchHit(h.GetProperty("u").GetString() ?? "", h.GetProperty("t").GetString() ?? "", h.GetProperty("e").GetString() ?? ""))
+                .ToList();
+            return new(root.GetProperty("code").GetString() ?? FindCode.None, hits);
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException) { return new(FindCode.None, []); }
+    }
+
     /// <summary>His whole line, after <see cref="ChatCommands.Parse"/>: «افتحي …», a find, or «وقّفي» while a find runs.
     /// Only a line the parser left free (or a greeting with more in it) changes; an old command keeps its kind.
     /// <paramref name="find"/> and <paramref name="stop"/> are FindAsk's answers (lane B3).</summary>

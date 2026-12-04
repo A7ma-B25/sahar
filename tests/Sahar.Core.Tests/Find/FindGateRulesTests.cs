@@ -68,6 +68,16 @@ public class FindGateRulesTests
     }
 
     [Fact]
+    public void Hits_RoundTrip()
+    {
+        var r = new SearchReply(FindCode.Ok, [new("https://a.com/x?q=\"1\"", "عنوان «1»", "مقطع\nسطر"), new("https://b.org/", "", "")]);
+        var back = FindGateRules.ReadHits(FindGateRules.HitsJson(r));
+        Assert.Equal(r.Code, back.Code);
+        Assert.Equal(r.Hits, back.Hits);
+        Assert.Equal(FindCode.None, FindGateRules.ReadHits("not json").Code);
+    }
+
+    [Fact]
     public void Stop_IsAlwaysServed() => Assert.NotNull(FindGateRules.Serve(new FindUse(new FindRequest(FindKind.Chrome, "س")), "stop"));
 
     private static ChatKind Kind(string line, FindRequest? find = null, bool stop = false) =>
