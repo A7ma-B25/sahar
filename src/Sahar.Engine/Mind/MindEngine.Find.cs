@@ -200,8 +200,9 @@ internal sealed partial class MindEngine
         }
         if (call.Tool == FindTools.Open)
         {
-            // Lane A's own reading: a file, her settings or a bad link is refused as when he types it.
-            if (EngineTools.Str(call, "name") is not { Length: > 0 and <= HandsCatalog.NameMax } name || OpenAsk.Parse("افتحي " + name) is not { } target)
+            // Lane A's own reading: a file, her settings or a bad link is refused as when he types it; a link only if he typed it.
+            if (EngineTools.Str(call, "name") is not { Length: > 0 and <= HandsCatalog.NameMax } name
+                || FindTools.OpenFor(name, _links.GetValueOrDefault(id) ?? [], _tainted.Contains(id)) is not { } target)
             { Reply(id, n, false, "invalid", ToolTemplates.Failed); return; }
             OpenNow(target, false, line => Reply(id, n, true, null, line));
             return;

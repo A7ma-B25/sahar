@@ -100,5 +100,17 @@ public class FindToolsTests
         Assert.Equal(kind == "find" ? FindTools.Find : FindTools.Open, Assert.Single(io.Of("call")).Tool);
     }
 
-    private static MindMsg Hello => new() { T = "hello", Lang = "ar", Tools = ToolCatalog.Core };
+    /// <summary>Review I1: the brain's «افتحي» opens a link only when he typed that link in this turn (0.23 FromHim).</summary>
+    [Theory]
+    [InlineData("https://example.com/x", false, false)]   // the model's own link: refused
+    [InlineData("https://example.com/x", true, true)]     // the link he typed
+    [InlineData("يوتيوب", false, true)]                   // a name, not a link: as before
+    public void BrainOpen_ALinkNotFromHim_IsRefused(string name, bool hisLink, bool opens)
+    {
+        IReadOnlyList<string> links = hisLink ? ["https://example.com/x"] : [];
+        Assert.Equal(opens, FindTools.OpenFor(name, links, tainted: false) is not null);
+        Assert.Null(FindTools.OpenFor("https://example.com/x", ["https://example.com/x"], tainted: true));
+    }
+
+    private static MindMsg Hello =>new() { T = "hello", Lang = "ar", Tools = ToolCatalog.Core };
 }
