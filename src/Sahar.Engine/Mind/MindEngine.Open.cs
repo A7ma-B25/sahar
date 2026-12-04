@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Sahar.Core.Find;
 using Sahar.Core.Mind.Autonomy;
+using Sahar.Core.Mind.Hands;
 using Sahar.Core.Mind.Log;
 using Sahar.Core.Mind.Tools;
 using Sahar.Core.Open;
@@ -55,7 +57,7 @@ internal sealed partial class MindEngine
         Pick(TimeSpan.FromMilliseconds(800), false);
     }
 
-    private void Open(OpenTarget t, OpenPick pick, IReadOnlyList<StartApp>? apps, Action<string> say, Stopwatch clock)
+    private void Open(OpenTarget t, OpenPick pick, IReadOnlyList<StartApp>? apps, Action<string> say, Stopwatch clock, string? done = null)
     {
         void Done(string tool, string args, string code, string name)
         {
@@ -65,7 +67,7 @@ internal sealed partial class MindEngine
             Append(tool, call, ActSource.User, Clip(t.Text, 60), ok ? ActionOutcome.Done : ActionOutcome.Failed, null,
                 ok ? null : "ما زبطت: " + ToolTemplates.Done(call));
             Feel(ok ? "task.done" : "task.failed");
-            say(ok ? OpenWords.Opened(ToolTemplates.Iso(name)) : Address.ToYou(code == "no-browser" ? OpenWords.NoBrowser : OpenWords.Failed));
+            say(ok ? done ?? OpenWords.Opened(ToolTemplates.Iso(name)) : Address.ToYou(code == "no-browser" ? OpenWords.NoBrowser : OpenWords.Failed));
         }
         switch (pick)
         {
@@ -79,10 +81,37 @@ internal sealed partial class MindEngine
                     Done("app.open", "{\"name\":\"" + JsonEncodedText.Encode(a.Name) + "\"}", r.IsCompletedSuccessfully && r.Result ? "ok" : "failed", a.Name))),
                     TaskScheduler.Default);
                 break;
+            case OpenPick.Unknown when t.What != OpenWhat.Link:
+                FindSite(t, say, clock);
+                break;
             default:
-                Log.Write($"open: unknown ({clock.ElapsedMilliseconds}ms)");   // 0.32.1 A5 searches for it (after the gate)
+                Log.Write($"open: unknown ({clock.ElapsedMilliseconds}ms)");
                 say(Address.ToYou(OpenWords.Failed));
                 break;
         }
+    }
+
+    /// <summary>0.32.1 A5 (spec §12.4): a name not in her hidden list. One search in her window, 6 s in all; a sure hit opens
+    /// at its front page. Not sure, no web, no window, blocked, offline or late: the search page opens in his browser.</summary>
+    private void FindSite(OpenTarget t, Action<string> say, Stopwatch clock)
+    {
+        void Search(string code)
+        {
+            Log.Write($"open: unknown {code} ({clock.ElapsedMilliseconds}ms)");
+            Open(t, new OpenPick.Url(HandsRules.SearchUrl(t.Text), t.Text), null, say, clock, Address.ToYou(OpenWords.OpenedSearch));
+        }
+        if (FindWindow is not { } w || !Sahar.Core.Jobs.WebRule.Ok(Settings())) { Search(FindWindow is null ? "no-window" : "local-only"); return; }
+        if (_searches.Take() != FindCode.Ok) { Search(FindCode.Busy); return; }
+        say(Address.ToYou(OpenWords.Looking));
+        var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        w.SearchAsync(t.Text, cts.Token).ContinueWith(r => Ui.TryEnqueue(() => Safe(() =>
+        {
+            cts.Dispose();
+            var reply = r.IsCompletedSuccessfully ? r.Result : new SearchReply(FindCode.Time, []);
+            if (reply.Code != FindCode.Ok || UnknownSite.Best(t.Text, reply.Hits) is not { } best) { Search(reply.Code == FindCode.Ok ? "unsure" : reply.Code); return; }
+            var host = new Uri(best).Host;
+            Log.Write($"open: unknown found ({clock.ElapsedMilliseconds}ms)");
+            Open(t, new OpenPick.Url(best, host), null, say, clock, Address.ToYou(OpenWords.OpenedFound(ToolTemplates.Iso(host))));
+        })), TaskScheduler.Default);
     }
 }
