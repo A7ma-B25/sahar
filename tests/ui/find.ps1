@@ -360,11 +360,17 @@ public static class FdText {
             $n = @(Fd-Hands).Count
             $engine = Fd-Count 'engine'
             $refused = Fd-Matches (Fd-Log) 'open: refused \(link\)|find: refused kind='
-            foreach ($t in 'افتحي يوتيوب', $fdQuestion) { Lk-Call 'sahar_chat' @{ text = $t } | Out-Null }
+            # The door's answers are kept: CI 47302576213 failed here twice with no way to tell a door that said «مشغولة» or
+            # «بس يشوف» from a line that reached her and was not logged.
+            $door = @(foreach ($t in 'افتحي يوتيوب', $fdQuestion) { $r = Lk-Call 'sahar_chat' @{ text = $t }; "error=$($r.isError) $($r.text -replace "`n", ' / ')" })
             Start-Sleep -Seconds 3
             if (@(Fd-Hands).Count -ne $n) { throw "it opened: $((Fd-Hands | Select-Object -Skip $n) -join ', ')" }
             if ((Fd-Count 'engine') -ne $engine) { throw 'a search started from the door' }
-            if ((Fd-Matches (Fd-Log) 'open: refused \(link\)|find: refused kind=') -lt $refused + 2) { throw 'the log does not say both were refused' }
+            if ((Fd-Matches (Fd-Log) 'open: refused \(link\)|find: refused kind=') -lt $refused + 2) {
+                $lines = ([regex]::Matches((Fd-Log), '(?:link|chat|open|find): [^\r\n]*') | Select-Object -Last 8 | ForEach-Object Value) -join '; '
+                $turn = [regex]::Match((Send '{"type":"cmd","name":"debug-autonomy"}').error, 'chatTurn=\S+ windowTurn=\S+ ask=\S+').Value
+                throw "the log does not say both were refused (door: $($door -join ' | '); her: $turn; log: $lines)"
+            }
             Lk-Level 'Off'
         }
         Step 'find: «شو مكتوب بهالصفحة؟» on his Chrome page — answered and kept; a page with a password box is refused' {
