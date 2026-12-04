@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text;
+using Sahar.Core.Find;
 using Sahar.Core.Games;
 using Sahar.Core.Motion;
+using Sahar.Core.Open;
 using Sahar.Core.Text;
 using Sahar.Core.Tools;
 
@@ -11,8 +13,10 @@ namespace Sahar.Core.Chat;
 /// <remarks>0.23 bug 22: <see cref="TimerStop"/> — «وقّف المؤقت» stops the running timer at once (from the card, the chat and
 /// Claude's door), never a turn of her brain.
 /// 0.24 Mark I-b: <see cref="ScreenLook"/> — «شو عالشاشة؟» asks for her deeper look at his front window (local; with
-/// «أونلاين» in the same line, <see cref="ChatCommand.Online"/>).</remarks>
-public enum ChatKind { Empty, Timer, Note, Hush, Sleep, Play, Game, Move, Prayer, Greeting, Unknown, TimerStop, ScreenLook }
+/// «أونلاين» in the same line, <see cref="ChatCommand.Online"/>).
+/// 0.32.1: <see cref="Open"/>, <see cref="Find"/>, <see cref="FindStop"/> — «افتحي …», «دوّري …», «وقّفي»: the engine parses them from his
+/// whole line; <see cref="ChatCommands.Parse"/> never returns them.</remarks>
+public enum ChatKind { Empty, Timer, Note, Hush, Sleep, Play, Game, Move, Prayer, Greeting, Unknown, TimerStop, ScreenLook, Open, Find, FindStop }
 
 /// <summary>
 /// One parsed chat line. Timer: <see cref="Minutes"/>, or <see cref="OutOfRange"/> when the number is not 1–600.
@@ -20,7 +24,7 @@ public enum ChatKind { Empty, Timer, Note, Hush, Sleep, Play, Game, Move, Prayer
 /// Game: <see cref="Game"/>. Move: <see cref="Move"/> (null = a soul hop, «نطّي»).
 /// </summary>
 public sealed record ChatCommand(ChatKind Kind, int? Minutes = null, string? Text = null, TimeSpan? HushFor = null, bool OutOfRange = false,
-    GameKind? Game = null, MotionKind? Move = null, TimeSpan? Duration = null, bool Online = false)
+    GameKind? Game = null, MotionKind? Move = null, TimeSpan? Duration = null, bool Online = false, OpenTarget? Open = null, FindRequest? Find = null)
 {
     /// <summary>A timer: its length (0.15.0: seconds and hours too); <see cref="Minutes"/> is set when it is whole minutes.</summary>
     public static ChatCommand TimerFor(TimeSpan length) =>
