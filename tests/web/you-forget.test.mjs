@@ -34,6 +34,8 @@ test('forget: the old words stay, and one plain line says the diary goes too', a
   assert.equal(strings.en.youForgetConfirm, 'I’ll forget everything I understood about you. There’s no undo.');
   assert.equal(strings.ar.youForgetDiary, 'ودفتري كمان بيروح معو.');
   assert.equal(strings.en.youForgetDiary, 'My diary goes with it too.');
+  assert.equal(strings.ar.youForgetWork, 'وتذكيراتي وأبحاثي كمان.');
+  assert.equal(strings.en.youForgetWork, 'My reminders and research too.');
   const tx = (k) => strings.ar[k] ?? k;
   const roots = (await page.render({ S: { value: {} }, tx, set: async () => ({ ok: true }), ask: async () => ({ ok: false }), render: () => {} })).filter(Boolean);
   const ask = byId(roots, 'forget-ask');
@@ -42,4 +44,6 @@ test('forget: the old words stay, and one plain line says the diary goes too', a
   const all = texts(roots);
   assert.match(all, /رح انسى كل شي فهمته عنك/);
   assert.match(all, /ودفتري كمان بيروح معو/);
+  assert.ok(byId(roots, 'forget-work'), 'the reminders and research line');   // 0.32 (owner decision 4)
+  assert.match(all, /وتذكيراتي وأبحاثي كمان/);
 });

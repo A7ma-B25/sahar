@@ -44,6 +44,13 @@ public sealed class JobBoard
         }
     }
 
+    /// <summary>0.32 «انسي كل شي»: his questions go; nothing is listed until the Mind says so again.</summary>
+    public void Clear()
+    {
+        lock (_gate) { _jobs.Clear(); _order.Clear(); }
+        _listed = false;
+    }
+
     /// <summary>0.27 Task 20 (the door's <c>sahar_jobs</c>): the jobs' numbers and codes alone, newest first — no question.</summary>
     public IReadOnlyList<JobInfo> Infos()
     {

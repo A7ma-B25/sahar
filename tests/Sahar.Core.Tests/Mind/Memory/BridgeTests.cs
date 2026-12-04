@@ -236,6 +236,33 @@ public sealed class BridgeTests : IDisposable
     }
 
     [Fact]
+    public async Task Forget_Bridge_ErasesResearchToo()
+    {
+        var jobs = Path.Combine(_dir, "jobs");
+        new Sahar.Core.Jobs.JobLedger(new SecretBox(jobs, KeyWrap.Default), () => _now).Add("research", "سؤاله", 10);
+        var (ok, _) = await Ask("mind-forget");
+        Assert.True(ok);
+        Assert.Empty(new Sahar.Core.Jobs.JobLedger(new SecretBox(jobs, KeyWrap.Default), () => _now).All());
+        Assert.False(Directory.Exists(jobs));
+    }
+
+    [Fact]
+    public async Task Forget_Bridge_ResearchInUse_IsNotSaidForgotten()
+    {
+        // A file of the research that cannot go: he hears «في ملف مسكّر», not «نسيت كل شي».
+        if (!OperatingSystem.IsWindows()) return;
+        var jobs = Path.Combine(_dir, "jobs");
+        new Sahar.Core.Jobs.JobLedger(new SecretBox(jobs, KeyWrap.Default), () => _now).Add("research", "سؤاله", 10);
+        using (File.Open(Directory.GetFiles(jobs, "job-*.enc").Single(), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var (ok, body) = await Ask("mind-forget");
+            Assert.False(ok);
+            Assert.Equal("in-use", body.GetProperty("error").GetString());
+        }
+        Assert.False(File.Exists(Path.Combine(jobs, SecretBox.KeyFile)));   // its key went first: it never opens again
+    }
+
+    [Fact]
     public void EraseAll_ShredsTheLifeBoxesKeyFirst()
     {
         var roaming = Path.Combine(_dir, "roaming");

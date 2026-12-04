@@ -127,6 +127,21 @@ public sealed class JobBoardTests
     }
 
     [Fact]
+    public void Clear_ForgetsTheQuestions()
+    {
+        var b = new JobBoard();
+        b.Seen(new MindMsg { T = "job", Op = "list", Id = "aaaaaaaaaaaa", JobInfo = Info("aaaaaaaaaaaa"), Text = "سؤالي" });
+        b.Seen(new MindMsg { T = "job", Op = "list" });
+        Assert.True(b.Listed);
+        b.Clear();
+        Assert.Equal("[]", b.Json());
+        Assert.Empty(b.Infos());
+        Assert.False(b.Listed);
+        b.Seen(new MindMsg { T = "job", Id = "aaaaaaaaaaaa", JobInfo = Info("aaaaaaaaaaaa") });   // a late message brings no question back
+        Assert.DoesNotContain("سؤالي", b.Json());
+    }
+
+    [Fact]
     public void Empty_IsAnEmptyArray() => Assert.Equal("[]", new JobBoard().Json());
 
     [Fact]

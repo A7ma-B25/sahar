@@ -1,4 +1,5 @@
 using System.Text;
+using Sahar.Core.Jobs;
 using Sahar.Core.Mind.Life;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Settings;
@@ -15,6 +16,7 @@ public sealed class ForgetTests : IDisposable
     private static readonly DateOnly Today = new(2026, 12, 10);
     private string Mind => Path.Combine(_dir, "mind");
     private string Life => Path.Combine(_dir, "life");
+    private string Jobs => Path.Combine(_dir, "jobs");
 
     public void Dispose()
     {
@@ -87,5 +89,64 @@ public sealed class ForgetTests : IDisposable
         int diaryKey = order.IndexOf(SecretBox.KeyFile, 1);
         Assert.True(diaryKey > 0);
         Assert.StartsWith(JournalStore.DayPrefix, order[diaryKey + 1]);
+    }
+
+    private void FillJobs()
+    {
+        var job = new JobLedger(new SecretBox(Jobs, new TestKeyWrap()), () => Now).Add("research", "سؤاله", 10);
+        new JobsPending(Jobs).Seen(job.Id, JobState.Queued);
+        Assert.True(JobsPending.WakeAtBoot(new SaharSettings { MindEnabled = true }, Jobs));
+    }
+
+    [Fact]
+    public void Forget_ErasesResearch()
+    {
+        Fill();
+        FillJobs();
+        DataEraser.ForgetAll(Mind, Life, Now, false, new TestKeyWrap(), jobsFolder: Jobs);
+        Assert.Empty(new JobLedger(new SecretBox(Jobs, new TestKeyWrap()), () => Now).All());
+        Assert.False(JobsPending.WakeAtBoot(new SaharSettings { MindEnabled = true }, Jobs));
+        Assert.False(Directory.Exists(Jobs));
+        Assert.Equal([Today], Journal().Days());   // the new first page is still made
+    }
+
+    [Fact]
+    public void Forget_ShredsTheJobsKeyFirst()
+    {
+        Fill();
+        FillJobs();
+        var order = new List<string>();
+        DataEraser.ForgetAll(Mind, Life, Now, false, new TestKeyWrap(), order.Add, jobsFolder: Jobs);
+        int job = order.FindIndex(n => n.StartsWith(JobLedger.Prefix, StringComparison.Ordinal));
+        Assert.True(job > 0);
+        Assert.Equal(3, order.Count(n => n == SecretBox.KeyFile));   // hers of him, the diary's, the jobs'
+        Assert.True(order.LastIndexOf(SecretBox.KeyFile) < job);
+    }
+
+    [Fact]
+    public void Forget_Research_TouchesNothingElse()
+    {
+        Fill();
+        FillJobs();
+        File.WriteAllText(Path.Combine(_dir, "settings.json"), "{}");
+        foreach (var other in new[] { "jobs2", "learn", "voice", "relay" })
+        {
+            Directory.CreateDirectory(Path.Combine(_dir, other));
+            File.WriteAllText(Path.Combine(_dir, other, "mine.txt"), "x");
+        }
+        DataEraser.ForgetAll(Mind, Life, Now, false, new TestKeyWrap(), learnFolder: Path.Combine(_dir, "learn"), jobsFolder: Jobs);
+        Assert.False(Directory.Exists(Jobs));
+        Assert.True(File.Exists(Path.Combine(_dir, "settings.json")));
+        foreach (var other in new[] { "jobs2", "learn", "voice", "relay" })
+            Assert.True(File.Exists(Path.Combine(_dir, other, "mine.txt")), other);
+    }
+
+    [Fact]
+    public void Forget_WithoutAJobsFolder_LeavesTheResearch()
+    {
+        Fill();
+        FillJobs();
+        DataEraser.ForgetAll(Mind, Life, Now, false, new TestKeyWrap());
+        Assert.Single(new JobLedger(new SecretBox(Jobs, new TestKeyWrap()), () => Now).All());
     }
 }

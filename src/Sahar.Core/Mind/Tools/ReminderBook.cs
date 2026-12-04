@@ -22,6 +22,7 @@ public sealed class ReminderBook(ISecretBox box, Func<DateTimeOffset> now)
 {
     public const string File = "reminders";
     private static readonly TimeSpan AskAgain = TimeSpan.FromSeconds(30);   // a busy box can block 15 s
+    private ISecretBox _box = box;
     private List<Reminder>? _list;   // null: not loaded
     private bool _unsaved;           // a removal the box did not take yet
     private bool _damaged;
@@ -61,6 +62,16 @@ public sealed class ReminderBook(ISecretBox box, Func<DateTimeOffset> now)
         return true;
     }
 
+    /// <summary>0.32 «انسي كل شي»: the list and any unsaved write are dropped, and from now on it uses <paramref name="fresh"/>
+    /// (the box it had saw the old key). A file the shred could not take is written over, never read.</summary>
+    public void Reset(ISecretBox fresh)
+    {
+        _box = fresh;
+        _list = [];
+        _damaged = false;
+        _unsaved = fresh.Names().Contains(File);
+    }
+
     public bool Has(string id) => List().Any(r => r.Id == id);
 
     public static ReminderStep Step(Reminder r, bool gateOpen, bool away) =>
@@ -80,10 +91,10 @@ public sealed class ReminderBook(ISecretBox box, Func<DateTimeOffset> now)
         _asked = now();
         try
         {
-            if (!box.TryRead(File, out var bytes)) return null;
-            if (bytes is null && !box.Names().Contains(File)) return _list = [];
+            if (!_box.TryRead(File, out var bytes)) return null;
+            if (bytes is null && !_box.Names().Contains(File)) return _list = [];
             if (Parse(bytes) is { } good) return _list = good;
-            if (!box.KeepAside(File)) return null;
+            if (!_box.KeepAside(File)) return null;
             _damaged = true;
             return _list = [];
         }
@@ -98,7 +109,7 @@ public sealed class ReminderBook(ISecretBox box, Func<DateTimeOffset> now)
 
     private bool Save(List<Reminder> list)
     {
-        try { box.Write(File, JsonSerializer.SerializeToUtf8Bytes(list, ReminderJson.Default.ListReminder)); }
+        try { _box.Write(File, JsonSerializer.SerializeToUtf8Bytes(list, ReminderJson.Default.ListReminder)); }
         catch (Exception) { return false; }
         _unsaved = false;
         return true;

@@ -168,6 +168,53 @@ public sealed class ReminderBookTests
     }
 
     [Fact]
+    public void Reset_OldWordsNeverReturn()
+    {
+        var book = new ReminderBook(_box, () => _now);
+        var gone = book.Add("سرّ قديم", _now.AddHours(1), false)!;
+        _box.FailWrites = true;
+        book.Remove(gone.Id);   // a removal not written yet: the forget drops it too
+        _box.FailWrites = false;
+        var old = _box.Files[ReminderBook.File];
+        var fresh = new Box();
+        book.Reset(fresh);
+        Assert.Empty(book.Pending());
+        Assert.Empty(fresh.Files);   // forgetting alone writes nothing
+        Assert.NotNull(book.Add("جديد", _now.AddHours(1), false));
+        Assert.Equal(["جديد"], new ReminderBook(fresh, () => _now).Pending().Select(r => r.Text));
+        Assert.Equal(old, _box.Files[ReminderBook.File]);   // the old box is never written again
+    }
+
+    [Fact]
+    public void Reset_AnOldFileTheShredLeft_IsNeverReadAgain()
+    {
+        var book = new ReminderBook(_box, () => _now);
+        book.Add("سرّ قديم", _now.AddHours(1), false);
+        book.Reset(_box);   // the file is still there
+        Assert.Empty(book.Pending());
+        Assert.Empty(new ReminderBook(_box, () => _now).Pending());   // nor after a restart
+    }
+
+    [Fact]
+    public void Reset_AfterARealShred_WritesOnlyTheNewOne()
+    {
+        var dir = Directory.CreateTempSubdirectory("sahar-remind-").FullName;
+        try
+        {
+            var wrap = new TestKeyWrap();
+            var book = new ReminderBook(new SecretBox(dir, wrap), () => _now);
+            book.Add("سرّ قديم", _now.AddHours(1), false);
+            new SecretBox(dir, wrap).ForgetAll();
+            var fresh = new SecretBox(dir, wrap);
+            fresh.Write("settings", "x"u8);   // a new key exists: the old box works again
+            book.Reset(fresh);
+            Assert.NotNull(book.Add("جديد", _now.AddHours(1), false));
+            Assert.Equal(["جديد"], new ReminderBook(new SecretBox(dir, wrap), () => _now).Pending().Select(r => r.Text));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public void Remove_WriteFails_IsTriedAgain()
     {
         var book = new ReminderBook(_box, () => _now);

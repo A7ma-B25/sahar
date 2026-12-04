@@ -171,15 +171,29 @@ function Stage-MindMemory {
     }
     Step 'mind (memory): «انسي كل شي» leaves nothing in mind\' {
         if ((Mind-Files).Count -lt 3) { throw "mind\ has $((Mind-Files).Count) file(s) before forgetting" }
+        # 0.32: a reminder still to come, and a job she heard of with its folder: all of it goes
+        Mem-Remind 'سنجاب المنسي'
+        Mind-Line '{"v":1,"t":"job","op":"list","id":"aaaaaaaaaaaa","jobInfo":{"id":"aaaaaaaaaaaa","state":"ready","brain":"online","steps":1,"used":1,"reserved":1,"minutes":5,"confirmed":0,"options":0},"text":"سؤال المنسي"}'
+        if ((Text64 (Kva 'jobs-list' '{"refresh":"false"}').json64) -notmatch 'aaaaaaaaaaaa') { throw 'the job is not on her board' }
+        $jobs = Join-Path (Split-Path (Mind-Dir)) 'jobs'
+        New-Item -ItemType Directory -Force $jobs | Out-Null
+        Set-Content -Path (Join-Path $jobs 'job-aaaaaaaaaaaa.enc') -Value 'x'
+        SOk 'front'
         SClick '#forget-ask'
+        if (-not (Exists '#forget-work')) { throw 'the confirm does not say the reminders and the research go too' }
         SClick '#forget-yes'
         Wait-Until { (SText '#forget-status') -match 'نسيت كل شي' } 5000 "forget status: $(SText '#forget-status')"
         $left = Mind-Files
         if ($left.Count -ne 0) { throw "mind\ still has: $(($left | ForEach-Object Name) -join ', ')" }
+        if (Test-Path $jobs) { throw 'the research folder is still there' }
+        if ((Text64 (Kva 'jobs-list' '{"refresh":"false"}').json64) -ne '[]') { throw '«شغلي» still has a job' }
         if (-not (Test-Path $script:SettingsFile)) { throw 'settings went with it' }
         if (-not (Exists '#you-proposed-none') -or (Exists '#conf-0')) { throw 'the page still shows items' }
         Wait-Until { (Text64 (Kv 'debug-comment').text64) -match 'نسيت كل شي' } 3000 'she did not say «نسيت كل شي»'
         Wait-Until { (Kv 'debug-chat').chats -eq '0' } 3000 'the chat kept its history after «انسي كل شي»'
+    }
+    Step 'mind (memory): 0.32 a forgotten reminder never speaks' {
+        if ((Mem-Bubbles 'سنجاب المنسي' 90) -ne 0) { throw 'she said a reminder he made her forget' }
     }
     Step 'mind (memory): logs hold kinds and counts, never his words or titles' {
         $logs = @((Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\settings.log')) | Where-Object { Test-Path $_ }

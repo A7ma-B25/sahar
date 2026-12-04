@@ -443,6 +443,16 @@ internal sealed class EngineTools
         _armAgain.Start();
     }
 
+    /// <summary>0.32 «انسي كل شي»: nothing armed speaks any more, and the book starts again in <paramref name="fresh"/>.</summary>
+    public void ForgetReminders(Sahar.Core.Mind.Memory.ISecretBox fresh)
+    {
+        foreach (var timer in _reminders.Values) timer.Stop();
+        _reminders.Clear();
+        _armAgain?.Stop();
+        _reached.Clear();
+        _book.Reset(fresh);
+    }
+
     private void Arm(Reminder r)
     {
         if (_reminders.Remove(r.Id, out var old)) old.Stop();
