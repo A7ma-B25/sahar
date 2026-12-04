@@ -20,6 +20,7 @@ public static class FindWords
     public const string LocalOnly = "«محلي فقط» شغّال. إذا بدك دوّر، شغّل «اسمحيلي افتح صفحات الويب» من الإعدادات.";
     public const string Busy = "لحظة، لسا عم خلّص البحث يلي قبلو.";
     public const string LateNothing = "الوقت خلص وما تأكدت من شي. هي أقرب الروابط.";
+    public const string TimeUp = "الوقت خلص قبل ما لاقي شي.";
     public const string Stopped = "وقّفت.";
     public const string NoBrain = "عقلي المحلي لسا مو جاهز، فما بقدر اقرا وجاوب.";
     public const string NoWindow = "ما زبط افتح شباك البحث. جرّب مرة تانية.";
@@ -40,7 +41,11 @@ public static class FindWords
     public const string HistoryKept = "دوّرتلك بالنت وعطيتك جواب مع روابط.";
 
     /// <summary>The fixed line her Mind history keeps for a find: what she said, never the page's words.</summary>
-    public static string History(FindAnswer a, bool answered, bool chrome) => answered ? (chrome ? ChromeKept : HistoryKept) : For(a.Code);
+    public static string History(FindAnswer a, bool answered, bool chrome) => answered ? (chrome ? ChromeKept : HistoryKept) : For(a);
+
+    /// <summary>The line for how a find ended: as <see cref="For(string)"/>, but time with no links to show is
+    /// <see cref="TimeUp"/> («هي أقرب الروابط» would point at nothing).</summary>
+    public static string For(FindAnswer a) => a.Code == FindCode.Time && a.Items.Count == 0 && a.Sources.Count == 0 ? TimeUp : For(a.Code);
 
     public static string Reading(int n) => $"عم اقرا {n.ToString(CultureInfo.InvariantCulture)} صفحات…";
 
@@ -69,5 +74,6 @@ public static class FindWords
         FindCode.NoGate => NoGate,
         FindCode.Private => ChromePrivate,
         FindCode.ChromeBlocked => ChromeBlocked,
+        FindCode.ChromeMissing => ChromeMissing,
         _ => ChromeEmpty,
     };}

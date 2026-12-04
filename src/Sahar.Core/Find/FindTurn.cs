@@ -96,7 +96,7 @@ public sealed class FindTurn(FindDeps d)
         using (Timer(cap, FindLimits.SearchCap))
         {
             try { reply = await d.Window.ChromeSearchAsync(queries[0], cap.Token); }
-            catch (Exception) when (!token.IsCancellationRequested) { return Empty(FindCode.NoChrome); }
+            catch (Exception) when (!token.IsCancellationRequested) { return Empty(cap.IsCancellationRequested ? FindCode.Time : FindCode.NoChrome); }   // 10 s: slow, not missing
         }
         if (reply.Code != FindCode.Ok) return Empty(reply.Code);
         run.Links = Pick(reply.Hits, FindLimits.ChromePages);

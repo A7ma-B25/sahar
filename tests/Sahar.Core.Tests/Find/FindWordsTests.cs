@@ -57,7 +57,7 @@ public class FindWordsTests
     {
         // review I4b: a block, no results, no net or the cap is never saved as «دوّرتلك… وعطيتك جواب مع روابط»
         foreach (var code in new[] { FindCode.Blocked, FindCode.None, FindCode.Offline, FindCode.Time, FindCode.NoGate })
-            Assert.Equal(FindWords.For(code), FindWords.History(new FindAnswer(code, [], []), answered: false, chrome: false));
+            Assert.Equal(FindWords.For(new FindAnswer(code, [], [])), FindWords.History(new FindAnswer(code, [], []), answered: false, chrome: false));
         var ok = new FindAnswer(FindCode.Ok, [new FindItem(1, "q", "t")], []);
         Assert.Equal(FindWords.HistoryKept, FindWords.History(ok, answered: true, chrome: false));
         Assert.Equal(FindWords.ChromeKept, FindWords.History(ok, answered: true, chrome: true));
@@ -78,6 +78,16 @@ public class FindWordsTests
         // review I3: a Chrome rule's refusal was «refused», said as «البحث بس لصاحبي، ومن عنده»
         Assert.Equal(line, FindWords.For(ChromeRules.Code(rule), Gender.Male));
         Assert.Contains("متخفّي", FindWords.ChromePrivate);   // an Incognito window has no payment or password in it
+    }
+
+    [Fact]
+    public void ChromeMissing_AndTimeWithNoLinks_AreTrue()
+    {
+        // review M9: Chrome not installed has its own line; time with nothing to show never points at links
+        Assert.Equal(FindWords.ChromeMissing, FindWords.For(FindCode.ChromeMissing, Gender.Male));
+        Assert.Equal(FindWords.TimeUp, FindWords.For(new FindAnswer(FindCode.Time, [], [])));
+        Assert.Equal(FindWords.LateNothing, FindWords.For(new FindAnswer(FindCode.Time, [], [new FindSource("https://a.example/", "a", null)])));
+        Assert.Equal(FindWords.TimeUp, FindWords.History(new FindAnswer(FindCode.Time, [], []), answered: false, chrome: true));
     }
 
     [Fact]

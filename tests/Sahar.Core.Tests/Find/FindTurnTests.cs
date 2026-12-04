@@ -56,7 +56,8 @@ public class FindTurnTests
 
         public Task<SearchReply> SearchAsync(string query, CancellationToken ct) { lock (Searches) Searches.Add(query); return Search(query, ct); }
         public Task<string?> RenderAsync(string url, CancellationToken ct) { Interlocked.Increment(ref Renders); return Task.FromResult<string?>(Text + " " + Text + " " + Text + " " + Text + " " + Text); }
-        public Task<SearchReply> ChromeSearchAsync(string query, CancellationToken ct) { ChromeSearches.Add(query); return Task.FromResult(new SearchReply(FindCode.Ok, [Hit(1), Hit(2), Hit(3), Hit(4), Hit(5)])); }
+        public Func<string, CancellationToken, Task<SearchReply>> ChromeSearch = (q, ct) => Task.FromResult(new SearchReply(FindCode.Ok, [Hit(1), Hit(2), Hit(3), Hit(4), Hit(5)]));
+        public Task<SearchReply> ChromeSearchAsync(string query, CancellationToken ct) { ChromeSearches.Add(query); return ChromeSearch(query, ct); }
         public Task<ChromePage> ChromeReadAsync(string? url, CancellationToken ct) { Reads.Add(url); return Read(url, ct); }
         public Task StopAsync() { Stops++; return Task.CompletedTask; }
     }
@@ -388,6 +389,17 @@ public class FindTurnTests
         var asked = string.Join('\n', rig.Local.Calls.Where(c => !Model.IsQuery(c)).SelectMany(c => c.Messages).Select(m => m.Content));
         Assert.Contains("26000", asked);
         Assert.DoesNotContain("99000", asked);
+    }
+
+    [Fact]
+    public async Task Chrome_SlowSearch_IsTime_NotNoChrome()
+    {
+        // review M9: Chrome opened but was slow past the 10 s search cap: she must not say «ما لقيت كروم مفتوح قدّامي»
+        var rig = new Rig();
+        rig.Window.ChromeSearch = async (q, ct) => { await Task.Delay(Timeout.Infinite, ct); return new SearchReply(FindCode.Ok, []); };
+        var a = await rig.Run(new FindRequest(FindKind.Chrome, "سعر البن"));
+        Assert.Equal(FindCode.Time, a.Code);
+        Assert.Equal(FindWords.TimeUp, FindWords.For(a));   // no links to show: never «هي أقرب الروابط»
     }
 
     [Fact]

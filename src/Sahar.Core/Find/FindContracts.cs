@@ -19,8 +19,8 @@ public static class FindCode
         NoBrain = "no-brain", Time = "time", Stopped = "stopped",
         // 0.32.1 review: a page his Chrome may not show me (password, bank, incognito), and a gate that is not in use.
         Private = "private", NoGate = "no-gate",
-        // Chrome is on her «عيوني» block list.
-        ChromeBlocked = "chrome-blocked";
+        // Chrome is on her «عيوني» block list; Chrome is not installed (no-chrome: no Chrome window in front of him).
+        ChromeBlocked = "chrome-blocked", ChromeMissing = "chrome-missing";
 }
 
 public static class FindLimits
