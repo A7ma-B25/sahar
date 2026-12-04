@@ -1,0 +1,63 @@
+using System.Reflection;
+using Sahar.Core.Find;
+using Sahar.Core.Settings;
+
+namespace Sahar.Core.Tests.Find;
+
+/// <summary>0.32.1 B5: what she says for each way a find ends.</summary>
+public class FindWordsTests
+{
+    private static IEnumerable<string> Codes() =>
+        typeof(FindCode).GetFields(BindingFlags.Public | BindingFlags.Static).Select(f => (string)f.GetValue(null)!);
+
+    private static IEnumerable<string> All() =>
+        typeof(FindWords).GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.FieldType == typeof(string)).Select(f => (string)f.GetValue(null)!)
+            .Concat([FindWords.Reading(6), FindWords.Late(12345)]).Concat(Codes().Select(c => FindWords.For(c, Gender.Female)));
+
+    [Fact]
+    public void EveryCode_HasWords()
+    {
+        foreach (var code in Codes())
+        {
+            Assert.False(string.IsNullOrWhiteSpace(FindWords.For(code, Gender.Male)), code);
+            Assert.Equal(FindWords.For(code, Gender.Male), FindWords.For(code, Gender.Unknown));
+        }
+        Assert.Equal(FindWords.Blocked, FindWords.For(FindCode.Blocked, Gender.Male));
+        Assert.Equal(FindWords.FromLink, FindWords.For(FindCode.Refused, Gender.Male));
+        Assert.Equal(FindWords.LateNothing, FindWords.For(FindCode.Time, Gender.Male));
+    }
+
+    [Fact]
+    public void EnglishDigitsOnly()
+    {
+        Assert.Equal("عم اقرا 6 صفحات…", FindWords.Reading(6));
+        Assert.Equal("الوقت خلص. هاد يلي تأكدت منو لهلق من 12345 صفحات.", FindWords.Late(12345));
+        Assert.All(All(), s => Assert.DoesNotContain(s, c => c is >= '٠' and <= '٩' or >= '۰' and <= '۹'));
+    }
+
+    [Fact]
+    public void NoneNothingBlockedOffline_AreDifferent()
+    {
+        string[] four = [FindCode.None, FindCode.Nothing, FindCode.Blocked, FindCode.Offline];
+        Assert.Equal(4, four.Select(c => FindWords.For(c, Gender.Male)).Distinct().Count());
+        Assert.Equal(Codes().Count(), Codes().Select(c => FindWords.For(c, Gender.Male)).Distinct().Count());
+    }
+
+    [Fact]
+    public void ChromeKept_IsTrue_SavedButNotLearned()
+    {
+        // spec §12 #5: a Chrome answer is saved in the chat (encrypted), never learned from
+        Assert.DoesNotContain("ما حفظت", FindWords.ChromeKept);
+        Assert.Contains("محفوظ", FindWords.ChromeKept);
+        Assert.Contains("ما بتعلّم", FindWords.ChromeKept);
+    }
+
+    [Fact]
+    public void ToAWoman_OnlyTheWordsToHerChange()
+    {
+        // «افتح» in these lines is hers («ما زبط افتح…», the setting's own name): it never turns into «افتحي»
+        Assert.Equal("ما زبط افتح شباك البحث. جرّبي مرة تانية.", FindWords.For(FindCode.NoWindow, Gender.Female));
+        Assert.Equal("«محلي فقط» شغّال. إذا بدك دوّر، شغّلي «اسمحيلي افتح صفحات الويب» من الإعدادات.", FindWords.For(FindCode.LocalOnly, Gender.Female));
+        Assert.Equal(FindWords.NoWindow, FindWords.For(FindCode.NoWindow, Gender.Male));
+    }
+}
