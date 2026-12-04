@@ -216,6 +216,42 @@ public sealed class StoreTests : IDisposable
         Assert.Equal("بعد العطل", Assert.Single(store.Memories()).Text);
     }
 
+    /// <summary>0.32: through the interface (the reminders' box): the damaged file goes aside as it is, and the name is free.</summary>
+    [Fact]
+    public void KeepAside_MovesTheDamagedFile()
+    {
+        var box = Box();
+        box.Write("reminders", "one"u8);
+        File.WriteAllText(Path.Combine(_dir, "reminders.enc"), "garbage");
+        Assert.True(((ISecretBox)box).KeepAside("reminders"));
+        Assert.Equal("garbage", File.ReadAllText(Assert.Single(Directory.GetFiles(_dir, "reminders-*.bad"))));
+        Assert.True(box.TryRead("reminders", out var d));
+        Assert.Null(d);
+        Assert.False(((ISecretBox)box).KeepAside("reminders"));   // nothing to move: never an exception
+    }
+
+    [Fact]
+    public void KeepAside_Busy_SaysFalse_AndLeavesTheFile()
+    {
+        Box().Write("reminders", "one"u8);
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var holder = new Thread(() =>
+        {
+            using var m = new Mutex(false, SecretBox.MutexName);
+            m.WaitOne();
+            held.Set();
+            release.Wait();
+            m.ReleaseMutex();
+        });
+        holder.Start();
+        held.Wait();
+        try { Assert.False(((ISecretBox)new SecretBox(_dir, new TestKeyWrap(), TimeSpan.FromMilliseconds(50))).KeepAside("reminders")); }
+        finally { release.Set(); holder.Join(); }
+        Assert.Empty(Directory.GetFiles(_dir, "*.bad"));
+        Assert.Equal("one"u8.ToArray(), Box().Read("reminders"));
+    }
+
     [Fact]
     public void MutexHeld_RefusesInsteadOfWritingUnlocked()
     {

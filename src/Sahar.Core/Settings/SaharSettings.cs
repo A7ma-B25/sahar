@@ -134,6 +134,9 @@ public sealed record SaharSettings
     public bool AllowCapture { get; set; }
     /// <summary>0.17 «محلي فقط»: nothing leaves the laptop (no online brain, no key test, no quota read).</summary>
     public bool MindLocalOnly { get; set; }
+    /// <summary>0.32 «اسمحيلي افتح صفحات الويب» under «محلي فقط»: her own local research may open public pages. Off again every
+    /// time «محلي فقط» changes (<see cref="SettingsPatch"/>).</summary>
+    public bool MindWebUnderLocalOnly { get; set; }
     /// <summary>0.17: he read what goes online (and that free models may keep it) and said «موافق», once.</summary>
     public bool MindOnlineConsent { get; set; }
     /// <summary>0.17: the online providers in the order they are tried; her local brain is always last.</summary>
@@ -184,6 +187,6 @@ public sealed record SaharSettings
     /// <summary>0.30 «بتوصلني من برا»: he may write to her from Telegram and she may write to him there (through Hermes). Off until
     /// he turns it on; written only by the «هيرمز» page's own op.</summary>
     public bool ReachEnabled { get; set; }
-    /// <summary>Hermes' own switch comes first: with it off nothing reaches her or leaves her.</summary>
-    public bool ReachOn() => ReachEnabled && HermesEnabled && MindEnabled;
+    /// <summary>Hermes' own switch comes first: with it off nothing reaches her or leaves her. 0.32: «محلي فقط» closes it too.</summary>
+    public bool ReachOn() => ReachEnabled && HermesEnabled && MindEnabled && !MindLocalOnly;
 }

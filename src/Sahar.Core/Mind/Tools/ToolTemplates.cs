@@ -121,6 +121,12 @@ public static class ToolTemplates
     public const string ResearchNoHermes = "ما لقيت برنامج هيرمز على جهازك، فالبحث ناطر. لما تنزّله ببلّش لحالي؛ ومفاتيحه بصفحة «هيرمز» بالإعدادات.";
     public const string ResearchNotStarted = "جرّبت شغّل هيرمز وما اشتغل، فالبحث ناطر. شوف حالته بصفحة «هيرمز» بالإعدادات، وأنا بجرّب كمان مرة بعد شوي.";
     public const string ResearchSlowNet = "النت بطيء كتير هلق، وما بدي ضيّع حصتك عالفاضي. البحث ناطر، وببلّش فيه أول ما يتحسّن.";
+    /// <summary>0.32: «محلي فقط» is on (Hermes' brain is online), or there is no brain to research with.</summary>
+    public const string ResearchLocalOnly = "«محلي فقط» شغّال، فالبحث ناطر. بكمّل أول ما تطفّيه.";
+    public const string ResearchNoBrain = "ما عندي شي ابحث فيه هلق: بدها مفتاح هيرمز.";
+    /// <summary>0.32: the reminder was not written; the reminders' file does not open and was kept aside.</summary>
+    public const string ReminderNotSaved = "ما قدرت احفظ التذكير هلق، جرّب بعد شوي.";
+    public const string RemindersDamaged = "ملف تذكيراتي انخرب. حطّيته عجنب وبلّشت واحد جديد. إذا كان عندك تذكير مهم ارجع قلّي ياه.";
     /// <summary>The pages that did not answer were asked again and some answered now (<paramref name="confirmed"/>: options newly verified).</summary>
     public static string ResearchRechecked(int confirmed) => confirmed > 0
         ? $"رجعت فحصت الصفحات يلي ما كانت عم تفتح، وتأكدت من {Num(confirmed)} كمان. حدّثت البطاقة ✔"
@@ -162,6 +168,8 @@ public static class ToolTemplates
         "bad-report" or "bad-output" => "التقرير مو مرتّب",
         "killed" => "انطفى هيرمز من الإعدادات",
         "local-failed" => "ما قدرت شغّل عقلي الكبير",
+        "local-only" => "«محلي فقط» شغّال",
+        "no-brain" => "ما في مفتاح لهيرمز",
         _ => "هيرمز ما زبط معه بعد كم محاولة",
     }) + ".";
 

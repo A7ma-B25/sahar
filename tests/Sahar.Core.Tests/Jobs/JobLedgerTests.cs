@@ -1,3 +1,4 @@
+using System.Text;
 using Sahar.Core.Jobs;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Settings;
@@ -76,7 +77,7 @@ public sealed class JobLedgerTests : IDisposable
     [InlineData(JobState.Running, JobState.PausedQuota, true)]
     [InlineData(JobState.Running, JobState.Ready, false)]
     [InlineData(JobState.Verifying, JobState.Ready, true)]
-    [InlineData(JobState.Verifying, JobState.Stopped, false)]
+    [InlineData(JobState.Verifying, JobState.Stopped, true)]
     [InlineData(JobState.Ready, JobState.Decided, true)]
     [InlineData(JobState.Ready, JobState.Failed, false)]
     [InlineData(JobState.PausedQuota, JobState.Queued, true)]
@@ -162,6 +163,23 @@ public sealed class JobLedgerTests : IDisposable
     {
         var p = Ledger().Add("research", "goal", 10).Proposal;
         Assert.Equal(new JobProposal("قراية من الويب", "سؤاله", "ولا شي على جهازه", "تقرير غلط", "ما في"), p);
+    }
+
+    /// <summary>0.32: a job written before <c>NotBefore</c> reads back with none; the brain is stored as a number, so the new one is last.</summary>
+    [Fact]
+    public void OldJob_HasNoNotBefore_AndInsideIsLast()
+    {
+        var box = Box();
+        var job = Ledger().Add("research", "goal", 10);
+        var json = Encoding.UTF8.GetString(box.Read(JobLedger.Prefix + job.Id)!);
+        Assert.Contains(",\"notBefore\":null", json);
+        box.Write(JobLedger.Prefix + job.Id, Encoding.UTF8.GetBytes(json.Replace(",\"notBefore\":null", "")));
+        Assert.Equal(job, Ledger().Get(job.Id));
+        Assert.Null(Ledger().Get(job.Id)!.NotBefore);
+        Ledger().Move(job.Id, JobState.Running, j => j with { Brain = JobBrain.Inside, NotBefore = _now });
+        Assert.Equal((JobBrain.Inside, _now), (Ledger().Get(job.Id)!.Brain!.Value, Ledger().Get(job.Id)!.NotBefore!.Value));
+        Assert.Equal(2, (int)JobBrain.Inside);
+        Assert.Equal(["online", "local", "inside"], Enum.GetValues<JobBrain>().Select(JobInfo.BrainName));
     }
 
     private sealed class LockableBox(ISecretBox inner) : ISecretBox

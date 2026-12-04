@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Sahar.Core.Menu;
+using Sahar.Core.Mind.Tools;
 using Sahar.Core.Prayer;
 using Sahar.Core.Settings;
 
@@ -67,6 +68,7 @@ public class SettingsPatchTests
         ("mindLifeMinutes", "30"),            // 0.26 «دفتري»
         ("allowCapture", "true"),
         ("mindLocalOnly", "true"),
+        ("mindWebUnderLocalOnly", "true"),   // 0.32 «اسمحيلي افتح صفحات الويب»
         ("mindOnlineConsent", "true"),
         ("mindOnlineChain", "[\"openrouter\",\"groq\"]"),
         ("mindGroqModel", "\"llama-3.3-70b-versatile\""),
@@ -111,6 +113,18 @@ public class SettingsPatchTests
         Assert.Equal(["openrouter", "groq"], Apply("mindOnlineChain", "[\"openrouter\",\"groq\",\"openrouter\"]", out _).MindOnlineChain);
         Assert.Equal("", Apply("mindCustomUrl", "\"\"", out var e).MindCustomUrl ?? "");
         Assert.Null(e);
+    }
+
+    /// <summary>0.32: «اسمحيلي افتح صفحات الويب» starts off every time «محلي فقط» changes; her brain and chat cannot set it.</summary>
+    [Fact]
+    public void WebUnderLocalOnly_StartsOff_EachTimeLocalOnlyChanges()
+    {
+        var on = new SaharSettings { MindLocalOnly = true, MindWebUnderLocalOnly = true };
+        Assert.False(Apply("mindLocalOnly", "false", out _, on).MindWebUnderLocalOnly);
+        Assert.True(Apply("mindLocalOnly", "true", out _, on).MindWebUnderLocalOnly);   // same value: nothing cleared
+        Assert.False(Apply("mindLocalOnly", "true", out _, new SaharSettings { MindWebUnderLocalOnly = true }).MindWebUnderLocalOnly);
+        Assert.False(new SaharSettings().MindWebUnderLocalOnly);
+        Assert.DoesNotContain("mindWebUnderLocalOnly", ToolCatalog.SettingsA.Concat(ToolCatalog.SettingsB));
     }
 
     public static TheoryData<string, string> Valid

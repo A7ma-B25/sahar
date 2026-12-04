@@ -16,7 +16,7 @@ public sealed record JobInfo(string Id, string State, string? Brain, int Steps, 
     /// <summary>queued | running | verifying | ready | decided | failed | stopped | paused-quota (spec §5.4).</summary>
     public static string StateName(JobState s) => s == JobState.PausedQuota ? "paused-quota" : s.ToString().ToLowerInvariant();
 
-    public static string BrainName(JobBrain b) => b == JobBrain.Local ? "local" : "online";
+    public static string BrainName(JobBrain b) => b switch { JobBrain.Local => "local", JobBrain.Inside => "inside", _ => "online" };
 }
 
 /// <summary>The verified report on the private pipe (<c>job-result</c>, for the card). It holds his and the web's text:

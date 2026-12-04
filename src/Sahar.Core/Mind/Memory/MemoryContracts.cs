@@ -114,4 +114,8 @@ public interface ISecretBox
 
     /// <summary>The names in the box (for pruning files no index names); empty when it cannot say.</summary>
     IReadOnlyList<string> Names() => [];
+
+    /// <summary>0.32: moves a file that does not open aside (never written over), so the name starts empty; false when nothing
+    /// was moved (busy, locked, no such file).</summary>
+    bool KeepAside(string name) => false;
 }

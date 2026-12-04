@@ -50,6 +50,14 @@ public class SettingsChangesTests
         Assert.Equal(["size", "menu"], SettingsChanges.Between(D, D with { Size = SaharSize.Small, MenuHeader = MenuHeader.None }));
     }
 
+    /// <summary>0.32: «محلي فقط» and its web switch reach her Mind and kick the research jobs.</summary>
+    [Fact]
+    public void LocalOnly_TellsMindAndHermes()
+    {
+        foreach (var b in new[] { new SaharSettings { MindLocalOnly = true }, new SaharSettings { MindWebUnderLocalOnly = true } })
+            Assert.Equal(["mind", "hermes"], SettingsChanges.Between(D, b));
+    }
+
     [Fact]
     public void Changes_ActivitiesGroup()
     {

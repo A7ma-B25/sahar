@@ -3,8 +3,9 @@ namespace Sahar.Core.Jobs;
 /// <summary>Where a job is (spec §5.2). Legal moves: <see cref="JobLedger.IsLegal"/>.</summary>
 public enum JobState { Queued, Running, Verifying, Ready, Decided, Failed, Stopped, PausedQuota }
 
-/// <summary>Which brain does the research: Hermes online, or the local relay (spec §5.2).</summary>
-public enum JobBrain { Online, Local }
+/// <summary>Which brain does the research: Hermes online, Hermes on the local relay (spec §5.2), or her own local brain without
+/// Hermes (0.32). Stored as a number: a new one goes last.</summary>
+public enum JobBrain { Online, Local, Inside }
 
 /// <summary>
 /// Propose-then-commit (lesson 15-15): what the job will do, shown before he agrees. For research: reads from the web
@@ -26,11 +27,12 @@ public sealed record JobProposal(string Intent, string Source, string Touches, s
 /// re-sent after a restart only while this is false. <see cref="FinishRunId"/> (final fix wave M4): the «اكتب يلي عندك» run of the
 /// current attempt, written before it is watched, so a restart asks that run again instead of starting a whole new attempt.
 /// <see cref="Rechecks"/>/<see cref="CheckedAt"/> (0.28): how often its unreachable pages were asked again, and when they last were.
+/// <see cref="NotBefore"/> (0.32): a waiting job is not tried again before this; null: any time.
 /// </summary>
 public sealed record Job(string Id, string Type, string Goal, int Minutes, int Attempt, JobState State, JobBrain? Brain,
     string? RunId, string? SessionId, int Reserved, int Used, int Steps, DateTimeOffset Created, DateTimeOffset? Started,
     string? Error, JobProposal Proposal, ResearchReport? Report, VerifiedReport? Verified, string? Choice, string? Raw = null, int QuotaRetries = 0,
-    bool Shown = false, string? FinishRunId = null, int Rechecks = 0, DateTimeOffset? CheckedAt = null)
+    bool Shown = false, string? FinishRunId = null, int Rechecks = 0, DateTimeOffset? CheckedAt = null, DateTimeOffset? NotBefore = null)
 {
     /// <summary>Sent as the <c>Idempotency-Key</c> header (lesson 15-16): a new attempt is a new key.</summary>
     public string IdempotencyKey => $"sahar-{Id}-{Attempt}";

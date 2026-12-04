@@ -33,7 +33,7 @@ public static class SettingsChanges
             || a.MindTrustPlay != b.MindTrustPlay || a.MindTrustNotes != b.MindTrustNotes || a.MindVoice != b.MindVoice || a.MindBackend != b.MindBackend
             || a.MindUseGpu != b.MindUseGpu || a.MindLearnChats != b.MindLearnChats || a.MindLearnImports != b.MindLearnImports
             || a.MindLearnExamples != b.MindLearnExamples || a.MindLearnMusic != b.MindLearnMusic
-            || a.MindEpisodeDays != b.MindEpisodeDays || a.MindLocalOnly != b.MindLocalOnly || a.MindOnlineConsent != b.MindOnlineConsent
+            || a.MindEpisodeDays != b.MindEpisodeDays || a.MindLocalOnly != b.MindLocalOnly || a.MindWebUnderLocalOnly != b.MindWebUnderLocalOnly || a.MindOnlineConsent != b.MindOnlineConsent
             || !SameItems(a.MindOnlineChain, b.MindOnlineChain) || a.MindGroqModel != b.MindGroqModel || a.MindOpenRouterModel != b.MindOpenRouterModel
             || a.MindCustomUrl != b.MindCustomUrl || a.MindCustomModel != b.MindCustomModel || a.MindChatBrain != b.MindChatBrain
             || !SameItems(a.MindOnlineKeys, b.MindOnlineKeys)) list.Add("mind");
@@ -42,7 +42,8 @@ public static class SettingsChanges
         if (a.VoiceWake != b.VoiceWake || a.VoiceHotkey != b.VoiceHotkey || a.VoiceMic != b.VoiceMic || a.VoiceFollow != b.VoiceFollow) list.Add("voice");   // 0.23 «صوتها»
         if (a.EyesOn != b.EyesOn || a.EyesEveryMinutes != b.EyesEveryMinutes || a.EyesPausedUntil != b.EyesPausedUntil
             || !SameItems(a.EyesBlockedApps, b.EyesBlockedApps) || a.EyesOnlineModel != b.EyesOnlineModel) list.Add("eyes");   // 0.24 «عيوني»
-        if (a.HermesEnabled != b.HermesEnabled || a.HermesDailyBudget != b.HermesDailyBudget || a.ReachEnabled != b.ReachEnabled) list.Add("hermes");   // 0.27 «هيرمز»
+        if (a.HermesEnabled != b.HermesEnabled || a.HermesDailyBudget != b.HermesDailyBudget || a.ReachEnabled != b.ReachEnabled
+            || a.MindLocalOnly != b.MindLocalOnly || a.MindWebUnderLocalOnly != b.MindWebUnderLocalOnly) list.Add("hermes");   // 0.27 «هيرمز»; 0.32: «محلي فقط» stops or frees the research
         return list;
     }
 

@@ -105,6 +105,9 @@ public class OutsideTurnTests
         Assert.False(new SaharSettings { ReachEnabled = true, HermesEnabled = false }.ReachOn());
         Assert.False(new SaharSettings { ReachEnabled = true }.ReachOn());   // review I4: her brain off closes the door too
         Assert.True(new SaharSettings { ReachEnabled = true, MindEnabled = true }.ReachOn());
+        // 0.32: «محلي فقط» closes it, with her own web pages allowed or not
+        Assert.False(new SaharSettings { ReachEnabled = true, MindEnabled = true, MindLocalOnly = true }.ReachOn());
+        Assert.False(new SaharSettings { ReachEnabled = true, MindEnabled = true, MindLocalOnly = true, MindWebUnderLocalOnly = true }.ReachOn());
         Assert.Contains("hermes", SettingsChanges.Between(new SaharSettings(), new SaharSettings { ReachEnabled = true }));
     }
 }

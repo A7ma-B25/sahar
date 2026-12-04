@@ -207,6 +207,17 @@ public sealed class SecretBox(string folder, IKeyWrap wrap, TimeSpan? mutexWait 
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new MindStoreException("locked"); }
     }
 
+    bool ISecretBox.KeepAside(string name)
+    {
+        try
+        {
+            using var gate = Lock();
+            KeepAside(name);
+            return true;
+        }
+        catch (MindStoreException) { return false; }
+    }
+
     public void Write(string name, ReadOnlySpan<byte> data)
     {
         using var _ = Lock();
