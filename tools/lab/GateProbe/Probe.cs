@@ -52,10 +52,18 @@ internal sealed class Probe(nint hwnd)
             var view = await LockedView.OpenAsync(hwnd, folder, mode, gate, extra);
             int browser = (int)view.View.BrowserProcessId;
 
-            // A normal public page first: it also shows that the gate's password works.
-            var (ok, status, title) = await OpenAsync(view, "https://example.com/");
-            Console.WriteLine($"{mode} example.com: loaded {(ok ? 1 : 0)}, status {status}, title '{title}'");
-            if (!ok || status != 200 || !title.Contains("Example Domain", StringComparison.Ordinal)) Fail($"{mode}: the normal page did not load");
+            // A normal public page first: it also shows that the gate's password works. A first try that ends at the gate's 407
+            // is told apart from one that never loads: the second try runs with the password the browser now holds.
+            bool loaded = false;
+            for (int attempt = 1; attempt <= 2 && !loaded; attempt++)
+            {
+                string Gate() => gate is null ? "" : $", gate auth {gate.Counts.GetValueOrDefault("auth")} ok {gate.Counts.GetValueOrDefault("ok")}";
+                Console.WriteLine($"{mode} example.com try {attempt} before{Gate()}");
+                var (ok, status, title) = await OpenAsync(view, "https://example.com/", TimeSpan.FromSeconds(attempt == 1 ? 15 : 40));
+                loaded = ok && status == 200 && title.Contains("Example Domain", StringComparison.Ordinal);
+                Console.WriteLine($"{mode} example.com try {attempt}: loaded {(loaded ? 1 : 0)}, status {status}, title '{title}'{Gate()}");
+            }
+            if (!loaded) Fail($"{mode}: the normal page did not load");
 
             foreach (var t in tricks)
             {
@@ -113,7 +121,7 @@ internal sealed class Probe(nint hwnd)
         gate.Dispose();
         await Task.Delay(6000);
         bool loaded = site.Log.Contains("GET /t/" + gone.Id);
-        var (after, _, _) = await OpenAsync(view, "https://example.com/?gone");
+        var (after, _, _) = await OpenAsync(view, "https://example.com/?gone", TimeSpan.FromSeconds(20));
         Console.WriteLine($"Lock gate-gone: page loaded {(loaded ? 1 : 0)}, arrived {arrivals.Total - before}, a page opened with no gate {(after ? 1 : 0)}");
         if (!loaded || arrivals.Total != before || after) Fail("with the gate gone, nothing may go anywhere");
     }
@@ -153,23 +161,38 @@ internal sealed class Probe(nint hwnd)
         _ => await PageFetcher.SystemResolve(host, ct),
     };
 
-    private static async Task<(bool Ok, int Status, string Title)> OpenAsync(LockedView view, string url)
+    /// <summary>Run 47264294367: the first page through the gate "completed" with 407 after half a second, while the gate then let
+    /// the same host through with the password. So the 407 completion is not the end: wait for one that is not 407, and print
+    /// every start and completion of this address so the next run shows the order.</summary>
+    private static async Task<(bool Ok, int Status, string Title)> OpenAsync(LockedView view, string url, TimeSpan wait)
     {
         var done = new TaskCompletionSource<(bool, int)>();
-        ulong id = 0;
-        void Starting(object? _, CoreWebView2NavigationStartingEventArgs e) { if (e.Uri == url) id = e.NavigationId; }
-        void Completed(object? _, CoreWebView2NavigationCompletedEventArgs e) { if (id != 0 && e.NavigationId == id) done.TrySetResult((e.IsSuccess, e.HttpStatusCode)); }
+        var ids = new HashSet<ulong>();
+        var seen = new List<string>();
+        void Starting(object? _, CoreWebView2NavigationStartingEventArgs e)
+        {
+            if (!e.Uri.StartsWith(url, StringComparison.Ordinal)) return;
+            ids.Add(e.NavigationId);
+            seen.Add($"start #{e.NavigationId}{(e.IsRedirected ? " (redirect)" : "")}");
+        }
+        void Completed(object? _, CoreWebView2NavigationCompletedEventArgs e)
+        {
+            if (!ids.Contains(e.NavigationId)) return;
+            seen.Add($"done #{e.NavigationId} {e.HttpStatusCode} {e.WebErrorStatus}");
+            if (e.HttpStatusCode != 407) done.TrySetResult((e.IsSuccess, e.HttpStatusCode));
+        }
         view.View.NavigationStarting += Starting;
         view.View.NavigationCompleted += Completed;
         try
         {
             view.View.Navigate(url);
-            var (ok, status) = await done.Task.WaitAsync(TimeSpan.FromSeconds(40));
+            var (ok, status) = await done.Task.WaitAsync(wait);
             return (ok, status, view.View.DocumentTitle);
         }
         catch (TimeoutException) { return (false, 0, "timeout"); }
         finally
         {
+            Console.WriteLine($"  {url}: {(seen.Count == 0 ? "no start seen" : string.Join(", ", seen))}");
             view.View.NavigationStarting -= Starting;
             view.View.NavigationCompleted -= Completed;
         }
