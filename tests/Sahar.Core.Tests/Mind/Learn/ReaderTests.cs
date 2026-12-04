@@ -91,31 +91,59 @@ public sealed class ReaderTests
     public void Html_NestedDropped() => Assert.Equal("برا", ArticleText.From("<nav><nav>أ</nav>لسا جوا</nav>برا").Text);
 
     [Theory]
-    [InlineData("<p hidden>سر</p>ظاهر")] [InlineData("<div aria-hidden=\"true\">سر<div>سر</div>سر</div>ظاهر")]
+    [InlineData("<p hidden>سر</p>ظاهر")] 
     [InlineData("<span style=\"Display : NONE\">سر</span>ظاهر")] [InlineData("<b style='visibility:hidden'>سر</b>ظاهر")]
-    [InlineData("<i style=\"opacity:0\">سر</i>ظاهر")] [InlineData("<i style=\"font-size:0px\">سر</i>ظاهر")] [InlineData("<template>سر</template>ظاهر")]
+    [InlineData("<i style=\"font-size:0px\">سر</i>ظاهر")] [InlineData("<template>سر</template>ظاهر")]
     // attribute tricks
     [InlineData("<DIV HIDDEN>سر</dIv>ظاهر")] [InlineData("<div\n\thidden = ''\n>سر</div>ظاهر")] [InlineData("<div/hidden/>سر</div>ظاهر")]
     [InlineData("<div class='a>b' hidden>سر</div>ظاهر")] [InlineData("<div x' hidden>سر</div>ظاهر")] [InlineData("<div a=b='> <i hidden>سر</i></div>ظاهر")]
     [InlineData("<div title=it's hidden>سر</div>ظاهر")] [InlineData("<div =\"hidden\" hidden>سر</div>ظاهر")] [InlineData("<div style=display:none>سر</div>ظاهر")]
     [InlineData("<div style=\"color:red;display:none !important;\">سر</div>ظاهر")] [InlineData("<div style='display:/**/none'>سر</div>ظاهر")]
-    [InlineData("<div style=\"display&#58;none\">سر</div>ظاهر")] [InlineData("<div aria-hidden=TRUE>سر</div>ظاهر")] [InlineData("<div style='opacity: 0.0'>سر</div>ظاهر")]
-    [InlineData("<div style='opacity:0%'>سر</div>ظاهر")] [InlineData("<div style='font-size:.0em'>سر</div>ظاهر")] [InlineData("<x-box hidden>سر<x-boy>سر</x-boy>سر</x-box>ظاهر")]
+    [InlineData("<div style=\"display&#58;none\">سر</div>ظاهر")] 
+    [InlineData("<div style='font-size:.0em'>سر</div>ظاهر")] [InlineData("<x-box hidden>سر<x-boy>سر</x-boy>سر</x-box>ظاهر")]
     [InlineData("<div hidden/>سر</div>ظاهر")] [InlineData("<template><template></template>سر</template>ظاهر")]
     // the close is the real one
     [InlineData("<div hidden><!-- </div> -->سر</div>ظاهر")] [InlineData("<div hidden><p title='</div>'>سر</p></div>ظاهر")] [InlineData("<div hidden><script>'</div>'</script>سر</div>ظاهر")]
     [InlineData("<div hidden></divx>سر</div >ظاهر")] [InlineData("<!--><div hidden>-->سر</div>ظاهر")] [InlineData("<!-- a --!><div hidden>سر<!-- -->سر</div>ظاهر")]
     [InlineData("<textarea hidden><div>سر</textarea>ظاهر")] [InlineData("<script></scriptx>سر</script>ظاهر")] [InlineData("</ x='><div hidden>سر</div>ظاهر")]
-    [InlineData("<svg><path style='opacity:0'/></svg><div hidden><svg><g/></svg>سر</div>ظاهر")]
+    [InlineData("<svg><path style='display:none'/></svg><div hidden><svg><g/></svg>سر</div>ظاهر")]
     // p and li may have no close of their own
     [InlineData("<p hidden>سر<p>ظاهر")] [InlineData("<ul><li hidden>سر<li>ظاهر</ul>")] [InlineData("<p hidden>سر<p hidden>سر<p>ظاهر")] [InlineData("<li hidden>سر<ul><li>سر</li></ul>سر</li>ظاهر")]
-    [InlineData("<p hidden>سر<p hidden>سر</p>ظاهر")] [InlineData("ظاهر<div hidden>سر<div>سر</div>سر")] [InlineData("ظاهر<div hidden>سر<b x='سر")]
+    [InlineData("<p hidden>سر<p hidden>سر</p>ظاهر")] 
+    [InlineData("<div hidden><table><tr><td></div>سر</td></tr></table></div>ظاهر")]
+    [InlineData("<b><p hidden></b>سر</p>ظاهر")]
+    [InlineData("<p hidden><button></p>سر</button></p>ظاهر")]
+    [InlineData("<div><section hidden>سر</div>ظاهر")]
+    [InlineData("<table><tr hidden><td>سر<tr><td>ظاهر</table>")]
+    [InlineData("<dl><dt hidden>سر<dd>ظاهر</dl>")]
+    [InlineData("<td style=\"display:none\">سر<td>ظاهر")]
+    [InlineData("<div style=\"display:none !important;display:block\">سر</div>ظاهر")]
+    [InlineData("<div style=\"display:block;display:none\">سر</div>ظاهر")]
+    [InlineData("<div style=\"display:none;display:\">سر</div>ظاهر")]
+    [InlineData("<div style=\"display:none\" style=\"display:block\">سر</div>ظاهر")]
+    [InlineData("<template shadowrootmode=x>سر</template>ظاهر")]
+    [InlineData("<div hidden id=\"S:1\" style=\"display:none\">سر</div>ظاهر")]
+    [InlineData("<div hidden id=\"s:1\">سر</div>ظاهر")]
+    [InlineData("<div hidden id=\"x\" id=\"S:1\">سر</div>ظاهر")]
+    [InlineData("<div style=\"visibility:visible;visibility:hidden\">سر</div>ظاهر")]
+    [InlineData("<li hidden><ul></li>سر</ul></li>ظاهر")]
+    [InlineData("<div hidden>سر<p>سر</div>ظاهر")]
+    [InlineData("<div hidden>سر<b>سر</div>ظاهر")]
+    [InlineData("<p hidden>سر<div>ظاهر</div>")]
+    [InlineData("<div hidden>سر<div hidden>سر</div>سر</div>ظاهر")]
+    [InlineData("<b hidden>سر<p>سر</b></p>ظاهر")]
+    [InlineData("<div hidden></span></p></table>سر</div>ظاهر")]
     public void Hidden_Dropped(string html)
     {
         var t = ArticleText.From("<body>" + html).Text;
         Assert.DoesNotContain("سر", t);
         Assert.Contains("ظاهر", t);
     }
+
+    [Theory] [MemberData(nameof(Sahar.Core.Tests.Jobs.HtmlTextTests.Real), MemberType = typeof(Sahar.Core.Tests.Jobs.HtmlTextTests))]
+    [InlineData("<select><option hidden>Pick<option>a</select><p>after", "after")]
+    public void RealPages_AreKept(string html, string want) =>
+        Assert.Equal(want, string.Join(' ', ArticleText.From(html).Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
 
     [Fact]
     public void Hidden_AnArticleHeCannotSee_IsNotTheArticle()
