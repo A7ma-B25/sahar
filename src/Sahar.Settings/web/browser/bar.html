@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>Sahar</title>
+<style>
+  html { height: 100%; }
+  body { margin: 0; height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 10px; box-sizing: border-box;
+         font: 14px "Segoe UI", Tahoma, sans-serif; background: #faf7f5; color: #2b2422; user-select: none; }
+  [data-theme="dark"] body { background: #24201f; color: #f3ece8; }
+  #title { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #stop { font: inherit; padding: 4px 14px; border-radius: 8px; border: 1px solid #c9b8b0; background: transparent; color: inherit; cursor: pointer; }
+  #stop:hover { background: rgba(127, 127, 127, 0.15); }
+</style>
+<script type="module" src="bar.js"></script>
+</head>
+<body><span id="title"></span><button id="stop" type="button"></button></body>
+</html>
