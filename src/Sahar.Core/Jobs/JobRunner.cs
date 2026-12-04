@@ -76,6 +76,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     private readonly object _gate = new();
     private string? _active;
     private (string Id, Kind Ask)? _ask;
+    private CancellationTokenSource? _verify;   // the active job's pages are being checked (under _gate)
     private bool _bigHeld;   // loadBigModel was asked in this flow and not released yet
 
     /// <summary>0.27 Task 19, final fix wave I2: the last fixed check's outcome per profile — "ok", or the code it stopped on
@@ -157,15 +158,19 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         }
     }
 
-    /// <summary>«وقّف»: the running job stops (its run is stopped first); a queued or paused one is stopped at once. Any attempt
-    /// it held is settled, never left open.</summary>
+    /// <summary>«وقّف»: the running job stops (its run is stopped first); a queued or paused one, and one whose pages are being
+    /// checked (0.32), is stopped at once. Any attempt it held is settled, never left open.</summary>
     public void Stop(string id)
     {
         Job? stopped = null;
         // the gate is held through the ledger move: the pump can never become active on this job in between
         lock (_gate)
         {
-            if (_active == id) { _ask = (id, Kind.Stop); return; }
+            if (_active == id)
+            {
+                _ask = (id, Kind.Stop);
+                if (_verify is null) return;   // the flow looks at the ask itself (before the check too, so «verifying» is told before «stopped»)
+            }
             try
             {
                 var j = ledger.Get(id);
@@ -177,8 +182,14 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                     if (j.RunId is { } run) _ = BestEffort(h => h.StopAsync(run, CancellationToken.None), j.Brain ?? JobBrain.Online);
                     stopped = ledger.Move(id, JobState.Stopped, x => Settled(x, 0) with { Error = null });
                 }
+                else if (j.State == JobState.Verifying) stopped = ledger.Move(id, JobState.Stopped, x => x with { Error = null });
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { Log?.Invoke($"job: {id} stop not written ({e.GetType().Name})"); }
+            finally
+            {
+                // not Cancel(): its callbacks run the flow on this thread, under the gate. A stop not written above is written by the flow.
+                if (_active == id) _ = _verify?.CancelAsync();
+            }
         }
         if (stopped is not null) Notify(stopped);
     }
@@ -413,7 +424,6 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             }
         }
         job = await MoveAsync(job, JobState.Verifying, j => Settled(j, extraRuns, job.Steps) with { Report = report, Raw = null });
-        await ReleaseBigAsync();   // the run is settled: checking pages needs no brain
         return await VerifyAsync(job, ct);
     }
 
@@ -421,6 +431,27 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     public const int MaxPages = 24;
 
     private async Task<Job> VerifyAsync(Job job, CancellationToken ct)
+    {
+        using var own = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        lock (_gate)
+        {
+            _verify = own;   // from here «وقّف» writes the stop itself; one that came before is seen here
+            if (Asked(job.Id) == Kind.Stop) own.Cancel();
+        }
+        try
+        {
+            await ReleaseBigAsync();   // the run is settled: checking pages needs no brain
+            own.Token.ThrowIfCancellationRequested();
+            return await CheckPagesAsync(job, own.Token);
+        }
+        catch (OperationCanceledException) when (own.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            return await MoveAsync(job, JobState.Stopped, j => j with { Error = null });   // already written: the move is illegal and ends the flow
+        }
+        finally { lock (_gate) _verify = null; }   // held through the «ready» write: a stop before it wins
+    }
+
+    private async Task<Job> CheckPagesAsync(Job job, CancellationToken ct)
     {
         if (job.Report is not { } report) return await MoveAsync(job, JobState.Failed, j => j with { Error = "bad-report" });
         // all at once: a dead page costs up to two timeouts, and one after another they would add up to minutes
@@ -446,6 +477,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         // final fix wave I4: the per-source outcome counts, so the laptop trial can tell blocked pages from wrong quotes (numbers only)
         var all = checks.SelectMany(c => c).ToList();
         Log?.Invoke($"job: {job.Id} sources verified={all.Count(c => c == SourceCheck.Verified)} not-found={all.Count(c => c == SourceCheck.NotFound)} unreachable={all.Count(c => c == SourceCheck.Unreachable)}");
+        ct.ThrowIfCancellationRequested();
         return await MoveAsync(job, JobState.Ready, j => j with { Verified = verified, CheckedAt = now() });
     }
 
@@ -501,6 +533,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
 
     private async Task<string?> PageAsync(string url, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();   // a slot freed by the cancel itself opens no page
         try { return await fetch(url, ct); }
         catch (Exception) when (!ct.IsCancellationRequested) { return null; }   // unreachable, never not-found
     }

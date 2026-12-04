@@ -39,6 +39,7 @@ public sealed class JobRunnerTests : IDisposable
     private readonly List<string> _log = [];
     private readonly CountingBox _box;
     private Action<Job>? _onChange;
+    private Action<string>? _onLog;
     private readonly JobLedger _ledger;
     private readonly JobBudget _budget;
     private readonly JobRunner _runner;
@@ -60,7 +61,7 @@ public sealed class JobRunnerTests : IDisposable
             j => { lock (_changes) _changes.Add(j); _onChange?.Invoke(j); }, () => _now)
         {
             Delay = (_, ct) => Task.Delay(1, ct),
-            Log = l => { lock (_log) _log.Add(l); },
+            Log = l => { lock (_log) _log.Add(l); _onLog?.Invoke(l); },
             Wake = _ => Task.FromResult(_wake?.Invoke() ?? "down"),
             NetworkOk = _ => Task.FromResult(!_slowNet),
             ReleaseBigModel = () => { lock (_changes) _releasedAt.Add(_changes[^1].State); return Task.CompletedTask; },
@@ -124,6 +125,187 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal("tools-extra", job.Error);
         Assert.Empty(_online.Starts);
         Assert.Equal(25, _budget.Left);                  // nothing reserved
+    }
+
+    // ---- 0.32 item 4: «وقّف» while the pages are being checked ----
+
+    private static readonly TimeSpan Soon = TimeSpan.FromSeconds(10);
+
+    /// <summary>Every page waits here until its check is cancelled; the task completes once <paramref name="after"/> of them are open.</summary>
+    private Task HoldPages(int after, Action asked)
+    {
+        var open = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int n = 0;
+        _gate = async ct =>
+        {
+            asked();
+            if (Interlocked.Increment(ref n) == after) open.TrySetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+        };
+        return open.Task.WaitAsync(Soon);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task Stop_WhileVerifying_IsStopped_LateReadyDropped()
+    {
+        _online.Outputs.Add(GoodReport);
+        int asked = 0;
+        var open = HoldPages(1, () => Interlocked.Increment(ref asked));
+        var id = _runner.Start("q", 10);
+        var run = _runner.RunAsync(id, CancellationToken.None);
+        await open;
+
+        _runner.Stop(id);
+
+        Assert.Equal(JobState.Stopped, _ledger.Get(id)!.State);                   // at once
+        var after = await run.WaitAsync(Soon);                                    // the flow ends
+        Assert.Equal(JobState.Stopped, after.State);
+        Assert.Null(after.Error);
+        lock (_changes)
+        {
+            Assert.DoesNotContain(_changes, j => j.State == JobState.Ready);
+            Assert.Equal(JobState.Stopped, _changes[^1].State);
+            Assert.Single(_changes, j => j.State == JobState.Stopped);            // told once
+        }
+        Assert.InRange(asked, 1, 2);                                              // no page after the two
+        Assert.False(_runner.Busy);
+        Assert.Equal(25 - 1, _budget.Left);                                       // the run was settled before, nothing more
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task Stop_WhileVerifying_OpensNoFurtherPage()
+    {
+        var sources = string.Join(',', Enumerable.Range(0, 24).Select(i => $$"""{"url":"https://a.example/{{i}}","quote":"the battery lasts for twelve hours easily"}"""));
+        _online.Outputs.Add($$"""{"options":[{"id":"A","title":"أ","summary":"s","pros":[],"cons":[],"sources":[{{sources}}]}],"recommendation":{"option":"A","why":"w"},"gaps":[]}""");
+        int asked = 0;
+        var open = HoldPages(6, () => Interlocked.Increment(ref asked));   // six at a time: the other 18 wait for a slot
+        var id = _runner.Start("q", 10);
+        var run = _runner.RunAsync(id, CancellationToken.None);
+        await open;
+
+        _runner.Stop(id);
+
+        Assert.Equal(JobState.Stopped, (await run.WaitAsync(Soon)).State);
+        Assert.Equal(6, asked);
+    }
+
+    /// <summary>The report's write is out and its pages are not asked yet: «وقّف» there still stops it, and he hears «stopped» last.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Stop_RightAfterVerifyingIsWritten_NoPageIsOpened()
+    {
+        _online.Outputs.Add(GoodReport);
+        int asked = 0;
+        _gate = _ => { asked++; return Task.CompletedTask; };
+        _onChange = j => { if (j.State == JobState.Verifying) _runner.Stop(j.Id); };
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Stopped, job.State);
+        Assert.Equal(0, asked);
+        Assert.Equal([JobState.Verifying, JobState.Stopped], _changes.TakeLast(2).Select(j => j.State));
+    }
+
+    /// <summary>Asked while the job still reads «running» and the report is already here: the ask is not lost in the check.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Stop_AsTheReportArrives_IsNotLost()
+    {
+        var id = _runner.Start("q", 10);
+        int asked = 0;
+        _gate = _ => { asked++; return Task.CompletedTask; };
+        _online.StatusOf = _ => { _runner.Stop(id); return new HermesRun("completed", GoodReport, null, [], null); };
+
+        var job = await _runner.RunAsync(id, CancellationToken.None);
+
+        Assert.Equal(JobState.Stopped, job.State);
+        Assert.Equal(JobState.Stopped, _ledger.Get(id)!.State);
+        Assert.Equal(0, asked);
+        Assert.Equal(0, job.Reserved);
+    }
+
+    /// <summary>Every page answered and «ready» is about to be written: the stop came first, so it wins.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Stop_AfterTheLastPage_BeforeReady_Wins()
+    {
+        _online.Outputs.Add(GoodReport);
+        var id = _runner.Start("q", 10);
+        _onLog = l => { if (l == $"job: {id} sources verified=1 not-found=1 unreachable=0") _runner.Stop(id); };
+
+        var job = await _runner.RunAsync(id, CancellationToken.None);
+
+        Assert.Equal(JobState.Stopped, job.State);
+        Assert.Equal(JobState.Stopped, _ledger.Get(id)!.State);
+        Assert.DoesNotContain(_changes, j => j.State == JobState.Ready);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task Stop_WhileVerifying_BoxBusy_TheFlowWritesIt()
+    {
+        _online.Outputs.Add(GoodReport);
+        var open = HoldPages(1, () => { });
+        var id = _runner.Start("q", 10);
+        var run = _runner.RunAsync(id, CancellationToken.None);
+        await open;
+        _box.FailJobWrites = 1;
+
+        _runner.Stop(id);
+
+        Assert.Equal(JobState.Stopped, (await run.WaitAsync(Soon)).State);
+        Assert.Equal(JobState.Stopped, _ledger.Get(id)!.State);
+        lock (_changes) Assert.Single(_changes, j => j.State == JobState.Stopped);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task Stop_WhileVerifying_TheNextJobRuns()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Outputs.Add(GoodReport);
+        var open = HoldPages(1, () => { });
+        var first = _runner.Start("q", 10);
+        _now = _now.AddSeconds(1);
+        var second = _runner.Start("q2", 10);
+        var pump = _runner.ResumeAsync(CancellationToken.None);
+        await open;
+        _gate = null;
+
+        _runner.Stop(first);
+        await pump.WaitAsync(Soon);
+
+        Assert.Equal(JobState.Stopped, _ledger.Get(first)!.State);
+        Assert.Equal(JobState.Ready, _ledger.Get(second)!.State);
+    }
+
+    /// <summary>A job left in the check by a restart, not picked up yet: stopped at once.</summary>
+    [Fact]
+    public void Stop_VerifyingAndNotPickedUpYet_IsStopped()
+    {
+        var job = _ledger.Add("research", "q", 10);
+        _ledger.Move(job.Id, JobState.Running);
+        _ledger.Move(job.Id, JobState.Verifying);
+
+        _runner.Stop(job.Id);
+
+        Assert.Equal(JobState.Stopped, _ledger.Get(job.Id)!.State);
+        Assert.Equal(JobState.Stopped, Assert.Single(_changes).State);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task MindQuits_WhileVerifying_StaysVerifying()
+    {
+        _online.Outputs.Add(GoodReport);
+        var open = HoldPages(1, () => { });
+        using var quit = new CancellationTokenSource();
+        var id = _runner.Start("q", 10);
+        var run = _runner.RunAsync(id, quit.Token);
+        await open;
+
+        quit.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(Soon));
+        Assert.Equal(JobState.Verifying, _ledger.Get(id)!.State);
+        Assert.DoesNotContain(_changes, j => j.State == JobState.Stopped);
+        _gate = null;
+        await _runner.ResumeAsync(CancellationToken.None);                        // the next start goes on
+        Assert.Equal(JobState.Ready, _ledger.Get(id)!.State);
     }
 
     // ---- 0.28 Task 0b: research without hands ----
@@ -1217,11 +1399,16 @@ public sealed class JobRunnerTests : IDisposable
     private sealed class CountingBox(ISecretBox inner) : ISecretBox
     {
         public int JobWrites;
+        public int FailJobWrites;   // the next n job writes find the box busy
         public byte[]? Read(string name) => inner.Read(name);
         public bool TryRead(string name, out byte[]? data) => inner.TryRead(name, out data);
         public void Write(string name, ReadOnlySpan<byte> data)
         {
-            if (name.StartsWith(JobLedger.Prefix, StringComparison.Ordinal)) Interlocked.Increment(ref JobWrites);
+            if (name.StartsWith(JobLedger.Prefix, StringComparison.Ordinal))
+            {
+                if (Interlocked.Decrement(ref FailJobWrites) >= 0) throw new MindStoreException("locked");
+                Interlocked.Increment(ref JobWrites);
+            }
             inner.Write(name, data);
         }
         public void Delete(string name) => inner.Delete(name);
