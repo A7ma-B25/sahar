@@ -21,7 +21,8 @@ internal static unsafe partial class Uia
     [LibraryImport("ole32.dll")] private static partial int CoCreateInstance(Guid* clsid, nint outer, uint ctx, Guid* iid, void** obj);
 
     private static void* _automation;
-    private static readonly object Gate = new();
+    /// <summary>One UI Automation read at a time, shared with <see cref="UiaPage"/>.</summary>
+    internal static readonly object Gate = new();
 
     /// <summary>Whether the focused element is a password field (and belongs to <paramref name="pid"/> when given).</summary>
     public static bool? FocusedIsPassword(uint pid, TimeSpan limit)
