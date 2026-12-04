@@ -114,6 +114,7 @@ public static partial class HandsRules
         (["المفكره", "مفكره", "نوتباد", "notepad"], "Notepad"),
         (["الحاسبه", "حاسبه", "الاله الحاسبه", "calculator"], "Calculator"),
         (["تيليجرام", "تلغرام", "تيلغرام", "telegram"], "Telegram"),
+        (["تيليجرام", "تلغرام", "تيلغرام", "telegram"], "Telegram Desktop"),   // 0.32.1: the desktop app's own name (IsApp)
         (["واتساب", "واتس", "whatsapp"], "WhatsApp"),
         (["سبوتيفاي", "spotify"], "Spotify"),
         (["فوتوشوب", "photoshop"], "Photoshop"),
@@ -168,6 +169,19 @@ public static partial class HandsRules
         if (One(folded.Where(x => x.F.StartsWith(q, StringComparison.Ordinal)).Select(x => x.Name)) is { } prefix) return prefix;
         if (q.Length >= 3 && One(folded.Where(x => x.F.Split(' ').Any(w => w.StartsWith(q, StringComparison.Ordinal))).Select(x => x.Name)) is { } word) return word;
         return null;
+    }
+
+    /// <summary>0.32.1 «افتحي» with no question: <see cref="MatchApp"/> over only the names that hold his word (or its alias,
+    /// or the word without «ال») as whole words. «وورد» never opens WordPad, «زوم» never ZoomIt.</summary>
+    public static string? MatchWhole(string? asked, IReadOnlyList<string> names)
+    {
+        var q = ArabicFold.Fold(asked);
+        if (q.Length == 0) return null;
+        var forms = new List<string> { q };
+        if (q.StartsWith("ال", StringComparison.Ordinal) && q.Length > 3) forms.Add(q[2..]);
+        forms.AddRange(Aliases.Where(x => x.Said.Any(s => forms.Contains(ArabicFold.Fold(s)))).Select(x => ArabicFold.Fold(x.Name)).ToList());
+        var near = names.Where(n => forms.Any(f => (" " + ArabicFold.Fold(n) + " ").Contains(" " + f + " ", StringComparison.Ordinal))).ToList();
+        return MatchApp(asked, near) ?? (forms.Count > 1 ? MatchApp(forms[1], near) : null);
     }
 
     // ---- her note files ----
