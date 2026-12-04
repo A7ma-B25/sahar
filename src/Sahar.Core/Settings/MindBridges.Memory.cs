@@ -23,6 +23,8 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
 {
     /// <summary>0.26: her life folder sits beside the mind folder (%AppData%\Sahar\life).</summary>
     private readonly string _learn = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(personal))!, DataEraser.LearnFolder);
+    /// <summary>0.32: her research beside it (%AppData%\Sahar\jobs).</summary>
+    private readonly string _jobs = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(personal))!, DataEraser.JobsFolder);
     private readonly string _life = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(personal))!, DataEraser.LifeFolder);
 
     public void Register(Dictionary<string, MindBridges.Handler> t)
@@ -214,7 +216,7 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
 
     /// <summary>«انسي كل شي» (spec §7.8): the key first, then the mind folder; settings and notes stay, and the
     /// downloaded model too unless he asks (it holds nothing about him). 0.26 (owner 30/11): the diary goes too and starts
-    /// a new first page; what she acquired herself stays (<see cref="DataEraser.ForgetAll"/>). She is told, so she stops
+    /// a new first page; 0.32: the research goes too; what she acquired herself stays (<see cref="DataEraser.ForgetAll"/>). She is told, so she stops
     /// the Mind and says so.</summary>
     private async Task<MindBridgeReply> Forget(JsonElement r)
     {
@@ -222,14 +224,15 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         // store that saw the old key never makes a new one anyway).
         await ctx.Engine.CommandAsync("mind-stop", null);
         await (waitMindGone ?? WaitMindGone)(TimeSpan.FromSeconds(5));
-        DataEraser.ForgetAll(personal, _life, ctx.Now(), Settings().Language == UiLanguage.English, KeyWrap.Default, learnFolder: _learn);
+        DataEraser.ForgetAll(personal, _life, ctx.Now(), Settings().Language == UiLanguage.English, KeyWrap.Default, learnFolder: _learn, jobsFolder: _jobs);
+        bool jobsGone = Gone(_jobs);
         bool model = r.ValueKind == JsonValueKind.Object && r.TryGetProperty("model", out var m) && m.ValueKind == JsonValueKind.True;
         if (model)
             foreach (var folder in new[] { models, runtime })
                 try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         var said = await ctx.Engine.CommandAsync("mind-forgot", null);
-        bool gone = !Directory.Exists(personal) || !Directory.EnumerateFileSystemEntries(personal).Any();
+        bool gone = Gone(personal) && jobsGone;
         return new MindBridgeReply(gone, w =>
         {
             w.WriteBoolean("told", said is not null);
@@ -238,6 +241,8 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
             if (!gone) w.WriteString("error", "in-use");
         });
     }
+
+    private static bool Gone(string folder) => !Directory.Exists(folder) || !Directory.EnumerateFileSystemEntries(folder).Any();
 
     private static async Task WaitMindGone(TimeSpan limit)
     {

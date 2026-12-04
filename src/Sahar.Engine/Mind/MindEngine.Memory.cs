@@ -65,6 +65,10 @@ internal sealed partial class MindEngine
         Pipe.Register("mind-forgot", _ =>
         {
             Log.Write("mind: forgot everything");
+            _box = MindParts.SecretBox(MindPaths.Personal);   // 0.32: the old box works again once a new key exists; nothing of it is written any more
+            _log = MindParts.ActionLog(_box, name => _tools.Get(name), () => DateTimeOffset.Now);
+            _tools.ForgetReminders(_box);
+            ForgetJobs();
             NewMemory();   // her own store saw the old key: a fresh one starts from nothing
             _watches = null;   // 0.30 review I5: the pages and what she said of his work went with the box
             _workMemo = null;

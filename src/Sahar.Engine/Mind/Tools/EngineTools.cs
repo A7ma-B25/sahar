@@ -60,7 +60,11 @@ internal sealed class EngineTools
     private readonly MindEngine _m;
     private readonly Dictionary<string, IEngineTool> _tools = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Windows.System.DispatcherQueueTimer> _reminders = [];
+    private readonly HashSet<string> _reached = [];   // told outside already (by id), while he is away
+    private DateTimeOffset _reminderSaid = DateTimeOffset.MinValue;
+    private static readonly TimeSpan BetweenReminders = TimeSpan.FromSeconds(10);
     private readonly ReminderBook _book;
+    private Windows.System.DispatcherQueueTimer? _armAgain;   // held: the box was busy at the start
     private readonly Func<bool> _gateOpen;
     private string? _herTimer;               // the timer she started (its token): any other running timer is his
     private long _hiddenUntil;               // the hiding she started (unix ms)
@@ -398,7 +402,11 @@ internal sealed class EngineTools
             if (when <= now) when = when.AddDays(1);   // a time already past today is tomorrow's
             due = new DateTimeOffset(when);
         }
-        var r = _book.Add(text, due, Source == Sahar.Core.Mind.Autonomy.ActSource.Self);
+        if (_book.Add(text, due, Source == Sahar.Core.Mind.Autonomy.ActSource.Self) is not { } r)
+        {
+            Log.Write("mind: reminder not saved");
+            return ToolOutcome.Fail("failed", ToolTemplates.ReminderNotSaved);
+        }
         Arm(r);
         return Ok(c, "reminder:" + r.Id);
     }
@@ -409,10 +417,40 @@ internal sealed class EngineTools
     /// <summary>His own, still to come today, the first first.</summary>
     public IReadOnlyList<DateTimeOffset> RemindersToday(DateTimeOffset now) => [.. _book.Pending().Where(r => !r.Self && r.Due > now && r.Due.Date == now.Date).Select(r => r.Due)];
 
-    /// <summary>Her reminders after a restart: each is armed again (one that came due while she was off speaks now).</summary>
+    /// <summary>Her reminders after a restart: each is armed again (one that came due while she was off speaks now). 0.32: a
+    /// busy box is asked again in a minute; a damaged one was put aside and he is told once.</summary>
     public void ArmSaved()
     {
         foreach (var r in _book.Pending()) Arm(r);
+        if (_book.TakeDamaged())
+        {
+            Log.Write("mind: reminders damaged, kept aside");
+            _m.Speech.Say(Sahar.Core.Settings.Address.ToYou(ToolTemplates.RemindersDamaged));
+        }
+        if (_book.Loaded) return;
+        Log.Write("mind: reminders not read yet");
+        if (_armAgain is null)
+        {
+            _armAgain = _m.Ui.CreateTimer();
+            _armAgain.IsRepeating = false;
+            _armAgain.Interval = TimeSpan.FromSeconds(60);
+            _armAgain.Tick += (_, _) =>
+            {
+                try { ArmSaved(); }
+                catch (Exception e) { Log.Write($"mind: reminder error {e.GetType().Name}"); }
+            };
+        }
+        _armAgain.Start();
+    }
+
+    /// <summary>0.32 «انسي كل شي»: nothing armed speaks any more, and the book starts again in <paramref name="fresh"/>.</summary>
+    public void ForgetReminders(Sahar.Core.Mind.Memory.ISecretBox fresh)
+    {
+        foreach (var timer in _reminders.Values) timer.Stop();
+        _reminders.Clear();
+        _armAgain?.Stop();
+        _reached.Clear();
+        _book.Reset(fresh);
     }
 
     private void Arm(Reminder r)
@@ -425,29 +463,55 @@ internal sealed class EngineTools
         timer.Tick += (_, _) =>
         {
             try { Fire(r); }
-            catch (Exception e) { Log.Write($"mind: reminder error {e.GetType().Name}"); }
+            catch (Exception e)
+            {
+                Log.Write($"mind: reminder error {e.GetType().Name}");
+                if (_book.Has(r.Id) && !_reminders.ContainsKey(r.Id)) Arm(r with { Due = DateTimeOffset.Now.AddMinutes(1) });   // not said: not lost
+            }
         };
         _reminders[r.Id] = timer;
         timer.Start();
     }
 
-    /// <summary>His reminder speaks on time; one she set on her own waits (a minute at a time) for the gate.</summary>
+    /// <summary>His reminder speaks on time; one she set on her own waits (a minute at a time) for the gate. 0.32: while he is
+    /// away it stays in the book (his own is told outside once) and is said when he is back, the first due first, with a gap
+    /// so one bubble does not cover the next. Said, then removed: a crash between the two says it twice rather than never.</summary>
     private void Fire(Reminder r)
     {
         _reminders.Remove(r.Id);
         if (!_book.Has(r.Id)) return;
-        if (!ReminderBook.MaySpeak(r, _gateOpen()))
+        bool gate = _gateOpen(), away = _m.Idle.Away || _m.SessionLocked();   // the same test as ReachHim's
+        var now = DateTimeOffset.Now;
+        switch (ReminderBook.Step(r, gate, away))
         {
-            Log.Write("mind: her reminder waits for a calm moment");
-            Arm(r with { Due = DateTimeOffset.Now.AddMinutes(1) });
-            return;
+            case ReminderStep.WaitGate:
+                Log.Write("mind: her reminder waits for a calm moment");
+                Arm(r with { Due = now.AddMinutes(1) });
+                return;
+            case ReminderStep.WaitHim:
+                Arm(r with { Due = now.AddSeconds(15) });
+                if (_reached.Add(r.Id))
+                {
+                    Log.Write("mind: reminder waits for him");
+                    if (!r.Self) _m.ReachHim("reminder", "⏰ " + r.Text);   // 0.30: he is not here
+                }
+                return;
         }
-        _book.Remove(r.Id);
+        var gap = _reminderSaid + BetweenReminders - now;
+        if (gap > TimeSpan.Zero && gap <= BetweenReminders) { Arm(r with { Due = now + gap }); return; }
+        var first = _book.Due().FirstOrDefault(x => ReminderBook.Step(x, gate, away) == ReminderStep.Speak) ?? r;
+        if (first.Id != r.Id)
+        {
+            Arm(r with { Due = now + BetweenReminders });
+            if (_reminders.Remove(first.Id, out var timer)) timer.Stop();
+        }
         Log.Write("mind: reminder due");
         _m.Director.Post(EventKind.Reminder, TimeSpan.FromSeconds(60));
-        _m.Speech.Say("⏰ " + r.Text);
-        _m.SpeakOwn(r.Text);   // 0.23: her reminder aloud when nothing says quiet
-        if (!r.Self) _m.ReachHim("reminder", "⏰ " + r.Text);   // 0.30: he is not here
+        _m.Speech.Say("⏰ " + first.Text);
+        _reminderSaid = now;
+        _reached.Remove(first.Id);
+        _book.Remove(first.Id);
+        _m.SpeakOwn(first.Text);   // 0.23: her reminder aloud when nothing says quiet
     }
 
     // ---- settings.set: the settings app's own path (SettingsPatch → settings.json → settings-reload) ----

@@ -16,7 +16,7 @@ public static class DataEraser
     /// <summary>The Mind's personal folder inside her data folder (spec 0.14 §7.8).</summary>
     public const string MindFolder = "mind";
 
-    /// <summary>0.27: the jobs' ledger folder (encrypted; «امسح كل شي عني» shreds it, key first).</summary>
+    /// <summary>0.27: the jobs' ledger folder (encrypted; «انسي كل شي» and «امسح كل شي عني» shred it, key first).</summary>
     public const string JobsFolder = "jobs";
 
     /// <summary>0.26: her inner life's folder (the diary's own box inside it, and her own things).</summary>
@@ -32,15 +32,17 @@ public static class DataEraser
     /// «انسي كل شي» (spec §7.8; owner 30/11, 0.26): erases what is about him — her memory of him (the mind box) and the
     /// diary she wrote from his days (its own box) — each key first, then its files. What she acquired herself (the life
     /// box: «شو تغيّر فيني», and from 0.27 her skills, library and looks) is never touched. The diary then starts again
-    /// with a first page dated today holding one fixed line, written here (never by the model).
+    /// with a first page dated today holding one fixed line, written here (never by the model). 0.32 (owner decision 4):
+    /// <paramref name="jobsFolder"/>, all her research, goes too.
     /// </summary>
     public static void ForgetAll(string mindFolder, string lifeFolder, DateTimeOffset now, bool english,
-        Sahar.Core.Mind.Memory.IKeyWrap wrap, Action<string>? deleting = null, string? learnFolder = null)
+        Sahar.Core.Mind.Memory.IKeyWrap wrap, Action<string>? deleting = null, string? learnFolder = null, string? jobsFolder = null)
     {
         Shred(new Sahar.Core.Mind.Memory.SecretBox(mindFolder, wrap), deleting);
         if (learnFolder is not null) Shred(new Sahar.Core.Mind.Memory.SecretBox(HisLearnFolder(learnFolder), wrap), deleting);
         var diary = Sahar.Core.Mind.Life.JournalStore.DiaryFolder(lifeFolder);
         Shred(new Sahar.Core.Mind.Memory.SecretBox(diary, wrap), deleting);
+        if (jobsFolder is not null) Shred(new Sahar.Core.Mind.Memory.SecretBox(jobsFolder, wrap), deleting);
         Sahar.Core.Mind.Life.JournalStore.Open(lifeFolder, wrap).NewBook(DateOnly.FromDateTime(now.DateTime), now, english);
     }
 

@@ -24,7 +24,7 @@ namespace Sahar.Engine.Mind;
 /// </summary>
 internal sealed partial class MindEngine
 {
-    private readonly JobWatch _jobWatch = new();
+    private JobWatch _jobWatch = new();
     private DispatcherQueueTimer? _jobTimer;
     private bool _researchFace;            // her face is the research face (not a chat turn's)
     private WorkState? _researchState;     // which one (a step of the same job does not show it again)
@@ -111,6 +111,14 @@ internal sealed partial class MindEngine
         if (!JobsPending.WakeAtBoot(Settings(), Sahar.Core.Mind.MindPaths.Jobs)) return;
         bool sent = Send(new MindMsg { T = "job-op", Op = "resume" });
         Log.Write($"mind: research pending, «هيرمز» changed, {(sent ? "her mind woken" : "no mind")}");
+    }
+
+    /// <summary>0.32 «انسي كل شي»: the research went with its box — his questions and what she still had to say of it go too.</summary>
+    private void ForgetJobs()
+    {
+        _board.Clear();
+        _jobWatch = new JobWatch();
+        _doneUnsaid = null;
     }
 
     private DispatcherQueueTimer? _bootResume;   // held: a timer nobody holds may be collected before it fires

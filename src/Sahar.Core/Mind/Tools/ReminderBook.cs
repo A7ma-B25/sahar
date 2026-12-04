@@ -7,55 +7,112 @@ namespace Sahar.Core.Mind.Tools;
 /// <summary>One reminder: his words (encrypted at rest), when, and whether she set it on her own.</summary>
 public sealed record Reminder(string Id, string Text, DateTimeOffset Due, bool Self);
 
+/// <summary>0.32: what to do with a reminder that is due: say it, wait for a calm moment, or wait until he is back.</summary>
+public enum ReminderStep { Speak, WaitGate, WaitHim }
+
 /// <summary>
 /// Her reminders (reminder.set), kept in the encrypted box so they survive a restart. One she set on her own speaks
-/// only when the initiative gate is open (it waits otherwise); one he asked for speaks on time, like his timer.
-/// Never throws: a box that cannot be read or written starts empty or keeps them in memory.
+/// only when the initiative gate is open (it waits otherwise); one he asked for speaks on time, like his timer. 0.32: both
+/// stay until he is back.
+/// Never throws. 0.32: a box that is busy is «not loaded» (nothing is written over what it holds, and it is asked again at
+/// most every 30 s); one that does not open is kept aside and the book starts empty; a reminder that was not saved is
+/// not kept, and <see cref="Add"/> says so.
 /// </summary>
 public sealed class ReminderBook(ISecretBox box, Func<DateTimeOffset> now)
 {
     public const string File = "reminders";
-    private List<Reminder>? _list;
+    private static readonly TimeSpan AskAgain = TimeSpan.FromSeconds(30);   // a busy box can block 15 s
+    private ISecretBox _box = box;
+    private List<Reminder>? _list;   // null: not loaded
+    private bool _unsaved;           // a removal the box did not take yet
+    private bool _damaged;
+    private DateTimeOffset? _asked;
+
+    /// <summary>False while the box could not be read: what it holds is not known.</summary>
+    public bool Loaded => _list is not null;
+
+    /// <summary>True once after a damaged box was put aside.</summary>
+    public bool TakeDamaged()
+    {
+        bool was = _damaged;
+        _damaged = false;
+        return was;
+    }
 
     public IReadOnlyList<Reminder> Pending() => List().OrderBy(r => r.Due).ToList();
 
     public IReadOnlyList<Reminder> Due() => List().Where(r => r.Due <= now()).OrderBy(r => r.Due).ToList();
 
-    public Reminder Add(string text, DateTimeOffset due, bool self)
+    /// <summary>Null = not saved (and not kept).</summary>
+    public Reminder? Add(string text, DateTimeOffset due, bool self)
     {
+        if (Load() is not { } list) return null;
         var r = new Reminder(Guid.NewGuid().ToString("n"), text, due, self);
-        List().Add(r);
-        Save();
-        return r;
+        list.Add(r);
+        if (Save(list)) return r;
+        list.Remove(r);
+        return null;
     }
 
+    /// <summary>True when it was there. A write that fails is tried again at the next call.</summary>
     public bool Remove(string id)
     {
-        if (List().RemoveAll(r => r.Id == id) == 0) return false;
-        Save();
+        if (Load() is not { } list || list.RemoveAll(r => r.Id == id) == 0) return false;
+        _unsaved = !Save(list);
         return true;
+    }
+
+    /// <summary>0.32 «انسي كل شي»: the list and any unsaved write are dropped, and from now on it uses <paramref name="fresh"/>
+    /// (the box it had saw the old key). A file the shred could not take is written over, never read.</summary>
+    public void Reset(ISecretBox fresh)
+    {
+        _box = fresh;
+        _list = [];
+        _damaged = false;
+        _unsaved = fresh.Names().Contains(File);
     }
 
     public bool Has(string id) => List().Any(r => r.Id == id);
 
-    public static bool MaySpeak(Reminder r, bool gateOpen) => !r.Self || gateOpen;
+    public static ReminderStep Step(Reminder r, bool gateOpen, bool away) =>
+        away ? ReminderStep.WaitHim : r.Self && !gateOpen ? ReminderStep.WaitGate : ReminderStep.Speak;
 
     private List<Reminder> List()
     {
-        if (_list is not null) return _list;
-        try
-        {
-            var bytes = box.Read(File);
-            _list = bytes is { Length: > 0 } ? JsonSerializer.Deserialize(bytes, ReminderJson.Default.ListReminder) ?? [] : [];
-        }
-        catch (Exception) { _list = []; }
-        return _list;
+        if (Load() is not { } list) return [];
+        if (_unsaved) Save(list);
+        return list;
     }
 
-    private void Save()
+    private List<Reminder>? Load()
     {
-        try { box.Write(File, JsonSerializer.SerializeToUtf8Bytes(List(), ReminderJson.Default.ListReminder)); }
-        catch (Exception) { /* kept in memory until the next save */ }
+        if (_list is not null) return _list;
+        if (_asked is { } at && now() >= at && now() - at < AskAgain) return null;
+        _asked = now();
+        try
+        {
+            if (!_box.TryRead(File, out var bytes)) return null;
+            if (bytes is null && !_box.Names().Contains(File)) return _list = [];
+            if (Parse(bytes) is { } good) return _list = good;
+            if (!_box.KeepAside(File)) return null;
+            _damaged = true;
+            return _list = [];
+        }
+        catch (Exception) { return null; }
+    }
+
+    private static List<Reminder>? Parse(byte[]? bytes)
+    {
+        try { return bytes is null ? null : JsonSerializer.Deserialize(bytes, ReminderJson.Default.ListReminder); }
+        catch (JsonException) { return null; }
+    }
+
+    private bool Save(List<Reminder> list)
+    {
+        try { _box.Write(File, JsonSerializer.SerializeToUtf8Bytes(list, ReminderJson.Default.ListReminder)); }
+        catch (Exception) { return false; }
+        _unsaved = false;
+        return true;
     }
 }
 

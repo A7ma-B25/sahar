@@ -7,6 +7,33 @@ function Mind-Files { $d = Mind-Dir; if (Test-Path $d) { @(Get-ChildItem -Path $
 function B64([string]$s) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) }
 function Exists([string]$sel) { (Js ("document.querySelector(" + ($sel | ConvertTo-Json) + ") !== null")) -eq $true }
 
+# A reminder of his in one minute, set as her brain would (the fake Mind, as in mind-autonomy.ps1).
+function Mem-Remind([string]$text) {
+    Kva 'mind-test-fake' '{"on":"true"}' | Out-Null
+    Send '{"type":"cmd","name":"menu-open"}' | Out-Null
+    Wait-Menu 'true' 2000 'card open' | Out-Null
+    Chat-Line 'ركّزني شي ربع ساعة SENTINEL-REMIND'
+    $id = Last-Turn
+    Mind-Line ('{"v":1,"t":"call","id":"' + $id + '","call":1,"tool":"reminder.set","data":"{\"inMinutes\":1,\"text\":\"' + $text + '\"}","why":"x"}')
+    Wait-Until { (Mind-Sent) -match "tool-result:${id}::1:ok" } 3000 "the reminder was not set: $(Mind-Sent)"
+    Mind-Line ('{"v":1,"t":"say","id":"' + $id + '","text":"تمام","final":true}')
+    Send '{"type":"cmd","name":"menu-close"}' | Out-Null
+    Kva 'mind-test-fake' '{"on":"false"}' | Out-Null
+}
+# How many times her reminder came into the bubble in these seconds (a bubble that stays counts once).
+function Mem-Bubbles([string]$text, [int]$seconds) {
+    $times = 0; $was = $false
+    $until = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $until) {
+        $c = Kv 'debug-comment'
+        $is = $c.showing -eq 'true' -and (Text64 $c.text64).Contains($text)
+        if ($is -and -not $was) { $times++ }
+        $was = $is
+        Start-Sleep -Milliseconds 300
+    }
+    $times
+}
+
 function Stage-MindMemory {
     $song = 'Shams Al-Sahar Test Song'
     $secret = 'هلق جاي بس خلّص الشغل'
@@ -42,6 +69,17 @@ function Stage-MindMemory {
         $key = [IO.File]::ReadAllBytes((Join-Path $d 'key.dpapi'))
         if ([Text.Encoding]::ASCII.GetString($key).StartsWith('SAHAR-TEST-WRAP')) { throw 'the key is wrapped by the test wrap, not DPAPI' }
         if ($key.Length -lt 100) { throw "key.dpapi is $($key.Length) bytes: not a DPAPI blob" }
+    }
+    Step 'mind (memory): 0.32 a reminder that comes due while he is away waits for him, and is said once' {
+        Mem-Remind 'سنجاب التذكير'
+        Post 'user.away' | Out-Null
+        if ((Kv 'debug-presence').away -ne 'true') { throw 'not away' }
+        if ((Mem-Bubbles 'سنجاب التذكير' 80) -ne 0) { throw 'she said it while he was away' }
+        $log = Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Raw -Encoding UTF8
+        if ($log -notmatch 'mind: reminder waits for him') { throw 'it did not come due' }
+        Post 'user.back' | Out-Null
+        $said = Mem-Bubbles 'سنجاب التذكير' 45
+        if ($said -ne 1) { throw "said $said times after he came back" }
     }
     Step 'mind (memory): her proposals go in through the real store' {
         foreach ($p in @(
@@ -133,21 +171,35 @@ function Stage-MindMemory {
     }
     Step 'mind (memory): «انسي كل شي» leaves nothing in mind\' {
         if ((Mind-Files).Count -lt 3) { throw "mind\ has $((Mind-Files).Count) file(s) before forgetting" }
+        # 0.32: a reminder still to come, and a job she heard of with its folder: all of it goes
+        Mem-Remind 'سنجاب المنسي'
+        Mind-Line '{"v":1,"t":"job","op":"list","id":"aaaaaaaaaaaa","jobInfo":{"id":"aaaaaaaaaaaa","state":"ready","brain":"online","steps":1,"used":1,"reserved":1,"minutes":5,"confirmed":0,"options":0},"text":"سؤال المنسي"}'
+        if ((Text64 (Kva 'jobs-list' '{"refresh":"false"}').json64) -notmatch 'aaaaaaaaaaaa') { throw 'the job is not on her board' }
+        $jobs = Join-Path (Split-Path (Mind-Dir)) 'jobs'
+        New-Item -ItemType Directory -Force $jobs | Out-Null
+        Set-Content -Path (Join-Path $jobs 'job-aaaaaaaaaaaa.enc') -Value 'x'
+        SOk 'front'
         SClick '#forget-ask'
+        if (-not (Exists '#forget-work')) { throw 'the confirm does not say the reminders and the research go too' }
         SClick '#forget-yes'
         Wait-Until { (SText '#forget-status') -match 'نسيت كل شي' } 5000 "forget status: $(SText '#forget-status')"
         $left = Mind-Files
         if ($left.Count -ne 0) { throw "mind\ still has: $(($left | ForEach-Object Name) -join ', ')" }
+        if (Test-Path $jobs) { throw 'the research folder is still there' }
+        if ((Text64 (Kva 'jobs-list' '{"refresh":"false"}').json64) -ne '[]') { throw '«شغلي» still has a job' }
         if (-not (Test-Path $script:SettingsFile)) { throw 'settings went with it' }
         if (-not (Exists '#you-proposed-none') -or (Exists '#conf-0')) { throw 'the page still shows items' }
         Wait-Until { (Text64 (Kv 'debug-comment').text64) -match 'نسيت كل شي' } 3000 'she did not say «نسيت كل شي»'
         Wait-Until { (Kv 'debug-chat').chats -eq '0' } 3000 'the chat kept its history after «انسي كل شي»'
     }
+    Step 'mind (memory): 0.32 a forgotten reminder never speaks' {
+        if ((Mem-Bubbles 'سنجاب المنسي' 90) -ne 0) { throw 'she said a reminder he made her forget' }
+    }
     Step 'mind (memory): logs hold kinds and counts, never his words or titles' {
         $logs = @((Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\settings.log')) | Where-Object { Test-Path $_ }
         foreach ($l in $logs) {
             $text = Get-Content $l -Raw -Encoding UTF8
-            foreach ($word in @('Shams', 'Fairuz', 'خلّص الشغل', 'يلا تمام', 'وينك', 'منحكي بكرا', 'نكتة صغيرة', 'أحمد', 'سامر')) {
+            foreach ($word in @('Shams', 'Fairuz', 'خلّص الشغل', 'يلا تمام', 'وينك', 'منحكي بكرا', 'نكتة صغيرة', 'سنجاب', 'أحمد', 'سامر')) {
                 if ($text.Contains($word)) { throw "$(Split-Path $l -Leaf) holds '$word'" }
             }
         }
