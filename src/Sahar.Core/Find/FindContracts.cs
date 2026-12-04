@@ -14,14 +14,14 @@ public sealed record SearchReply(string Code, IReadOnlyList<SearchHit> Hits);
 /// <summary>Logged and stored; two causes never share a code.</summary>
 public static class FindCode
 {
-    public const string Ok = "ok", None = "none", Nothing = "nothing", Blocked = "blocked", Offline = "offline", Limit = "limit",
+    public const string Ok = "ok", None = "none", Nothing = "nothing", Blocked = "blocked", Offline = "offline",
         Busy = "busy", LocalOnly = "local-only", NoWindow = "no-window", NoChrome = "no-chrome", Refused = "refused",
         NoBrain = "no-brain", Time = "time", Stopped = "stopped";
 }
 
 public static class FindLimits
 {
-    public const int Queries = 2, Links = 10, Pages = 6, Rendered = 2, ChromePages = 3, Items = 4, PiecesPerPage = 2, Daily = 60;
+    public const int Queries = 2, Links = 10, Pages = 6, Rendered = 2, ChromePages = 3, Items = 4, PiecesPerPage = 2;
     public static readonly TimeSpan Total = TimeSpan.FromSeconds(60), QueryCap = TimeSpan.FromSeconds(4),
         SearchCap = TimeSpan.FromSeconds(10), ReadCap = TimeSpan.FromSeconds(12), PageCap = TimeSpan.FromSeconds(8),
         RenderCap = TimeSpan.FromSeconds(6), AnswerCap = TimeSpan.FromSeconds(25), Gap = TimeSpan.FromSeconds(2),
