@@ -590,7 +590,7 @@ public sealed class JobRunnerTests : IDisposable
         _local.Outputs.Add(GoodReport);
         var j = await RunNew();
         Assert.Equal((JobState.Ready, JobBrain.Local, quotaOut), (j.State, j.Brain, j.QuotaOut));
-        lock (_changes) Assert.All(_changes.Where(c => c.Brain == JobBrain.Local), c => Assert.Equal(quotaOut, JobInfo.From(c).QuotaOut));
+        lock (_changes) Assert.All(_changes.Where(c => c.Brain == JobBrain.Local), c => Assert.Equal(quotaOut ? 1 : 0, JobInfo.From(c).QuotaOut));
     }
 
     /// <summary>A held job never asks Hermes for its health, on either profile, and never starts it; whatever it waited for before.</summary>

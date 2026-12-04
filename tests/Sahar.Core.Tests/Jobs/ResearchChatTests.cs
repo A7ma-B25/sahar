@@ -236,7 +236,7 @@ public sealed class ResearchChatTests
     // ---- the engine's reactions as a job moves (JobWatch) ----
 
     private static JobInfo Info(string state, string? brain = "online", string? error = null, int confirmed = 0, int options = 0, string id = "j1", int steps = 0, bool quotaOut = false) =>
-        new(id, state, brain, steps, 0, 12, 10, confirmed, options, error, quotaOut);
+        new(id, state, brain, steps, 0, 12, 10, confirmed, options, error, quotaOut ? 1 : 0);
 
     private static readonly DateTimeOffset T0 = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
 

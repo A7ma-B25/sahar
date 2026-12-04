@@ -84,7 +84,7 @@ public sealed class JobWatch
         else if (live && j.Brain == "local" && !s.ToldLocal)
         {
             s.ToldLocal = true;
-            line = j.QuotaOut ? ToolTemplates.ResearchLocal : ToolTemplates.ResearchLocalPlain;
+            line = j.QuotaOut > 0 ? ToolTemplates.ResearchLocal : ToolTemplates.ResearchLocalPlain;
         }
         if (j.State is "running" or "verifying") s.Since ??= now;
         else s.Since = null;
