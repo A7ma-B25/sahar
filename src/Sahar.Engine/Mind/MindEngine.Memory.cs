@@ -56,6 +56,7 @@ internal sealed partial class MindEngine
         // «انسي كل شي», first half: a running Mind quits (never started for this); the settings app waits for it, then shreds.
         Pipe.Register("mind-stop", _ =>
         {
+            FindForget();   // 0.32.1: a running search stops first, her window closes, the requests she kept are dropped
             bool sent = SendIfRunning(new MindMsg { T = "quit" });
             Chat?.Pause();   // no chat line is written while the folder is shredded
             DrawerPause?.Invoke();   // nor a «الدرج» line
@@ -74,7 +75,9 @@ internal sealed partial class MindEngine
             _watches = null;   // 0.30 review I5: the pages and what she said of his work went with the box
             _workMemo = null;
             LifeForgot();  // 0.26: the diary began a new first page today
-            Chat?.Forget();   // the chat window empties at once
+            Chat?.Forget();   // the chat window empties at once (its find cards went with the box)
+            // 0.32.1: her search window quit at mind-stop; its folder goes now (still in use: named, never its path)
+            Log.Write($"mind: browser folder {(Sahar.Core.Settings.DataEraser.ForgetBrowser(Log.Folder).Left.Count > 0 ? "left" : "gone")}");
             DrawerForget?.Invoke();   // «الدرج» forgets what happened too
             if (Settings().MindOnlineKeys.Count > 0) Save(x => x with { MindOnlineKeys = [] });   // 0.17: the sealed keys went with the box
             Speech.Say(Address.ToYou("نسيت كل شي… مرحبا من جديد 🌙"));
@@ -121,6 +124,10 @@ internal sealed partial class MindEngine
                 return new PipeReply(true, $"kept={(kept ? "true" : "false")} count={_memory!.Listens().Count}");
             });
     }
+
+    /// <summary>0.32.1 «انسي كل شي»: lane E's <c>MindEngine.Find.cs</c> stops a running find (<c>FindStop</c>) and drops
+    /// <c>_finds</c> and the last question. Empty until then.</summary>
+    partial void FindForget();
 
     /// <summary>«بصوتك» (0.16): the draft goes into the chat window as her draft card with «انسخها»; she never sends it.</summary>
     private void ShowDraft(string text)

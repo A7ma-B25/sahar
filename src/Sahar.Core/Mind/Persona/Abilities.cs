@@ -12,8 +12,9 @@ namespace Sahar.Core.Mind.Persona;
 /// </summary>
 public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
 {
-    /// <summary>0.23: 350 → 520 (her hands joined the list); 0.24: 600 (her eyes); 0.27: 680 (research's own line).</summary>
-    public const int MaxChars = 700;
+    /// <summary>0.23: 350 → 520 (her hands joined the list); 0.24: 600 (her eyes); 0.27: 680 (research's own line);
+    /// 0.32.1: 900 («افتحي ودوّري»'s line).</summary>
+    public const int MaxChars = 900;
 
     /// <summary>0.24 Mark I-b: her eyes can see (the projector is on this PC and her brain fits it): «شو عالشاشة؟».</summary>
     public bool EyesReady { get; init; }
@@ -60,6 +61,8 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
         ("sleep.hide", "اختفي شوي", "اختفي شوي"),
     ];
 
+    private const string Find = "- بفتحلك أي برنامج أو موقع بتسمّيه («افتحي يوتيوب»)، وبدوّر بالنت وبجاوبك مع روابط («دوّري على …»، «… بكرومي»)، وبقرالك الصفحة المفتوحة بكروم («شو مكتوب بهالصفحة؟»).";
+
     public static string Block(Abilities a, bool her)
     {
         var names = a.Tools.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
@@ -84,7 +87,8 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
             if (things.Count > 0) b.Append("- ").Append(string.Join("، ", things)).Append('\n');
             if (play.Count > 0) b.Append("- ").Append(string.Join("، ", play)).Append('\n');
             if (hands.Count > 0) b.Append("- ").Append(string.Join("، ", hands)).Append('\n');
-            if (names.Contains(ResearchTool.Name)) b.Append("- بحث موثّق بهيرمز: «ابحثيلي عن …»، والنتيجة بطاقة بعدين\n");   // 0.27 live bug 4
+            if (names.Contains("app.open")) b.Append(Find).Append('\n');   // 0.32.1 «افتحي ودوّري»: the engine's, with her hands
+            if (names.Contains(ResearchTool.Name)) b.Append("- بحث موثّق بهيرمز: «ادخلي أعمق»، والنتيجة بطاقة بعدين\n");   // 0.27 live bug 4; 0.32.1 (spec §12): «ابحثيلي» is the quick search
             if (askHands.Count > 0) b.Append("- ").Append(her ? "بس بطلبها: " : "بس بطلبه: ").Append(string.Join("، ", askHands)).Append('\n');
             if (media.Count > 0) b.Append("- ").Append(string.Join("، ", media)).Append(asks ? (her ? " (بعد موافقتها)" : " (بعد موافقته)") : "").Append('\n');
             if (servers.Count > 0 && keepServers > 0)

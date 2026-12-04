@@ -97,7 +97,7 @@ public sealed class AbilitiesTests : IDisposable
         Assert.EndsWith(Abilities.Close, b);
         Assert.Contains("ما بقدر هلق", b);
         Assert.Contains("عقلي هلق", b);
-        Assert.Equal(700, Abilities.MaxChars);   // 0.23: her hands joined the list; 0.24: her eyes; 0.30: watching; 0.27: research's own line
+        Assert.Equal(900, Abilities.MaxChars);   // 0.23: her hands joined the list; 0.24: her eyes; 0.30: watching; 0.27: research's own line; 0.32.1: open and find
     }
 
     /// <summary>0.27 live bug 4: research has its own line, and with everything on (the longest block) nothing is cut.</summary>
@@ -110,7 +110,7 @@ public sealed class AbilitiesTests : IDisposable
     {
         var tools = new List<ToolSpec>([.. ToolCatalog.All, MediaTools.Image, MediaTools.Voice, ResearchTool.Spec]);
         var b = Abilities.Block(new Abilities(tools, online) { EyesReady = true, EyesOn = true }, her);
-        Assert.Contains(b.Split('\n'), l => l.StartsWith("- بحث موثّق بهيرمز", StringComparison.Ordinal) && l.Contains("«ابحثيلي عن"));
+        Assert.Contains(b.Split('\n'), l => l.StartsWith("- بحث موثّق بهيرمز", StringComparison.Ordinal) && l.Contains("«ادخلي أعمق»"));   // 0.32.1 (spec §12): «ابحثيلي» is the quick search now
         Assert.DoesNotContain("…\n" + Abilities.Close, b);
         Assert.True(b.Length <= Abilities.MaxChars, b.Length.ToString());
         Assert.DoesNotContain("هيرمز", Abilities.Block(new Abilities(ToolCatalog.All, online), her));   // not offered: never named
@@ -129,6 +129,20 @@ public sealed class AbilitiesTests : IDisposable
         Assert.DoesNotContain("ما بقدر هلق: أفتح برامج", b);
         Assert.EndsWith(Abilities.Close, b);
         Assert.Contains("بس بطلبها", Abilities.Block(new Abilities(ToolCatalog.All, null), her: true));
+    }
+
+    /// <summary>0.32.1 «افتحي ودوّري»: she says she opens what he names and searches the web, when her hands are on.</summary>
+    [Fact]
+    public void Abilities_NamesOpenAndFind()
+    {
+        const string line = "- بفتحلك أي برنامج أو موقع بتسمّيه («افتحي يوتيوب»)، وبدوّر بالنت وبجاوبك مع روابط («دوّري على …»، «… بكرومي»)، وبقرالك الصفحة المفتوحة بكروم («شو مكتوب بهالصفحة؟»).";
+        foreach (var her in new[] { false, true })
+        {
+            var b = Abilities.Block(new Abilities(ToolCatalog.All, null), her);
+            Assert.Contains(line, b.Split('\n'));
+            Assert.DoesNotContain("…\n" + Abilities.Close, b);
+        }
+        Assert.DoesNotContain("دوّري", Abilities.Block(new Abilities([], null), her: false));   // no hands (Link, Telegram): not said
     }
 
     [Fact]

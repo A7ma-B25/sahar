@@ -51,8 +51,30 @@ function researchCard(x, emit) {
       h('button', { cls: 'sec', 'data-id': `save-${x.id}`, disabled: r.saved ? true : null, on: { click: go('save', '-') } }, icon(r.saved ? 'check' : 'note', 15), r.saved ? L.saved : L.save)) : null);
 }
 
+// 0.32.1 the web answer card: each item with its source number, then the sources (title, host, date). Plain text, never a
+// link: «افتح المصدر» names the source by index and she opens it with the web.open rule.
+function findCard(x, emit) {
+  const f = x.find, L = f.labels;
+  const go = (action, arg) => () => emit('find', `${x.id}:${action}:${arg}`);
+  return h('div', { cls: 'toolcard research find', 'data-msg': x.id, role: 'group', 'aria-label': L.label },
+    h('span', { cls: 'lab' }, icon('search', 14), L.label),
+    f.partial ? h('span', { cls: 'rbadge warn' }, f.head) : null,
+    (f.items || []).map((i) => h('div', { cls: 'fitem' },
+      h('p', null, h('span', { cls: 'rbadge fnum num' }, i.n), ' ', i.text),
+      i.quote ? h('q', null, i.quote) : null)),
+    h('div', { cls: 'rsrcs' }, h('span', { cls: 'rl' }, L.sources), (f.sources || []).map((s) => h('div', { cls: 'rsrc' },
+      h('span', { cls: 'rbadge fnum num' }, s.n),
+      h('span', null, s.title),
+      h('span', { cls: 'rhost' }, s.host),
+      h('span', { cls: 'num' }, s.date),
+      h('button', { cls: 'sec', 'data-id': `open-${x.id}-${s.ref}`, on: { click: go('open', s.ref) } }, L.open)))),
+    h('div', { cls: 'row2' },
+      h('button', { cls: 'sec', 'data-id': `deeper-${x.id}`, on: { click: go('deeper', '-') } }, icon('search', 15), L.deeper)));
+}
+
 function message(x, first, emit) {
   if (x.kind === 'research' && x.research) return researchCard(x, emit);
+  if (x.kind === 'find' && x.find) return findCard(x, emit);
   if (x.kind === 'draft') {
     return h('div', { cls: 'draft', 'aria-label': x.draft.label, 'data-msg': x.id },
       h('span', { cls: 'lab' }, icon('pen', 14), x.draft.label),

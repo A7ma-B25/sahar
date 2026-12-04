@@ -10,6 +10,7 @@ addStrings({
     netPartVision: 'الرؤية أونلاين',
     netPartResearch: 'البحث مع هيرمز',
     netPartWeb: 'صفحات الويب يلي بفتحها',
+    netPartFind: 'بحثها بالنت',
     brainOnLocal: 'عم فكّر من جوّا جهازك، بلا نت',
     brainOnNet: 'عم فكّر من جوّا جهازك. بطلع عالنت بس لما يلزم: {parts}',
     privacySubLocal: 'كل شي بيضل على جهازك.',
@@ -21,6 +22,7 @@ addStrings({
     netPartVision: 'online vision',
     netPartResearch: 'research with Hermes',
     netPartWeb: 'the web pages I open',
+    netPartFind: 'Her web search',
     brainOnLocal: 'Thinking inside your PC, offline',
     brainOnNet: 'Thinking inside your PC. Online only when needed: {parts}',
     privacySubLocal: 'Everything stays on your PC.',
@@ -31,20 +33,22 @@ addStrings({
 /** The online parts in use: 'brain' (an online brain he consented to, not «محلي فقط», chats not kept local), 'groq'
  *  (his Groq key: her voice clips and her hearing after «سحر»), 'vision' (an online vision model with his OpenRouter key),
  *  'research' (0.27: Hermes is set up — «شغلي» is listed in caps.pages — and on: his question goes to the web),
- *  'web' (0.32: «محلي فقط» with «اسمحيلي افتح صفحات الويب»; the only part left under «محلي فقط»). */
+ *  'web' (0.32: «محلي فقط» with «اسمحيلي افتح صفحات الويب»; the only part left under «محلي فقط»),
+ *  'find' (0.32.1: «دوّري», whenever the web is allowed: her search goes out when he asks). */
 export function onlineParts(v, caps) {
   if (!v) return [];
-  if (v.mindLocalOnly) return v.mindWebUnderLocalOnly ? ['web'] : [];
+  if (v.mindLocalOnly) return v.mindWebUnderLocalOnly ? ['web', 'find'] : [];
   const keys = v.mindOnlineKeys || [];
   const parts = [];
   if (v.mindOnlineConsent && keys.length > 0 && v.mindChatBrain !== 'local') parts.push('brain');
   if (keys.includes('groq')) parts.push('groq');
   if (keys.includes('openrouter') && v.eyesOnlineModel) parts.push('vision');
   if (caps?.pages?.includes('jobs') && v.hermesEnabled !== false) parts.push('research');
+  parts.push('find');
   return parts;
 }
 
-const WORD = { brain: 'netPartBrain', groq: 'netPartGroq', vision: 'netPartVision', research: 'netPartResearch', web: 'netPartWeb' };
+const WORD = { brain: 'netPartBrain', groq: 'netPartGroq', vision: 'netPartVision', research: 'netPartResearch', web: 'netPartWeb', find: 'netPartFind' };
 
 /** One line from a local key and a net key ({parts}), in his language's list form. */
 export function netLine(v, tx, localKey, netKey, caps) {

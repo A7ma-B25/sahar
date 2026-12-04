@@ -80,8 +80,7 @@ test('«اسمحيلي افتح صفحات الويب» shows only under «مح�
   assert.equal(row.attrs['aria-checked'], 'false');
   assert.equal(row.attrs['data-key'], 'mindWebUnderLocalOnly');
   assert.equal(text(row), 'اسمحيلي افتح صفحات الويب'
-    + 'المواقع يلي بفتحها بتشوف عنوان جهازك. محادثاتك وملفاتك بتضل عندك.');
-  assert.doesNotMatch(strings.en.onWebLocalHint, /search/i);   // 0.32.0: she does not search by herself yet
+    + 'المواقع يلي بفتحها بتشوف عنوان جهازك. محادثاتك وملفاتك بتضل عندك. البحث بيصير بشباك صغير قدّامك.');   // 0.32.1: «دوّري»
   row.click();
   assert.deepEqual(sets.at(-1), ['mindWebUnderLocalOnly', true]);
   const on = byId((await draw({ mindLocalOnly: true, mindWebUnderLocalOnly: true })).roots, 'on-web-local');
