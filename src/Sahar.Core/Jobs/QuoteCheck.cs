@@ -10,10 +10,7 @@ public enum SourceCheck { Verified, NotFound, Unreachable }
 /// <summary>An option with the outcome of each of its sources. Confirmed = at least one source verified.</summary>
 public sealed record VerifiedOption(ReportOption Option, IReadOnlyList<SourceCheck> Checks, bool Confirmed);
 
-/// <summary>0.32 what a local research searched and read (<paramref name="Source"/>: "wikipedia").</summary>
-public sealed record SearchTrail(IReadOnlyList<string> Queries, string Source, int Pages, int Quotes);
-
-public sealed record VerifiedReport(IReadOnlyList<VerifiedOption> Options, string? RecommendOption, string? RecommendWhy, IReadOnlyList<string> Gaps, SearchTrail? Trail = null);
+public sealed record VerifiedReport(IReadOnlyList<VerifiedOption> Options, string? RecommendOption, string? RecommendWhy, IReadOnlyList<string> Gaps);
 
 /// <summary>The deterministic gate: a quote counts only if it is really on the page, Arabic-aware, no model judge (spec §9, lesson 14-38).</summary>
 public static class QuoteCheck
