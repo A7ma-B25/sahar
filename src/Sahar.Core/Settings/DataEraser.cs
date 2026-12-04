@@ -171,5 +171,22 @@ public static class DataEraser
         return removed;
     }
 
-    public static IReadOnlyList<string> ActivityEntries { get; } = ["usage", "Shelf", "lyrics", "shelf.json"];
+    public static IReadOnlyList<string> ActivityEntries { get; } = ["usage", "Shelf", "lyrics", "shelf.json", BrowserFolder];
+
+    /// <summary>0.32.1: her own search window's WebView2 folder in <c>%LOCALAPPDATA%\Sahar</c> (cookies, cache). Nothing of his.</summary>
+    public const string BrowserFolder = "Browser.WebView2";
+
+    /// <summary>0.32.1 «انسي كل شي»: her browser folder goes. Still in use (the window has not quit yet): it stays and is
+    /// named in <see cref="EraseReport.Left"/>.</summary>
+    public static EraseReport ForgetBrowser(string localFolder, Action<string>? delete = null)
+    {
+        var path = Path.Combine(localFolder, BrowserFolder);
+        if (!Directory.Exists(path)) return new EraseReport(0, []);
+        try
+        {
+            (delete ?? (p => Directory.Delete(p, recursive: true)))(path);
+            return new EraseReport(1, []);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new EraseReport(0, [BrowserFolder]); }
+    }
 }
