@@ -11,13 +11,28 @@ public class BrowserWireTests
     [Fact]
     public void StopPressed_AfterTheJob_StillTellsTheEngine()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
-        var host = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Sahar.Settings", "Browser", "BrowserHost.cs"));
+        var host = HostSource();
         int at = host.IndexOf("_window.StopPressed += ", StringComparison.Ordinal);
         var handler = host[at..host.IndexOf("};", at, StringComparison.Ordinal)];
         Assert.Contains("Send(new BrowserMsg { T = \"stopped\", Id = _jobId });", handler);
         Assert.DoesNotContain("if (", handler);
+    }
+
+    /// <summary>Review I4a: the start check that finds the gate not in use is «no-gate» (her own fault, its own line), never
+    /// «blocked» (the search engine stopped her, which offers his Chrome).</summary>
+    [Fact]
+    public void GateNotInUse_IsNoGate_NotBlocked()
+    {
+        var host = HostSource();
+        Assert.DoesNotContain("FindCode.Blocked", host);
+        Assert.Contains("Code = await _ready! ? FindCode.Ok : FindCode.NoGate", host);
+    }
+
+    private static string HostSource()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
+        return File.ReadAllText(Path.Combine(dir!.FullName, "src", "Sahar.Settings", "Browser", "BrowserHost.cs"));
     }
 
     [Fact]

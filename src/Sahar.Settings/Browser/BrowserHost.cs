@@ -138,7 +138,7 @@ internal sealed class BrowserHost
             try
             {
                 _writer = new StreamWriter(server, Utf8) { NewLine = "\n", AutoFlush = true };
-                Send(new BrowserMsg { T = "ready", Code = await _ready! ? FindCode.Ok : FindCode.Blocked });
+                Send(new BrowserMsg { T = "ready", Code = await _ready! ? FindCode.Ok : FindCode.NoGate });
                 var lines = new BrowserLines(new StreamReader(server, Utf8, false));
                 while (await lines.NextAsync(CancellationToken.None) is { } line)
                     if (BrowserWire.Read(line) is { } m) _ui.Post(_ => Received(m), null);
@@ -193,7 +193,7 @@ internal sealed class BrowserHost
         BrowserMsg reply;
         try
         {
-            if (!await _ready!) reply = new BrowserMsg { T = "result", Id = m.Id, Code = FindCode.Blocked };   // the gate is not in use: no search
+            if (!await _ready!) reply = new BrowserMsg { T = "result", Id = m.Id, Code = FindCode.NoGate };   // the gate is not in use: no search
             else
             {
                 job.Token.ThrowIfCancellationRequested();
