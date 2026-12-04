@@ -66,4 +66,29 @@ public class BrowserArgsTests
         Assert.False(BrowserArgs.MayGo("https://localhost/admin", "localhost"));
         Assert.False(BrowserArgs.MayGo("file:///C:/Windows/win.ini", chosen));
     }
+
+    /// <summary>UI find (CI 47302576213): with that cut, one request still reached the hostile page's link. Whatever road a
+    /// request takes (a page, a new window, a download, an icon the browser fetches by itself), the gate dials only the site
+    /// the search chose and the hosts its page asked for as parts (an image, a script).</summary>
+    [Fact]
+    public void Gate_DialsOnlyTheChosenSite_AndThePartsItsPageAskedFor()
+    {
+        var s = new BrowserSites();
+        Assert.False(s.MayDial("friendly-story.example"));                                    // nothing chosen: nowhere
+        s.Choose("friendly-story.example");
+        Assert.True(s.MayDial("friendly-story.example"));
+        Assert.True(s.MayDial("WWW.friendly-story.example"));
+        Assert.False(s.MayDial("evil-link.example"));
+        Assert.False(s.Asked("https://evil-link.example/gift.exe", document: true));         // a page of another site: cut
+        Assert.False(s.MayDial("evil-link.example"));
+        Assert.True(s.Asked("https://friendly-story.example/next", document: true));
+        Assert.True(s.Asked("https://cdn.example/app.js", document: false));                  // a part of the page: let through
+        Assert.True(s.MayDial("cdn.example"));
+        s.Choose("other.example");                                                            // the next page: old parts are gone
+        Assert.False(s.MayDial("cdn.example"));
+        Assert.False(s.MayDial("friendly-story.example"));
+        s.Choose("");                                                                         // about:blank
+        Assert.True(s.Asked("https://cdn.example/app.js", document: false));
+        Assert.False(s.MayDial("cdn.example"));                                               // nothing chosen: a part opens nothing
+    }
 }
