@@ -50,6 +50,28 @@ public sealed class ReaderTests
     [InlineData("", false)]
     public void YouTube_NoNet_IsNotTheVideosFault(string errors, bool offline) => Assert.Equal(offline, YtDlpText.Offline(errors));
 
+    /// <summary>0.32: 5 MB of open tags (the first two may never close) is read in one pass.</summary>
+    [Theory] [InlineData("<form>")] [InlineData("<nav>")] [InlineData("<article>")] [InlineData("<form><p>")] [InlineData("<FORM a='>'>")] [InlineData("<form")]
+    [InlineData("<form><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<")] [InlineData("<form><p></form><form>")]
+    [InlineData("<form><form x ")] [InlineData("<form></form>")] [InlineData("<form><article>")]
+    public void Html_ManyOpenForms_IsFast(string tag)
+    {
+        var html = "<body><p>نص ظاهر</p>" + string.Concat(Enumerable.Repeat(tag, Flood / tag.Length));
+        var t = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Contains("نص ظاهر", ArticleText.From(html).Text);
+        Assert.True(t.Elapsed < TimeSpan.FromSeconds(2), $"{t.Elapsed}");
+    }
+
+    private const int Flood = 5_000_000;
+
+    [Fact]
+    public void Html_AFormOnlyLittle_IsNotRead()
+    {
+        static string Form(int n) => "<body><p>قبل</p><form>" + new string('x', n) + "</form><p>بعد</p>";
+        foreach (var n in new[] { 1, 1985, 1992 }) Assert.Equal("قبل\n\nبعد", ArticleText.From(Form(n)).Text);
+        foreach (var n in new[] { 1993, 1994, 2100 }) Assert.Contains("xxx", ArticleText.From(Form(n)).Text);   // SmallForm counts the close too
+    }
+
     [Fact]
     public void Html_NoArticle_TakesTheBody()
     {
@@ -67,6 +89,48 @@ public sealed class ReaderTests
 
     [Fact]
     public void Html_NestedDropped() => Assert.Equal("برا", ArticleText.From("<nav><nav>أ</nav>لسا جوا</nav>برا").Text);
+
+    [Theory]
+    [InlineData("<p hidden>سر</p>ظاهر")] [InlineData("<div aria-hidden=\"true\">سر<div>سر</div>سر</div>ظاهر")]
+    [InlineData("<span style=\"Display : NONE\">سر</span>ظاهر")] [InlineData("<b style='visibility:hidden'>سر</b>ظاهر")]
+    [InlineData("<i style=\"opacity:0\">سر</i>ظاهر")] [InlineData("<i style=\"font-size:0px\">سر</i>ظاهر")] [InlineData("<template>سر</template>ظاهر")]
+    // attribute tricks
+    [InlineData("<DIV HIDDEN>سر</dIv>ظاهر")] [InlineData("<div\n\thidden = ''\n>سر</div>ظاهر")] [InlineData("<div/hidden/>سر</div>ظاهر")]
+    [InlineData("<div class='a>b' hidden>سر</div>ظاهر")] [InlineData("<div x' hidden>سر</div>ظاهر")] [InlineData("<div a=b='> <i hidden>سر</i></div>ظاهر")]
+    [InlineData("<div title=it's hidden>سر</div>ظاهر")] [InlineData("<div =\"hidden\" hidden>سر</div>ظاهر")] [InlineData("<div style=display:none>سر</div>ظاهر")]
+    [InlineData("<div style=\"color:red;display:none !important;\">سر</div>ظاهر")] [InlineData("<div style='display:/**/none'>سر</div>ظاهر")]
+    [InlineData("<div style=\"display&#58;none\">سر</div>ظاهر")] [InlineData("<div aria-hidden=TRUE>سر</div>ظاهر")] [InlineData("<div style='opacity: 0.0'>سر</div>ظاهر")]
+    [InlineData("<div style='opacity:0%'>سر</div>ظاهر")] [InlineData("<div style='font-size:.0em'>سر</div>ظاهر")] [InlineData("<x-box hidden>سر<x-boy>سر</x-boy>سر</x-box>ظاهر")]
+    [InlineData("<div hidden/>سر</div>ظاهر")] [InlineData("<template><template></template>سر</template>ظاهر")]
+    // the close is the real one
+    [InlineData("<div hidden><!-- </div> -->سر</div>ظاهر")] [InlineData("<div hidden><p title='</div>'>سر</p></div>ظاهر")] [InlineData("<div hidden><script>'</div>'</script>سر</div>ظاهر")]
+    [InlineData("<div hidden></divx>سر</div >ظاهر")] [InlineData("<!--><div hidden>-->سر</div>ظاهر")] [InlineData("<!-- a --!><div hidden>سر<!-- -->سر</div>ظاهر")]
+    [InlineData("<textarea hidden><div>سر</textarea>ظاهر")] [InlineData("<script></scriptx>سر</script>ظاهر")] [InlineData("</ x='><div hidden>سر</div>ظاهر")]
+    [InlineData("<svg><path style='opacity:0'/></svg><div hidden><svg><g/></svg>سر</div>ظاهر")]
+    // p and li may have no close of their own
+    [InlineData("<p hidden>سر<p>ظاهر")] [InlineData("<ul><li hidden>سر<li>ظاهر</ul>")] [InlineData("<p hidden>سر<p hidden>سر<p>ظاهر")] [InlineData("<li hidden>سر<ul><li>سر</li></ul>سر</li>ظاهر")]
+    [InlineData("<p hidden>سر<p hidden>سر</p>ظاهر")] [InlineData("ظاهر<div hidden>سر<div>سر</div>سر")] [InlineData("ظاهر<div hidden>سر<b x='سر")]
+    public void Hidden_Dropped(string html)
+    {
+        var t = ArticleText.From("<body>" + html).Text;
+        Assert.DoesNotContain("سر", t);
+        Assert.Contains("ظاهر", t);
+    }
+
+    [Fact]
+    public void Hidden_AnArticleHeCannotSee_IsNotTheArticle()
+    {
+        var secret = string.Concat(Enumerable.Repeat("<p>كلام مخفي طويل كتير.</p>", 40));
+        Assert.Equal("ظاهر", ArticleText.From($"<body><article hidden>{secret}</article><p>ظاهر</p></body>").Text);
+    }
+
+    [Fact]
+    public void InvisibleLetters_Dropped()
+    {
+        var r = ArticleText.From("<head><title>a&#x200B;b</title></head><p>twel&shy;ve &#xE0041;hours</p><p>x</p>");
+        Assert.Equal("twelve hours\n\nx", r.Text);
+        Assert.Equal("ab", r.Title);
+    }
 
     [Fact]
     public void Arabic_FoldsPresentationForms()

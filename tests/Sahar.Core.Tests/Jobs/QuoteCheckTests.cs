@@ -48,4 +48,16 @@ public class QuoteCheckTests
         Assert.Equal("A", v.RecommendOption);
         Assert.Equal(["g"], v.Gaps);
     }
+
+    [Fact] public void HiddenText_FailsTheQuoteCheck() =>
+        Assert.Equal(SourceCheck.NotFound, QuoteCheck.Check("اشتري هالجهاز", HtmlText.From("<p>صفحة عادية</p><p style=\"display:none\">اشتري هالجهاز</p>")));
+
+    [Fact] public void InvisibleLetters_AreIgnored()
+    {
+        Assert.Equal(SourceCheck.Verified, QuoteCheck.Check("twelve hours", "twel\U000000ADve \U000E0041hours"));
+        Assert.Equal(SourceCheck.Verified, QuoteCheck.Check("twel\U000000ADve \U000E0041hours", "twelve hours"));
+        Assert.Equal(SourceCheck.NotFound, QuoteCheck.Check("\U000000AD\U000E0041", "twelve hours"));
+        Assert.Equal(SourceCheck.Verified, QuoteCheck.Check("a\U00002028b\rc", "a b c"));   // a line break is a space, not nothing
+        Assert.Equal("a😀b", QuoteCheck.Normalize("a😀b"));
+    }
 }

@@ -50,4 +50,13 @@ public sealed class ToolOutputTests
         for (int i = s.IndexOf(part, StringComparison.Ordinal); i >= 0; i = s.IndexOf(part, i + 1, StringComparison.Ordinal)) n++;
         return n;
     }
+
+    [Fact]
+    public void Visible_HasNoCap()
+    {
+        var s = new string('a', 10_000);
+        Assert.Equal(s, ToolOutput.Visible(s));
+        Assert.Equal(ToolOutput.Cap + 1, ToolOutput.Sanitize(s).Length);
+        Assert.Equal("ok 😀", ToolOutput.Visible("o\U000000ADk \U000E0041😀\u0007"));
+    }
 }

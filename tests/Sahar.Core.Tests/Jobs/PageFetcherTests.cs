@@ -32,6 +32,15 @@ public class PageFetcherTests
         Assert.Equal("hello world", await f.TextAsync("https://a.test/x", default));
     }
 
+    /// <summary>0.32: a 202 («come back later», a bot wall) or a part of a page is not the page.</summary>
+    [Theory] [InlineData(202)] [InlineData(203)] [InlineData(206)] [InlineData(404)]
+    public async Task Only200_IsAPage(int code)
+    {
+        var f = new PageFetcher(new FakeHandler(_ => new((HttpStatusCode)code) { Content = new StringContent("<p>x</p>", Encoding.UTF8, "text/html") }), PublicDns);
+        Assert.Null(await f.TextAsync("https://a.test/x", default));
+        Assert.Null(await f.HtmlAsync("https://a.test/x", default));
+    }
+
     [Fact]
     public async Task Redirect_ToPrivate_Refused()
     {
