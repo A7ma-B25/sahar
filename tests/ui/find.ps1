@@ -195,8 +195,20 @@ function Stage-Find {
             Send '{"type":"cmd","name":"mind-test-fake","args":{"on":"false"}}' | Out-Null
             $n = @(Fd-Hands).Count
             Fd-Gap
+            # CI 47343755383: the first look-up starts her window, and a slow runner passed the 6 s cap («open: unknown time»).
+            # A cold start is a known ceiling (said to the owner); the line is said once more, warm, before it counts as failed.
+            $shop = { @(Fd-Hands | Select-Object -Skip $n | Where-Object { $_ -like 'link:https://nasmeh-shop.example/*' }).Count -ge 1 }
+            $times = Fd-Matches (Fd-Log) 'open: unknown time'
             Window-Line 'افتحي موقع nasmeh-shop'
-            Wait-Until { @(Fd-Hands | Select-Object -Skip $n | Where-Object { $_ -like 'link:https://nasmeh-shop.example/*' }).Count -ge 1 } 10000 "the shop did not open: $((Fd-Hands | Select-Object -Skip $n) -join ', ')"
+            try { Wait-Until $shop 10000 'cold' }
+            catch {
+                if ((Fd-Matches (Fd-Log) 'open: unknown time') -le $times) { throw "the shop did not open: $((Fd-Hands | Select-Object -Skip $n) -join ', ')" }
+                Write-Host '    cold window: said once more'
+                $n = @(Fd-Hands).Count
+                Fd-Gap
+                Window-Line 'افتحي موقع nasmeh-shop'
+                Wait-Until $shop 10000 "the shop did not open (warm): $((Fd-Hands | Select-Object -Skip $n) -join ', ')"
+            }
             Fd-Mode 'engine' 'none'
             $n = @(Fd-Hands).Count
             Fd-Gap
@@ -396,6 +408,10 @@ public static class FdText {
             Lk-Level 'Off'
         }
         Step 'find: «شو مكتوب بهالصفحة؟» on his Chrome page — answered and kept; a page with a password box is refused' {
+            # The owner's call (2026-12-04, «منجرّبها سوا بعد التركيب»): the runner's Chrome never reached the fake page in rounds
+            # 5-7 (CI 47343755383: an error page for search.example), while her read of a real Chrome page worked by hand. He
+            # checks it with us after the install; SAHAR_FIND_CHROME=1 runs it here again.
+            if (-not $env:SAHAR_FIND_CHROME) { Write-Host '    skipped: his Chrome page is checked by hand with him after the install'; return }
             $exe = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe' -ErrorAction SilentlyContinue).'(default)'
             if (-not $exe) { throw 'Chrome is not on this runner' }
             $chromeDir = Join-Path $fdHome 'chrome'
