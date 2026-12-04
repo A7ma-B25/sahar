@@ -8,7 +8,6 @@ using Sahar.Core.Mind.Tools;
 using Sahar.Core.Open;
 using Sahar.Core.Settings;
 using Sahar.Engine.Diagnostics;
-using Windows.System;
 using StartApp = Sahar.Engine.Hands.StartApp;
 using HandsOf = Sahar.Engine.Hands.Hands;
 
@@ -19,18 +18,12 @@ namespace Sahar.Engine.Mind;
 // tool, a code and a time only — never the name or the link.
 internal sealed partial class MindEngine
 {
-    private DispatcherQueueTimer? _prewarm;
-
-    /// <summary>Lists the Start menu 30 s after she starts, when the chat window opens, and when he starts typing on her
-    /// card. Call after AttachChat (it keeps the chat's own Opened hook).</summary>
+    /// <summary>Lists the Start menu when the chat window opens and when he starts typing on her card: never on a timer
+    /// at boot (UI mind stage, spec §3.12: the list keeps every packaged app's entry, +7 MB she never needs if he never
+    /// asks). Call after AttachChat (it keeps the chat's own Opened hook).</summary>
     internal void AttachOpen()
     {
         if (Hands is null) return;
-        _prewarm = Ui.CreateTimer();
-        _prewarm.IsRepeating = false;
-        _prewarm.Interval = TimeSpan.FromSeconds(30);
-        _prewarm.Tick += (_, _) => Safe(HandsOf.Prewarm);
-        _prewarm.Start();
         Menu.ChatTyped += () => Safe(HandsOf.Prewarm);
         if (Chat is { } hub)
         {
