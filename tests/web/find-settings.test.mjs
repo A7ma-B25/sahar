@@ -26,12 +26,17 @@ test('find strings: every key has its twin', () => {
   assert.deepEqual(keys('ar'), keys('en'));
 });
 
-test('net use: her web search is named only when the web is allowed', () => {
-  assert.deepEqual(onlineParts({}), ['find']);
-  assert.deepEqual(onlineParts({ mindLocalOnly: true }), []);
-  assert.deepEqual(onlineParts({ mindLocalOnly: true, mindWebUnderLocalOnly: true }), ['web', 'find']);
-  assert.match(netLine({}, tx, 'privacySubLocal', 'privacySubNet'), /بحثها بالنت/);
-  assert.equal(netLine({ mindLocalOnly: true }, tx, 'brainOnLocal', 'brainOnNet'), 'عم فكّر من جوّا جهازك، بلا نت');
+test('net use: her web search is named only when her brain is on and the web is allowed', () => {
+  const on = { mindEnabled: true };
+  assert.deepEqual(onlineParts(on), ['find']);
+  assert.deepEqual(onlineParts({ ...on, mindLocalOnly: true }), []);
+  assert.deepEqual(onlineParts({ ...on, mindLocalOnly: true, mindWebUnderLocalOnly: true }), ['web', 'find']);
+  assert.match(netLine(on, tx, 'privacySubLocal', 'privacySubNet'), /بحثها بالنت/);
+  assert.equal(netLine({ ...on, mindLocalOnly: true }, tx, 'brainOnLocal', 'brainOnNet'), 'عم فكّر من جوّا جهازك، بلا نت');
+  // her brain off: a find is refused (FindGateRules.Start → no-brain), so nothing of it goes online (UI settings stage, bug 21)
+  assert.deepEqual(onlineParts({}), []);
+  assert.deepEqual(onlineParts({ mindEnabled: false, mindLocalOnly: true, mindWebUnderLocalOnly: true }), ['web']);
+  assert.equal(netLine({ mindEnabled: false }, tx, 'privacySubLocal', 'privacySubNet'), 'كل شي بيضل على جهازك.');
 });
 
 test('online page: the note shows only when «محلي فقط» is off', () => {
