@@ -16,7 +16,9 @@ public static class FindCode
 {
     public const string Ok = "ok", None = "none", Nothing = "nothing", Blocked = "blocked", Offline = "offline",
         Busy = "busy", LocalOnly = "local-only", NoWindow = "no-window", NoChrome = "no-chrome", Refused = "refused",
-        NoBrain = "no-brain", Time = "time", Stopped = "stopped";
+        NoBrain = "no-brain", Time = "time", Stopped = "stopped",
+        // 0.32.1 review: a page his Chrome may not show me (password, bank, incognito), and a gate that is not in use.
+        Private = "private", NoGate = "no-gate";
 }
 
 public static class FindLimits
