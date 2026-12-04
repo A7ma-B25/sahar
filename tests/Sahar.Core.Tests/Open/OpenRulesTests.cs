@@ -46,4 +46,16 @@ public class OpenRulesTests
         Assert.Equal("ما زبط الفتح. جرّب مرة تانية.", OpenWords.Failed);
         Assert.Equal("ما لقيت متصفح على جهازك.", OpenWords.NoBrowser);
     }
+
+    /// <summary>UI mind stage (spec §3.12): the Start menu list (every packaged app's entry, kept) is made only when he
+    /// opens the chat or types, never on a timer at boot, where it landed between the engine's two readings (+7.4 MB).
+    /// A source check, like the hands' no-delete one.</summary>
+    [Fact]
+    public void StartMenuList_IsMadeOnlyWhenHeIsAboutToAsk()
+    {
+        var src = File.ReadAllText(Path.Combine(Tests.Mind.Hands.HandsTests.Repo(), "src", "Sahar.Engine", "Mind", "MindEngine.Open.cs"));
+        Assert.DoesNotContain("CreateTimer", src);
+        Assert.Contains("Menu.ChatTyped += () => Safe(HandsOf.Prewarm)", src);
+        Assert.Contains("Safe(HandsOf.Prewarm); };", src);   // the chat window opened
+    }
 }
