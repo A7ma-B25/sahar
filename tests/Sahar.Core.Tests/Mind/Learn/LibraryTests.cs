@@ -1,4 +1,5 @@
 using Sahar.Core.Mind.Learn;
+using Sahar.Core.Mind.Learn.Readers;
 using Sahar.Core.Mind.Memory;
 
 namespace Sahar.Core.Tests.Mind.Learn;
@@ -296,5 +297,82 @@ public sealed class LibraryTests : IDisposable
         Assert.True(Lib().Update(s.Id, x => x with { Summary = "سطر", State = SourceState.Ready }));
         var b = Lib().Find(s.Id)!;
         Assert.Equal(("سطر", SourceState.Ready, s.Label), (b.Summary, b.State, b.Label));
+    }
+
+    // ---- 0.32.0: a file that kills her Mind is tried twice (the count is on disk before the file is opened) ----
+
+    [Fact]
+    public void BeginRead_TwoCrashes_ThenRefused()
+    {
+        var s = Source.New(SourceKind.Pdf, "x", @"C:\x.pdf", his: true, Now);
+        Assert.True(Lib().Add(s));
+        Assert.Equal(ReadStart.Go, Lib().BeginRead(s.Id));        // then a crash: no EndRead
+        Assert.Equal((1, SourceState.Studying), (Lib().Find(s.Id)!.Tries, Lib().Find(s.Id)!.State));   // on disk before the read
+        Assert.Equal(ReadStart.Go, Lib().BeginRead(s.Id));
+        Assert.Equal(ReadStart.TooMany, Lib().BeginRead(s.Id));
+        Assert.Equal(Library.MaxTries, Lib().Find(s.Id)!.Tries);
+        Assert.Equal(ReadStart.Busy, Lib().BeginRead("0123456789ab"));   // not there
+    }
+
+    [Theory]
+    [InlineData("end")]
+    [InlineData("progress")]
+    [InlineData("pieces")]
+    [InlineData("retry")]
+    public void EndRead_Progress_AndRetry_StartOver(string how)
+    {
+        var s = Source.New(SourceKind.Pdf, "x", @"C:\x.pdf", his: true, Now);
+        Assert.True(Lib().Add(s));
+        Lib().BeginRead(s.Id);
+        Lib().BeginRead(s.Id);
+        Assert.Equal(2, Lib().Find(s.Id)!.Tries);
+        Assert.True(how switch
+        {
+            "end" => Lib().EndRead(s.Id),
+            "progress" => Lib().SetReadSoFar(s.Id, new ReadParts(4, ["أول"])),
+            "pieces" => Lib().SetPieces(s.Id, [new Piece("أول", null)]),
+            _ => Lib().Update(s.Id, x => x with { State = SourceState.Failed }) && Lib().Retry(s.Id) == Library.Given,
+        });
+        Assert.Equal(0, Lib().Find(s.Id)!.Tries);
+    }
+
+    /// <summary>Her eyes' crash counts too: the scan is still known as a scan, so the next start does not read its text again and
+    /// call that a good end.</summary>
+    [Fact]
+    public void BeginRead_AScanStaysAScan()
+    {
+        var s = Source.New(SourceKind.Pdf, "x", @"C:\x.pdf", his: true, Now) with { Problem = ReadCode.Scanned };
+        Assert.True(Lib().Add(s));
+        Assert.Equal(ReadStart.Go, Lib().BeginRead(s.Id));
+        Assert.Equal(ReadCode.Scanned, Lib().Find(s.Id)!.Problem);
+        Lib().Update(s.Id, x => x with { Problem = ReadCode.NoEyes });
+        Assert.Equal(ReadStart.Go, Lib().BeginRead(s.Id));
+        Assert.Null(Lib().Find(s.Id)!.Problem);
+    }
+
+    private sealed class Refusing(ISecretBox inner) : ISecretBox
+    {
+        public byte[]? Read(string name) => inner.Read(name);
+        public void Write(string name, ReadOnlySpan<byte> data) => throw new IOException("held");
+        public void Delete(string name) => inner.Delete(name);
+        public IReadOnlyList<string> Names() => inner.Names();
+    }
+
+    [Fact]
+    public void BeginRead_BoxRefuses_DoesNotCount()
+    {
+        var s = Source.New(SourceKind.Pdf, "x", @"C:\x.pdf", his: true, Now);
+        Assert.True(Lib().Add(s));
+        Assert.Equal(ReadStart.Busy, new Library(Hers, new Refusing(His)).BeginRead(s.Id));
+        Assert.Equal((0, SourceState.Queued), (Lib().Find(s.Id)!.Tries, Lib().Find(s.Id)!.State));
+    }
+
+    [Fact]
+    public void OldSource_WithoutTries_ReadsZero()
+    {
+        Hers.Write("lib-0123456789ab", System.Text.Encoding.UTF8.GetBytes("""{"id":"0123456789ab","kind":"pdf","label":"x","his":false,"chunks":0,"done":0,"summary":null,"ref":"x","state":"queued"}"""));
+        Assert.Equal(0, Lib().Find("0123456789ab")!.Tries);
+        Assert.Equal(ReadStart.Go, Lib().BeginRead("0123456789ab"));
+        Assert.Equal(1, Lib().Find("0123456789ab")!.Tries);
     }
 }

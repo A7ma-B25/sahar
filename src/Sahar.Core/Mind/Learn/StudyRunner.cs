@@ -32,16 +32,24 @@ public sealed class StudyRunner(
 
         if (s.Chunks == 0)
         {
-            lib.Update(id, x => x with { State = SourceState.Studying, Problem = null });
-            progress(s, Reading);
-            var got = await read(s, ct);
-            if (got.Code != ReadCode.Ok) return Failed(id, got.Code);
-            var pieces = Chunker.Split(got.Pieces);
-            if (pieces.Count == 0) return Failed(id, ReadCode.Empty);
-            if (!lib.SetPieces(id, pieces)) return NotKept(id);
-            // A link is called by its page's title, so he knows it; a file keeps the name he gave.
-            if (got.Title is { Length: > 0 } title && s.Kind is SourceKind.Web or SourceKind.YouTube)
-                lib.Update(id, x => x with { Label = LifeParse.Cut(title, 120) });
+            switch (lib.BeginRead(id))
+            {
+                case ReadStart.TooMany: return Failed(id, ReadCode.Unreadable);   // it took her Mind down twice
+                case ReadStart.Busy: return NotKept(id);
+            }
+            try
+            {
+                progress(s, Reading);
+                var got = await read(s, ct);
+                if (got.Code != ReadCode.Ok) return Failed(id, got.Code);
+                var pieces = Chunker.Split(got.Pieces);
+                if (pieces.Count == 0) return Failed(id, ReadCode.Empty);
+                if (!lib.SetPieces(id, pieces)) return NotKept(id);
+                // A link is called by its page's title, so he knows it; a file keeps the name he gave.
+                if (got.Title is { Length: > 0 } title && s.Kind is SourceKind.Web or SourceKind.YouTube)
+                    lib.Update(id, x => x with { Label = LifeParse.Cut(title, 120) });
+            }
+            finally { lib.EndRead(id); }
         }
         lib.Update(id, x => x with { State = SourceState.Studying, Problem = null });
         if (lib.Find(id) is not { } started) return Gone();

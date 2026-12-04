@@ -31,7 +31,7 @@ internal sealed class StudyHost : IDisposable
     private readonly EmbedHost _embed;
     private readonly Voice.WhisperHost _ear = new();   // her study's own: «سحر» never waits behind a recording
     private readonly object _gate = new();
-    private Task _reading = Task.CompletedTask, _fetching = Task.CompletedTask;
+    private Task _reading = Task.CompletedTask, _studying = Task.CompletedTask, _fetching = Task.CompletedTask;
     private (string Id, CancellationTokenSource Cts)? _read;
     private readonly HashSet<string> _started = new(StringComparer.Ordinal);   // «عم أدرس» said once
 
@@ -137,7 +137,9 @@ internal sealed class StudyHost : IDisposable
         foreach (var s in open.Where(s => s.Chunks == 0 && !ByEyes(s)).Take(1)) Read(s);
         if (open.FirstOrDefault(s => s.Chunks > 0 || ByEyes(s)) is not { } now) return Done(false, "reading");
         if (First(now.Id)) Say("started", LearnText.Started(now.Label));
-        var o = await Runner((s, c) => s.Kind == SourceKind.Pdf ? _reader.ScanAsync(s.Ref, Pages(s, inStudy: true), c) : _reader.ReadAsync(s, Pages(s, inStudy: true), c), warm).RunAsync(now.Id, ct);
+        var study = Runner((s, c) => s.Kind == SourceKind.Pdf ? _reader.ScanAsync(s.Ref, Pages(s, inStudy: true), c) : _reader.ReadAsync(s, Pages(s, inStudy: true), c), warm).RunAsync(now.Id, ct);
+        _studying = study;
+        var o = await study;
         End(now.Id, o.Code, o.Quiz);
         // only her brain's own failure, or a disk that keeps nothing, rests the queue: one bad file never holds the next back
         return Done(o.Code is not (LifeRunner.BadOutput or StudyRunner.Busy), o.Code == StudyRunner.Busy ? "not-kept" : o.Code == LifeRunner.BadOutput ? o.Code : null);
@@ -206,18 +208,24 @@ internal sealed class StudyHost : IDisposable
                 string? error = null;
                 try
                 {
-                    bool kept = Library.Update(s.Id, x => x with { State = SourceState.Studying, Problem = null });
-                    var r = await _reader.ReadAsync(s, Pages(s, inStudy: false), cts.Token);
-                    MindLog.Write($"learn: read {s.Kind} {r.Code} pieces={r.Pieces.Count}");
-                    if (r.Code == ReadCode.Scanned) kept &= Library.Update(s.Id, x => x with { Problem = ReadCode.Scanned });   // her eyes read it in the study
-                    else if (r.Code != ReadCode.Ok || Chunker.Split(r.Pieces) is not { Count: > 0 } pieces)
-                    {
-                        var code = r.Code == ReadCode.Ok ? ReadCode.Empty : r.Code;
-                        kept &= Library.Update(s.Id, x => x with { State = SourceState.Failed, Problem = code });
-                        if (kept) End(s.Id, code, null);
-                    }
-                    else if ((kept &= Library.SetPieces(s.Id, pieces)) && r.Title is { Length: > 0 } title && s.Kind is SourceKind.Web or SourceKind.YouTube)
-                        Library.Update(s.Id, x => x with { Label = LifeParse.Cut(Skill.Line(title), 120) });
+                    var start = Library.BeginRead(s.Id);   // 0.32.0: its try is on disk before the file is opened
+                    bool kept = start != ReadStart.Busy;
+                    if (kept)
+                        try
+                        {
+                            var r = start == ReadStart.Go ? await _reader.ReadAsync(s, Pages(s, inStudy: false), cts.Token) : ReadResult.Bad(ReadCode.Unreadable);
+                            MindLog.Write($"learn: read {s.Kind} {r.Code} pieces={r.Pieces.Count}{(start == ReadStart.TooMany ? " (too many tries)" : "")}");
+                            if (r.Code == ReadCode.Scanned) kept &= Library.Update(s.Id, x => x with { Problem = ReadCode.Scanned });   // her eyes read it in the study
+                            else if (r.Code != ReadCode.Ok || Chunker.Split(r.Pieces) is not { Count: > 0 } pieces)
+                            {
+                                var code = r.Code == ReadCode.Ok ? ReadCode.Empty : r.Code;
+                                kept &= Library.Update(s.Id, x => x with { State = SourceState.Failed, Problem = code });
+                                if (kept) End(s.Id, code, null);
+                            }
+                            else if ((kept &= Library.SetPieces(s.Id, pieces)) && r.Title is { Length: > 0 } title && s.Kind is SourceKind.Web or SourceKind.YouTube)
+                                Library.Update(s.Id, x => x with { Label = LifeParse.Cut(Skill.Line(title), 120) });
+                        }
+                        finally { if (start == ReadStart.Go) Library.EndRead(s.Id); }
                     if (!kept && Library.Find(s.Id) is not null) error = StudyRunner.Busy;   // a full disk: not every minute
                 }
                 catch (OperationCanceledException) { }
@@ -247,6 +255,8 @@ internal sealed class StudyHost : IDisposable
     public void Dispose()
     {
         _quit.Cancel();
+        // 0.32.0: a clean quit lets a reading end (its try is taken back); one that hangs is left, and counts.
+        Task.WaitAny(Task.WhenAll(_reading, _studying), Task.Delay(TimeSpan.FromSeconds(2)));
         _ear.Stop();
         _embed.Dispose();
     }

@@ -210,6 +210,48 @@ public sealed partial class StudyTests : IDisposable
     }
 
     [Fact]
+    public async Task TwoCrashes_FailsUnreadable_NeverReadsAgain()
+    {
+        var lib = Lib();
+        var s = Queue(lib, SourceKind.Picture, his: true);
+        lib.Update(s.Id, x => x with { State = SourceState.Studying, Tries = Library.MaxTries });
+        var brain = new Brain(Good);
+        Assert.Equal(ReadCode.Unreadable, (await Runner(brain, new Vec()).RunAsync(s.Id, default)).Code);
+        Assert.Equal((SourceState.Failed, ReadCode.Unreadable), (Lib().Find(s.Id)!.State, Lib().Find(s.Id)!.Problem));
+        Assert.Equal(0, _reads);
+        Assert.Empty(brain.Asked);
+        Assert.Equal(Library.Given, Lib().Retry(s.Id));   // he asks again: two tries more
+        Assert.Equal("ok", (await Runner(new Brain(Good), new Vec()).RunAsync(s.Id, default)).Code);
+    }
+
+    [Fact]
+    public async Task Cancelled_DoesNotCount()
+    {
+        var lib = Lib();
+        var s = Queue(lib, SourceKind.Picture, his: true);
+        for (int i = 0; i < 3; i++)
+        {
+            int during = -1;
+            var runner = new StudyRunner(new Brain(Good), new Vec(), Lib(), Skills(),
+                (_, _) => { during = Lib().Find(s.Id)!.Tries; throw new OperationCanceledException(); },
+                () => new LifeContext(20, true, English: false, new MindAddress(Gender.Male, "Sami")), new Random(5), (_, _) => { }, _log.Add);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runner.RunAsync(s.Id, default));
+            Assert.Equal((1, 0), (during, Lib().Find(s.Id)!.Tries));   // counted while the file is open, not after
+        }
+        Assert.NotEqual(SourceState.Failed, Lib().Find(s.Id)!.State);
+    }
+
+    [Fact]
+    public async Task BoxBusy_TheFileIsNotOpened()
+    {
+        var dir = Path.Combine(_dir, "learn");
+        var s = Queue(Lib());
+        var lib = new Library(new FullBox(new SecretBox(dir, new TestKeyWrap()), s.Id), new SecretBox(Path.Combine(dir, "his"), new TestKeyWrap()));
+        Assert.Equal(StudyRunner.Busy, (await Runner(new Brain(Good), new Vec(), lib: lib).RunAsync(s.Id, default)).Code);
+        Assert.Equal(0, _reads);
+    }
+
+    [Fact]
     public async Task Study_SmallSource_QuizStillFive()
     {
         var lib = Lib();
