@@ -53,6 +53,27 @@ public class FindWordsTests
     }
 
     [Fact]
+    public void History_KeepsWhatSheSaid()
+    {
+        // review I4b: a block, no results, no net or the cap is never saved as «دوّرتلك… وعطيتك جواب مع روابط»
+        foreach (var code in new[] { FindCode.Blocked, FindCode.None, FindCode.Offline, FindCode.Time, FindCode.NoGate })
+            Assert.Equal(FindWords.For(code), FindWords.History(new FindAnswer(code, [], []), answered: false, chrome: false));
+        var ok = new FindAnswer(FindCode.Ok, [new FindItem(1, "q", "t")], []);
+        Assert.Equal(FindWords.HistoryKept, FindWords.History(ok, answered: true, chrome: false));
+        Assert.Equal(FindWords.ChromeKept, FindWords.History(ok, answered: true, chrome: true));
+    }
+
+    [Fact]
+    public void NoGate_HasItsOwnTrueLine()
+    {
+        // review I4b: her safe window could not be checked, so she did not search: the search engine did nothing
+        var line = FindWords.For(FindCode.NoGate, Gender.Male);
+        Assert.NotEqual(FindWords.ChromeEmpty, line);
+        Assert.DoesNotContain("محرك", line);
+        Assert.Contains("ما دوّرت", line);
+    }
+
+    [Fact]
     public void ToAWoman_OnlyTheWordsToHerChange()
     {
         // «افتح» in these lines is hers («ما زبط افتح…», the setting's own name): it never turns into «افتحي»

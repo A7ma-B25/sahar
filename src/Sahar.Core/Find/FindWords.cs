@@ -30,6 +30,7 @@ public static class FindWords
     public const string ChromeEmpty = "ما قدرت اقرا هالصفحة.";
     public const string ChromePrivate = "هالصفحة فيها دفع أو كلمة سر، ما بقراها 🙈";
     public const string ChromeBlocked = "هالشباك بلستة المنع تبع «عيوني»، ما بقراه.";
+    public const string NoGate = "ما قدرت اتأكّد إنّو شبّاك البحث تبعي آمن، فما دوّرت.";
 
     /// <summary>The saved line under a Chrome answer (spec §12 #5: the answer is kept in the chat, encrypted, and never learned
     /// from or sent online).</summary>
@@ -37,6 +38,9 @@ public static class FindWords
 
     /// <summary>Kept in the Mind history for an answer from the web.</summary>
     public const string HistoryKept = "دوّرتلك بالنت وعطيتك جواب مع روابط.";
+
+    /// <summary>The fixed line her Mind history keeps for a find: what she said, never the page's words.</summary>
+    public static string History(FindAnswer a, bool answered, bool chrome) => answered ? (chrome ? ChromeKept : HistoryKept) : For(a.Code);
 
     public static string Reading(int n) => $"عم اقرا {n.ToString(CultureInfo.InvariantCulture)} صفحات…";
 
@@ -62,5 +66,6 @@ public static class FindWords
         FindCode.NoBrain => NoBrain,
         FindCode.Time => LateNothing,
         FindCode.Stopped => Stopped,
+        FindCode.NoGate => NoGate,
         _ => ChromeEmpty,
     };}
