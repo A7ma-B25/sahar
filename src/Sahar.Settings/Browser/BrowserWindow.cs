@@ -29,8 +29,9 @@ internal sealed class BrowserWindow
     private CoreWebView2Environment? _env;
     private CoreWebView2Controller? _bar, _page;
     private float _scale = 1f;
-    /// <summary>The host her search sent the page view to (<see cref="Go"/>); the only site it may go to (<see cref="BrowserArgs.MayGo"/>).</summary>
-    private string? _chosen;
+    /// <summary>The host her search sent the page view to (<see cref="Go"/>), the only site it may go to
+    /// (<see cref="BrowserArgs.MayGo"/>), and the hosts its page asked for as parts: all the gate may dial.</summary>
+    private readonly BrowserSites _sites = new();
 
     public nint Hwnd { get; }
     public CoreWebView2 Page => _page!.CoreWebView2;
@@ -43,6 +44,7 @@ internal sealed class BrowserWindow
     {
         _ui = ui;
         _gate = gate;
+        gate.Sites = _sites.MayDial;   // before any page: the gate dials nothing this window did not choose
         _proc = Proc;
         nint instance = SN.GetModuleHandleW(null);
         fixed (char* cls = ClassName)
@@ -124,7 +126,7 @@ internal sealed class BrowserWindow
     /// <summary>The page view goes to <paramref name="url"/>, and from now on only to that site.</summary>
     public void Go(string url)
     {
-        _chosen = Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.IdnHost : null;
+        _sites.Choose(Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.IdnHost : null);
         Page.Navigate(url);
     }
 
@@ -208,15 +210,20 @@ internal sealed class BrowserWindow
         view.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
         view.WebResourceRequested += (_, e) =>
         {
-            if (e.Request.Method is "GET" or "HEAD" or "OPTIONS" && e.Request.Uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return;
-            Count("request");
+            if (e.Request.Method is "GET" or "HEAD" or "OPTIONS" && e.Request.Uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                // A page only of the chosen site; a part's host is noted for the gate (BrowserSites).
+                if (_sites.Asked(e.Request.Uri, e.ResourceContext == CoreWebView2WebResourceContext.Document)) return;
+                Count("navigation");
+            }
+            else Count("request");
             e.Response = _env!.CreateWebResourceResponse(null, 403, "Forbidden", "");
         };
         view.NavigationStarting += (_, e) =>
         {
             // Only where her search sent it: a page's link, script, form or a cross-site «download» (Chromium makes it a plain
             // navigation) to another site is cut before any request leaves (UI find CI 47291722115).
-            if (BrowserArgs.MayGo(e.Uri, _chosen)) return;
+            if (BrowserArgs.MayGo(e.Uri, _sites.Chosen)) return;
             Count("navigation");
             e.Cancel = true;
         };

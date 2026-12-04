@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Sahar.Core.Jobs;
 
 namespace Sahar.Core.Find;
@@ -51,4 +52,41 @@ public static class BrowserArgs
         // One flag: Chromium keeps only the last of several.
         "--disable-features=msSmartScreenProtection,AutofillServerCommunication,OptimizationHints,MediaRouter,DialMediaRouteProvider,Prerender2,"
             + "IsolateSandboxedIframes,Reporting,NetworkErrorLogging,WebTransport,DnsOverHttps,AsyncDns,BackgroundFetch,FetchLaterAPI,SharedArrayBuffer");
+}
+
+/// <summary>
+/// UI find (CI 47302576213): the names her window's gate may dial for the page in view: the site her search chose
+/// (<see cref="BrowserArgs.MayGo"/>) and the hosts that page asked for as parts (an image, a script), as the window saw them.
+/// A page of another site is never noted, so a link, a new window, a download or an icon the browser fetches by itself
+/// finds the gate shut, whatever road it takes. Read by the gate's threads, written by the window's.
+/// </summary>
+public sealed class BrowserSites
+{
+    private volatile string? _chosen;
+    private readonly ConcurrentDictionary<string, byte> _parts = new();
+
+    public string? Chosen => _chosen;
+
+    /// <summary>A new page: this site only ("" or null: nowhere), and the old page's parts are forgotten.</summary>
+    public void Choose(string? host)
+    {
+        _chosen = null;
+        _parts.Clear();
+        _chosen = host;
+    }
+
+    /// <summary>A request the page made (the window's resource filter). A page (<paramref name="document"/>) only of the
+    /// chosen site: false = cut it. A part is let through as today, and its host noted while a site is chosen.</summary>
+    public bool Asked(string uri, bool document)
+    {
+        if (document) return BrowserArgs.MayGo(uri, _chosen);
+        if (!string.IsNullOrEmpty(_chosen) && Uri.TryCreate(uri, UriKind.Absolute, out var u)) _parts.TryAdd(u.IdnHost.TrimEnd('.').ToLowerInvariant(), 0);
+        return true;
+    }
+
+    public bool MayDial(string host)
+    {
+        host = host.TrimEnd('.').ToLowerInvariant();
+        return BrowserArgs.MayGo("https://" + host + "/", _chosen) || (!string.IsNullOrEmpty(_chosen) && _parts.ContainsKey(host));
+    }
 }

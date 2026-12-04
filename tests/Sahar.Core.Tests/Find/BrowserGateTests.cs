@@ -404,4 +404,25 @@ public sealed class BrowserGateTests
         Assert.Equal(1, g.Counts["auth"]);
         Assert.DoesNotContain(g.Counts.Keys, k => k.Contains("secret", StringComparison.Ordinal));
     }
+
+    /// <summary>UI find (CI 47302576213): her window's rule of the moment (<see cref="BrowserSites"/>) is asked before any
+    /// lookup: a name her job did not choose is refused, whatever asked for it.</summary>
+    [Fact]
+    public async Task SiteRule_RefusesANameTheJobDidNotChoose_BeforeAnyLookup()
+    {
+        var (near, far, l) = Pair();
+        using var _ = l;
+        using var g = Gate(upstream: near);
+        g.Sites = h => h == "chosen.example";
+        var (status, _, c) = await Ask(g, Connect(g, "evil-link.example:443"));
+        c.Dispose();
+        Assert.Equal(403, status);
+        Assert.Equal(0, _lookups);
+        Assert.Empty(_dialed);
+        Assert.Equal(1, g.Counts["site"]);
+        var chosen = await Ask(g, Connect(g, "Chosen.example:443"));
+        chosen.Client.Dispose();
+        Assert.Equal(200, chosen.Status);
+        (await far).Dispose();
+    }
 }

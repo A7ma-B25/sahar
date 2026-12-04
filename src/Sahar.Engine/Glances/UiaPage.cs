@@ -84,7 +84,8 @@ internal static unsafe partial class UiaPage
         var t = Task.Run(() =>
         {
             var r = ReadOn(hwnd, blocked);
-            if (r?.Page.Code == FindCode.Nothing && clock.Elapsed + Cold < limit)
+            // Cold (no page yet, or a call failed while Chrome builds its tree) or the lock busy: again while one more fits.
+            while (ChromeRules.ReadAgain(r?.Page.Code, clock.Elapsed, limit) && Native.IsWindow(hwnd) != 0)
             {
                 Thread.Sleep(Cold);
                 r = ReadOn(hwnd, blocked);

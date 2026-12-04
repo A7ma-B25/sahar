@@ -37,6 +37,12 @@ public static class ChromeRules
         _ => why,
     };
 
+    /// <summary>UI find (CI 47302576213): read his page once more? Only after a read that could not be done (null: a cold
+    /// Chrome still building its tree failed a call, or another read held the lock) or found no page yet (nothing), and only
+    /// while a second's wait and one more read (its 2 s call limit + 1 s to connect) fit in <paramref name="limit"/>.</summary>
+    public static bool ReadAgain(string? code, TimeSpan took, TimeSpan limit) =>
+        code is null or FindCode.Nothing && took + TimeSpan.FromSeconds(4) <= limit;
+
     /// <summary>The same page: the scheme and the #part do not count. Null on either side = not the same.</summary>
     public static bool Same(string? a, string? b)
     {

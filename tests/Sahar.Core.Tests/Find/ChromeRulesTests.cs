@@ -68,4 +68,21 @@ public class ChromeRulesTests
         Assert.Equal("unsure", Check(w: Facts(focused: null)));
         Assert.Equal("unsure", Check(w: Facts() with { Exe = "" }));
     }
+
+    /// <summary>UI find (CI 47302576213): his page ended «time» a few seconds into its 12. A cold Chrome failed one UI
+    /// Automation call, and only an empty read was tried again. A failed read is tried again too, while one more fits.</summary>
+    [Fact]
+    public void ReadAgain_AfterAFailedOrEmptyRead_WhileOneMoreFits()
+    {
+        var limit = TimeSpan.FromSeconds(12);
+        Assert.True(ChromeRules.ReadAgain(null, TimeSpan.FromSeconds(2), limit));                    // a call failed (cold, busy)
+        Assert.True(ChromeRules.ReadAgain(FindCode.Nothing, TimeSpan.FromSeconds(0.3), limit));      // no page yet
+        Assert.True(ChromeRules.ReadAgain(null, TimeSpan.FromSeconds(8), limit));                    // 8 + 1 + 3 = 12
+        Assert.False(ChromeRules.ReadAgain(null, TimeSpan.FromSeconds(8.5), limit));                 // no time for one more
+        Assert.False(ChromeRules.ReadAgain(FindCode.Ok, TimeSpan.Zero, limit));
+        Assert.False(ChromeRules.ReadAgain(FindCode.Private, TimeSpan.Zero, limit));                 // a refusal is never read again
+        Assert.False(ChromeRules.ReadAgain(FindCode.NoChrome, TimeSpan.Zero, limit));
+        Assert.True(ChromeRules.ReadAgain(FindCode.Nothing, TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(5)));
+        Assert.False(ChromeRules.ReadAgain(null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5)));
+    }
 }

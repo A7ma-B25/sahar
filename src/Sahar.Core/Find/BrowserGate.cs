@@ -53,8 +53,13 @@ public sealed class BrowserGate : IDisposable
     public string Password { get; } = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
     public IPEndPoint EndPoint { get; }
     public int Port => EndPoint.Port;
-    /// <summary>What it did, by code: ok, auth, http, form, port, host, dns, address, home, connect, header, slow, busy, full.</summary>
+    /// <summary>What it did, by code: ok, auth, http, form, port, host, site, dns, address, home, connect, header, slow, busy, full.</summary>
     public ConcurrentDictionary<string, int> Counts { get; } = new();
+
+    /// <summary>The names her window's job may reach now (<see cref="BrowserSites.MayDial"/>, set by the window as it starts);
+    /// any other is refused before its lookup, whatever in the browser asked for it (UI find: a hostile page's link still got
+    /// one request past the window's own rules). Null only in the gate's own tests.</summary>
+    public Func<string, bool>? Sites { get; set; }
 
     /// <param name="test">CI only (<see cref="TestHosts.FromEnvironment"/>, null in production): its names dial 127.0.0.1:443.</param>
     public BrowserGate(GateLimits limits, TestHosts? test = null) : this(limits, PageFetcher.SystemResolve, SystemDial, SystemOwn, test) { }
@@ -153,6 +158,7 @@ public sealed class BrowserGate : IDisposable
         if (colon <= 0) return (null, 400, "form");
         if (target[(colon + 1)..] != "443") return (null, 403, "port");
         if (!HostOk(target[..colon])) return (null, 403, "host");
+        if (Sites is { } may && !may(target[..colon].ToLowerInvariant())) return (null, 403, "site");
 
         using var time = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         time.CancelAfter(_limits.ConnectTime);
