@@ -13,6 +13,7 @@ public static class ArticleText
     private static readonly HashSet<string> Dropped = new(StringComparer.OrdinalIgnoreCase)
         { "script", "style", "noscript", "nav", "header", "footer", "label", "textarea", "aside", "svg", "iframe", "template", "head", "button", "select" };
     private const int SmallForm = 2000;
+    private const int NestedForms = 8;
     private static readonly HashSet<string> Raw = new(StringComparer.OrdinalIgnoreCase) { "script", "style", "noscript", "template" };
     private static readonly HashSet<string> Blocks = new(StringComparer.OrdinalIgnoreCase)
         { "p", "div", "section", "article", "main", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote", "pre", "hr", "body" };
@@ -62,7 +63,7 @@ public static class ArticleText
                 continue;
             }
             // a small form (a newsletter box) is not read; a form around the whole page is (old pages are built so)
-            if (!closing && name.Equals("form", StringComparison.OrdinalIgnoreCase) && Skip(html, i, name) is var after && after - i < SmallForm)
+            if (!closing && name.Equals("form", StringComparison.OrdinalIgnoreCase) && Skip(html, i, name, SmallForm) is var after && after - i < SmallForm)
             {
                 i = after;
                 Add(" ");
@@ -87,26 +88,28 @@ public static class ArticleText
         return (best.Count(char.IsLetter) >= Enough || best.Length * 2 > all.Length ? best : all, Title(html));
     }
 
-    /// <summary>After an element that is not read: past its own close (nested ones of the same name counted).</summary>
-    private static int Skip(string s, int from, string name)
+    /// <summary>After an element that is not read: past its own close (nested ones of the same name counted). 0.32: a close that ends
+    /// <paramref name="limit"/> or more away is the end of the page, and is not looked for (a page of open forms froze her); nor is one
+    /// behind more than <see cref="NestedForms"/> open ones (a browser does not nest forms at all).</summary>
+    private static int Skip(string s, int from, string name, int limit = int.MaxValue)
     {
-        int depth = 1, i = from;
-        while (i < s.Length)
+        int depth = 1, i = from, end = limit < s.Length - from ? from + limit : s.Length;
+        while (i < end)
         {
-            int lt = s.IndexOf('<', i);
+            int lt = s.IndexOf('<', i, end - i);
             if (lt < 0) return s.Length;
             bool closing = lt + 1 < s.Length && s[lt + 1] == '/';
             int at = lt + (closing ? 2 : 1);
             i = lt + 1;
             if (string.Compare(s, at, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) != 0) continue;
             if (at + name.Length < s.Length && char.IsAsciiLetterOrDigit(s[at + name.Length])) continue;
-            int gt = s.IndexOf('>', at);
+            int gt = at < end ? s.IndexOf('>', at, end - at) : -1;
             if (gt < 0) return s.Length;
             if (closing)
             {
                 if (--depth == 0) return gt + 1;
             }
-            else if (!Raw.Contains(name)) depth++;
+            else if (!Raw.Contains(name) && ++depth > NestedForms && end < s.Length) return s.Length;
             i = gt + 1;
         }
         return s.Length;

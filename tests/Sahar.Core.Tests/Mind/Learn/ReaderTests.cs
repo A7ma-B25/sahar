@@ -50,6 +50,28 @@ public sealed class ReaderTests
     [InlineData("", false)]
     public void YouTube_NoNet_IsNotTheVideosFault(string errors, bool offline) => Assert.Equal(offline, YtDlpText.Offline(errors));
 
+    /// <summary>0.32: 5 MB of open tags (the first two may never close) is read in one pass.</summary>
+    [Theory] [InlineData("<form>")] [InlineData("<nav>")] [InlineData("<article>")] [InlineData("<form><p>")] [InlineData("<FORM a='>'>")] [InlineData("<form")]
+    [InlineData("<form><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<")] [InlineData("<form><p></form><form>")]
+    [InlineData("<form><form x ")] [InlineData("<form></form>")] [InlineData("<form><article>")]
+    public void Html_ManyOpenForms_IsFast(string tag)
+    {
+        var html = "<body><p>نص ظاهر</p>" + string.Concat(Enumerable.Repeat(tag, Flood / tag.Length));
+        var t = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Contains("نص ظاهر", ArticleText.From(html).Text);
+        Assert.True(t.Elapsed < TimeSpan.FromSeconds(2), $"{t.Elapsed}");
+    }
+
+    private const int Flood = 5_000_000;
+
+    [Fact]
+    public void Html_AFormOnlyLittle_IsNotRead()
+    {
+        static string Form(int n) => "<body><p>قبل</p><form>" + new string('x', n) + "</form><p>بعد</p>";
+        foreach (var n in new[] { 1, 1985, 1992 }) Assert.Equal("قبل\n\nبعد", ArticleText.From(Form(n)).Text);
+        foreach (var n in new[] { 1993, 1994, 2100 }) Assert.Contains("xxx", ArticleText.From(Form(n)).Text);   // SmallForm counts the close too
+    }
+
     [Fact]
     public void Html_NoArticle_TakesTheBody()
     {
