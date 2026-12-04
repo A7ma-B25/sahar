@@ -32,7 +32,17 @@ function Fd-WaitEnd([int]$before, [int]$ms) {
     Wait-Until { (Fd-Ends) -gt $before } $ms "no find ended: $(([regex]::Matches((Fd-Log), 'find: [^\r\n]*') | Select-Object -Last 3 | ForEach-Object Value) -join '; ')"
     ([regex]::Matches((Fd-Log), 'find: ([\w-]+) kind=') | Select-Object -Last 1).Groups[1].Value
 }
-function Fd-Script([string[]]$lines) { $lines | Set-Content -Path $env:SAHAR_MIND_SCRIPT -Encoding UTF8 }
+# The scripted brain reads its file once, when her Mind starts (Sahar.Mind ScriptRuntime): a new script needs a new Mind, as
+# reach.ps1's Rc-Restart does. Her Mind is ended here (between finds) and the next line starts a fresh one; the engine must see
+# it go first, so that end never lands on the next find (CI 47291722115: the thin, «وقّفي» and Chrome steps got the old lines).
+function Fd-Script([string[]]$lines) {
+    $lines | Set-Content -Path $env:SAHAR_MIND_SCRIPT -Encoding UTF8
+    $minds = @(Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue)
+    if (-not $minds.Count) { return }
+    $gone = Fd-Matches (Fd-Log) 'mind: gone'
+    foreach ($m in $minds) { $m.Kill(); $m.WaitForExit(10000) | Out-Null }
+    Wait-Until { (Fd-Matches (Fd-Log) 'mind: gone') -gt $gone } 10000 'the engine did not see her old Mind go'
+}
 # One answer line: items of (page number, quote, her sentence); pages are numbered in the order the engine listed them.
 function Fd-Answer([object[]]$items) {
     $a = @($items | ForEach-Object { @{ p = $_[0]; q = $_[1]; t = $_[2] } })
@@ -117,7 +127,7 @@ function Stage-Find {
     $good = Fd-Answer @(, @(1, 'سعر مكيّف النسمة 12 ألف هو 389 دولار مع التركيب.', 'سعر مكيّف النسمة 12 ألف 389 دولار مع التركيب.'))
     $env:SAHAR_MIND_HOME = $fdHome
     $env:SAHAR_MIND_SCRIPT = Join-Path $fdHome 'script.txt'
-    Fd-Script (1..40 | ForEach-Object { $good })
+    (1..40 | ForEach-Object { $good }) | Set-Content -Path $env:SAHAR_MIND_SCRIPT -Encoding UTF8   # her engine is not up yet
     $env:SAHAR_TEST_RESOLVE = $names
     $env:SAHAR_TEST_ENGINE = 'https://search.example/'
     try {
@@ -260,17 +270,32 @@ function Stage-Find {
                 }
                 Fd-Mode 'pages' 'ok'
                 Fd-WaitEnd $before 70000 | Out-Null
-                # Read back by UI Automation, no keys: SendKeys refused '^a^c' on the runner (CI 47283541626).
-                Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-                $ae = [Windows.Automation.AutomationElement]
-                $box = $ae::FromHandle($front).FindFirst([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.OrCondition]::new(
-                        [Windows.Automation.PropertyCondition]::new($ae::ControlTypeProperty, [Windows.Automation.ControlType]::Document),
-                        [Windows.Automation.PropertyCondition]::new($ae::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)))
-                if (-not $box) { throw 'no text box in Notepad' }
-                $p = $null
-                $got = if ($box.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$p)) { $p.DocumentRange.GetText(-1) }
-                elseif ($box.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$p)) { $p.Current.Value } else { '' }
-                if ("$got".Trim() -ne $typed) { throw "Notepad got '$("$got".Trim())'" }
+                # Read back with no keys (SendKeys refused '^a^c' on the runner, CI 47283541626) and no UI Automation (it found no
+                # box, CI 47291722115): the text of the edit window itself, classic Notepad's «Edit» or the new one's «RichEditD2DPT».
+                if (-not ('FdText' -as [type])) {
+                    Add-Type -TypeDefinition @"
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class FdText {
+    delegate bool Each(IntPtr h, IntPtr p);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Each each, IntPtr p);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageW(IntPtr h, int msg, IntPtr w, StringBuilder l);
+    public static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassNameW(h, s, 256); return s.ToString(); }
+    public static string Read(IntPtr top) {
+        string got = null;
+        EnumChildWindows(top, (h, p) => {
+            var c = Class(h);
+            if (c != "Edit" && !c.StartsWith("RichEdit")) return true;
+            var s = new StringBuilder(4096); SendMessageW(h, 0x000D, (IntPtr)4096, s); got = s.ToString(); return false;
+        }, IntPtr.Zero);
+        return got;
+    }
+}
+"@
+                }
+                $got = [FdText]::Read($front)
+                if ($null -eq $got) { throw "no text box in Notepad (front window: $([FdText]::Class($front)))" }
+                if ($got.Trim() -ne $typed) { throw "Notepad got '$($got.Trim())'" }
             }
             finally { Stop-Process -Id $np.Id -Force -ErrorAction SilentlyContinue }
         }
@@ -327,7 +352,10 @@ function Stage-Find {
             if ((Fd-Count 'evil') -ne 0) { throw 'the stranger''s page was opened' }
         }
         Step 'find: Claude''s door — sahar_chat with «افتحي» and «دوّري» are both refused' {
-            Lk-Level 'try'
+            # «يشوف ويجرّب» only with its deadline, as he picks it (LinkLevels.Effective: without one it is «يشوف», where
+            # sahar_chat is refused at the door and never reaches her; CI 47291722115). Then wait for the door's pipe.
+            Lk-Level 'Try' ((Get-Date).ToUniversalTime().AddHours(2).ToString('o'))
+            Wait-Until { Lk-PipeThere } 10000 'the link pipe did not appear'
             Send '{"type":"cmd","name":"chat-close"}' | Out-Null   # review I4: Claude never writes over his window open on his own chat
             $n = @(Fd-Hands).Count
             $engine = Fd-Count 'engine'
@@ -337,7 +365,7 @@ function Stage-Find {
             if (@(Fd-Hands).Count -ne $n) { throw "it opened: $((Fd-Hands | Select-Object -Skip $n) -join ', ')" }
             if ((Fd-Count 'engine') -ne $engine) { throw 'a search started from the door' }
             if ((Fd-Matches (Fd-Log) 'open: refused \(link\)|find: refused kind=') -lt $refused + 2) { throw 'the log does not say both were refused' }
-            Lk-Level 'off'
+            Lk-Level 'Off'
         }
         Step 'find: «شو مكتوب بهالصفحة؟» on his Chrome page — answered and kept; a page with a password box is refused' {
             $exe = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe' -ErrorAction SilentlyContinue).'(default)'
