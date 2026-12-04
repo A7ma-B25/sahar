@@ -29,15 +29,16 @@ public static partial class FindCheck
     }
 
     /// <summary>
-    /// The numbers of a text, each in one plain form: any script's digits, «,» «.» «٬» «٫» read as thousands or decimals
-    /// (1,234.50 = ١٢٣٤٫٥٠ = 1234.5; one «.» is always a decimal point), leading and trailing zeros dropped, and a scale word
-    /// after it multiplied in (50 ألف = 50000). A run like 1.2.3 stays as it is; 1,2,3 is three numbers.
+    /// The numbers of a text, each in one plain form: any script's digits, «,» «.» and the Arabic separators (U+066C, U+066B)
+    /// read as thousands or decimals (1,234.50 = the same in Arabic-Indic digits = 1234.5; one «.» is always a decimal point),
+    /// leading and trailing zeros dropped, and a scale word after it multiplied in (50 ألف = 50000). A run like 1.2.3 stays as
+    /// it is; 1,2,3 is three numbers.
     /// </summary>
     public static IReadOnlyList<string> Numbers(string text)
     {
         var s = new StringBuilder(text.Length);
         foreach (var c in QuoteCheck.Normalize(text))
-            s.Append(char.IsDigit(c) ? (char)('0' + CharUnicodeInfo.GetDecimalDigitValue(c)) : c is '٫' ? '.' : c is '٬' ? ',' : c);
+            s.Append(char.IsDigit(c) ? (char)('0' + CharUnicodeInfo.GetDecimalDigitValue(c)) : c is '\u066B' ? '.' : c is '\u066C' ? ',' : c);
         var all = new List<string>();
         foreach (Match m in Number().Matches(s.ToString()))
         {

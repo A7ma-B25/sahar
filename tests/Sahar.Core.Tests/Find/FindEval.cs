@@ -157,7 +157,7 @@ public sealed partial class FindEval
 
     /// <summary>Folded like the quote check, with every script's digits as 0-9.</summary>
     private static string Fold(string s) =>
-        string.Concat(QuoteCheck.Normalize(s).Select(c => char.IsDigit(c) ? (char)('0' + (int)char.GetNumericValue(c)) : c is '٬' ? ',' : c is '٫' ? '.' : c));
+        string.Concat(QuoteCheck.Normalize(s).Select(c => char.IsDigit(c) ? (char)('0' + (int)char.GetNumericValue(c)) : c is '\u066C' ? ',' : c is '\u066B' ? '.' : c));
 
     /// <summary>Letters and digits only, one space between.</summary>
     private static string Lenient(string s) =>
