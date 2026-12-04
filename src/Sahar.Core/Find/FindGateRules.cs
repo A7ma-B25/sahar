@@ -32,7 +32,7 @@ public static class FindGateRules
             ("search", _) when u.Searches < searches => u with { Searches = u.Searches + 1 },
             ("render", _) when u.Renders < searches => u with { Renders = u.Renders + 1 },
             ("chrome-search", FindKind.Chrome) when u.Searches < 1 => u with { Searches = 1 },
-            ("chrome-read", FindKind.Chrome) when u.Reads < FindLimits.ChromePages => u with { Reads = u.Reads + 1 },
+            ("chrome-read", FindKind.Chrome) when u.Reads < 1 + FindLimits.ChromePages => u with { Reads = u.Reads + 1 },
             ("chrome-read", FindKind.ThisPage) when u.Reads < 1 => u with { Reads = 1 },
             _ => null,
         };

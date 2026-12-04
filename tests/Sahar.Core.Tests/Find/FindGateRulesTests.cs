@@ -54,7 +54,7 @@ public class FindGateRulesTests
     [InlineData(FindKind.Deeper, "search", 4)]
     [InlineData(FindKind.Deeper, "render", 4)]
     [InlineData(FindKind.Chrome, "chrome-search", 1)]
-    [InlineData(FindKind.Chrome, "chrome-read", 3)]
+    [InlineData(FindKind.Chrome, "chrome-read", 4)]   // the results page, then 3 pages (FindTurn.Chrome)
     [InlineData(FindKind.Chrome, "search", 0)]
     [InlineData(FindKind.ThisPage, "chrome-read", 1)]
     [InlineData(FindKind.ThisPage, "chrome-search", 0)]
