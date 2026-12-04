@@ -32,7 +32,7 @@ public sealed class JobRunnerTests : IDisposable
     private bool? _localOnly = false;   // null = the settings cannot be read
     private bool _webOk = true;
     private int _probes;
-    private Func<BrainInputs>? _brains;   // null = the runner's own facts (both keys there)
+    private Func<BrainInputs>? _brains;   // null = Facts below
     private Func<CancellationToken, Task>? _gate;   // holds every page until it lets go
     private bool _killed, _bigReady, _switchUnreadable;
     private int _missesLeft;   // the next n switch reads fail (then it reads fine again)
@@ -61,7 +61,7 @@ public sealed class JobRunnerTests : IDisposable
                 if (_gate is { } g) await g(ct);
                 return _pages.TryGetValue(url, out var p) ? p : null;
             },
-            () => _switchUnreadable || Interlocked.Decrement(ref _missesLeft) >= 0 ? throw new IOException("settings locked") : _killed, () => _bigReady, _ => { _bigLoadCalls++; return Task.FromResult(_bigLoads); },
+            () => _switchUnreadable || Interlocked.Decrement(ref _missesLeft) >= 0 ? throw new IOException("settings locked") : _killed, _ => { _bigLoadCalls++; return Task.FromResult(_bigLoads); },
             j => { lock (_changes) _changes.Add(j); _onChange?.Invoke(j); }, () => _now)
         {
             Delay = (_, ct) => Task.Delay(1, ct),
@@ -658,19 +658,13 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(1, _online.HealthCalls);
     }
 
-    /// <summary>No facts given: both keys are there, as before 0.32.</summary>
+    /// <summary>Review I4: a runner without «محلي فقط», the web rule or the facts does not compile (no permissive default to forget).</summary>
     [Theory]
-    [InlineData(false, "quota")]
-    [InlineData(true, null)]
-    public async Task NoFactsGiven_AsBefore(bool big, string? error)
-    {
-        _budget.MarkQuotaHit();
-        _local.Outputs.Add(GoodReport);
-        var plain = new JobRunner(_ledger, _budget, b => b == JobBrain.Local ? _local : _online, (_, _) => Task.FromResult<string?>(null),
-            () => false, () => big, _ => Task.FromResult(true), _ => { }, () => _now) { Delay = (_, ct) => Task.Delay(1, ct) };
-        var job = await plain.RunAsync(plain.Start("q", 10), CancellationToken.None);
-        Assert.Equal((big ? JobState.Ready : JobState.PausedQuota, error), (job.State, job.Error));
-    }
+    [InlineData(nameof(JobRunner.LocalOnly))]
+    [InlineData(nameof(JobRunner.WebOk))]
+    [InlineData(nameof(JobRunner.Brains))]
+    public void LocalOnlyWiring_IsRequired(string member) =>
+        Assert.True(typeof(JobRunner).GetProperty(member)!.IsDefined(typeof(RequiredMemberAttribute), false));
 
     [Fact]
     public async Task KeyBoxBusy_JobUnchanged()

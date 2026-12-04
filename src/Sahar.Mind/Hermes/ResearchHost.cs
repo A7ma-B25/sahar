@@ -79,7 +79,7 @@ internal sealed class ResearchHost : IDisposable
         var budget = _budget = new JobBudget(box, () => DateTimeOffset.UtcNow, () => Math.Clamp(settings().HermesDailyBudget, 5, 50));
         _gateway = new HermesGateway(() => GatewayProcess.Find(testMode), GatewayProcess.Start,
             async ct => await Client(JobBrain.Online).HealthAsync(ct) == "ok", () => DateTimeOffset.UtcNow);
-        _runner = new JobRunner(_ledger, budget, Client, _pages.TextAsync, () => KillSwitch.Killed(SettingsStore.DefaultPath), BigReady, LoadBigAsync, Changed, () => DateTimeOffset.UtcNow)
+        _runner = new JobRunner(_ledger, budget, Client, _pages.TextAsync, () => KillSwitch.Killed(SettingsStore.DefaultPath), LoadBigAsync, Changed, () => DateTimeOffset.UtcNow)
         {
             Log = MindLog.Write,
             ReleaseBigModel = ReleaseBigAsync,
