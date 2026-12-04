@@ -147,10 +147,15 @@ public static class MindTypes
         "outside-said", "reach",
         // 0.30 a page he watches: Id, Text = its link (never logged); the reply «watch»: Ok, Data = its lines' fingerprints.
         "watch",
+        // 0.32.1 «دوّري»: a find is a "turn" with Op find, Kind hers | chrome | page | deeper, Text = his question.
     };
     public static readonly IReadOnlySet<string> ToEngine = new HashSet<string>
     {
         "ready", "state", "partial", "call", "say", "propose", "progress", "bench-result", "error", "models", "draft", "online-status", "tools-status", "tool-out",
+        // 0.32.1 «دوّري»: a step of the find in her window or his Chrome — Op search | render | chrome-search | chrome-read | stop,
+        // Id = the find's turn, Call, Text = the query or the link (never logged); answered by a "tool-result" (Data = the hits).
+        // The answer card — Id, Data = FindCardView.Card (shown under her final say; a Chrome card is not learned from).
+        "browse", "find-card",
         // 0.23 voice: where her ear is (phase), what he said after «سحر» (text only, never audio), her talking (phase), the page's facts.
         "ear-state", "heard", "speaking", "voice-status",
         // 0.24 eyes: what a look understood (kind, stuck, the private note or the deep words), and the page's facts.

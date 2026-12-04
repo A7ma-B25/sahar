@@ -47,6 +47,8 @@ internal sealed class MindHost : ITurnIO
     private readonly Hermes.ResearchHost _research;   // 0.27 Jarvis: research handed to Hermes, verified here
     private readonly Learn.StudyHost _study;          // 0.28 «مهاراتي»: her library, what she studies, what he teaches her
     private readonly Sahar.Core.Mind.Learn.Teach _teach;
+    private readonly Find.FindHost _find;   // 0.32.1 «دوّري»: one find turn (E3)
+    private Tier? _tier;                    // the running brain's tier (its context size), from its last «ready»
 
     public MindHost(NamedPipeClientStream pipe, string? script, bool testMode = false)
     {
@@ -59,6 +61,7 @@ internal sealed class MindHost : ITurnIO
             Outside = OutsideAsync,   // 0.30
         };
         _online = new OnlineHost(Settings, Send);
+        _find = new Find.FindHost(Settings, this, _runtime, _online, () => _tier, () => _research.Busy || Volatile.Read(ref _busy) > 0, testMode);
         _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m) => _research.Start(q, m), () => _research.QuotaShort);   // 0.27: research.start
         _voice = new Voice.VoiceHost(() => _online.GroqKey, Send, testMode);
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
@@ -92,6 +95,7 @@ internal sealed class MindHost : ITurnIO
             if (checkedSay.Kind != SayGuard.Kept) MindLog.Write($"say: {checkedSay.Kind}");
             msg = checkedSay.Msg;
         }
+        if (msg.T == "ready" && msg.Ready is { } ready) _tier = ready.Tier;
         if (msg.T == "online-back") _research?.Resume();   // 0.27 §13: research waiting for the network starts again
         var line = MindWire.Encode(msg);
         lock (_write)
@@ -231,21 +235,20 @@ internal sealed class MindHost : ITurnIO
     private void StartTurn(MindMsg turn)
     {
         var id = turn.Id ?? Guid.NewGuid().ToString("n");
-        // 0.32.1: a find is never a plain model turn. FindHost.RunAsync (E3, after lane B6's FindTurn) runs it here.
-        if (turn.Op == "find") { MindLog.Write("turn: find refused (not built)"); Send(new MindMsg { T = "error", Id = id, Error = "no-window" }); return; }
         string source = turn.Source ?? "chat";
         // 0.21 review I2: a line of «تجربة Claude 🔗» is never a draft (a draft is his style, his samples, his name).
         if (source == "draft" && !Sahar.Core.Link.LinkTurns.MayDraft(turn.Link == true, draftAsk: true)) source = "chat";
         if (_turn is { } running)
         {
-            if (source is "chat" or "voice" or "draft" && running.Source is not ("chat" or "voice" or "draft")) running.Cts.Cancel();
+            // 0.32.1: a find comes after the engine cancelled his running turn; it does not wait for that turn to end.
+            if (source is "chat" or "voice" or "draft" && (running.Source is not ("chat" or "voice" or "draft") || turn.Op == "find")) running.Cts.Cancel();
             else { Send(new MindMsg { T = "error", Id = id, Error = "busy" }); return; }
         }
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_quit.Token);
         // A last-resort net only: the runner keeps its own 20 s budget for the model, and an Ask may wait up to 150 s for
         // his «إي»/«لا» (review X1: a 25 s net cut the confirmation after his yes).
         // 0.18: plus the model's load deadline (a cold big brain may take minutes to load inside the turn).
-        cts.CancelAfter(source == "reflect" ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(3) + EvalBudget().GetValueOrDefault() + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0));
+        cts.CancelAfter(source == "reflect" || turn is { Op: "find", Kind: "deeper" } ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(3) + EvalBudget().GetValueOrDefault() + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0));
         bool outside = turn.Outside == true;
         _turn = (id, outside ? "outside" : source, cts);   // 0.30: his line on the laptop cancels it
         _lastUse = DateTimeOffset.UtcNow;
@@ -254,6 +257,8 @@ internal sealed class MindHost : ITurnIO
             var sw = Stopwatch.StartNew();
             try
             {
+                // 0.32.1: a find is never a plain model turn (FindHost: her window, the pages, one answer, the card).
+                if (turn.Op == "find") { await _find.RunAsync(turn with { Id = id }, _hello, cts.Token); return; }
                 // 0.27: plain research and a time/prayer question need no model: no «no pictures» line («…كاميرا للصور»), no load.
                 bool direct = source is "chat" or "voice" && DirectCalls.Is(turn.Text, Sahar.Core.Mind.Reach.OutsideDoor.Only([.. _hello.Tools ?? [], .. _tools.Announced], outside));
                 // 0.30: a picture or a clip is made on the laptop, with him there.

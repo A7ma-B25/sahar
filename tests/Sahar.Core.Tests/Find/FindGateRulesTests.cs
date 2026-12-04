@@ -137,4 +137,12 @@ public class FindGateRulesTests
         Assert.Equal(ChatKind.FindStop, Kind("وقفي", stop: true));
         Assert.Equal(ChatKind.Timer, Kind("مؤقت 5 دقائق", ask));   // an old command never becomes a search
     }
+
+    [Fact]
+    public void Wire_CarriesTheFindLines()
+    {
+        // The pipe drops a type it does not know: her window's steps and the answer card must get through.
+        foreach (var t in new[] { "browse", "find-card" })
+            Assert.NotNull(Sahar.Core.Mind.Protocol.MindWire.Decode(Sahar.Core.Mind.Protocol.MindWire.Encode(new() { T = t, Id = "f1" })));
+    }
 }
