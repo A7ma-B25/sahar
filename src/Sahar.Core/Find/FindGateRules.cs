@@ -26,6 +26,15 @@ public static class FindGateRules
     /// engine and has its own slot in the Mind, so his next line neither ends it nor waits for it.</summary>
     public static bool Beside(FindKind kind) => kind == FindKind.Deeper;
 
+    /// <summary>The engine log at a find's start. A refused start is also its end, so it reads as one («find: &lt;code&gt;
+    /// kind=&lt;kind&gt;»); an ok start never does: only <see cref="EndLine"/> says how a find ended.</summary>
+    public static string StartLine(string code, string kind) => code == FindCode.Ok ? $"find: start ({kind})" : $"find: {code} kind={kind}";
+
+    /// <summary>Plan E2: the engine log when a find ends: its code (the Mind's cancel, or none, is «stopped»), what its
+    /// window was asked for and how long it took. Codes and counts only.</summary>
+    public static string EndLine(string? code, string kind, FindUse u, long ms) => FormattableString.Invariant(
+        $"find: {(code is null or "cancelled" ? FindCode.Stopped : code)} kind={kind} q={u.Searches} read={u.Renders + u.Reads} total={ms}");
+
     /// <summary>Review I6: the error for a Mind turn cut short. A find has its own time caps, so its cut is always a stop
     /// («cancelled»); only a plain turn past its 3 min net is a «timeout» (whose line follows).</summary>
     public static string CancelCode(bool find, bool quitting, TimeSpan took) =>

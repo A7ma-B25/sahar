@@ -49,13 +49,24 @@ function Fd-Bubble { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String
 # Her search window: Sahar.Settings.exe --browser (lane C). Shown = it has a visible top window.
 function Fd-Hosts { @(Get-CimInstance Win32_Process -Filter "Name='Sahar.Settings.exe'" | Where-Object { $_.CommandLine -match '--browser' }) }
 function Fd-Shown { @(Fd-Hosts | Where-Object { (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle -ne 0 }).Count -gt 0 }
+# His Chrome has a window with its page's title (a cold runner's first start with a new profile takes longer than 4 s).
+function Fd-ChromeUp {
+    Wait-Until { @(Get-Process chrome -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -match '\p{L}' }).Count -gt 0 } 30000 'his Chrome showed no page'
+    Start-Sleep -Seconds 1
+}
 function Fd-ChatOpen {
     Send '{"type":"cmd","name":"chat-open","args":{"fresh":"true"}}' | Out-Null
     Wait-Surface 'chat' | Out-Null
 }
+# Spec §12.1: 2 s between two searches (a find's start, or «افتحي موقع …»'s search). His next one waits that out, or it is «busy».
+function Fd-Gap {
+    if ($script:fdLast) { $left = 2200 - $script:fdLast.ElapsedMilliseconds; if ($left -gt 0) { Start-Sleep -Milliseconds $left } }
+    $script:fdLast = [Diagnostics.Stopwatch]::StartNew()
+}
 # A find from his typed line, run to its end: the end code.
 function Fd-Find([string]$line, [int]$ms = 70000) {
     $before = Fd-Ends
+    Fd-Gap
     Window-Line $line
     Fd-WaitEnd $before $ms
 }
@@ -64,6 +75,7 @@ function Fd-StopAt([string]$where, [scriptblock]$hold, [scriptblock]$started, [s
     Fd-ChatOpen
     & $hold
     $before = Fd-Ends
+    Fd-Gap
     Window-Line $fdQuestion
     Wait-Until $started 30000 "the find did not reach the $where"
     $her = @(Chat-Her).Count
@@ -159,12 +171,15 @@ function Stage-Find {
             Reload-Settings | Out-Null
             Send '{"type":"cmd","name":"mind-test-fake","args":{"on":"false"}}' | Out-Null
             $n = @(Fd-Hands).Count
+            Fd-Gap
             Window-Line 'افتحي موقع nasmeh-shop'
             Wait-Until { @(Fd-Hands | Select-Object -Skip $n | Where-Object { $_ -like 'link:https://nasmeh-shop.example/*' }).Count -ge 1 } 10000 "the shop did not open: $((Fd-Hands | Select-Object -Skip $n) -join ', ')"
             Fd-Mode 'engine' 'none'
             $n = @(Fd-Hands).Count
+            Fd-Gap
             Window-Line 'افتحي موقع zorblax'
-            Wait-Until { @(Fd-Hands | Select-Object -Skip $n | Where-Object { $_ -like 'link:https://search.example/*' }).Count -ge 1 } 10000 "the search page did not open: $((Fd-Hands | Select-Object -Skip $n) -join ', ')"
+            # The search page opens in HIS browser: the real one (HandsRules.SearchBase), never her window's engine.
+            Wait-Until { @(Fd-Hands | Select-Object -Skip $n | Where-Object { $_ -like 'link:https://www.google.com/search?q=zorblax*' }).Count -ge 1 } 10000 "the search page did not open: $((Fd-Hands | Select-Object -Skip $n) -join ', ')"
             Fd-Reset
         }
         Step 'find: «دوّري على …» — her line first, then the card with the right links, all within 60 s' {
@@ -233,6 +248,7 @@ function Stage-Find {
                 Start-Sleep -Milliseconds 500
                 $front = [Fg]::Get()
                 $before = Fd-Ends
+                Fd-Gap
                 Window-Line $fdQuestion   # his line through the pipe: Notepad stays in front
                 Wait-Until { Fd-Shown } 20000 'her window did not show'
                 if ([Fg]::Get() -ne $front) { throw 'her window took the front when it showed' }
@@ -244,12 +260,19 @@ function Stage-Find {
                 }
                 Fd-Mode 'pages' 'ok'
                 Fd-WaitEnd $before 70000 | Out-Null
-                Set-Clipboard -Value ' '
-                [System.Windows.Forms.SendKeys]::SendWait('^a^c')
-                Start-Sleep -Milliseconds 500
-                if ("$(Get-Clipboard -Raw)".Trim() -ne $typed) { throw "Notepad got '$("$(Get-Clipboard -Raw)".Trim())'" }
+                # Read back by UI Automation, no keys: SendKeys refused '^a^c' on the runner (CI 47283541626).
+                Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+                $ae = [Windows.Automation.AutomationElement]
+                $box = $ae::FromHandle($front).FindFirst([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.OrCondition]::new(
+                        [Windows.Automation.PropertyCondition]::new($ae::ControlTypeProperty, [Windows.Automation.ControlType]::Document),
+                        [Windows.Automation.PropertyCondition]::new($ae::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)))
+                if (-not $box) { throw 'no text box in Notepad' }
+                $p = $null
+                $got = if ($box.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$p)) { $p.DocumentRange.GetText(-1) }
+                elseif ($box.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$p)) { $p.Current.Value } else { '' }
+                if ("$got".Trim() -ne $typed) { throw "Notepad got '$("$got".Trim())'" }
             }
-            finally { Stop-Process -Id $np.Id -Force -ErrorAction SilentlyContinue; Set-Clipboard -Value ' ' -ErrorAction SilentlyContinue }
+            finally { Stop-Process -Id $np.Id -Force -ErrorAction SilentlyContinue }
         }
         Step 'find: «وقّفي» at the search, at the reading and at the answer — her window gone within 2 s, nothing said after' {
             Fd-Reset
@@ -305,6 +328,7 @@ function Stage-Find {
         }
         Step 'find: Claude''s door — sahar_chat with «افتحي» and «دوّري» are both refused' {
             Lk-Level 'try'
+            Send '{"type":"cmd","name":"chat-close"}' | Out-Null   # review I4: Claude never writes over his window open on his own chat
             $n = @(Fd-Hands).Count
             $engine = Fd-Count 'engine'
             $refused = Fd-Matches (Fd-Log) 'open: refused \(link\)|find: refused kind='
@@ -321,7 +345,7 @@ function Stage-Find {
             $chromeDir = Join-Path $fdHome 'chrome'
             $map = '--host-resolver-rules=' + (($names -split ',' | ForEach-Object { "MAP $_ 127.0.0.1" }) -join ',')
             $script:fdChrome = Start-Process -FilePath $exe -PassThru -ArgumentList "--user-data-dir=`"$chromeDir`"", '--no-first-run', '--no-default-browser-check', $map, $fdSite.sets.ok[1]
-            Start-Sleep -Seconds 4
+            Fd-ChromeUp
             Fd-Script (1..40 | ForEach-Object { Fd-Answer @(, @(1, 'The Nasmeh 12 cooled our 18 square metre room in 14 minutes.', 'برّد غرفة 18 متر بـ 14 دقيقة.')) })
             Fd-ChatOpen
             if (($code = Fd-Find 'شو مكتوب بهالصفحة؟' 30000) -ne 'ok') { throw "his page: $code" }
@@ -332,9 +356,9 @@ function Stage-Find {
             if ((Fd-Chat) -notmatch '14 دقيقة') { throw 'the answer was not kept in the chat (spec §12.5)' }
             Stop-Process -Id $script:fdChrome.Id -Force -ErrorAction SilentlyContinue
             $script:fdChrome = Start-Process -FilePath $exe -PassThru -ArgumentList "--user-data-dir=`"$chromeDir`"", '--no-first-run', $map, $fdSite.sets.password[0]
-            Start-Sleep -Seconds 4
+            Fd-ChromeUp
             Fd-ChatOpen
-            if (($code = Fd-Find 'شو مكتوب بهالصفحة؟' 30000) -ne 'refused') { throw "the password page: $code" }
+            if (($code = Fd-Find 'شو مكتوب بهالصفحة؟' 30000) -ne 'private') { throw "the password page: $code" }   # review: FindCode.Private
             Fd-Script (1..40 | ForEach-Object { $good })
         }
         Step 'find: Forget — her browser folder is empty' {

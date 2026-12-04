@@ -517,6 +517,7 @@ internal sealed partial class MindEngine
                 break;
             case "error" when m.Id is not null:
                 Log.Write($"mind: turn error {m.Error}");
+                FindGone(m.Id, m.Error);   // 0.32.1: a find's error ends it (its cancel: «stopped»)
                 if (m.Id == _outsideTurn)
                 {
                     if (m.Error != "timeout") OutsideEnd(m.Error is "cancelled" or "busy" ? Sahar.Core.Mind.Reach.OutsideDoor.Busy : ErrorLine(m.Error) ?? Sahar.Core.Mind.Reach.OutsideDoor.Late);
@@ -571,6 +572,7 @@ internal sealed partial class MindEngine
     {
         var id = m.Id ?? "";
         _turns.TryGetValue(id, out var turn);
+        if (turn.Kind == "find") FindGone(id, m.Error ?? Sahar.Core.Find.FindCode.Ok);   // 0.32.1: her last line ends the find (the window's road too)
         var text = Words(m.Text ?? "");
         if (m.Mood == "distress") { _pausedUntil = DateTimeOffset.Now.AddHours(24); SavePause(); }   // spec §7.4: no initiative for a day, across restarts
         if (m.Mood == "distress" && !_linkTurns.Contains(id)) Feel("his.distress");   // 0.22 heart §7.5: her negatives drop, tenderness rises

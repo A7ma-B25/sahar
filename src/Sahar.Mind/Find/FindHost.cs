@@ -76,7 +76,7 @@ internal sealed class FindHost(Func<SaharSettings> settings, ITurnIO io, IMindRu
         if (a.Items.Count > 0 || a.Sources.Count > 0)
             io.Send(new MindMsg { T = "find-card", Id = id, Data = FindCardView.Card(new FindCardData(id, a.Code, a.Items, a.Sources, a.Partial)) });
         bool chrome = kind is FindKind.Chrome or FindKind.ThisPage;
-        io.Send(new MindMsg { T = "say", Id = id, Text = answered ? last : FindWords.For(a), Final = true, Brain = brain });
+        io.Send(new MindMsg { T = "say", Id = id, Text = answered ? last : FindWords.For(a), Final = true, Brain = brain, Error = a.Code });
         // Spec §12.5: her history keeps a fixed line, the one she said (a Chrome page's words never reach an online brain).
         online.History.Add(q, FindWords.History(a, answered, chrome), brain);
     }

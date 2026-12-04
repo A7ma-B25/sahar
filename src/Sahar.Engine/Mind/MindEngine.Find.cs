@@ -21,9 +21,12 @@ internal sealed partial class MindEngine
     /// <summary>Her window and his Chrome (lane C's browser client, lane D's UiaPage). Null = no window yet: a find is refused.</summary>
     internal IFindWindow? FindWindow { get; set; }
 
+    /// <summary>Her search window quits at once (a forget: its folder must go). Null = no window.</summary>
+    internal Func<Task>? BrowserQuit { get; set; }
+
     /// <summary>Spec §12.1: no daily count, only 2 s between two searches (also for A5's site search).</summary>
     private readonly SearchQuota _searches = new(() => DateTimeOffset.Now);
-    private readonly Dictionary<string, (FindUse Use, CancellationTokenSource Cts)> _finds = [];
+    private readonly Dictionary<string, (FindUse Use, CancellationTokenSource Cts, long Started)> _finds = [];
     private DispatcherQueueTimer? _findWatch;
 
     /// <summary>His last find (its turn id and request): «ادخلي أعمق» goes on from it; a forget drops it.</summary>
@@ -85,7 +88,7 @@ internal sealed partial class MindEngine
     {
         var s = Settings();
         var code = FindGateRules.Start(s, r.Kind, link, MindReady(), FindWindow is not null, _searches.Take);
-        Log.Write($"find: {code} kind={KindName(r.Kind)}");
+        Log.Write(FindGateRules.StartLine(code, KindName(r.Kind)));
         if (code != FindCode.Ok) return code;
         // Review I6: «ادخلي أعمق» digs beside his chat. Any new find replaces a dig still running (only the last find's card shows).
         bool beside = FindGateRules.Beside(r.Kind);
@@ -98,7 +101,7 @@ internal sealed partial class MindEngine
             Window = window ? true : null, Brain = window ? s.MindChatBrain : null,
         };
         if (!SendMind(msg)) return FindCode.NoBrain;
-        _finds[id] = (new FindUse(r), new CancellationTokenSource());
+        _finds[id] = (new FindUse(r), new CancellationTokenSource(), Environment.TickCount64);
         _lastFind = (id, r);
         _turns[id] = (ActSource.User, Clip(r.Question, 60), "find");
         WatchFind();
@@ -143,6 +146,7 @@ internal sealed partial class MindEngine
     private void FindForgetNow()
     {
         FindStop("forget");
+        _ = BrowserQuit?.Invoke();   // a stop only ends a job: the window would keep its folder in use for 2 more minutes
         foreach (var id in _finds.Keys.ToList()) FindGone(id);
         _lastFind = null;
         _chromeOffer = null;
@@ -175,11 +179,13 @@ internal sealed partial class MindEngine
         if (code != FindCode.Ok) Chat?.Said(FindWords.For(code));   // already in her words for him: no Address.ToYou
     }
 
-    /// <summary>A find turn ended (answered, failed, replaced): its proof goes.</summary>
-    private void FindGone(string id)
+    /// <summary>A find turn ended (answered, failed, replaced): its proof goes, and the log says how it ended
+    /// (<paramref name="code"/>: the Mind's code; null or «cancelled» = stopped).</summary>
+    private void FindGone(string id, string? code = null)
     {
         if (_dig?.Id == id) _dig = null;
         if (!_finds.Remove(id, out var f)) return;
+        Log.Write(FindGateRules.EndLine(code, KindName(f.Use.R.Kind), f.Use, Environment.TickCount64 - f.Started));
         f.Cts.Cancel();
         f.Cts.Dispose();
     }
@@ -199,7 +205,7 @@ internal sealed partial class MindEngine
         if (FindWindow is not { } w) { Reply(id, n, false, FindCode.NoWindow, ""); return; }
         // The start took the gap for the first search; each later one waits its own 2 s.
         if (op is "search" or "chrome-search" && f.Use.Searches > 0 && _searches.Take() != FindCode.Ok) { Reply(id, n, false, FindCode.Busy, ""); return; }
-        _finds[id] = (next, f.Cts);
+        _finds[id] = (next, f.Cts, f.Started);
         var ct = f.Cts.Token;
         Task<(bool Ok, string Code, string Text, string? Data)> work = op switch
         {
