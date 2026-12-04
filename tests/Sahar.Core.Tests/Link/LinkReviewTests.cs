@@ -118,6 +118,20 @@ public sealed class LinkReviewTests
         Assert.DoesNotContain("أحمد", LinkWords.Busy);
     }
 
+    /// <summary>UI find round 4: the door said «مشغولة» while her turn state read idle, and nothing said which check held it.
+    /// The log names it (a code only); each check alone holds Claude's line.</summary>
+    [Fact]
+    public void LinkChat_Busy_NamesWhatHoldsIt()
+    {
+        Assert.Null(LinkTurns.Busy(windowOpen: false, windowOnLink: false, turnRunning: false, typing: false, chatAsk: false, cardAsk: false));
+        Assert.Null(LinkTurns.Busy(windowOpen: true, windowOnLink: true, turnRunning: false, typing: false, chatAsk: false, cardAsk: false));
+        Assert.Equal("window", LinkTurns.Busy(windowOpen: true, windowOnLink: false, turnRunning: false, typing: false, chatAsk: false, cardAsk: false));
+        Assert.Equal("turn", LinkTurns.Busy(windowOpen: false, windowOnLink: false, turnRunning: true, typing: false, chatAsk: false, cardAsk: false));
+        Assert.Equal("typing", LinkTurns.Busy(windowOpen: false, windowOnLink: false, turnRunning: false, typing: true, chatAsk: false, cardAsk: false));
+        Assert.Equal("ask", LinkTurns.Busy(windowOpen: false, windowOnLink: false, turnRunning: false, typing: false, chatAsk: true, cardAsk: false));
+        Assert.Equal("card", LinkTurns.Busy(windowOpen: false, windowOnLink: false, turnRunning: false, typing: false, chatAsk: false, cardAsk: true));
+    }
+
     [Fact]
     public void ChatStore_HisOpenSkipsTheLinkConversation()
     {

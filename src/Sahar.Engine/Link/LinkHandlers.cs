@@ -204,8 +204,12 @@ internal sealed class LinkHandlers
         {
             var chat = _d.Chat;
             var mind = _d.Mind();
-            bool running = mind?.TurnRunning == true || chat.Typing || chat.AskPending || _d.Menu.Asking;
-            if (!LinkTurns.MayChat(chat.IsOpen, chat.InLink, running) || !chat.OpenLink()) return (LinkWords.Busy, null, null);
+            if ((LinkTurns.Busy(chat.IsOpen, chat.InLink, mind?.TurnRunning == true, chat.Typing, chat.AskPending, _d.Menu.Asking)
+                ?? (chat.OpenLink() ? null : "window")) is { } why)
+            {
+                Log.Write($"chat: link busy ({why})");   // which check held it (UI find round 4), a code only
+                return (LinkWords.Busy, null, null);
+            }
             int since = chat.LinkCount;
             chat.ForLink(() => chat.Mine(text));
             _chatClock.Restart();

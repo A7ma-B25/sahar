@@ -91,4 +91,27 @@ public class BrowserArgsTests
         Assert.True(s.Asked("https://cdn.example/app.js", document: false));
         Assert.False(s.MayDial("cdn.example"));                                               // nothing chosen: a part opens nothing
     }
+
+    /// <summary>UI find round 4 (every find ended «nothing» after the gate change): a job's own road as her window drives it
+    /// (BrowserSearch: the engine's page, about:blank, then a result page and its data) passes the gate; a stranger never.</summary>
+    [Fact]
+    public void Gate_LetsAJobsEngineAndResultPagesThrough_NotAStranger()
+    {
+        var s = new BrowserSites();
+        static string? Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.IdnHost : null;
+        s.Choose(Host(ResultLinks.SearchUrl("مكيّف النسمة", "https://search.example/")));      // the search (test engine)
+        Assert.True(s.MayDial("search.example"));
+        Assert.False(s.MayDial("evil-link.example"));
+        s.Choose(Host(ResultLinks.SearchUrl("مكيّف النسمة")));                                  // the real engine
+        Assert.True(s.MayDial(Host(ResultLinks.SearchUrl("x"))!));
+        s.Choose(Host("about:blank"));                                                        // RenderAsync clears the view first
+        Assert.False(s.MayDial("thin-page.example"));
+        s.Choose(Host("https://thin-page.example/ac"));                                       // then the result page
+        Assert.True(s.Asked("https://thin-page.example/ac", document: true));
+        Assert.True(s.Asked("https://thin-page.example/data.json", document: false));
+        Assert.True(s.MayDial("thin-page.example"));
+        Assert.False(s.Asked("https://evil-link.example/steal", document: true));
+        Assert.False(s.MayDial("evil-link.example"));
+        Assert.False(s.MayDial("search.example"));                                            // the engine is not this page's
+    }
 }

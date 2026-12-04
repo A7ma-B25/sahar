@@ -81,6 +81,11 @@ public static class LinkTurns
     /// <summary>Claude may start a line only when his window is not on another conversation and nothing is running (his
     /// turn is never cancelled by Claude's).</summary>
     public static bool MayChat(bool windowOpen, bool windowOnLink, bool turnRunning) => !turnRunning && (!windowOpen || windowOnLink);
+
+    /// <summary>UI find round 4: what holds Claude's line («مشغولة»), as a log code: his window on his own conversation, a
+    /// turn of hers, her typing row, a yes/no in the chat or on her card; null: it may go now.</summary>
+    public static string? Busy(bool windowOpen, bool windowOnLink, bool turnRunning, bool typing, bool chatAsk, bool cardAsk) =>
+        !MayChat(windowOpen, windowOnLink, false) ? "window" : turnRunning ? "turn" : typing ? "typing" : chatAsk ? "ask" : cardAsk ? "card" : null;
 }
 
 /// <summary>0.21 review I10: one quiet line per real visit — no line for a reconnect within 30 s, and «طلع» only after 30 s

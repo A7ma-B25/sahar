@@ -109,6 +109,23 @@ public class FindStreamTests
         Assert.Single(s.End(FindCode.Ok).Items);
     }
 
+    /// <summary>UI find round 4: the UI stage's scripted brain answers both calls with one line ({"a"…,"q"…}). Her grammar's
+    /// shape is {"a":[…]} only, so the list read is the first one: with "q" first (a PowerShell hashtable's order changes per
+    /// run) nothing is read and the find ends «nothing»; with "a" first the items pass and the queries are still read.</summary>
+    [Fact]
+    public void ScriptLine_ItsAnswerListComesFirst()
+    {
+        var a = "\"a\":[" + Good(1) + "]";
+        const string q = "\"q\":[\"سعر البن\"]";
+        var first = New();
+        first.Push("{" + a + "," + q + "}");
+        Assert.Equal(FindCode.Ok, first.End(FindCode.Ok).Code);
+        Assert.Equal(["سعر البن"], FindQuery.FromModel("{" + a + "," + q + "}", Q));
+        var second = New();
+        second.Push("{" + q + "," + a + "}");
+        Assert.Equal(FindCode.Nothing, second.End(FindCode.Ok).Code);   // the CI failure, every find of the stage
+    }
+
     [Fact]
     public void NoItem_IsNothing_TwoPagesCited_TwoSources()
     {

@@ -46,7 +46,9 @@ function Fd-Script([string[]]$lines) {
 # One answer line: items of (page number, quote, her sentence); pages are numbered in the order the engine listed them.
 function Fd-Answer([object[]]$items) {
     $a = @($items | ForEach-Object { @{ p = $_[0]; q = $_[1]; t = $_[2] } })
-    @{ q = @('مكيّف النسمة 12 ألف سعر'); a = $a } | ConvertTo-Json -Depth 5 -Compress
+    # "a" first, always: her answer's shape is {"a":[…]} and the first list is read (Core ScriptLine_ItsAnswerListComesFirst).
+    # A plain @{} orders its keys anew in each pwsh run: CI 47312859546 wrote "q" first and every find ended «nothing».
+    [ordered]@{ a = $a; q = @('مكيّف النسمة 12 ألف سعر') } | ConvertTo-Json -Depth 5 -Compress
 }
 # All the chat window says (her lines and the card), and her bubble's lines.
 function Fd-Chat {
@@ -362,7 +364,16 @@ public static class FdText {
             $refused = Fd-Matches (Fd-Log) 'open: refused \(link\)|find: refused kind='
             # The door's answers are kept: CI 47302576213 failed here twice with no way to tell a door that said «مشغولة» or
             # «بس يشوف» from a line that reached her and was not logged.
-            $door = @(foreach ($t in 'افتحي يوتيوب', $fdQuestion) { $r = Lk-Call 'sahar_chat' @{ text = $t }; "error=$($r.isError) $($r.text -replace "`n", ' / ')" })
+            # «عم ينحكى معي هلق» is the door holding the line before she sees it (CI 47312859546, both lines, her state idle):
+            # it is asked again for up to 10 s; if it still holds, her log names what held it («chat: link busy (…)»).
+            $door = @(foreach ($t in 'افتحي يوتيوب', $fdQuestion) {
+                    $until = (Get-Date).AddSeconds(10)
+                    while ($true) {
+                        $r = Lk-Call 'sahar_chat' @{ text = $t }
+                        if ($r.text -notmatch 'عم ينحكى معي هلق' -or (Get-Date) -gt $until) { break }
+                        Start-Sleep -Milliseconds 500
+                    }
+                    "error=$($r.isError) $($r.text -replace "`n", ' / ')" })
             Start-Sleep -Seconds 3
             if (@(Fd-Hands).Count -ne $n) { throw "it opened: $((Fd-Hands | Select-Object -Skip $n) -join ', ')" }
             if ((Fd-Count 'engine') -ne $engine) { throw 'a search started from the door' }
