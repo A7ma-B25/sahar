@@ -43,6 +43,12 @@ public static class ChromeRules
     public static bool ReadAgain(string? code, TimeSpan took, TimeSpan limit) =>
         code is null or FindCode.Nothing && took + TimeSpan.FromSeconds(4) <= limit;
 
+    /// <summary>UI find round 5 (CI 47325599081): the engine log for a read of his page that is not ok: its code, the Chrome
+    /// windows seen, the reads and the failed calls, and in the last read the documents, those off screen and those with a web
+    /// address. Codes and counts only.</summary>
+    public static string MissLine(string code, int windows, int tries, int failed, int docs, int offscreen, int web, long ms) => FormattableString.Invariant(
+        $"chrome: read {(code.Length > 0 && code.All(c => c is >= 'a' and <= 'z' or '-') ? code : "other")} windows={windows} tries={tries} failed={failed} docs={docs} offscreen={offscreen} web={web} ms={ms}");
+
     /// <summary>The same page: the scheme and the #part do not count. Null on either side = not the same.</summary>
     public static bool Same(string? a, string? b)
     {

@@ -69,6 +69,17 @@ public class ChromeRulesTests
         Assert.Equal("unsure", Check(w: Facts() with { Exe = "" }));
     }
 
+    /// <summary>UI find round 5 (CI 47325599081): «شو مكتوب بهالصفحة؟» ended «nothing» after 8 s of reads and nothing said
+    /// why. A read that is not ok logs what it saw: the Chrome windows, the reads and failed calls, and of the documents in the
+    /// last read how many were off screen and how many had a web address. Counts and a code only.</summary>
+    [Fact]
+    public void MissLine_CountsOnly()
+    {
+        Assert.Equal("chrome: read nothing windows=1 tries=8 failed=2 docs=3 offscreen=1 web=0 ms=8204",
+            ChromeRules.MissLine(FindCode.Nothing, windows: 1, tries: 8, failed: 2, docs: 3, offscreen: 1, web: 0, ms: 8204));
+        Assert.StartsWith("chrome: read other ", ChromeRules.MissLine("https://x.example/", 0, 0, 0, 0, 0, 0, 0));
+    }
+
     /// <summary>UI find (CI 47302576213): his page ended «time» a few seconds into its 12. A cold Chrome failed one UI
     /// Automation call, and only an empty read was tried again. A failed read is tried again too, while one more fits.</summary>
     [Fact]

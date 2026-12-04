@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Sahar.Core.Find;
 using Sahar.Core.Senses;
+using Sahar.Engine.Diagnostics;
 
 namespace Sahar.Engine.Glances;
 
@@ -58,18 +59,27 @@ internal static unsafe partial class UiaPage
     private static readonly string[] PrivateWords = ["Incognito", "InPrivate", "Private browsing", "Private window", "متخفي", "التصفح الخاص", "نافذة خاصة"];
 
     /// <summary>The top Chrome window in z-order (Sahar's chat is in front when he types), or 0.</summary>
-    internal static nint TopChrome()
+    internal static nint TopChrome() => TopChrome(out _, all: false);
+
+    /// <summary><paramref name="count"/>: how many such windows there are (with <paramref name="all"/>; else stops at the first).</summary>
+    private static nint TopChrome(out int count, bool all)
     {
         int guard = 0;
+        nint top = 0;
+        count = 0;
         for (nint h = Native.GetTopWindow(0); h != 0 && guard++ < 4096; h = Native.GetWindow(h, 2 /* GW_HWNDNEXT */))
         {
             int cloaked = 0;
             if (Native.IsWindowVisible(h) == 0 || Native.IsIconic(h) != 0 || Native.GetWindow(h, 4 /* GW_OWNER */) != 0
                 || (Native.DwmGetWindowAttribute(h, 14 /* DWMWA_CLOAKED */, &cloaked, 4) == 0 && cloaked != 0)) continue;
             if (Native.ClassName(h) == "Chrome_WidgetWin_1" && Title(h).Length > 0 && PrivacyLists.ExeName(Native.WindowProcessPath(h)) == "chrome")
-                return h;
+            {
+                count++;
+                if (top == 0) top = h;
+                if (!all) break;
+            }
         }
-        return 0;
+        return top;
     }
 
     /// <summary>
@@ -81,25 +91,43 @@ internal static unsafe partial class UiaPage
     {
         if (hwnd == 0 || Native.IsWindow(hwnd) == 0) return (No(FindCode.NoChrome), NoHits);
         var clock = Stopwatch.StartNew();
+        var seen = new int[5];   // reads, failed reads, and in the last read: documents, off screen, with a web address
         var t = Task.Run(() =>
         {
-            var r = ReadOn(hwnd, blocked);
+            var r = ReadOn(hwnd, blocked, seen);
             // Cold (no page yet, or a call failed while Chrome builds its tree) or the lock busy: again while one more fits.
             while (ChromeRules.ReadAgain(r?.Page.Code, clock.Elapsed, limit) && Native.IsWindow(hwnd) != 0)
             {
                 Thread.Sleep(Cold);
-                r = ReadOn(hwnd, blocked);
+                r = ReadOn(hwnd, blocked, seen);
             }
             return r;
         });
-        try { return t.Wait(limit) && t.Result is { } r ? r : (No(FindCode.Time), NoHits); }
-        catch (AggregateException) { return (No(FindCode.Time), NoHits); }
+        (ChromePage Page, IReadOnlyList<SearchHit> Results) got;
+        try { got = t.Wait(limit) && t.Result is { } r ? r : (No(FindCode.Time), NoHits); }
+        catch (AggregateException) { got = (No(FindCode.Time), NoHits); }
+        // UI find round 5: which step found nothing, in counts (a page that never showed a document, one off screen, no address)
+        if (got.Page.Code != FindCode.Ok)
+        {
+            TopChrome(out int windows, all: true);
+            Log.Write(ChromeRules.MissLine(got.Page.Code, windows, seen[0], seen[1], seen[2], seen[3], seen[4], clock.ElapsedMilliseconds));
+        }
+        return got;
     }
 
     private static ChromePage No(string code) => new(code, "", "", "");
 
+    /// <summary>One read, counted in <paramref name="seen"/> (see <see cref="Read"/>).</summary>
+    private static (ChromePage Page, IReadOnlyList<SearchHit> Results)? ReadOn(nint hwnd, IReadOnlyList<string> blocked, int[] seen)
+    {
+        seen[0]++;
+        var r = ReadOnce(hwnd, blocked, seen);
+        if (r is null) seen[1]++;
+        return r;
+    }
+
     /// <summary>Null = it could not read (hung, no UI Automation, a call failed).</summary>
-    private static (ChromePage Page, IReadOnlyList<SearchHit> Results)? ReadOn(nint hwnd, IReadOnlyList<string> blocked)
+    private static (ChromePage Page, IReadOnlyList<SearchHit> Results)? ReadOnce(nint hwnd, IReadOnlyList<string> blocked, int[] seen)
     {
         if (IsHungAppWindow(hwnd) != 0) return null;
         var facts = EyeFacts.Read(hwnd, locked: false);   // before the gate: it may ask Uia for the focused field
@@ -121,7 +149,7 @@ internal static unsafe partial class UiaPage
             if (((delegate* unmanaged[Stdcall]<void*, nint, void**, int>)Slot(_uia, ElementFromHandle))(_uia, hwnd, &root) < 0 || root == null) return null;
             try
             {
-                if (!PickDocument(root, out doc)) return null;
+                if (!PickDocument(root, out doc, seen)) return null;
                 if (doc == null) return (No(FindCode.Nothing), NoHits);   // cold, or a tab with no page
                 // The rules first, before a word of the page is read.
                 var url = Text(doc, PValue) ?? Text(doc, PLegacyValue);
@@ -145,10 +173,11 @@ internal static unsafe partial class UiaPage
     }
 
     /// <summary>The biggest visible Document with a web address (the first of equals: an iframe comes after its page).
-    /// False = the call failed.</summary>
-    private static bool PickDocument(void* root, out void* doc)
+    /// False = the call failed. <paramref name="seen"/>[2..4]: the documents, those off screen, those with a web address.</summary>
+    private static bool PickDocument(void* root, out void* doc, int[] seen)
     {
         doc = null;
+        seen[2] = seen[3] = seen[4] = 0;
         void* cond = Condition(PControlType, new Variant { Vt = VT_I4, Int = CDocument }), cache = Cache(PBoundingRectangle, PIsOffscreen, PValue, PLegacyValue), all = null;
         try
         {
@@ -165,6 +194,9 @@ internal static unsafe partial class UiaPage
                 long area = (long)(r[2] - r[0]) * (r[3] - r[1]);
                 var address = CachedText(e, PValue) ?? CachedText(e, PLegacyValue);
                 bool web = address != null && (address.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || address.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
+                seen[2]++;
+                if (off != 0) seen[3]++;
+                if (web) seen[4]++;
                 if (off == 0 && web && area > best) { Free(doc); doc = e; best = area; }
                 else Free(e);
             }
