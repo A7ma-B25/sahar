@@ -42,6 +42,12 @@ internal sealed partial class MindEngine
     {
         // «ادخلي أعمق»: the question is his last find's (B3), never the words after it.
         if (r.Kind == FindKind.Deeper && _lastFind is { } last) r = last.R with { Kind = FindKind.Deeper };
+        return FindStart(r, window, voice, link);
+    }
+
+    /// <summary>Starts <paramref name="r"/> as it is (a card's «ادخلي أعمق» brings its own question).</summary>
+    private string FindStart(FindRequest r, bool window, bool voice, bool link)
+    {
         var s = Settings();
         var code = FindGateRules.Start(s, r.Kind, link, MindReady(), FindWindow is not null, _searches.Take);
         Log.Write($"find: {code} kind={KindName(r.Kind)}");
@@ -101,12 +107,13 @@ internal sealed partial class MindEngine
     private void FindCardIn(MindMsg m)
     {
         if (m.Id is null || m.Id != _lastFind?.Id || Chat is not { } hub || FindCardView.CardFrom(m.Data) is not { } card) return;
+        card = card with { Question = _lastFind?.R.Question ?? "" };   // review M7: the card keeps what «ادخلي أعمق» digs
         hub.FindCard(FindCardView.Head(card, english: Settings().Language == UiLanguage.English), card);
         if (_lastFind?.R.Kind is FindKind.Chrome or FindKind.ThisPage) hub.Said(FindWords.ChromeKept);
     }
 
     /// <summary>A tap on an answer card. «افتح المصدر»: that card's own checked link, opened as his act (web.open,
-    /// ActSource.User). «ادخلي أعمق»: five more minutes on his last question.</summary>
+    /// ActSource.User). «ادخلي أعمق»: five more minutes on that card's own question.</summary>
     private void FindTap(FindClick click)
     {
         if (click.Action == "open" && click.Url is { } url)
@@ -116,8 +123,9 @@ internal sealed partial class MindEngine
             return;
         }
         if (click.Action != "deeper") return;
-        if (_lastFind is not { } last) { Chat?.Said(FindWords.For(FindCode.Refused)); return; }
-        var code = FindNow(last.R with { Kind = FindKind.Deeper }, window: true, voice: false, link: false);
+        // Only a card from an unreleased 0.32.1 build has no question (ids restart, so his last find is no guide).
+        if (FindCardView.DeeperAsk(click.Card) is not { } ask) { Log.Write("find: deeper, card has no question"); return; }
+        var code = FindStart(ask, window: true, voice: false, link: false);
         if (code != FindCode.Ok) Chat?.Said(FindWords.For(code));   // already in her words for him: no Address.ToYou
     }
 
