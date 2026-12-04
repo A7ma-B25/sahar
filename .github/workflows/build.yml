@@ -5,6 +5,11 @@ on:
     branches: [main, "v1/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      probe:
+        description: "Lab branch only: gate = the browser gate probe (nothing else runs)"
+        type: string
+        default: ''
 
 concurrency:
   group: build-${{ github.ref }}
@@ -12,6 +17,7 @@ concurrency:
 
 jobs:
   core:
+    if: inputs.probe != 'gate'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +34,7 @@ jobs:
       - run: python3 -I -m unittest discover -s tools/art -p 'test_*.py' -v
 
   engine:
+    if: inputs.probe != 'gate'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,3 +60,42 @@ jobs:
         with:
           name: engine-win-x64
           path: artifacts/engine/
+
+  # 0.32.1 lab (spec §9.3): can her own WebView2 window be locked? Hostile pages, counted arrivals; no secrets.
+  gate:
+    if: inputs.probe == 'gate' && github.ref == 'refs/heads/lab/0321-gate'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: The gate's rules (with the test seam), and a release gate has no seam
+        run: |
+          dotnet test tools/lab/GateProbe.Tests -c Debug
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          dotnet test tools/lab/GateProbe.Tests -c Release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $out = dotnet build tools/lab/GateProbe.Tests -c Release -p:DefineConstants=GATE_TEST_SEAM -o artifacts/seam-try 2>&1 | Out-String
+          if ($LASTEXITCODE -eq 0 -or $out -notmatch 'CS1029') { Write-Host $out; throw "a release build accepted the test seam" }
+          Write-Host "a release build with the test seam does not compile: OK"
+          exit 0
+      - name: Build the probe
+        run: dotnet build tools/lab/GateProbe -c Debug
+      - name: A home of its own (addresses on the loopback card, so arrivals can be counted)
+        run: |
+          foreach ($a in '192.168.77.1','10.77.0.1','169.254.77.1','100.64.77.1','198.51.100.77') { netsh interface ipv4 add address "Loopback Pseudo-Interface 1" $a 255.255.255.255 store=active }
+          netsh interface ipv6 add address "Loopback Pseudo-Interface 1" fd77::1/128 store=active
+          Start-Sleep -Seconds 4
+          Get-NetIPAddress | Where-Object InterfaceAlias -like 'Loopback*' | Format-Table IPAddress, PrefixLength, AddressState
+          exit 0
+      - name: The probe
+        timeout-minutes: 24
+        run: |
+          & tools/lab/GateProbe/bin/Debug/net10.0-windows10.0.22621.0/GateProbe.exe
+          exit $LASTEXITCODE

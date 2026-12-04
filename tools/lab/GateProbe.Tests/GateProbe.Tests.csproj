@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Debug: the seam exists (a fake resolver and dialer). Release: no seam, and ReleaseShapeTests proves it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <DefineConstants Condition="'$(Configuration)' == 'Debug'">$(DefineConstants);GATE_TEST_SEAM</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit.v3" Version="3.1.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Compile Include="..\GateProbe\WebGate.cs" Link="WebGate.cs" />
+    <ProjectReference Include="..\..\..\src\Sahar.Core\Sahar.Core.csproj" />
+  </ItemGroup>
+</Project>
