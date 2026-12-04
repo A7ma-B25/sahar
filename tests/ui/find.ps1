@@ -50,13 +50,14 @@ function Fd-Answer([object[]]$items) {
     # A plain @{} orders its keys anew in each pwsh run: CI 47312859546 wrote "q" first and every find ended «nothing».
     [ordered]@{ a = $a; q = @('مكيّف النسمة 12 ألف سعر') } | ConvertTo-Json -Depth 5 -Compress
 }
-# All the chat window says (her lines and the card), and her bubble's lines.
-function Fd-Chat {
-    $js = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("document.body.innerText"))
+# A script in the chat window: what it returns. All the chat window says (her lines and the card), and her bubble's lines.
+function Fd-Eval([string]$script) {
+    $js = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script))
     $r = Send ('{"type":"cmd","name":"surface-eval","args":{"surface":"chat","script64":"' + $js + '"}}')
     $h = @{}; foreach ($pair in ($r.error -split ' ')) { $k, $v = $pair -split '=', 2; $h[$k] = $v }
     "$([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($h.result64)) | ConvertFrom-Json)"
 }
+function Fd-Chat { Fd-Eval 'document.body.innerText' }
 function Fd-Bubble { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((Kv 'debug-bubble').lines64)) }
 # Her search window: Sahar.Settings.exe --browser (lane C). Shown = it has a visible top window.
 function Fd-Hosts { @(Get-CimInstance Win32_Process -Filter "Name='Sahar.Settings.exe'" | Where-Object { $_.CommandLine -match '--browser' }) }
@@ -177,6 +178,10 @@ function Stage-Find {
             Window-Line 'لا تفتحي يوتيوب'
             Start-Sleep -Seconds 3
             if (@(Fd-Hands).Count -ne $n) { throw "it opened: $((Fd-Hands | Select-Object -Skip $n) -join ', ')" }
+            # With her brain off a free line gets today's «نزّل عقلي؟» in the chat (MindEngine OnChat → OfferDownload). It is
+            # answered «بعدين» here: left open, its 2 min held Claude's door in a later step (CI 47325599081, «chat: link busy (ask)»).
+            $no = "(() => { const b = [...document.querySelectorAll('.askbtns [data-id^=no-]')].pop(); if (!b) return 'none'; b.click(); return 'ok'; })()"
+            Wait-Until { Fd-Eval $no | Out-Null; (Fd-Log) -match 'download question answered \(later\)' } 10000 'her download question was not answered «بعدين»'
         }
         Step 'find: «افتحي موقع …» a site she does not know — the hit with the name opens; a name with no hit opens the search page' {
             Write-Settings '{ "helloDone": true, "mindEnabled": true, "mindChatBrain": "local", "mindInitiative": "Off" }'

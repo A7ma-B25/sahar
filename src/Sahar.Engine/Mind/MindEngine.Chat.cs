@@ -109,7 +109,7 @@ internal sealed partial class MindEngine
         Ui.TryEnqueue(() => Safe(_tools.ArmSaved));   // her reminders from before a restart
         _ask = new AskDrill(Ui, Menu, Panel)
         {
-            InChat = (q, a) => Chat?.Ask(q, a) ?? false,   // 0.16: while the chat window is open the ask goes there
+            InChat = (q, a) => Chat?.Ask(q, a, Sahar.Core.Chat.ChatAsks.Mind) ?? false,   // 0.16: while the chat window is open the ask goes there
             TimedOutInChat = t => Chat?.AskEnded(t),
             // 0.23 bug 18: a link turn's question goes into «تجربة Claude 🔗» (opened on it when he is not on another one).
             InLink = (q, a) =>
@@ -117,7 +117,7 @@ internal sealed partial class MindEngine
                 if (Chat is not { } hub) return false;
                 if (!hub.IsOpen) hub.OpenLink();
                 bool asked = false;
-                hub.ForLink(() => asked = hub.Ask(q, a));
+                hub.ForLink(() => asked = hub.Ask(q, a, Sahar.Core.Chat.ChatAsks.Link));
                 return asked;
             },
         };
@@ -200,7 +200,7 @@ internal sealed partial class MindEngine
                 _brainOnce = yes ? "online" : "local";
                 try { TakeWindowChat(c, text); }
                 finally { _brainOnce = null; }
-            })), "إي، أونلاين", "لا، محلي", TimeSpan.FromMinutes(2)))
+            })), Sahar.Core.Chat.ChatAsks.Suggest, "إي، أونلاين", "لا، محلي", TimeSpan.FromMinutes(2)))
             return true;
         _fromWindowNext = true;   // review I3: the card's «عم فكّر…» is not for this turn
         try { if (!TakeChat(c, text)) return false; }

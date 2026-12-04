@@ -414,13 +414,16 @@ internal sealed class ChatHub
     /// <summary>An ask while the window is open goes inline (not to the bubble); false when it is closed.</summary>
     /// <param name="timeout">Review minor: an ask nobody else times out (the update and download questions) ends as «لا»
     /// after this, so its caller is never left waiting.</param>
-    public bool Ask(string question, Action<bool> answer, string yes = "إي", string no = "لا", TimeSpan? timeout = null)
+    /// <param name="owner">Who asks (<see cref="ChatAsks"/>: mind, card, suggest, link): a log code only.</param>
+    public bool Ask(string question, Action<bool> answer, string owner, string yes = "إي", string no = "لا", TimeSpan? timeout = null)
     {
         if (!_open) return false;
+        if (_ask is not null) Log.Write(ChatAsks.EndLine("closed"));   // a newer ask takes its place
         _askLabels = (yes, no);
         var askConv = Write(new ChatEntry(_now(), ChatWho.Her, ChatLine.Ask, question));
         var ask = (askConv, _store.Load(askConv).Count - 1, answer);
         _ask = ask;
+        Log.Write(ChatAsks.OpenLine(owner));
         Push();
         if (timeout is { } after)
         {
@@ -439,6 +442,7 @@ internal sealed class ChatHub
         if (_ask is not { } a || a.Conv != _conv || value.Split(':') is not [var mid, var ans] || mid != "m" + a.Index.ToString(CultureInfo.InvariantCulture)) return;
         bool yes = ans == "yes";
         _ask = null;
+        Log.Write(ChatAsks.EndLine(yes ? "yes" : "no"));
         _store.ReplaceAt(a.Conv, a.Index, m => m with { Answer = yes ? "yes" : "no", At = m.At });
         Push();
         a.Answer(yes);
@@ -449,6 +453,7 @@ internal sealed class ChatHub
     {
         if (_ask is not { } a) return;
         _ask = null;
+        Log.Write(ChatAsks.EndLine(timedOut ? "timeout" : "closed"));
         _store.ReplaceAt(a.Conv, a.Index, m => m with { Answer = timedOut ? "timeout" : "no" });
         if (_open) Push();
     }
@@ -461,6 +466,7 @@ internal sealed class ChatHub
     {
         _store = NewStore();
         _conv = null;
+        if (_ask is not null) Log.Write(ChatAsks.EndLine("closed"));
         _ask = null;
         _copy.Clear();
         _view = "thread";
