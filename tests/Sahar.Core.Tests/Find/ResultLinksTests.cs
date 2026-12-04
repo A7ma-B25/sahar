@@ -76,4 +76,14 @@ public class ResultLinksTests
     {
         Assert.Equal("https://duckduckgo.com/?ia=web&q=%D8%B3%D8%B9%D8%B1%20%26%20x", ResultLinks.SearchUrl("سعر & x"));
     }
+
+    [Theory]
+    [InlineData("https://search.example/", "https://search.example/?ia=web&q=x")]
+    [InlineData(null, "https://duckduckgo.com/?ia=web&q=x")]
+    [InlineData("", "https://duckduckgo.com/?ia=web&q=x")]
+    [InlineData("http://search.example/", "https://duckduckgo.com/?ia=web&q=x")]    // https only
+    [InlineData("https://127.0.0.1/", "https://duckduckgo.com/?ia=web&q=x")]        // a public name only
+    [InlineData("https://localhost/", "https://duckduckgo.com/?ia=web&q=x")]
+    public void SearchUrl_TestEngine_OnlyAPublicHttpsAddress(string? engine, string url) =>
+        Assert.Equal(url, ResultLinks.SearchUrl("x", engine));
 }

@@ -18,7 +18,11 @@ public static class ResultLinks
     // By markup, inside a tag: a result that only talks about a captcha is not one.
     private static readonly Regex Captcha = new("<[^<>]*(?:anomaly-modal|challenge-form|g-recaptcha|h-captcha|cf-challenge|cf-turnstile)[^<>]*>", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
 
-    public static string SearchUrl(string query) => Engine + "?ia=web&q=" + Uri.EscapeDataString(query);
+    /// <summary>The search page for <paramref name="query"/>. <paramref name="engine"/>: the UI test's fake engine
+    /// (<c>SAHAR_TEST_ENGINE</c>, read in test mode only); anything but a public https address is ignored.</summary>
+    public static string SearchUrl(string query, string? engine = null) =>
+        (engine is { Length: > 0 } && UrlGuard.PublicHost(engine) ? new Uri(engine).GetLeftPart(UriPartial.Authority) + "/" : Engine.ToString())
+        + "?ia=web&q=" + Uri.EscapeDataString(query);
 
     /// <summary>ok with the hits; blocked on a robot check; none for anything else (no results, or a page we cannot read).</summary>
     public static SearchReply Read(string html)

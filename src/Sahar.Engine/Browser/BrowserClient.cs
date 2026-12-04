@@ -10,7 +10,7 @@ namespace Sahar.Engine.Browser;
 
 /// <summary>
 /// 0.32.1 her browser window from the engine's side (modelled on <c>SurfaceClient</c>): starts <c>Sahar.Settings.exe
-/// --browser &lt;pipe&gt;</c> on first use with a pipe name of this session and a random part, talks only to that very
+/// --browser --pipe &lt;name&gt;</c> on first use with a pipe name of this session and a random part, talks only to that very
 /// process, and quits it after 2 minutes with nothing to do. One job at a time. Stop: asks, and after 2 s ends only the
 /// process it started itself. The window's start check failed (the gate is not in use): every search is <c>blocked</c>.
 /// Logs codes and counts only.
@@ -103,7 +103,7 @@ internal sealed class BrowserClient(bool testMode) : IDisposable
         try
         {
             _host = Process.Start(new ProcessStartInfo(SettingsLauncher.ExePath)
-            { UseShellExecute = false, Arguments = $"--browser {name}" + (testMode ? " --test-mode" : "") });
+            { UseShellExecute = false, Arguments = $"--browser --pipe {name}" + (testMode ? " --test-mode" : "") });
         }
         catch (Exception e) { Log.Write($"browser: window not started ({e.GetType().Name})"); return false; }
         if (_host is null) return false;

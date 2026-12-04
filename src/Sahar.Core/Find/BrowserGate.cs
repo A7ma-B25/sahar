@@ -43,6 +43,7 @@ public sealed class BrowserGate : IDisposable
     private readonly Func<string, CancellationToken, Task<IPAddress[]>> _resolve;
     private readonly Func<IPEndPoint, CancellationToken, Task<Socket>> _dial;
     private readonly Func<IReadOnlyList<(IPAddress Address, int Prefix)>> _own;
+    private readonly TestHosts? _test;
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stop = new();
     private readonly byte[] _authHash;
@@ -55,12 +56,13 @@ public sealed class BrowserGate : IDisposable
     /// <summary>What it did, by code: ok, auth, http, form, port, host, dns, address, home, connect, header, slow, busy, full.</summary>
     public ConcurrentDictionary<string, int> Counts { get; } = new();
 
-    public BrowserGate(GateLimits limits) : this(limits, PageFetcher.SystemResolve, SystemDial, SystemOwn) { }
+    /// <param name="test">CI only (<see cref="TestHosts.FromEnvironment"/>, null in production): its names dial 127.0.0.1:443.</param>
+    public BrowserGate(GateLimits limits, TestHosts? test = null) : this(limits, PageFetcher.SystemResolve, SystemDial, SystemOwn, test) { }
 
     public BrowserGate(GateLimits limits, Func<string, CancellationToken, Task<IPAddress[]>> resolve, Func<IPEndPoint, CancellationToken, Task<Socket>> dial,
-        Func<IReadOnlyList<(IPAddress Address, int Prefix)>> own)
+        Func<IReadOnlyList<(IPAddress Address, int Prefix)>> own, TestHosts? test = null)
     {
-        (_limits, _resolve, _dial, _own) = (limits, resolve, dial, own);
+        (_limits, _resolve, _dial, _own, _test) = (limits, resolve, dial, own, test);
         _authHash = SHA256.HashData(Utf8.GetBytes("Basic " + Convert.ToBase64String(Utf8.GetBytes(UserName + ":" + Password))));
         _listener.Start();
         EndPoint = (IPEndPoint)_listener.LocalEndpoint;
@@ -156,6 +158,8 @@ public sealed class BrowserGate : IDisposable
         time.CancelAfter(_limits.ConnectTime);
         try
         {
+            // The UI test's fake sites, at made-up names on this laptop: test mode only, and only the listed names.
+            if (_test?.Maps(target[..colon]) == true) return (await _dial(new IPEndPoint(IPAddress.Loopback, 443), time.Token).ConfigureAwait(false), 200, "ok");
             var addrs = await _resolve(target[..colon].ToLowerInvariant(), time.Token).WaitAsync(time.Token).ConfigureAwait(false);
             if (addrs.Length == 0) return (null, 502, "dns");
             if (!addrs.All(UrlGuard.AddressOk)) return (null, 403, "address");

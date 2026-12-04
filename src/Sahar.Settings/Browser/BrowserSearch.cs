@@ -11,7 +11,7 @@ namespace Sahar.Settings.Browser;
 /// to text, and the start check that proves the gate is in use. Reading is our own fixed script; nothing from a page runs
 /// here. Under the Lock a robot check cannot be solved (POST is blocked), so it is <c>blocked</c> at once (plan ruling).
 /// </summary>
-internal sealed class BrowserSearch(BrowserWindow window, BrowserGate gate)
+internal sealed class BrowserSearch(BrowserWindow window, BrowserGate gate, string? testEngine)
 {
     /// <summary>The page's markup without scripts and styles: a string, nothing else.</summary>
     private const string ReadDom = "(()=>{const d=document.documentElement.cloneNode(true);d.querySelectorAll('script,style,noscript,template').forEach(e=>e.remove());return d.outerHTML})()";
@@ -21,7 +21,7 @@ internal sealed class BrowserSearch(BrowserWindow window, BrowserGate gate)
     public async Task<SearchReply> SearchAsync(string query, CancellationToken ct)
     {
         var clock = Stopwatch.StartNew();
-        var (ok, status) = await GoAsync(ResultLinks.SearchUrl(query), SearchLimit, ct);
+        var (ok, status) = await GoAsync(ResultLinks.SearchUrl(query, testEngine), SearchLimit, ct);
         if (status == 0) return new(ok ? FindCode.None : FindCode.Offline, []);
         if (status != 200) return new(FindCode.Blocked, []);   // the engine refused: never read as «nothing found»
         // The normal page draws its results after it loads.

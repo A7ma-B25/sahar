@@ -8,7 +8,7 @@ using Sahar.Core.Link;
 namespace Sahar.Settings.Browser;
 
 /// <summary>
-/// <c>Sahar.Settings.exe --browser &lt;pipe&gt;</c> (0.32.1): her browser window, started by the engine on first use. One pipe
+/// <c>Sahar.Settings.exe --browser --pipe &lt;name&gt;</c> (0.32.1): her browser window, started by the engine on first use. One pipe
 /// (the name the engine gave: session + random part), current user only, one client — and before any byte is read, the
 /// client must be Sahar.Engine.exe from the folder above this app (<see cref="LinkTrust.Server"/>); anything else is closed.
 /// The gate starts first and is proved in use before the first search; one job at a time; the window hides 8 s after a
@@ -32,11 +32,11 @@ internal sealed class BrowserHost
     private CancellationTokenSource? _job;
     private int _jobId, _hideTicket;
 
-    private BrowserHost(UiSyncContext ui, BrowserGate gate, string pipeName)
+    private BrowserHost(UiSyncContext ui, BrowserGate gate, string pipeName, string? testEngine)
     {
         (_ui, _gate, _pipeName) = (ui, gate, pipeName);
         _window = new BrowserWindow(ui, gate);
-        _search = new BrowserSearch(_window, gate);
+        _search = new BrowserSearch(_window, gate, testEngine);
         _window.StopPressed += () =>
         {
             SettingsLog.Write("browser: stop pressed");
@@ -55,8 +55,9 @@ internal sealed class BrowserHost
             Wipe(folder);
             var ui = new UiSyncContext();
             SynchronizationContext.SetSynchronizationContext(ui);
-            using var gate = new BrowserGate(new GateLimits());
-            var host = new BrowserHost(ui, gate, pipeName);
+            // Test mode only: the UI test's fake sites (SAHAR_TEST_RESOLVE) and its fake search engine (SAHAR_TEST_ENGINE).
+            using var gate = new BrowserGate(new GateLimits(), Sahar.Core.Jobs.TestHosts.FromEnvironment(options.TestMode));
+            var host = new BrowserHost(ui, gate, pipeName, options.TestMode ? Environment.GetEnvironmentVariable("SAHAR_TEST_ENGINE") : null);
             ui.Post(_ => host.Start(folder), null);
             int code = Loop();
             host._window.Close();

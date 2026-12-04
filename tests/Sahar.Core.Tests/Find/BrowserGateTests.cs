@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Sahar.Core.Find;
+using Sahar.Core.Jobs;
 
 namespace Sahar.Core.Tests.Find;
 
@@ -372,6 +373,25 @@ public sealed class BrowserGateTests
         var (status, _, c) = await Ask(g, Connect(g, target));
         c.Dispose();
         Assert.Equal(403, status);
+    }
+
+    [Fact]
+    public async Task TestNames_DialLoopback_OnlyWhenListed()
+    {
+        var (near, far, l) = Pair();
+        using var _ = l;
+        using var g = new BrowserGate(new GateLimits(), (h, _) => { Interlocked.Increment(ref _lookups); return Task.FromResult(new[] { IPAddress.Parse("10.0.0.1") }); },
+            (ep, _) => { _dialed.Enqueue(ep); return Task.FromResult(near()); }, () => [], TestHosts.Parse("search.fake.example"));
+        var (status, _, c) = await Ask(g, Connect(g, "Search.Fake.Example:443"));
+        c.Dispose();
+        Assert.Equal(200, status);
+        Assert.Equal(new IPEndPoint(IPAddress.Loopback, 443), Assert.Single(_dialed));
+        Assert.Equal(0, _lookups);
+        (await far).Dispose();
+
+        // Any other name is checked as always (here: it resolves to a private address).
+        Assert.Equal(403, (await Ask(g, Connect(g, "other.example:443"))).Status);
+        Assert.Single(_dialed);
     }
 
     [Fact]
