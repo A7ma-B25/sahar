@@ -122,6 +122,21 @@ test('jobs page: a failed job names its code in her words, never Hermes text', a
   assert.equal(text(byId(roots, 'jb-why-aaaaaaaaaaaa')), tx('hmCheck_key-bad'));
 });
 
+test('jobs page: «local-only» and «no-brain» have their own words in ar and en, on a failed and on a waiting job', async () => {
+  const words = { 'local-only': ['«محلي فقط» شغّال', 'Local only is on'], 'no-brain': ['بدها مفتاح هيرمز', 'It needs a Hermes key'] };
+  for (const [code, [ar, en]] of Object.entries(words)) {
+    assert.equal(strings.ar[`jbErr_${code}`], ar);
+    assert.equal(strings.en[`jbErr_${code}`], en);
+    for (const state of ['failed', 'queued']) {
+      const { roots } = await draw({ jobs: [job('aaaaaaaaaaaa', state, { error: code })] });
+      assert.equal(text(byId(roots, 'jb-why-aaaaaaaaaaaa')), ar);
+    }
+  }
+  const { roots } = await draw({ jobs: [job('aaaaaaaaaaaa', 'queued', { error: 'down' }), job('bbbbbbbbbbbb', 'queued')] });
+  assert.equal(byId(roots, 'jb-why-aaaaaaaaaaaa'), undefined);   // the other waits stay as they were
+  assert.equal(byId(roots, 'jb-why-bbbbbbbbbbbb'), undefined);
+});
+
 test('jobs strings: ar and en mirror each other, no Arabic-Indic digits', async () => {
   const ar = Object.keys(strings.ar).filter((k) => /^(jb|hm)|^pageJobs$/.test(k)).sort();
   const en = Object.keys(strings.en).filter((k) => /^(jb|hm)|^pageJobs$/.test(k)).sort();

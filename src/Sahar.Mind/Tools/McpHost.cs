@@ -21,9 +21,10 @@ namespace Sahar.Mind.Tools;
 /// </summary>
 /// <param name="research">0.27 Jarvis: <c>research.start</c> is announced here too (not under «محلي فقط»: his question goes to the
 /// web) and handed to this queue (question, minutes → the job id, or null when it cannot be queued now).</param>
-/// <param name="researchShort">Spec §7: today's quota is already short (she asks about tomorrow right after).</param>
+/// <param name="researchShort">Spec §7: why a job would not start today (a short quota: she asks about tomorrow right after; 0.32
+/// <c>no-brain</c>: no key for any brain); null = it starts.</param>
 internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindMsg> send, Func<string?> groqKey,
-    Func<string, int, string?>? research = null, Func<bool>? researchShort = null) : IMindTools, IAsyncDisposable
+    Func<string, int, string?>? research = null, Func<string?>? researchShort = null) : IMindTools, IAsyncDisposable
 {
     public static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(30), ConnectLimit = TimeSpan.FromSeconds(20);
 
@@ -557,14 +558,19 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         if (string.IsNullOrEmpty(question)) return new(false, "none", ToolTemplates.BadOutput, Error: "invalid");
         int minutes = call.Args.ValueKind == JsonValueKind.Object && call.Args.TryGetProperty("minutes", out var m) && m.ValueKind == JsonValueKind.Number && m.TryGetInt32(out var n)
             ? Math.Clamp(n, ResearchTool.MinMinutes, ResearchTool.MaxMinutes) : Sahar.Core.Jobs.JobRunner.DefaultMinutes;
-        bool quotaShort = researchShort?.Invoke() == true;
+        var why = researchShort?.Invoke();
+        if (why == Sahar.Core.Jobs.BrainChooser.NoBrain)
+        {
+            MindLog.Write("tool: research no-brain");
+            return new(false, "none", ToolTemplates.ResearchNoBrain, Error: why);   // nothing queued: the line says what is missing
+        }
         if (research(question, minutes) is not { } id)
         {
             MindLog.Write("tool: research not queued");
             return new(false, "none", ToolTemplates.ToolFailed, Error: "busy");
         }
         MindLog.Write($"tool: research queued {id}");
-        return new(true, "none", quotaShort ? ToolTemplates.ResearchQueued : ToolTemplates.ResearchStarted(minutes));
+        return new(true, "none", why is not null ? ToolTemplates.ResearchQueued : ToolTemplates.ResearchStarted(minutes));
     }
 
     /// <summary>0.20: a real run tells the same as a check: terms, a bad key or no network hide the tool and plan a check.</summary>

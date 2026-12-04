@@ -270,7 +270,7 @@ public sealed class ResearchChatTests
     }
 
     [Fact]
-    public void Watch_LocalOnly_SaidOnce()
+    public void Watch_LocalOnlyAndNoBrain_SaidOnce()
     {
         var w = new JobWatch();
         Assert.True(JobRunner.Waits("local-only"));
@@ -278,6 +278,8 @@ public sealed class ResearchChatTests
         Assert.Equal(ToolTemplates.ResearchLocalOnly, first.Line);
         Assert.Null(first.Face);
         Assert.Null(w.Seen(Info("queued", brain: null, error: "local-only"), T0).Line);
+        Assert.Equal(ToolTemplates.ResearchNoBrain, w.Seen(Info("queued", brain: null, error: "no-brain"), T0).Line);
+        Assert.Null(w.Seen(Info("queued", brain: null, error: "no-brain"), T0).Line);
     }
 
     [Fact]

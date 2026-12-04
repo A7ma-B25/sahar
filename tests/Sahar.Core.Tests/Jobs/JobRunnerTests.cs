@@ -32,6 +32,7 @@ public sealed class JobRunnerTests : IDisposable
     private bool? _localOnly = false;   // null = the settings cannot be read
     private bool _webOk = true;
     private int _probes;
+    private Func<BrainInputs>? _brains;   // null = the runner's own facts (both keys there)
     private Func<CancellationToken, Task>? _gate;   // holds every page until it lets go
     private bool _killed, _bigReady, _switchUnreadable;
     private int _missesLeft;   // the next n switch reads fail (then it reads fine again)
@@ -69,9 +70,12 @@ public sealed class JobRunnerTests : IDisposable
             NetworkOk = _ => { _probes++; return Task.FromResult(!_slowNet); },
             LocalOnly = () => _localOnly,
             WebOk = () => _webOk,
+            Brains = () => _brains?.Invoke() ?? Facts,
             ReleaseBigModel = () => { lock (_changes) _releasedAt.Add(_changes[^1].State); return Task.CompletedTask; },
         };
     }
+
+    private BrainInputs Facts => new(_localOnly != false, false, true, true, true, _budget.Left, _budget.QuotaHitToday, _bigReady, true, false);
 
     public void Dispose()
     {
@@ -499,6 +503,199 @@ public sealed class JobRunnerTests : IDisposable
         _gate = null;
         await _runner.RecheckAsync(CancellationToken.None);
         Assert.Equal(1, _ledger.Get(job.Id)!.Rechecks);
+    }
+
+    // ---- 0.32 items 6, 7: the right brain, no endless retry, no blocked queue ----
+
+    [Fact]
+    public async Task NoOnlineKey_UsesLocal()
+    {
+        _brains = () => Facts with { HasOnlineKey = false };
+        _bigReady = true;
+        _local.Outputs.Add(GoodReport);
+        var job = await RunNew();
+        Assert.Equal((JobState.Ready, JobBrain.Local), (job.State, job.Brain!.Value));
+        Assert.Empty(_online.Starts);
+        Assert.Single(_local.Starts);
+        Assert.Equal(25, _budget.Left);
+    }
+
+    [Fact]
+    public void Held_Codes()
+    {
+        Assert.All(new[] { "local-only", "no-brain" }, c => Assert.True(JobRunner.Held(c) && JobRunner.Waits(c)));
+        Assert.All(new[] { "down", "no-hermes", "not-started", "slow-net", "killed", "quota", null }, c => Assert.False(JobRunner.Held(c)));
+    }
+
+    [Fact]
+    public async Task NoBrain_WaitsQuietly_ToldOnce()
+    {
+        _brains = () => Facts with { HasOnlineKey = false, HasLocalKey = false };
+        var id = _runner.Start("q", 10);
+        for (var i = 0; i < 5; i++) await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal((JobState.Queued, "no-brain"), (_ledger.Get(id)!.State, _ledger.Get(id)!.Error));
+        Assert.Equal(0, _online.HealthCalls);
+        Assert.Single(_changes);
+        Assert.Equal("no-brain", _changes[0].Error);
+        Assert.Equal(1 + 1, _box.JobWrites);
+        _brains = null;                                                           // he saved a key
+        _online.Outputs.Add(GoodReport);
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal(JobState.Ready, _ledger.Get(id)!.State);
+    }
+
+    /// <summary>A held job never asks Hermes for its health, on either profile, and never starts it; whatever it waited for before.</summary>
+    [Theory]
+    [InlineData("local-only", null)] [InlineData("local-only", "down")] [InlineData("local-only", "slow-net")] [InlineData("local-only", "no-brain")]
+    [InlineData("no-brain", null)] [InlineData("no-brain", "down")] [InlineData("no-brain", "slow-net")] [InlineData("no-brain", "local-only")]
+    public async Task Held_NeverAsksHermesHealth(string held, string? before)
+    {
+        _online.Health = _local.Health = "down";
+        int woken = 0;
+        _wake = () => { woken++; return "ok"; };
+        var id = _runner.Start("q", 10);
+        if (before is not null) _ledger.WaitsFor(id, before);
+        if (held == "local-only") _localOnly = true;
+        else _brains = () => Facts with { HasOnlineKey = false, HasLocalKey = false };
+        for (var i = 0; i < 4; i++) await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal((JobState.Queued, held), (_ledger.Get(id)!.State, _ledger.Get(id)!.Error));
+        Assert.Equal((0, 0, 0, 0), (_online.HealthCalls, _local.HealthCalls, woken, _probes));
+        Assert.Empty(_online.Starts);
+        Assert.Empty(_local.Starts);
+    }
+
+    [Fact]
+    public async Task LocalLoadFails_NotTriedAgainToday()
+    {
+        _brains = () => Facts with { HasOnlineKey = false };                      // only a local key: today's quota is whole
+        _bigReady = true;
+        _bigLoads = false;
+        var j = await RunNew();
+        Assert.Equal((JobState.PausedQuota, "local-failed"), (j.State, j.Error));
+        Assert.Equal(new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.Zero), j.NotBefore);
+        for (var i = 0; i < 10; i++) { _now = _now.AddMinutes(2); await _runner.ResumeAsync(CancellationToken.None); }
+        Assert.Equal(1, _bigLoadCalls);
+        _now = new(2026, 12, 2, 23, 59, 59, TimeSpan.Zero);
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal(1, _bigLoadCalls);
+        _now = new(2026, 12, 3, 0, 1, 0, TimeSpan.Zero);
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal(2, _bigLoadCalls);
+        Assert.Equal(new DateTimeOffset(2026, 12, 4, 0, 0, 0, TimeSpan.Zero), _ledger.Get(j.Id)!.NotBefore);
+    }
+
+    /// <summary>Each paused job is judged alone: a failed load goes on when its day has passed, though the quota is still short.</summary>
+    [Fact]
+    public async Task Requeue_EachPausedJobAlone()
+    {
+        _bigReady = true;
+        _bigLoads = false;
+        _brains = () => Facts with { HasOnlineKey = false };
+        var failed = await RunNew();
+        Assert.Equal("local-failed", failed.Error);
+        _now = _now.AddDays(1);
+        _bigLoads = true;
+        _budget.MarkQuotaHit();
+        _bigReady = false;
+        _brains = null;
+        var quota = await RunNew();
+        Assert.Equal("quota", quota.Error);
+        _bigReady = true;
+        _local.Outputs.Add(GoodReport);
+        await _runner.ResumeAsync(CancellationToken.None);
+        var after = _ledger.Get(failed.Id)!;
+        Assert.Equal((JobState.Ready, JobBrain.Local), (after.State, after.Brain!.Value));
+        Assert.Null(after.NotBefore);
+        Assert.Equal((JobState.PausedQuota, "quota"), (_ledger.Get(quota.Id)!.State, _ledger.Get(quota.Id)!.Error));
+    }
+
+    [Fact]
+    public async Task HeldJob_DoesNotBlockTheNext()
+    {
+        var first = _ledger.Add("research", "q", 10);
+        _ledger.Move(first.Id, JobState.Running);
+        _ledger.Move(first.Id, JobState.Queued, j => j with { NotBefore = _now.AddDays(1) });
+        _now = _now.AddSeconds(1);
+        var second = _runner.Start("q2", 10);
+        _online.Outputs.Add(GoodReport);
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal(JobState.Ready, _ledger.Get(second)!.State);
+        Assert.Equal(JobState.Queued, _ledger.Get(first.Id)!.State);
+        Assert.Single(_online.Starts);
+        _now = _now.AddDays(1);                                                   // its time came
+        _online.Outputs.Add(GoodReport);
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal(JobState.Ready, _ledger.Get(first.Id)!.State);
+        Assert.Null(_ledger.Get(first.Id)!.NotBefore);
+    }
+
+    /// <summary>Both a run left from before and a queued job turn «no-brain» / «local-only»: the pass goes on to every job behind.</summary>
+    [Fact]
+    public async Task HeldJobs_EachGetsItsCode_InOnePass()
+    {
+        var running = RunningSince("r9", "s9");
+        _now = _now.AddSeconds(1);
+        var a = _runner.Start("a", 10);
+        _now = _now.AddSeconds(1);
+        var b = _runner.Start("b", 10);
+        _localOnly = true;
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.All(new[] { running.Id, a, b }, id => Assert.Equal((JobState.Queued, "local-only"), (_ledger.Get(id)!.State, _ledger.Get(id)!.Error)));
+        Assert.Empty(_online.Starts);
+    }
+
+    /// <summary>A wait that hits every job (Hermes away) still ends the pass at the first one.</summary>
+    [Fact]
+    public async Task HermesDown_StillEndsThePass()
+    {
+        _online.Health = "down";
+        var first = _runner.Start("a", 10);
+        _now = _now.AddSeconds(1);
+        var second = _runner.Start("b", 10);
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal("down", _ledger.Get(first)!.Error);
+        Assert.Null(_ledger.Get(second)!.Error);
+        Assert.Equal(1, _online.HealthCalls);
+    }
+
+    /// <summary>No facts given: both keys are there, as before 0.32.</summary>
+    [Theory]
+    [InlineData(false, "quota")]
+    [InlineData(true, null)]
+    public async Task NoFactsGiven_AsBefore(bool big, string? error)
+    {
+        _budget.MarkQuotaHit();
+        _local.Outputs.Add(GoodReport);
+        var plain = new JobRunner(_ledger, _budget, b => b == JobBrain.Local ? _local : _online, (_, _) => Task.FromResult<string?>(null),
+            () => false, () => big, _ => Task.FromResult(true), _ => { }, () => _now) { Delay = (_, ct) => Task.Delay(1, ct) };
+        var job = await plain.RunAsync(plain.Start("q", 10), CancellationToken.None);
+        Assert.Equal((big ? JobState.Ready : JobState.PausedQuota, error), (job.State, job.Error));
+    }
+
+    [Fact]
+    public async Task KeyBoxBusy_JobUnchanged()
+    {
+        var id = _runner.Start("q", 10);
+        _brains = () => throw new IOException("key-busy");
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal((JobState.Queued, (string?)null), (_ledger.Get(id)!.State, _ledger.Get(id)!.Error));
+        Assert.Empty(_changes);
+        Assert.Equal(0, _online.HealthCalls);
+        _brains = null;
+        _online.Outputs.Add(GoodReport);
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal(JobState.Ready, _ledger.Get(id)!.State);
+    }
+
+    /// <summary>The key is read once, before the move to running: a box that turns busy right after never leaves the job half-way.</summary>
+    [Fact]
+    public async Task KeyBoxBusy_AfterTheMove_IsNotReadAgain()
+    {
+        int reads = 0;
+        _brains = () => ++reads == 1 ? Facts : throw new IOException("key-busy");
+        _online.Outputs.Add(GoodReport);
+        Assert.Equal(JobState.Ready, (await RunNew()).State);
+        Assert.Equal(1, reads);
     }
 
     // ---- 0.28 Task 0b: research without hands ----

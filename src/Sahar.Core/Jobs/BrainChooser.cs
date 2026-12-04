@@ -1,13 +1,29 @@
 namespace Sahar.Core.Jobs;
 
-/// <summary>0.27 which brain a research job uses (spec §7.1): online while 12 or more are left and no 429 today; else her
-/// big local brain when its file is there and the RAM guard passes; else null (the job pauses until tomorrow's quota).</summary>
+/// <summary>0.32 the facts the choice is made from: numbers and yes/no only.</summary>
+public sealed record BrainInputs(bool LocalOnly, bool WebUnderLocalOnly, bool HasOnlineKey, bool HasLocalKey, bool HermesUp, int OnlineLeft,
+    bool QuotaHitToday, bool BigModelPresent, bool RamGuardOk, bool InsideReady);
+
+/// <summary>0.27 which brain a research job uses (spec §7.1; 0.32 §8.3): Hermes online while it has a key, 12 or more are left and no
+/// 429 today; else Hermes on her big local brain when it has a key, the file is there and the RAM guard passes; else her own loop
+/// (any model: spec §8.4); else null. «محلي فقط» leaves her own loop only, and only with web pages allowed.</summary>
 public static class BrainChooser
 {
-    public static JobBrain? Choose(int onlineLeft, bool quotaHitToday, bool bigModelPresent, bool ramGuardOk)
+    public const string NoBrain = "no-brain";
+
+    public static JobBrain? Choose(BrainInputs i)
     {
-        if (onlineLeft >= JobBudget.Reserve && !quotaHitToday) return JobBrain.Online;
-        if (bigModelPresent && ramGuardOk) return JobBrain.Local;
-        return null;
+        if (i.LocalOnly) return i.InsideReady && i.WebUnderLocalOnly ? JobBrain.Inside : null;
+        if (i.HermesUp && i.HasOnlineKey && i.OnlineLeft >= JobBudget.Reserve && !i.QuotaHitToday) return JobBrain.Online;
+        if (i.HermesUp && i.HasLocalKey && i.BigModelPresent && i.RamGuardOk) return JobBrain.Local;
+        return i.InsideReady ? JobBrain.Inside : null;
     }
+
+    /// <summary>Why there is none (<see cref="Choose"/> is null): a code. Spec §7: a 429 today = «quota», only too little left =
+    /// «quota-short» (she asks «بكرا؟»); both need an online key, or tomorrow changes nothing.</summary>
+    public static string Why(BrainInputs i) =>
+        i.LocalOnly ? JobRunner.LocalOnlyCode
+        : i.HasOnlineKey && i.QuotaHitToday ? "quota"
+        : i.HasOnlineKey && i.OnlineLeft < JobBudget.Reserve ? "quota-short"
+        : NoBrain;
 }
