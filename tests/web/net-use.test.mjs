@@ -12,42 +12,42 @@ await import('../../src/Sahar.Settings/web/js/strings/mind-runtime.js');
 const tx = (k, vars) => { let s = strings.ar[k] ?? k; for (const [a, b] of Object.entries(vars || {})) s = s.replace(`{${a}}`, b); return s; };
 
 test('bug 21: nothing online — the old honest lines', () => {
-  assert.deepEqual(onlineParts({}), []);
+  assert.deepEqual(onlineParts({}), ['find']);   // 0.32.1: «دوّري» goes out when he asks, unless the web is off
   assert.deepEqual(onlineParts({ mindLocalOnly: true, mindOnlineKeys: ['groq', 'openrouter'], mindOnlineConsent: true, eyesOnlineModel: 'x' }), []);
-  assert.equal(netLine({}, tx, 'brainOnLocal', 'brainOnNet'), 'عم فكّر من جوّا جهازك، بلا نت');
+  assert.equal(netLine({ mindLocalOnly: true }, tx, 'brainOnLocal', 'brainOnNet'), 'عم فكّر من جوّا جهازك، بلا نت');
   assert.equal(netLine({ mindLocalOnly: true, mindOnlineKeys: ['groq'] }, tx, 'privacySubLocal', 'privacySubNet'), 'كل شي بيضل على جهازك.');
 });
 
 test('0.32: «محلي فقط» with web pages allowed names the pages, and only them', () => {
   const v = { mindLocalOnly: true, mindWebUnderLocalOnly: true, mindOnlineKeys: ['groq'], mindOnlineConsent: true };
-  assert.deepEqual(onlineParts(v, { pages: ['jobs'] }), ['web']);
-  assert.equal(netLine(v, tx, 'privacySubLocal', 'privacySubNet'), 'كل شي بيضل على جهازك، إلا يلي بطلبه أونلاين لما يلزم: صفحات الويب يلي بفتحها.');
+  assert.deepEqual(onlineParts(v, { pages: ['jobs'] }), ['web', 'find']);
+  assert.equal(netLine(v, tx, 'privacySubLocal', 'privacySubNet'), 'كل شي بيضل على جهازك، إلا يلي بطلبه أونلاين لما يلزم: صفحات الويب يلي بفتحها، بحثها بالنت.');
   assert.doesNotMatch(netLine(v, tx, 'brainOnLocal', 'brainOnNet'), /بلا نت/);
-  assert.deepEqual(onlineParts({ mindWebUnderLocalOnly: true }), []);   // without «محلي فقط» it means nothing
+  assert.deepEqual(onlineParts({ mindWebUnderLocalOnly: true }), ['find']);   // without «محلي فقط» it means nothing
   assert.ok(strings.en.netPartWeb);
 });
 
 test('bug 21: an online brain, Groq, online vision — named, never «بلا نت»', () => {
   const v = { mindOnlineKeys: ['groq', 'openrouter'], mindOnlineConsent: true, mindChatBrain: 'online', eyesOnlineModel: 'google/gemini' };
-  assert.deepEqual(onlineParts(v), ['brain', 'groq', 'vision']);
+  assert.deepEqual(onlineParts(v), ['brain', 'groq', 'vision', 'find']);
   const brain = netLine(v, tx, 'brainOnLocal', 'brainOnNet');
   assert.doesNotMatch(brain, /بلا نت/);
   for (const w of ['العقل أونلاين', 'الصوت والسمع من Groq', 'الرؤية أونلاين']) assert.ok(brain.includes(w), w);
   const privacy = netLine(v, tx, 'privacySubLocal', 'privacySubNet');
   assert.match(privacy, /إلا يلي بطلبه أونلاين لما يلزم/);
   // Only Groq: her voice and hearing; no consent: no online brain; chats kept local: no online brain.
-  assert.deepEqual(onlineParts({ mindOnlineKeys: ['groq'] }), ['groq']);
-  assert.deepEqual(onlineParts({ mindOnlineKeys: ['openrouter'], mindOnlineConsent: true, mindChatBrain: 'local' }), []);
-  assert.deepEqual(onlineParts({ mindOnlineKeys: ['openrouter'], mindOnlineConsent: true }), ['brain']);
+  assert.deepEqual(onlineParts({ mindOnlineKeys: ['groq'] }), ['groq', 'find']);
+  assert.deepEqual(onlineParts({ mindOnlineKeys: ['openrouter'], mindOnlineConsent: true, mindChatBrain: 'local' }), ['find']);
+  assert.deepEqual(onlineParts({ mindOnlineKeys: ['openrouter'], mindOnlineConsent: true }), ['brain', 'find']);
 });
 
 test('0.27: research by Hermes is named once Hermes is set up, on and not local-only', () => {
   const caps = { pages: ['jobs'] };
-  assert.deepEqual(onlineParts({ hermesEnabled: true }, caps), ['research']);
-  assert.deepEqual(onlineParts({}, caps), ['research']);   // on by default
-  assert.deepEqual(onlineParts({ hermesEnabled: false }, caps), []);
-  assert.deepEqual(onlineParts({ hermesEnabled: true }, { pages: [] }), []);
-  assert.deepEqual(onlineParts({ hermesEnabled: true }), []);
+  assert.deepEqual(onlineParts({ hermesEnabled: true }, caps), ['research', 'find']);
+  assert.deepEqual(onlineParts({}, caps), ['research', 'find']);   // on by default
+  assert.deepEqual(onlineParts({ hermesEnabled: false }, caps), ['find']);
+  assert.deepEqual(onlineParts({ hermesEnabled: true }, { pages: [] }), ['find']);
+  assert.deepEqual(onlineParts({ hermesEnabled: true }), ['find']);
   assert.deepEqual(onlineParts({ hermesEnabled: true, mindLocalOnly: true }, caps), []);
   assert.match(netLine({}, tx, 'privacySubLocal', 'privacySubNet', caps), /البحث مع هيرمز/);
 });

@@ -45,7 +45,8 @@ export async function render({ S, tx, set, ask, render: rerender, reload }) {
   const drawNow = () => { nowLine.textContent = !usable() ? tx('onNowOff') : v.mindChatBrain === 'local' ? tx('onNowLocal') : tx('onNowOnline'); };
   drawNow();
   const status = card(h('div', { class: 'mr-status' }, h('span', { class: 'm-icon on-globe', 'aria-hidden': 'true' }, icon(document, 'globe-simple', 20)),
-    h('div', { class: 'm-text' }, nowLine)));
+    // 0.32.1: where «دوّري» sends his words (under «محلي فقط» the web switch's hint says it)
+    h('div', { class: 'm-text' }, nowLine, v.mindLocalOnly ? null : note(tx('onFindNote')))));
   status.classList.add('on-status');
 
   const local = switchRow(tx('onLocalOnly'), tx('onLocalOnlyHint'), !!v.mindLocalOnly, async (on) => { await set('mindLocalOnly', on); rerender(); }, 'mindLocalOnly');

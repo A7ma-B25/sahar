@@ -1,5 +1,6 @@
 using System.Globalization;
 using Sahar.Core.Chat;
+using Sahar.Core.Find;
 using Sahar.Core.Geometry;
 using Sahar.Core.Mind;
 using Sahar.Core.Mind.Memory;
@@ -153,6 +154,7 @@ internal sealed class ChatHub
                 case "ask" when e.Value is { } a: AnswerAsk(a); break;
                 case "open-folder": OpenFolder?.Invoke(); break;
                 case "research" when e.Value is { } rv: ResearchEvent(rv); break;
+                case "find" when e.Value is { } fv: FindEvent(fv); break;
                 case "brain" when e.Value is "online" or "local":
                     SetBrain?.Invoke(e.Value);
                     Log.Write($"chat: brain {e.Value}");
@@ -346,6 +348,35 @@ internal sealed class ChatHub
             _store.ReplaceAt(conv, index, x => x with { Data = Sahar.Core.Jobs.JobWire.Card(change(Sahar.Core.Jobs.JobWire.CardFrom(x.Data) ?? card)) });
             if (_open) Push();
         }));
+    }
+
+    // ---- 0.32.1: the web answer card ----
+
+    /// <summary>A tap on a web answer card («افتح المصدر», «ادخلي أعمق»).</summary>
+    public Action<FindClick>? FindAction { get; set; }
+
+    /// <summary>Her web answer as a card, in the conversation he asked in. Saved like any answer (owner change 5: one from
+    /// his Chrome too); the page's text is not, only the card's short quotes.</summary>
+    public void FindCard(string head, FindCardData card)
+    {
+        _typing = false;
+        _partial = null;
+        _partialTimer.Stop();
+        Write(new ChatEntry(_now(), ChatWho.Her, ChatLine.Find, head) { Data = FindCardView.Card(card) });
+        if (_open) Push();
+        else AnsweredWhileClosed?.Invoke();
+    }
+
+    private void FindEvent(string value)
+    {
+        // m<index>:<action>:<arg> — only a card in the conversation shown; the link comes from the stored card, never the page
+        if (_conv is not { } conv || value.Split(':', 3) is not [var mid, var action and ("open" or "deeper"), var arg]
+            || !int.TryParse(mid.TrimStart('m'), NumberStyles.None, CultureInfo.InvariantCulture, out int index)) return;
+        var msgs = _store.Load(conv);
+        if (index >= msgs.Count || msgs[index].Kind != ChatLine.Find || FindCardView.CardFrom(msgs[index].Data) is not { } card) return;
+        var url = action == "open" ? FindCardView.SourceUrl(card, arg) : null;
+        if (action == "open" && url is null) { Log.Write("chat: find source not opened"); return; }
+        FindAction?.Invoke(new FindClick(action, card, url));
     }
 
     /// <summary>«بصوتك»: her draft card in the thread (the window opens for it). She never sends it.</summary>
@@ -602,6 +633,10 @@ internal sealed class ChatHub
                 j.S("kind", "research").S("text", m.Text);
                 Sahar.Core.Jobs.ResearchCardView.Write(j, card, id);
                 break;
+            case ChatLine.Find when FindCardView.CardFrom(m.Data) is { } fc:
+                j.S("kind", "find").S("text", m.Text);
+                FindCardView.Write(j, fc, id, english: !Arabic);
+                break;
             case ChatLine.Receipt:
                 var parts = m.Text.Split('\n', 2);
                 var r = parts.Length == 2 ? parts[1].Split('\u0001', 2) : ["", ""];
@@ -623,3 +658,7 @@ internal sealed class ChatHub
 
     private string LastBrain() => _conv is null ? "none" : _store.Load(_conv).LastOrDefault(m => m.Who == ChatWho.Her && m.Kind != ChatLine.Ask)?.Brain ?? "none";
 }
+
+/// <summary>0.32.1 a tap on a web answer card: <see cref="Action"/> open | deeper; <see cref="Url"/> the checked link of the
+/// source to open (https, public host, this card's own), null for deeper.</summary>
+internal sealed record FindClick(string Action, FindCardData Card, string? Url);
