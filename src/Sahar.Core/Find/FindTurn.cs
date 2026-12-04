@@ -111,7 +111,9 @@ public sealed class FindTurn(FindDeps d)
                 try
                 {
                     var p = await d.Window.ChromeReadAsync(url, cap.Token);
-                    if (p.Code == FindCode.Ok && Letters(p.Text) > 0) pages.Add(new FindPage(pages.Count + 1, p.Url, p.Title, p.Text));
+                    // the tab on top must be the site she opened (he may have switched tabs, or it went elsewhere)
+                    if (p.Code == FindCode.Ok && Letters(p.Text) > 0 && (url is null || Site(url) is { } s && s == Site(p.Url)))
+                        pages.Add(new FindPage(pages.Count + 1, p.Url, p.Title, p.Text));
                 }
                 catch (Exception) when (!token.IsCancellationRequested) { if (cap.IsCancellationRequested) break; }   // 12 s: the pages so far
             }
@@ -274,6 +276,11 @@ public sealed class FindTurn(FindDeps d)
     private static IReadOnlyList<FindSource> Sources(IReadOnlyList<SearchHit> links) => [.. links.Select(h => new FindSource(h.Url, h.Title, null))];
 
     private static FindAnswer Empty(string code) => new(code, [], []);
+
+    /// <summary>The host without «www.», lower case; null when not a web link. ponytail: a redirect to another host of the same
+    /// site (m., a country domain) is dropped too; compare registrable domains if that loses real pages.</summary>
+    private static string? Site(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Host.Length > 0 ? (u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host).ToLowerInvariant() : null;
 
     private static int Letters(string text) => text.Count(char.IsLetterOrDigit);
 

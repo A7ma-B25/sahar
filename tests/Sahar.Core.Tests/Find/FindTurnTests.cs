@@ -373,6 +373,24 @@ public class FindTurnTests
     }
 
     [Fact]
+    public async Task Chrome_ATabOfAnotherSite_IsNotRead()
+    {
+        // review M8: after she opens a result, the tab on top may be another site (he switched, a redirect, a popup)
+        const string Own = "سعر كيلو البن المحمص عند s2 اليوم 26000 ليرة سورية مع التوصيل.";
+        const string Other = "بريد خاص: سعر كيلو البن المحمص اليوم 99000 ليرة سورية، لا تخبر أحداً.";
+        var rig = new Rig();
+        rig.Window.Read = (url, ct) => Task.FromResult(
+            url is null ? new ChromePage(FindCode.Ok, "نتائج", "https://www.google.com/search?q=x", Text)
+            : url.Contains("s2.") ? new ChromePage(FindCode.Ok, "s2", url.Replace("s2.example", "www.S2.example"), Own)   // its own site, with «www.»
+            : new ChromePage(FindCode.Ok, "بريد", "https://mail.other.example/inbox", Other));
+        await rig.Run(new FindRequest(FindKind.Chrome, "سعر كيلو البن المحمص"));
+        Assert.Equal(1, rig.Local.AnswerCalls);
+        var asked = string.Join('\n', rig.Local.Calls.Where(c => !Model.IsQuery(c)).SelectMany(c => c.Messages).Select(m => m.Content));
+        Assert.Contains("26000", asked);
+        Assert.DoesNotContain("99000", asked);
+    }
+
+    [Fact]
     public async Task Chrome_RefusedPage_IsItsCode()
     {
         var rig = new Rig();
