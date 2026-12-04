@@ -78,6 +78,27 @@ public sealed class ReminderBookTests
     public void Step_AwayWaits(bool self, bool gate, bool away, ReminderStep want) =>
         Assert.Equal(want, ReminderBook.Step(new Reminder("a", "x", _now, self), gate, away));
 
+    [Theory]   // idle, locked, video, full screen
+    [InlineData(false, false, false, false, false)]
+    [InlineData(true, false, false, false, true)]     // 5 minutes of nothing: not here
+    [InlineData(true, false, true, false, false)]     // a film in a window
+    [InlineData(true, false, false, true, false)]     // a game with a controller, a presentation
+    [InlineData(true, false, true, true, false)]
+    [InlineData(false, true, false, false, true)]     // locked: not here, whatever plays
+    [InlineData(true, true, true, false, true)]
+    [InlineData(true, true, false, true, true)]
+    [InlineData(false, false, true, true, false)]
+    public void Away_AFilmOrAFullScreenIsHere_ALockNever(bool idle, bool locked, bool video, bool fullscreen, bool want) =>
+        Assert.Equal(want, ReminderBook.Away(idle, locked, video, fullscreen));
+
+    [Theory]   // she is hidden behind a full screen: no bubble can be seen
+    [InlineData(false, false, false, ReminderStep.WaitScreen)]
+    [InlineData(false, false, true, ReminderStep.WaitHim)]     // away is first
+    [InlineData(true, true, false, ReminderStep.WaitScreen)]
+    [InlineData(true, false, false, ReminderStep.WaitGate)]
+    public void Step_BehindAFullScreen_Waits(bool self, bool gate, bool away, ReminderStep want) =>
+        Assert.Equal(want, ReminderBook.Step(new Reminder("a", "x", _now, self), gate, away, covered: true));
+
     [Fact]
     public void Due_SurvivesRestart()
     {

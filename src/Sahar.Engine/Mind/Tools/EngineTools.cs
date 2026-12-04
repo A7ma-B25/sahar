@@ -60,7 +60,8 @@ internal sealed class EngineTools
     private readonly MindEngine _m;
     private readonly Dictionary<string, IEngineTool> _tools = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Windows.System.DispatcherQueueTimer> _reminders = [];
-    private readonly HashSet<string> _reached = [];   // told outside already (by id), while he is away
+    private readonly HashSet<string> _reached = [];   // told outside already (by id)
+    private readonly HashSet<string> _waited = [];    // said in the log once that it waits
     private DateTimeOffset _reminderSaid = DateTimeOffset.MinValue;
     private static readonly TimeSpan BetweenReminders = TimeSpan.FromSeconds(10);
     private readonly ReminderBook _book;
@@ -450,6 +451,7 @@ internal sealed class EngineTools
         _reminders.Clear();
         _armAgain?.Stop();
         _reached.Clear();
+        _waited.Clear();
         _book.Reset(fresh);
     }
 
@@ -474,32 +476,32 @@ internal sealed class EngineTools
     }
 
     /// <summary>His reminder speaks on time; one she set on her own waits (a minute at a time) for the gate. 0.32: while he is
-    /// away it stays in the book (his own is told outside once) and is said when he is back, the first due first, with a gap
-    /// so one bubble does not cover the next. Said, then removed: a crash between the two says it twice rather than never.</summary>
+    /// away (<see cref="ReminderBook.Away"/>) or she is hidden behind a full screen it stays in the book (his own is told outside
+    /// once) and is said after, the first due first, with a gap so one bubble does not cover the next. Said, then removed: a crash between the two says it twice rather than never.</summary>
     private void Fire(Reminder r)
     {
         _reminders.Remove(r.Id);
         if (!_book.Has(r.Id)) return;
-        bool gate = _gateOpen(), away = _m.Idle.Away || _m.SessionLocked();   // the same test as ReachHim's
+        var screen = _m.Director.Where;
+        bool gate = _gateOpen(), covered = screen == FullscreenWhere.Hers,
+            away = ReminderBook.Away(_m.Idle.Away, _m.SessionLocked(), _m.VideoPlaying(), screen != FullscreenWhere.None);
         var now = DateTimeOffset.Now;
-        switch (ReminderBook.Step(r, gate, away))
+        var step = ReminderBook.Step(r, gate, away, covered);
+        switch (step)
         {
             case ReminderStep.WaitGate:
                 Log.Write("mind: her reminder waits for a calm moment");
                 Arm(r with { Due = now.AddMinutes(1) });
                 return;
-            case ReminderStep.WaitHim:
+            case ReminderStep.WaitHim or ReminderStep.WaitScreen:
                 Arm(r with { Due = now.AddSeconds(15) });
-                if (_reached.Add(r.Id))
-                {
-                    Log.Write("mind: reminder waits for him");
-                    if (!r.Self) _m.ReachHim("reminder", "⏰ " + r.Text);   // 0.30: he is not here
-                }
+                if (_waited.Add(r.Id)) Log.Write(step == ReminderStep.WaitHim ? "mind: reminder waits for him" : "mind: reminder waits for the full screen");
+                Reach(r);
                 return;
         }
         var gap = _reminderSaid + BetweenReminders - now;
         if (gap > TimeSpan.Zero && gap <= BetweenReminders) { Arm(r with { Due = now + gap }); return; }
-        var first = _book.Due().FirstOrDefault(x => ReminderBook.Step(x, gate, away) == ReminderStep.Speak) ?? r;
+        var first = _book.Due().FirstOrDefault(x => ReminderBook.Step(x, gate, away, covered) == ReminderStep.Speak) ?? r;
         if (first.Id != r.Id)
         {
             Arm(r with { Due = now + BetweenReminders });
@@ -509,9 +511,15 @@ internal sealed class EngineTools
         _m.Director.Post(EventKind.Reminder, TimeSpan.FromSeconds(60));
         _m.Speech.Say("⏰ " + first.Text);
         _reminderSaid = now;
-        _reached.Remove(first.Id);
         _book.Remove(first.Id);
         _m.SpeakOwn(first.Text);   // 0.23: her reminder aloud when nothing says quiet
+        Reach(first);   // 0.30: a film plays and nothing was touched for 5 minutes: his phone too, as before 0.32
+    }
+
+    /// <summary>0.30: his own reminder to his phone, when <see cref="MindEngine.ReachHim"/> says he is not at the laptop.</summary>
+    private void Reach(Reminder r)
+    {
+        if (!r.Self && _reached.Add(r.Id)) _m.ReachHim("reminder", "⏰ " + r.Text);
     }
 
     // ---- settings.set: the settings app's own path (SettingsPatch → settings.json → settings-reload) ----
