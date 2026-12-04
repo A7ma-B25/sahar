@@ -100,6 +100,21 @@ public sealed class ReminderBookTests
         Assert.Equal(want, ReminderBook.Step(new Reminder("a", "x", _now, self), gate, away, covered: true));
 
     [Fact]
+    public void Reach_NotSent_IsTriedAgain_SentOnce()
+    {
+        var book = new ReminderBook(_box, () => _now);
+        var r = book.Add("x", _now, false)!;
+        int asked = 0;
+        Assert.False(book.Reach(r, _ => { asked++; return false; }));   // quiet hours, no Mind…
+        Assert.Throws<IOException>(() => book.Reach(r, _ => throw new IOException()));
+        Assert.True(book.Reach(r with { Due = _now.AddSeconds(15) }, t => { asked++; return t == "x"; }));
+        Assert.False(book.Reach(r, _ => { asked++; return true; }));    // sent: never again this run
+        Assert.Equal(2, asked);
+        Assert.False(book.Reach(new Reminder("hers", "y", _now, true), _ => { asked++; return true; }));   // hers never goes out
+        Assert.Equal(2, asked);
+    }
+
+    [Fact]
     public void Due_SurvivesRestart()
     {
         var r = new ReminderBook(_box, () => _now).Add("x", _now.AddMinutes(1), false)!;

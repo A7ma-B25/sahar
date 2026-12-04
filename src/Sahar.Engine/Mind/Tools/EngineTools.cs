@@ -60,7 +60,6 @@ internal sealed class EngineTools
     private readonly MindEngine _m;
     private readonly Dictionary<string, IEngineTool> _tools = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Windows.System.DispatcherQueueTimer> _reminders = [];
-    private readonly HashSet<string> _reached = [];   // told outside already (by id)
     private readonly HashSet<string> _waited = [];    // said in the log once that it waits
     private DateTimeOffset _reminderSaid = DateTimeOffset.MinValue;
     private static readonly TimeSpan BetweenReminders = TimeSpan.FromSeconds(10);
@@ -450,7 +449,6 @@ internal sealed class EngineTools
         foreach (var timer in _reminders.Values) timer.Stop();
         _reminders.Clear();
         _armAgain?.Stop();
-        _reached.Clear();
         _waited.Clear();
         _book.Reset(fresh);
     }
@@ -516,11 +514,9 @@ internal sealed class EngineTools
         Reach(first);   // 0.30: a film plays and nothing was touched for 5 minutes: his phone too, as before 0.32
     }
 
-    /// <summary>0.30: his own reminder to his phone, when <see cref="MindEngine.ReachHim"/> says he is not at the laptop.</summary>
-    private void Reach(Reminder r)
-    {
-        if (!r.Self && _reached.Add(r.Id)) _m.ReachHim("reminder", "⏰ " + r.Text);
-    }
+    /// <summary>0.30: his own reminder to his phone, when <see cref="MindEngine.ReachHim"/> says he is not at the laptop (asked
+    /// again at each recheck until it went).</summary>
+    private void Reach(Reminder r) => _book.Reach(r, text => _m.ReachHim("reminder", "⏰ " + text));
 
     // ---- settings.set: the settings app's own path (SettingsPatch → settings.json → settings-reload) ----
 
