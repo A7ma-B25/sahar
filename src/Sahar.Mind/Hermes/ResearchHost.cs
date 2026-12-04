@@ -173,8 +173,9 @@ internal sealed class ResearchHost : IDisposable
     {
         var box = MindParts.SecretBox(MindPaths.Personal);
         bool HasKey(JobBrain b) => box.TryRead(HermesProfiles.KeyName(b), out var data) ? data is { Length: > 0 } : throw new IOException("key-busy");
+        var big = Big();
         return new(WebRule.LocalOnlyNow(SettingsStore.DefaultPath) != false, WebRule.OkNow(SettingsStore.DefaultPath), HasKey(JobBrain.Online),
-            HasKey(JobBrain.Local), HermesUp: true, _budget.Left, _budget.QuotaHitToday, BigReady(), RamGuardOk: true, InsideReady: false);
+            HasKey(JobBrain.Local), HermesUp: true, _budget.Left, _budget.QuotaHitToday, big.Present, big.Room, InsideReady: false);
     }
 
     /// <summary>A job is being worked on (her brain stays up and loaded under it).</summary>
@@ -469,12 +470,16 @@ internal sealed class ResearchHost : IDisposable
     // ---- her big brain (spec §7.1) ----
 
     /// <summary>Spec §7.1 case 2, the 0.18 guard: the big model's file is there and fits his RAM.</summary>
-    private bool BigReady()
+    private bool BigReady() => Big() is (true, true);
+
+    /// <summary>0.32: what is for good (no file, or bigger than all his RAM: waiting changes nothing) = not present; what may pass (the
+    /// guard could not be read now) = no room.</summary>
+    private (bool Present, bool Room) Big()
     {
-        if (_runtime is not RuntimeHost) return false;   // the CI script brain has no big model
-        if (_registry.Find(ModelCatalog.BigId) is not { Installed: true, LocalPath: { } path } || !File.Exists(path)) return false;
-        try { return !Tiers.TooBig(Sahar.Mind.Probe.Read(), new FileInfo(path).Length); }
-        catch (Exception) { return false; }
+        if (_runtime is not RuntimeHost) return default;   // the CI script brain has no big model
+        if (_registry.Find(ModelCatalog.BigId) is not { Installed: true, LocalPath: { } path } || !File.Exists(path)) return default;
+        try { return Tiers.TooBig(Sahar.Mind.Probe.Read(), new FileInfo(path).Length) ? default : (true, true); }
+        catch (Exception) { return (true, false); }
     }
 
     private bool HerBrainIsBig => _registry.Active?.Id == ModelCatalog.BigId;

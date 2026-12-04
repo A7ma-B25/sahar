@@ -103,6 +103,8 @@ public static class ToolTemplates
 
     /// <summary>Spec §7.1 «بتقلّه دايماً، ما بتبدّل بالسر»: the first time a job's brain turns local.</summary>
     public const string ResearchLocal = "خلصت حصة اليوم، عم كمّل البحث بعقلي الكبير. رح يطوّل أكتر 🐢";
+    /// <summary>0.32: the same with only her big brain's key: no online quota was spent, so none is named.</summary>
+    public const string ResearchLocalPlain = "عم ابحث بعقلي الكبير. رح يطوّل أكتر 🐢";
     /// <summary>The card's head when at least one option has a verified source.</summary>
     public const string ResearchConfirmed = "خلصت وتأكدت";
     /// <summary>The card's head when no source could be verified.</summary>
@@ -123,7 +125,8 @@ public static class ToolTemplates
     public const string ResearchSlowNet = "النت بطيء كتير هلق، وما بدي ضيّع حصتك عالفاضي. البحث ناطر، وببلّش فيه أول ما يتحسّن.";
     /// <summary>0.32: «محلي فقط» is on (Hermes' brain is online), or there is no brain to research with.</summary>
     public const string ResearchLocalOnly = "«محلي فقط» شغّال، فالبحث ناطر. بكمّل أول ما تطفّيه.";
-    public const string ResearchNoBrain = "ما عندي شي ابحث فيه هلق: بدها مفتاح هيرمز.";
+    public const string ResearchNoBrain = "ما عندي شي ابحث فيه هلق: بدها مفتاح هيرمز أونلاين، أو عقلي الكبير مع مفتاحه.";
+    public const string ResearchLocalBusy = "عقلي الكبير مو فاضي هلق، بكمّل لما يفضى مكان بالرام.";
     /// <summary>0.32: the reminder was not written; the reminders' file does not open and was kept aside.</summary>
     public const string ReminderNotSaved = "ما قدرت احفظ التذكير هلق، جرّب بعد شوي.";
     public const string RemindersDamaged = "ملف تذكيراتي انخرب. حطّيته عجنب وبلّشت واحد جديد. إذا كان عندك تذكير مهم ارجع قلّي ياه.";
@@ -169,7 +172,8 @@ public static class ToolTemplates
         "killed" => "انطفى هيرمز من الإعدادات",
         "local-failed" => "ما قدرت شغّل عقلي الكبير",
         "local-only" => "«محلي فقط» شغّال",
-        "no-brain" => "ما في مفتاح لهيرمز",
+        "no-brain" => "ما عندي عقل ابحث فيه",
+        "local-busy" => "ما في مكان لعقلي الكبير بالرام",
         _ => "هيرمز ما زبط معه بعد كم محاولة",
     }) + ".";
 

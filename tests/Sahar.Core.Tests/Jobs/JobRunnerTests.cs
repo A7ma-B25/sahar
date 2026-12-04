@@ -523,7 +523,7 @@ public sealed class JobRunnerTests : IDisposable
     [Fact]
     public void Held_Codes()
     {
-        Assert.All(new[] { "local-only", "no-brain" }, c => Assert.True(JobRunner.Held(c) && JobRunner.Waits(c)));
+        Assert.All(new[] { "local-only", "no-brain", "local-busy" }, c => Assert.True(JobRunner.Held(c) && JobRunner.Waits(c)));
         Assert.All(new[] { "down", "no-hermes", "not-started", "slow-net", "killed", "quota", null }, c => Assert.False(JobRunner.Held(c)));
     }
 
@@ -544,10 +544,60 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(JobState.Ready, _ledger.Get(id)!.State);
     }
 
+    private BrainInputs LocalBusy() => Facts with { HasOnlineKey = false, BigModelPresent = true, RamGuardOk = false };
+
+    /// <summary>Review M2: no room for the big model now: the job waits, told once, the ones behind it are looked at too, and it goes
+    /// on by itself once there is room.</summary>
+    [Fact]
+    public async Task LocalBusy_WaitsQuietly_GoesOnByItself()
+    {
+        _brains = LocalBusy;
+        var a = _runner.Start("a", 10);
+        _now = _now.AddSeconds(1);
+        var b = _runner.Start("b", 10);
+        for (var i = 0; i < 5; i++) await _runner.ResumeAsync(CancellationToken.None);
+        Assert.All(new[] { a, b }, id => Assert.Equal((JobState.Queued, "local-busy"), (_ledger.Get(id)!.State, _ledger.Get(id)!.Error)));
+        Assert.Equal((2, 0), (_changes.Count, _bigLoadCalls));
+        _brains = () => LocalBusy() with { RamGuardOk = true };
+        _local.Outputs.Add(GoodReport);
+        _local.Outputs.Add(GoodReport);
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.All(new[] { a, b }, id => Assert.Equal((JobState.Ready, JobBrain.Local), (_ledger.Get(id)!.State, _ledger.Get(id)!.Brain)));
+    }
+
+    /// <summary>It turned busy between the move to running and the attempt: back in the queue, never a loop.</summary>
+    [Fact]
+    public async Task LocalBusy_FoundInTheAttempt_IsQueuedOnce()
+    {
+        var id = _runner.Start("q", 10);
+        _ledger.Move(id, JobState.Running);   // left running with no run
+        _brains = LocalBusy;
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal((JobState.Queued, "local-busy"), (_ledger.Get(id)!.State, _ledger.Get(id)!.Error));
+        Assert.Single(_changes);
+        Assert.Equal((0, 0), (_online.HealthCalls, _local.HealthCalls));
+    }
+
+    /// <summary>Review (a): the local brain took it because the online quota is out, or because it is the only one with a key.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Local_KnowsWhetherTheQuotaIsOut(bool onlineKey, bool quotaOut)
+    {
+        _bigReady = true;
+        if (onlineKey) _budget.MarkQuotaHit();
+        else _brains = () => Facts with { HasOnlineKey = false };
+        _local.Outputs.Add(GoodReport);
+        var j = await RunNew();
+        Assert.Equal((JobState.Ready, JobBrain.Local, quotaOut), (j.State, j.Brain, j.QuotaOut));
+        lock (_changes) Assert.All(_changes.Where(c => c.Brain == JobBrain.Local), c => Assert.Equal(quotaOut, JobInfo.From(c).QuotaOut));
+    }
+
     /// <summary>A held job never asks Hermes for its health, on either profile, and never starts it; whatever it waited for before.</summary>
     [Theory]
     [InlineData("local-only", null)] [InlineData("local-only", "down")] [InlineData("local-only", "slow-net")] [InlineData("local-only", "no-brain")]
     [InlineData("no-brain", null)] [InlineData("no-brain", "down")] [InlineData("no-brain", "slow-net")] [InlineData("no-brain", "local-only")]
+    [InlineData("local-busy", null)] [InlineData("local-busy", "down")] [InlineData("local-busy", "slow-net")] [InlineData("local-busy", "no-brain")]
     public async Task Held_NeverAsksHermesHealth(string held, string? before)
     {
         _online.Health = _local.Health = "down";
@@ -556,6 +606,7 @@ public sealed class JobRunnerTests : IDisposable
         var id = _runner.Start("q", 10);
         if (before is not null) _ledger.WaitsFor(id, before);
         if (held == "local-only") _localOnly = true;
+        else if (held == "local-busy") _brains = LocalBusy;
         else _brains = () => Facts with { HasOnlineKey = false, HasLocalKey = false };
         for (var i = 0; i < 4; i++) await _runner.ResumeAsync(CancellationToken.None);
         Assert.Equal((JobState.Queued, held), (_ledger.Get(id)!.State, _ledger.Get(id)!.Error));

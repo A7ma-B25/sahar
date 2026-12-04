@@ -55,6 +55,8 @@ public sealed class ResearchChatTests
         Assert.Contains("علقت بحلقة", ToolTemplates.ResearchFailed("loop"));   // spec §7
         Assert.Equal(ToolTemplates.ResearchFailed("velocity"), ToolTemplates.ResearchFailed("loop"));
         Assert.StartsWith("فشلت لأنو ", ToolTemplates.ResearchFailed(null));
+        Assert.Equal("فشلت لأنو ما في مكان لعقلي الكبير بالرام.", ToolTemplates.ResearchFailed("local-busy"));
+        Assert.Equal("فشلت لأنو ما عندي عقل ابحث فيه.", ToolTemplates.ResearchFailed("no-brain"));   // he may well have a key
         Assert.StartsWith("فشلت لأنو ", ToolTemplates.ResearchFailed("something-new"));
         Assert.Equal("خلصت حصة اليوم المجانية، بكمّل بكرا إذا بدك", ToolTemplates.ResearchPaused);   // spec §7
         Assert.Equal("خلصت البحث", ToolTemplates.ResearchDone);
@@ -81,6 +83,9 @@ public sealed class ResearchChatTests
         yield return ToolTemplates.ResearchStarted(5);
         yield return ToolTemplates.ResearchStarted(20);
         yield return ToolTemplates.ResearchLocal;
+        yield return ToolTemplates.ResearchLocalPlain;
+        yield return ToolTemplates.ResearchLocalBusy;
+        yield return ToolTemplates.ResearchNoBrain;
         yield return ToolTemplates.ResearchConfirmed;
         yield return ToolTemplates.ResearchUnverified;
         yield return ToolTemplates.ResearchPaused;
@@ -97,7 +102,7 @@ public sealed class ResearchChatTests
         yield return ToolTemplates.ResearchSaved;
         yield return ToolTemplates.ResearchDecided("a1b2", "B");
         foreach (var code in new string?[] { null, "down", "quota", "key-bad", "missing-profile", "killed", "interrupted", "bad-report", "bad-output",
-                     "approval", "velocity", "loop", "no-runs", "local-failed", "tools-extra", "tools-empty", "timeout", "http-500" })
+                     "approval", "velocity", "loop", "no-runs", "local-failed", "tools-extra", "tools-empty", "timeout", "http-500", "no-brain", "local-busy" })
             yield return ToolTemplates.ResearchFailed(code);
         foreach (var l in ResearchCardView.Labels) yield return l;
     }
@@ -230,8 +235,8 @@ public sealed class ResearchChatTests
 
     // ---- the engine's reactions as a job moves (JobWatch) ----
 
-    private static JobInfo Info(string state, string? brain = "online", string? error = null, int confirmed = 0, int options = 0, string id = "j1", int steps = 0) =>
-        new(id, state, brain, steps, 0, 12, 10, confirmed, options, error);
+    private static JobInfo Info(string state, string? brain = "online", string? error = null, int confirmed = 0, int options = 0, string id = "j1", int steps = 0, bool quotaOut = false) =>
+        new(id, state, brain, steps, 0, 12, 10, confirmed, options, error, quotaOut);
 
     private static readonly DateTimeOffset T0 = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
 
@@ -255,9 +260,29 @@ public sealed class ResearchChatTests
     {
         var w = new JobWatch();
         Assert.Null(w.Seen(Info("running"), T0).Line);
-        Assert.Equal(ToolTemplates.ResearchLocal, w.Seen(Info("running", brain: "local"), T0).Line);
-        Assert.Null(w.Seen(Info("running", brain: "local", steps: 3), T0).Line);   // once per job
-        Assert.Equal(ToolTemplates.ResearchLocal, w.Seen(Info("running", brain: "local", id: "j2"), T0).Line);
+        Assert.Equal(ToolTemplates.ResearchLocal, w.Seen(Info("running", brain: "local", quotaOut: true), T0).Line);
+        Assert.Null(w.Seen(Info("running", brain: "local", steps: 3, quotaOut: true), T0).Line);   // once per job
+        Assert.Equal(ToolTemplates.ResearchLocal, w.Seen(Info("running", brain: "local", id: "j2", quotaOut: true), T0).Line);
+    }
+
+    /// <summary>Review (a): with only her big brain's key no quota was spent, so she never says one was.</summary>
+    [Fact]
+    public void Watch_LocalLine_NoQuotaSpent_NamesNone()
+    {
+        var w = new JobWatch();
+        Assert.Equal(ToolTemplates.ResearchLocalPlain, w.Seen(Info("running", brain: "local"), T0).Line);
+        Assert.Null(w.Seen(Info("verifying", brain: "local"), T0).Line);
+        Assert.DoesNotContain("حصة", ToolTemplates.ResearchLocalPlain);
+    }
+
+    /// <summary>Review M2: told once; while it waits for room she never says her big brain is on it (its last attempt was local).</summary>
+    [Fact]
+    public void Watch_LocalBusy_SaidOnce_ThenTheLocalLineWhenItRuns()
+    {
+        var w = new JobWatch();
+        Assert.Equal("عقلي الكبير مو فاضي هلق، بكمّل لما يفضى مكان بالرام.", w.Seen(Info("queued", brain: "local", error: "local-busy"), T0).Line);
+        Assert.Null(w.Seen(Info("queued", brain: "local", error: "local-busy"), T0).Line);
+        Assert.Equal(ToolTemplates.ResearchLocalPlain, w.Seen(Info("running", brain: "local"), T0).Line);
     }
 
     [Fact]

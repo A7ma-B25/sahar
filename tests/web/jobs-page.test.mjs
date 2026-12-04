@@ -122,8 +122,9 @@ test('jobs page: a failed job names its code in her words, never Hermes text', a
   assert.equal(text(byId(roots, 'jb-why-aaaaaaaaaaaa')), tx('hmCheck_key-bad'));
 });
 
-test('jobs page: «local-only» and «no-brain» have their own words in ar and en, on a failed and on a waiting job', async () => {
-  const words = { 'local-only': ['«محلي فقط» شغّال', 'Local only is on'], 'no-brain': ['بدها مفتاح هيرمز', 'It needs a Hermes key'] };
+test('jobs page: «local-only», «no-brain» and «local-busy» have their own words in ar and en, on a failed and on a waiting job', async () => {
+  const words = { 'local-only': ['«محلي فقط» شغّال', 'Local only is on'], 'no-brain': ['بدها مفتاح أونلاين أو عقلي الكبير', 'It needs an online key or my big brain'],
+    'local-busy': ['ناطرة رام', 'Waiting for memory'] };
   for (const [code, [ar, en]] of Object.entries(words)) {
     assert.equal(strings.ar[`jbErr_${code}`], ar);
     assert.equal(strings.en[`jbErr_${code}`], en);

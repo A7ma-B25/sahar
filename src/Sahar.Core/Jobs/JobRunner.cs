@@ -79,7 +79,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     /// <summary>Codes a queued job waits with: tried again quietly (nothing written, nothing sent) until the reason is gone.</summary>
     public static bool Waits(string? code) => code is "down" or "no-hermes" or "not-started" or SlowNet || Held(code);
     /// <summary>0.32: waits only this job has (no brain may take it): the jobs behind it run, and Hermes is not even asked for its health.</summary>
-    public static bool Held(string? code) => code is LocalOnlyCode or BrainChooser.NoBrain;
+    public static bool Held(string? code) => code is LocalOnlyCode or BrainChooser.NoBrain or BrainChooser.LocalBusy;
     public const string SlowNet = "slow-net", LocalOnlyCode = "local-only", LocalFailed = "local-failed";
 
     private readonly SemaphoreSlim _one = new(1, 1);
@@ -383,6 +383,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         job = await MoveAsync(job, JobState.Running, j => j with
         {
             Brain = b, Reserved = JobBudget.Reserve, Steps = 0, Error = null,
+            QuotaOut = facts is null ? j.QuotaOut : b == JobBrain.Local && facts.HasOnlineKey,
             SessionId = j.SessionId ?? "sahar-" + j.Id,
         });
         if (await GateAsync(job) is { } beforeStart) return beforeStart;   // settles the reservation just made

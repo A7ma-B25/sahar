@@ -39,5 +39,12 @@ public sealed class BrainChooserTests
         Assert.Equal("quota-short", BrainChooser.Why(All with { OnlineLeft = 11, BigModelPresent = false }));
         Assert.Equal("no-brain", BrainChooser.Why(All with { HasOnlineKey = false, BigModelPresent = false }));
         Assert.Equal("no-brain", BrainChooser.Why(All with { HasOnlineKey = false, QuotaHitToday = true, BigModelPresent = false }));   // no key: tomorrow changes nothing
+        // review M2: the big model is there with its key, only no room for it now; a file that is not there is no wait
+        var local = All with { HasOnlineKey = false };
+        Assert.Equal("local-busy", BrainChooser.Why(local with { RamGuardOk = false }));
+        Assert.Equal("no-brain", BrainChooser.Why(local with { RamGuardOk = false, BigModelPresent = false }));
+        Assert.Equal("no-brain", BrainChooser.Why(local with { RamGuardOk = false, HasLocalKey = false }));
+        Assert.Equal("quota", BrainChooser.Why(All with { QuotaHitToday = true, RamGuardOk = false }));   // an online key: «بكرا؟» as before
+        Assert.Equal("local-only", BrainChooser.Why(local with { LocalOnly = true, RamGuardOk = false }));
     }
 }
