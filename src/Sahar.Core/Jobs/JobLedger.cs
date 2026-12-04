@@ -66,6 +66,18 @@ public sealed class JobLedger(ISecretBox box, Func<DateTimeOffset> now)
         }
     }
 
+    /// <summary>0.32: why a queued job waits. No state change; null when it is no longer queued.</summary>
+    public Job? WaitsFor(string id, string code)
+    {
+        lock (_gate)
+        {
+            if (Load(id) is not { State: JobState.Queued } job) return null;
+            var next = job with { Error = code };
+            Save(next);
+            return next;
+        }
+    }
+
     /// <summary>0.28: its unreachable pages were asked again — the new checks, counted. Null when it is no longer Ready.</summary>
     public Job? Reverified(string id, VerifiedReport verified, DateTimeOffset at)
     {

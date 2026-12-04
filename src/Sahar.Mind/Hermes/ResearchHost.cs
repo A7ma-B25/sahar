@@ -85,6 +85,9 @@ internal sealed class ResearchHost : IDisposable
             ReleaseBigModel = ReleaseBigAsync,
             Checks = _checks,
             Wake = WakeAsync,
+            LocalOnly = () => WebRule.LocalOnlyNow(SettingsStore.DefaultPath),
+            WebOk = () => WebRule.OkNow(SettingsStore.DefaultPath),
+            Brains = Brains,
             NetworkOk = test is null ? NetworkOkAsync : null,   // the UI tests' names are not on the network
         };
     }
@@ -152,15 +155,25 @@ internal sealed class ResearchHost : IDisposable
     /// <summary>Who she talks to and in which language (from «hello»), for her line above the card.</summary>
     public Func<(MindAddress Who, bool English)> Voice { get; init; } = () => (new MindAddress(Gender.Unknown, null), false);
 
-    /// <summary>Spec §7: a new job would not start today — too little online quota left (or a 429 today) and her big brain
-    /// cannot take it. research.start then says «حطّيت سؤالك بالدور» (she asks about tomorrow next), not «بخبرك لما تخلص».</summary>
-    public bool QuotaShort
+    /// <summary>Spec §7: why a new job would not start today (<see cref="BrainChooser.Why"/>): too little online quota left (or a 429
+    /// today) and her big brain cannot take it — research.start then says «حطّيت سؤالك بالدور» (she asks about tomorrow next), not
+    /// «بخبرك لما تخلص» — or no key for any brain (0.32). Null: it starts, or that cannot be read now.</summary>
+    public string? QuotaShort
     {
         get
         {
-            try { return (_budget.Left < JobBudget.Reserve || _budget.QuotaHitToday) && !BigReady(); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+            try { return Brains() is var i && BrainChooser.Choose(i) is null ? BrainChooser.Why(i) : null; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         }
+    }
+
+    /// <summary>0.32: which brain may research now. A key box that is busy is not «no key»: it throws, and the job stays as it is.</summary>
+    private BrainInputs Brains()
+    {
+        var box = MindParts.SecretBox(MindPaths.Personal);
+        bool HasKey(JobBrain b) => box.TryRead(HermesProfiles.KeyName(b), out var data) ? data is { Length: > 0 } : throw new IOException("key-busy");
+        return new(WebRule.LocalOnlyNow(SettingsStore.DefaultPath) != false, WebRule.OkNow(SettingsStore.DefaultPath), HasKey(JobBrain.Online),
+            HasKey(JobBrain.Local), HermesUp: true, _budget.Left, _budget.QuotaHitToday, BigReady(), RamGuardOk: true, InsideReady: false);
     }
 
     /// <summary>A job is being worked on (her brain stays up and loaded under it).</summary>
@@ -570,7 +583,7 @@ internal sealed class ResearchHost : IDisposable
             try { await Task.Delay(WaitingEvery, _quit.Token); }
             catch (OperationCanceledException) { return; }
             if (Busy) { _busyAt = DateTimeOffset.UtcNow; continue; }   // the running flow watches the switch itself (1 s)
-            if (_gateway.Mine && (Killed() || (!_settings().ReachOn() && DateTimeOffset.UtcNow - _busyAt > GatewayIdle)))
+            if (_gateway.Mine && (Killed() || WebRule.LocalOnlyNow(SettingsStore.DefaultPath) == true || (!_settings().ReachOn() && DateTimeOffset.UtcNow - _busyAt > GatewayIdle)))
             {
                 _gateway.Stop();
                 MindLog.Write("jobs: hermes stopped (hers, idle)");

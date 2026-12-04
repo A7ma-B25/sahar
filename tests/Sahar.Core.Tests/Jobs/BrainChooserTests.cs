@@ -2,24 +2,42 @@ using Sahar.Core.Jobs;
 
 namespace Sahar.Core.Tests.Jobs;
 
-/// <summary>0.27 Task 11 (spec §7.1): online, else her big local brain, else pause.</summary>
+/// <summary>0.27 Task 11 (spec §7.1): online, else her big local brain, else pause. 0.32: only a brain it has a key for, and «محلي فقط».</summary>
 public sealed class BrainChooserTests
 {
-    [Fact]
-    public void Choose_Online_WhenQuotaLeft() =>
-        Assert.Equal(JobBrain.Online, BrainChooser.Choose(12, false, true, true));
+    private static readonly BrainInputs All = new(false, false, true, true, true, 25, false, true, true, false);
 
     [Fact]
-    public void Choose_Local_WhenOnlineGone_AndModelAndRamOk()
+    public void Choose_Table()
     {
-        Assert.Equal(JobBrain.Local, BrainChooser.Choose(11, false, true, true));
-        Assert.Equal(JobBrain.Local, BrainChooser.Choose(25, true, true, true));
+        Assert.Equal(JobBrain.Online, BrainChooser.Choose(All));
+        Assert.Equal(JobBrain.Online, BrainChooser.Choose(All with { OnlineLeft = 12 }));
+        Assert.Equal(JobBrain.Online, BrainChooser.Choose(All with { InsideReady = true }));
+        Assert.Equal(JobBrain.Local, BrainChooser.Choose(All with { HasOnlineKey = false }));      // the bug
+        Assert.Equal(JobBrain.Local, BrainChooser.Choose(All with { OnlineLeft = 11 }));
+        Assert.Equal(JobBrain.Local, BrainChooser.Choose(All with { QuotaHitToday = true }));
+        Assert.Null(BrainChooser.Choose(All with { OnlineLeft = 11, HasLocalKey = false }));
+        Assert.Null(BrainChooser.Choose(All with { OnlineLeft = 0, BigModelPresent = false }));
+        Assert.Null(BrainChooser.Choose(All with { OnlineLeft = 0, RamGuardOk = false }));
+        Assert.Null(BrainChooser.Choose(All with { HermesUp = false }));
+        Assert.Null(BrainChooser.Choose(All with { LocalOnly = true }));
+        Assert.Null(BrainChooser.Choose(All with { LocalOnly = true, WebUnderLocalOnly = true }));
+        Assert.Null(BrainChooser.Choose(All with { LocalOnly = true, InsideReady = true }));       // no web: nothing to search
+        Assert.Equal(JobBrain.Inside, BrainChooser.Choose(All with { LocalOnly = true, WebUnderLocalOnly = true, InsideReady = true }));
+        Assert.Equal(JobBrain.Inside, BrainChooser.Choose(All with { HermesUp = false, InsideReady = true }));
+        // spec §8.4: her own loop works on the small model; the big one is only for Hermes' local profile
+        Assert.Equal(JobBrain.Inside, BrainChooser.Choose(All with { HermesUp = false, InsideReady = true, BigModelPresent = false }));
+        Assert.Equal(JobBrain.Inside, BrainChooser.Choose(All with { HermesUp = false, InsideReady = true, RamGuardOk = false }));
+        Assert.Equal(JobBrain.Inside, BrainChooser.Choose(All with { LocalOnly = true, WebUnderLocalOnly = true, InsideReady = true, BigModelPresent = false }));
     }
 
     [Fact]
-    public void Choose_Null_WhenNoLocalOption()
+    public void Why_Table()
     {
-        Assert.Null(BrainChooser.Choose(0, false, false, true));
-        Assert.Null(BrainChooser.Choose(0, true, true, false));
+        Assert.Equal("local-only", BrainChooser.Why(All with { LocalOnly = true }));
+        Assert.Equal("quota", BrainChooser.Why(All with { QuotaHitToday = true, BigModelPresent = false }));
+        Assert.Equal("quota-short", BrainChooser.Why(All with { OnlineLeft = 11, BigModelPresent = false }));
+        Assert.Equal("no-brain", BrainChooser.Why(All with { HasOnlineKey = false, BigModelPresent = false }));
+        Assert.Equal("no-brain", BrainChooser.Why(All with { HasOnlineKey = false, QuotaHitToday = true, BigModelPresent = false }));   // no key: tomorrow changes nothing
     }
 }
