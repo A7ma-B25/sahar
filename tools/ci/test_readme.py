@@ -37,14 +37,33 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_32_0_everywhere(self):
-        self.assertIn("<Version>0.32.0</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.32.0"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.32.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_32_1_everywhere(self):
+        self.assertIn("<Version>0.32.1</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.32.1"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.32.1"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_32_1_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.32.1", "What's new in 0.32.1", "test build 0.32.1", "«افتحي", "«دوّري"):
+            self.assertIn(needle, text)
+        ar = text.split("شو الجديد بـ 0.32.1", 1)[1].split("شو الجديد بـ 0.32.0", 1)[0]
+        en = text.split("What's new in 0.32.1", 1)[1].split("What's new in 0.32.0", 1)[0]
+        # what is not tried on a real laptop yet: the answer time on his GPU and reading his Chrome
+        for needle in ("لابتوب حقيقي", "كرت الشاشة", "كرومك"):
+            self.assertIn(needle, ar)
+        for needle in ("real laptop", "graphics card", "your Chrome"):
+            self.assertIn(needle, en)
+        # owner changes (spec §12): no daily count; the settings page itself still never goes online
+        for untrue in ("60 بحث", "بحث باليوم"):
+            self.assertNotIn(untrue, ar)
+        for untrue in ("60 a day", "60 searches", "searches a day"):
+            self.assertNotIn(untrue, en)
+        self.assertIn("صفحة الإعدادات نفسها ما بتطلع عالنت", ar)
+        self.assertIn("The settings page itself still never goes online", en)
 
     def test_the_readme_says_what_is_new_in_0_32_0(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.32.0", "What's new in 0.32.0", "test build 0.32.0", "اسمحيلي افتح صفحات الويب"):
+        for needle in ("شو الجديد بـ 0.32.0", "What's new in 0.32.0", "اسمحيلي افتح صفحات الويب"):
             self.assertIn(needle, text)
 
     def test_local_only_never_promises_that_nothing_leaves(self):

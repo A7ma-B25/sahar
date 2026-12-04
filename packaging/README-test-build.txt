@@ -1,5 +1,19 @@
-سَحَر · Sahar — نسخة تجريبية 0.32.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.32.1 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.32.1 — افتحي ودوّري 🔎
+-------------------------------------------------
+- «افتحي يوتيوب»، «افتحي المفكرة»، أو رابط: بتفتحو فوراً بمتصفحك أو بالبرنامج، بلا سؤال وبلا عقل. موقع ما بتعرفو: بتدوّر على اسمو وبتفتح الموقع يلي اسمو برابطو، وإذا ما لقت بتفتحلك صفحة البحث وبتقلّك.
+- «دوّري على …»: بتدوّر بشباك صغير جنبها (DuckDuckGo)، بتقرا لحد 6 صفحات سوا، وعقلها بيجاوب مرة وحدة. الكود بيفحص كل اقتباس وكل رقم بالصفحات، ويلي مو موجود فيها بينشال قبل ما تحكيه. الجواب بيطلع ببطاقة مع الروابط.
+- فيك تحكي طبيعي: إذا ما قلت «افتحي» أو «دوّري» بالزبط، عقلها بيقرر يفتح أو يدوّر أو يجاوب. هالشي بس من كلامك إنت (كتابة أو صوت)، مو من صفحة ولا تيليغرام ولا باب Claude ولا شي بتعملو لحالها.
+- «دوّري على … بكرومي» و«شو مكتوب بهالصفحة؟»: بتقرا من كرومك قراءة بس، متل قارئ الشاشة. ما بتكبس وما بتكتب. صفحات البنوك والدفع وأي صفحة فيها خانة كلمة سر ما بتقراها. كلام كرومك بيروح لعقلها المحلي بس، والجواب بينحفظ بالمحادثة مقفول على جهازك، وما بتتعلّم منو.
+- «ادخلي أعمق»: بتكمّل بالخلفية، بهيرمز إذا مركّب، وإلا بعقلها المحلي لحد 5 دقايق.
+- شباكها ما بياخد الكيبورد منك، فيه «وقّفي»، وبيتسكّر لحالو. بلا حسابات، بيمسح الكوكيز، وبلا تنزيل. كل طلب بيمر ببوابة بتمنع الصفحات توصل للراوتر أو لبرامج جهازك.
+- ثانيتين بين بحث وبحث، وما في عدد. «وقّفي» بتوقّف كل شي.
+- «محلي فقط» شغّال: ما بتدوّر إلا إذا شغّلت «اسمحيلي افتح صفحات الويب». صفحة الإعدادات نفسها ما بتطلع عالنت متل قبل؛ شباك البحث الصغير هو بس يلي بيطلع، وبس لما تطلب إنت.
+- السجل: رموز وأرقام بس، بلا كلمات بحث ولا روابط ولا عناوين.
+- حدود صريحة: عقلها المحلي صغير، منيح للسؤال الواضح وأضعف بالأبحاث الكبيرة. محرك البحث ممكن يوقّفها بأي يوم، ووقتها بتعرض عليك كرومك. مواقع بتمنع القراءة ما رح تنقرا. الاقتباس بيثبت إنو الصفحة قالت هالشي، مو إنو الصفحة صح.
+- لسا ما جرّبناها على لابتوب حقيقي: قديش بياخد الجواب على كرت الشاشة عندك (على أجهزة GitHub بلا كرت شاشة أخد قرابة 3 دقايق، وهاد بطيء كتير)، وقراءة كرومك إنت. أول تجربة عندك بتقيسهن.
 
 شو الجديد بـ 0.32.0 — تصليحات 🔧
 -------------------------------------------------
@@ -296,7 +310,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.32.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.32.1.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -330,7 +344,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  1. ثبّتها من Sahar-Setup-0.32.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  1. ثبّتها من Sahar-Setup-0.32.1.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   2. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   3. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   4. افتح «النماذج» وكبّس «نزّليه» (≈ 5 غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -486,12 +500,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.32.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.32.1.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.32.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.32.1-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -546,8 +560,22 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.32.0 (Windows)
+Sahar — test build 0.32.1 (Windows)
 ==================================
+
+What's new in 0.32.1 — open and search 🔎
+-------------------------------------------------
+- “افتحي يوتيوب”, “افتحي المفكرة”, or a link: she opens it at once in your browser or the app, with no question and no brain. A site she does not know: she searches its name and opens the site whose link has that name; if none, she opens the search page and tells you.
+- “دوّري على …”: she searches in a small window beside her (DuckDuckGo), reads up to 6 pages together, and her brain answers once. Code checks every quote and every number against the pages, and whatever is not there is dropped before she says it. The answer comes as a card with the links.
+- You can talk naturally: if you do not say exactly “افتحي” or “دوّري”, her brain decides to open, search or just answer. Only from your own words (typed or spoken), never from a page, Telegram, Claude's door or anything she does by herself.
+- “دوّري على … بكرومي” and “شو مكتوب بهالصفحة؟”: she reads your Chrome, read only, the way a screen reader does. No clicks, no typing. Bank and payment pages and any page with a password box are never read. Your Chrome's text goes to her local brain only; the answer is kept in the chat, sealed on your PC, and she learns nothing from it.
+- “ادخلي أعمق”: she goes on in the background, with Hermes if it is set up, else with her local brain for up to 5 minutes.
+- Her window never takes your keyboard, has “وقّفي” (Stop), and closes by itself. No accounts, cookies wiped, no downloads. Every request passes a gate that keeps pages away from your router and your PC's own programs.
+- Two seconds between searches, and no count. “وقّفي” stops everything.
+- With «محلي فقط» on she searches only if you turn on “Let me open web pages”. The settings page itself still never goes online; only the small search window does, and only when you ask.
+- Logs: codes and numbers only, no search words, links or titles.
+- Plain limits: her local brain is small, good for a clear question and weaker for big research. The search engine may block her any day; then she offers your Chrome. Sites that block reading stay unread. A checked quote proves the page says it, not that the page is right.
+- Not tested on a real laptop yet: how long the answer takes on your graphics card (on GitHub's machines, with no graphics card, it took about 3 minutes, which is far too slow), and reading your Chrome. Your first try measures both.
 
 What's new in 0.32.0 — fixes 🔧
 -------------------------------------------------
@@ -849,7 +877,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.32.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.32.1.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -1009,11 +1037,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.32.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.32.1.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.32.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.32.1-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".

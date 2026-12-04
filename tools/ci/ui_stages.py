@@ -64,6 +64,7 @@ RULES = [
     ("tests/ui/eyes.ps1", ["eyes"]),
     ("src/Sahar.Mind/Eyes/", ["eyes"]),
     ("src/Sahar.Core/Mind/Eyes/", ["mind", "eyes"]),
+    ("src/Sahar.Engine/Glances/UiaPage.cs", ["eyes", "find"]),   # 0.32.1: his Chrome, read like a glance
     ("src/Sahar.Engine/Glances/", ["eyes"]),
     ("src/Sahar.Engine/Mind/MindEngine.Eyes.cs", ["eyes"]),
     # 0.26 «دفتري»: her diary (Mark IV part 1).
@@ -92,6 +93,16 @@ RULES = [
     ("src/Sahar.Core/Jobs/", ["jarvis"]),
     ("src/Sahar.Mind/Hermes/", ["jarvis"]),
     ("src/Sahar.Engine/Mind/MindEngine.Jobs.cs", ["jarvis"]),
+    # 0.32.1 «افتحي ودوّري»: open by name, her search window and its gate, the loop, his Chrome read (before Glances and her brain).
+    ("tests/ui/find.ps1", ["find"]),
+    ("tests/ui/fake_find.py", ["find"]),
+    ("src/Sahar.Core/Find/", ["find"]),
+    ("src/Sahar.Core/Open/", ["find"]),
+    ("src/Sahar.Settings/Browser/", ["find"]),
+    ("src/Sahar.Settings/web/browser/", ["find"]),
+    ("src/Sahar.Engine/Browser/", ["find"]),
+    ("src/Sahar.Mind/Find/", ["find"]),
+    ("src/Sahar.Engine/Mind/MindEngine.Find.cs", ["find"]),
     ("tests/ui/voice.ps1", ["voice"]),
     ("tests/ui/fixtures/", ["voice"]),
     ("src/Sahar.Mind/Voice/", ["voice"]),
