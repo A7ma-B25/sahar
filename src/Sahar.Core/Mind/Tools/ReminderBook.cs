@@ -7,9 +7,13 @@ namespace Sahar.Core.Mind.Tools;
 /// <summary>One reminder: his words (encrypted at rest), when, and whether she set it on her own.</summary>
 public sealed record Reminder(string Id, string Text, DateTimeOffset Due, bool Self);
 
+/// <summary>0.32: what to do with a reminder that is due: say it, wait for a calm moment, or wait until he is back.</summary>
+public enum ReminderStep { Speak, WaitGate, WaitHim }
+
 /// <summary>
 /// Her reminders (reminder.set), kept in the encrypted box so they survive a restart. One she set on her own speaks
-/// only when the initiative gate is open (it waits otherwise); one he asked for speaks on time, like his timer.
+/// only when the initiative gate is open (it waits otherwise); one he asked for speaks on time, like his timer. 0.32: both
+/// stay until he is back.
 /// Never throws. 0.32: a box that is busy is «not loaded» (nothing is written over what it holds, and it is asked again at
 /// most every 30 s); one that does not open is kept aside and the book starts empty; a reminder that was not saved is
 /// not kept, and <see cref="Add"/> says so.
@@ -59,7 +63,8 @@ public sealed class ReminderBook(ISecretBox box, Func<DateTimeOffset> now)
 
     public bool Has(string id) => List().Any(r => r.Id == id);
 
-    public static bool MaySpeak(Reminder r, bool gateOpen) => !r.Self || gateOpen;
+    public static ReminderStep Step(Reminder r, bool gateOpen, bool away) =>
+        away ? ReminderStep.WaitHim : r.Self && !gateOpen ? ReminderStep.WaitGate : ReminderStep.Speak;
 
     private List<Reminder> List()
     {

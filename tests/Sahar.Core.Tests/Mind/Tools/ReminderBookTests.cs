@@ -62,9 +62,28 @@ public sealed class ReminderBookTests
         Assert.Empty(book.Due());
         _now = _now.AddMinutes(2);
         Assert.Equal(2, book.Due().Count);
-        Assert.True(ReminderBook.MaySpeak(his, gateOpen: false));    // his own: like his timer, always
-        Assert.False(ReminderBook.MaySpeak(hers, gateOpen: false));  // hers: only when she may speak on her own
-        Assert.True(ReminderBook.MaySpeak(hers, gateOpen: true));
+        Assert.Equal(ReminderStep.Speak, ReminderBook.Step(his, gateOpen: false, away: false));      // his own: like his timer, always
+        Assert.Equal(ReminderStep.WaitGate, ReminderBook.Step(hers, gateOpen: false, away: false));  // hers: only when she may speak on her own
+        Assert.Equal(ReminderStep.Speak, ReminderBook.Step(hers, gateOpen: true, away: false));
+    }
+
+    [Theory]
+    [InlineData(false, false, true, ReminderStep.WaitHim)]    // his, away
+    [InlineData(false, true, true, ReminderStep.WaitHim)]
+    [InlineData(false, false, false, ReminderStep.Speak)]     // his, here, gate shut
+    [InlineData(true, false, false, ReminderStep.WaitGate)]
+    [InlineData(true, false, true, ReminderStep.WaitHim)]
+    [InlineData(true, true, true, ReminderStep.WaitHim)]
+    [InlineData(true, true, false, ReminderStep.Speak)]
+    public void Step_AwayWaits(bool self, bool gate, bool away, ReminderStep want) =>
+        Assert.Equal(want, ReminderBook.Step(new Reminder("a", "x", _now, self), gate, away));
+
+    [Fact]
+    public void Due_SurvivesRestart()
+    {
+        var r = new ReminderBook(_box, () => _now).Add("x", _now.AddMinutes(1), false)!;
+        _now = _now.AddHours(3);
+        Assert.Equal(r.Id, Assert.Single(new ReminderBook(_box, () => _now).Due()).Id);
     }
 
     [Fact]

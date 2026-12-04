@@ -60,6 +60,9 @@ internal sealed class EngineTools
     private readonly MindEngine _m;
     private readonly Dictionary<string, IEngineTool> _tools = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Windows.System.DispatcherQueueTimer> _reminders = [];
+    private readonly HashSet<string> _reached = [];   // told outside already (by id), while he is away
+    private DateTimeOffset _reminderSaid = DateTimeOffset.MinValue;
+    private static readonly TimeSpan BetweenReminders = TimeSpan.FromSeconds(10);
     private readonly ReminderBook _book;
     private Windows.System.DispatcherQueueTimer? _armAgain;   // held: the box was busy at the start
     private readonly Func<bool> _gateOpen;
@@ -450,29 +453,55 @@ internal sealed class EngineTools
         timer.Tick += (_, _) =>
         {
             try { Fire(r); }
-            catch (Exception e) { Log.Write($"mind: reminder error {e.GetType().Name}"); }
+            catch (Exception e)
+            {
+                Log.Write($"mind: reminder error {e.GetType().Name}");
+                if (_book.Has(r.Id) && !_reminders.ContainsKey(r.Id)) Arm(r with { Due = DateTimeOffset.Now.AddMinutes(1) });   // not said: not lost
+            }
         };
         _reminders[r.Id] = timer;
         timer.Start();
     }
 
-    /// <summary>His reminder speaks on time; one she set on her own waits (a minute at a time) for the gate.</summary>
+    /// <summary>His reminder speaks on time; one she set on her own waits (a minute at a time) for the gate. 0.32: while he is
+    /// away it stays in the book (his own is told outside once) and is said when he is back, the first due first, with a gap
+    /// so one bubble does not cover the next. Said, then removed: a crash between the two says it twice rather than never.</summary>
     private void Fire(Reminder r)
     {
         _reminders.Remove(r.Id);
         if (!_book.Has(r.Id)) return;
-        if (!ReminderBook.MaySpeak(r, _gateOpen()))
+        bool gate = _gateOpen(), away = _m.Idle.Away || _m.SessionLocked();   // the same test as ReachHim's
+        var now = DateTimeOffset.Now;
+        switch (ReminderBook.Step(r, gate, away))
         {
-            Log.Write("mind: her reminder waits for a calm moment");
-            Arm(r with { Due = DateTimeOffset.Now.AddMinutes(1) });
-            return;
+            case ReminderStep.WaitGate:
+                Log.Write("mind: her reminder waits for a calm moment");
+                Arm(r with { Due = now.AddMinutes(1) });
+                return;
+            case ReminderStep.WaitHim:
+                Arm(r with { Due = now.AddSeconds(15) });
+                if (_reached.Add(r.Id))
+                {
+                    Log.Write("mind: reminder waits for him");
+                    if (!r.Self) _m.ReachHim("reminder", "⏰ " + r.Text);   // 0.30: he is not here
+                }
+                return;
         }
-        _book.Remove(r.Id);
+        var gap = _reminderSaid + BetweenReminders - now;
+        if (gap > TimeSpan.Zero && gap <= BetweenReminders) { Arm(r with { Due = now + gap }); return; }
+        var first = _book.Due().FirstOrDefault(x => ReminderBook.Step(x, gate, away) == ReminderStep.Speak) ?? r;
+        if (first.Id != r.Id)
+        {
+            Arm(r with { Due = now + BetweenReminders });
+            if (_reminders.Remove(first.Id, out var timer)) timer.Stop();
+        }
         Log.Write("mind: reminder due");
         _m.Director.Post(EventKind.Reminder, TimeSpan.FromSeconds(60));
-        _m.Speech.Say("⏰ " + r.Text);
-        _m.SpeakOwn(r.Text);   // 0.23: her reminder aloud when nothing says quiet
-        if (!r.Self) _m.ReachHim("reminder", "⏰ " + r.Text);   // 0.30: he is not here
+        _m.Speech.Say("⏰ " + first.Text);
+        _reminderSaid = now;
+        _reached.Remove(first.Id);
+        _book.Remove(first.Id);
+        _m.SpeakOwn(first.Text);   // 0.23: her reminder aloud when nothing says quiet
     }
 
     // ---- settings.set: the settings app's own path (SettingsPatch → settings.json → settings-reload) ----
