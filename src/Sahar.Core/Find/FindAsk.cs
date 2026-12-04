@@ -8,14 +8,13 @@ namespace Sahar.Core.Find;
 /// 0.32.1 B3 «دوّري»: his whole line read for the fast path. A search verb at the start (after courtesies) and a subject →
 /// <see cref="FindKind.Hers"/>, or <see cref="FindKind.Chrome"/> when he names his Chrome; «شو مكتوب بهالصفحة؟» →
 /// <see cref="FindKind.ThisPage"/>; «ادخلي أعمق» → <see cref="FindKind.Deeper"/> only right after a find (its question is the
-/// engine's, from that find). «ابحثي» stays Hermes's when Hermes is offered. His files and PC are never the web. Any other line
+/// engine's, from that find). «ابحثيلي» is the quick search too (spec §12). His files and PC are never the web. Any other line
 /// is null and takes today's road (the brain). Pure.
 /// </summary>
 public static class FindAsk
 {
     // ponytail: word lists; a phrasing not listed here goes to the brain, which has the same tools (spec §12 #2).
-    private static readonly string[][] Verbs = Words("دوري", "دوريلي", "دوريلنا", "فتشي", "فتشيلي", "search for", "look up");
-    private static readonly string[][] HermesVerbs = Words("ابحثي", "ابحثيلي");
+    private static readonly string[][] Verbs = Words("دوري", "دوريلي", "دوريلنا", "فتشي", "فتشيلي", "ابحثي", "ابحثيلي", "search for", "look up");
     private static readonly HashSet<string> About = Asked.Set("على عن ع");
     private static readonly string[][] ChromeWords = Words("بكرومي", "بكروم", "in my chrome");
     private static readonly string[][] PageAsks = Words("شو مكتوب بهالصفحه", "شو مكتوب بالصفحه", "اقريلي هالصفحه", "اقريلي الصفحه", "what does this page say");
@@ -33,7 +32,7 @@ public static class FindAsk
 
     private static readonly char[] Marks = ['؟', '?', '!', '.', '،', ',', '؛', ';', ':', '«', '»', '"'];
 
-    public static FindRequest? Parse(string line, bool hermesOffered, bool afterFind)
+    public static FindRequest? Parse(string line, bool afterFind)
     {
         var raw = (line ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim(Marks)).Where(w => w.Length > 0).ToArray();
         var f = raw.Select(ArabicFold.Fold).ToArray();
@@ -43,7 +42,6 @@ public static class FindAsk
             return afterFind ? new FindRequest(FindKind.Deeper, string.Join(' ', raw[(at + deep)..Back(f, at + deep)])) : null;
 
         int verb = At(f, at, Verbs);
-        if (verb == 0 && At(f, at, HermesVerbs) is var hermes and > 0 && !hermesOffered) verb = hermes;
         if (verb == 0 || Phrases.Any(Phrases.Fold(line), NotWeb)) return null;
         at += verb;
         while (at < f.Length && (About.Contains(f[at]) || f[at] is "لي" or "الي")) at++;

@@ -702,7 +702,7 @@ internal sealed unsafe class App
         {
             // 0.32.1 E1: «افتحي …», a find, «وقّفي» read from his whole line (find, stop: FindAsk.Parse / FindAsk.Stop, lane B3)
             var c = Sahar.Core.Find.FindGateRules.Route(Sahar.Core.Chat.ChatCommands.Parse(text), text,
-                find: Sahar.Core.Find.FindAsk.Parse(text, mind?.HermesOffered == true, mind?.AfterFind == true),
+                find: Sahar.Core.Find.FindAsk.Parse(text, mind?.AfterFind == true),
                 stop: mind?.FindRunning == true && Sahar.Core.Find.FindAsk.Stop(text));
             Log.Write($"chat: {c.Kind}{(window ? " (window)" : voice ? " (voice)" : "")}");
             if (c.Kind == Sahar.Core.Chat.ChatKind.Empty) return;

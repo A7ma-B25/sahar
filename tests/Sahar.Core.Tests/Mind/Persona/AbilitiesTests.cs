@@ -110,7 +110,8 @@ public sealed class AbilitiesTests : IDisposable
     {
         var tools = new List<ToolSpec>([.. ToolCatalog.All, MediaTools.Image, MediaTools.Voice, ResearchTool.Spec]);
         var b = Abilities.Block(new Abilities(tools, online) { EyesReady = true, EyesOn = true }, her);
-        Assert.Contains(b.Split('\n'), l => l.StartsWith("- بحث موثّق بهيرمز", StringComparison.Ordinal) && l.Contains("«ادخلي أعمق»"));   // 0.32.1 (spec §12): «ابحثيلي» is the quick search now
+        Assert.Contains(b.Split('\n'), l => l.StartsWith("- بحث موثّق بهيرمز", StringComparison.Ordinal) && l.Contains("دقايق"));
+        Assert.DoesNotContain("«ادخلي أعمق»", b);   // review I5: that starts her own 5-minute dig, not Hermes
         Assert.DoesNotContain("…\n" + Abilities.Close, b);
         Assert.True(b.Length <= Abilities.MaxChars, b.Length.ToString());
         Assert.DoesNotContain("هيرمز", Abilities.Block(new Abilities(ToolCatalog.All, online), her));   // not offered: never named

@@ -88,7 +88,7 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
             if (play.Count > 0) b.Append("- ").Append(string.Join("، ", play)).Append('\n');
             if (hands.Count > 0) b.Append("- ").Append(string.Join("، ", hands)).Append('\n');
             if (names.Contains("app.open")) b.Append(Find).Append('\n');   // 0.32.1 «افتحي ودوّري»: the engine's, with her hands
-            if (names.Contains(ResearchTool.Name)) b.Append("- بحث موثّق بهيرمز: «ادخلي أعمق»، والنتيجة بطاقة بعدين\n");   // 0.27 live bug 4; 0.32.1 (spec §12): «ابحثيلي» is the quick search
+            if (names.Contains(ResearchTool.Name)) b.Append("- بحث موثّق بهيرمز لسؤال كبير (بياخد دقايق)، والنتيجة بطاقة بعدين\n");   // 0.27 live bug 4; 0.32.1 (spec §12, review I5): «ابحثيلي» is the quick search, «ادخلي أعمق» her own dig
             if (askHands.Count > 0) b.Append("- ").Append(her ? "بس بطلبها: " : "بس بطلبه: ").Append(string.Join("، ", askHands)).Append('\n');
             if (media.Count > 0) b.Append("- ").Append(string.Join("، ", media)).Append(asks ? (her ? " (بعد موافقتها)" : " (بعد موافقته)") : "").Append('\n');
             if (servers.Count > 0 && keepServers > 0)

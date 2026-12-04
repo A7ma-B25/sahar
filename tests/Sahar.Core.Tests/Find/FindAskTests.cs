@@ -14,20 +14,20 @@ public class FindAskTests
     [InlineData("search for cheap flights to Dubai", "cheap flights to Dubai")]
     [InlineData("look up the weather API docs", "the weather API docs")]
     public void Dawwiri_IsHers(string line, string question) =>
-        Assert.Equal(new FindRequest(FindKind.Hers, question), FindAsk.Parse(line, hermesOffered: true, afterFind: false));
+        Assert.Equal(new FindRequest(FindKind.Hers, question), FindAsk.Parse(line, afterFind: false));
 
     [Theory]
     [InlineData("دوريلي على سعر الذهب بكرومي", "سعر الذهب")]
     [InlineData("دوري بكروم عن عروض الموبايلات", "عروض الموبايلات")]
     [InlineData("search for cheap flights in my chrome", "cheap flights")]
     public void InMyChrome_IsChrome(string line, string question) =>
-        Assert.Equal(new FindRequest(FindKind.Chrome, question), FindAsk.Parse(line, hermesOffered: false, afterFind: false));
+        Assert.Equal(new FindRequest(FindKind.Chrome, question), FindAsk.Parse(line, afterFind: false));
 
     [Theory]
     [InlineData("شو مكتوب بهالصفحة؟")]
     [InlineData("اقريلي هالصفحة")]
     [InlineData("what does this page say?")]
-    public void ThisPage(string line) => Assert.Equal(FindKind.ThisPage, FindAsk.Parse(line, false, false)?.Kind);
+    public void ThisPage(string line) => Assert.Equal(FindKind.ThisPage, FindAsk.Parse(line, false)?.Kind);
 
     [Theory]
     [InlineData("ادخلي أعمق")]
@@ -35,18 +35,15 @@ public class FindAskTests
     [InlineData("go deeper")]
     public void Deeper_NeedsAFind(string line)
     {
-        Assert.Equal(FindKind.Deeper, FindAsk.Parse(line, false, afterFind: true)?.Kind);
-        Assert.Null(FindAsk.Parse(line, false, afterFind: false));
+        Assert.Equal(FindKind.Deeper, FindAsk.Parse(line, afterFind: true)?.Kind);
+        Assert.Null(FindAsk.Parse(line, afterFind: false));
     }
 
     [Theory]
     [InlineData("ابحثي عن سعر الذهب")]
     [InlineData("ابحثيلي عروض اللابتوبات")]
-    public void Ibhathi_StaysHermes_WhenOffered(string line)
-    {
-        Assert.Null(FindAsk.Parse(line, hermesOffered: true, afterFind: false));
-        Assert.Equal(FindKind.Hers, FindAsk.Parse(line, hermesOffered: false, afterFind: false)?.Kind);
-    }
+    public void Ibhathi_IsAlwaysTheQuickSearch(string line) =>
+        Assert.Equal(FindKind.Hers, FindAsk.Parse(line, afterFind: false)?.Kind);   // review I5, spec §12
 
     [Theory]
     [InlineData("دوريلي على ملفاتي القديمة")]
@@ -57,7 +54,7 @@ public class FindAskTests
     [InlineData("دوريلي عن")]
     [InlineData("بدي دوري على شغل")]
     [InlineData("سعر الذهب اليوم")]
-    public void FilesAreNotWeb_AndOtherLinesAreNull(string line) => Assert.Null(FindAsk.Parse(line, false, false));
+    public void FilesAreNotWeb_AndOtherLinesAreNull(string line) => Assert.Null(FindAsk.Parse(line, false));
 
     [Theory]
     [InlineData("وقّفي", true)]
