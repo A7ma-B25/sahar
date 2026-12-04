@@ -54,6 +54,7 @@ public class FindAskTests
     [InlineData("دوريلي عن")]
     [InlineData("بدي دوري على شغل")]
     [InlineData("سعر الذهب اليوم")]
+    [InlineData("بدي بحث موثّق بهيرمز عن أحسن 3 مايكات USB تحت 100 دولار سنجابميك")]   // Hermes, asked in other words (UI jarvis stage)
     public void FilesAreNotWeb_AndOtherLinesAreNull(string line) => Assert.Null(FindAsk.Parse(line, false));
 
     [Theory]

@@ -16,7 +16,8 @@
 
 $script:jvHost = 'mic-reviews.example.com'
 $script:jvKey = 'hermes-ci-KEY-7f3a9b'
-$script:jvQuestion = 'ابحثيلي عن أحسن 3 مايكات USB تحت 100 دولار سنجابميك'
+# 0.32.1 (spec §12, review I5): «ابحثيلي» is always her quick web search; Hermes is asked in other words («بدي بحث موثّق…»)
+$script:jvQuestion = 'بدي بحث موثّق بهيرمز عن أحسن 3 مايكات USB تحت 100 دولار سنجابميك'
 $script:jvLeaks = 'سنجاب|مايكات|SquirrelMic|mic-reviews|usb-mics|hermes-ci-KEY|بنصحك بالخيار'
 $script:jvLine = 'خلصت، وبنصحك بالخيار الأول لأنو أوضح وأرخص'   # her line above the card (no number, no link: ResearchLine's rules)
 
@@ -192,7 +193,7 @@ function Stage-Jarvis {
             Stop-SettingsApp
         }
         $script:jvMain = $null
-        Step 'jarvis §1.1–1.3: «ابحثيلي…» — her start line in < 3 s, the searching face, «شغلي» shows it running with its steps' {
+        Step 'jarvis §1.1–1.3: «بدي بحث موثّق…» — her start line in < 3 s, the searching face, «شغلي» shows it running with its steps' {
             Jv-Hold $true
             Jv-ChatOpen
             $sw = [Diagnostics.Stopwatch]::StartNew()
