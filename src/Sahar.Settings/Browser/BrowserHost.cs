@@ -40,7 +40,7 @@ internal sealed class BrowserHost
         _window.StopPressed += () =>
         {
             SettingsLog.Write("browser: stop pressed");
-            if (_job is not null) Send(new BrowserMsg { T = "stopped", Id = _jobId });
+            Send(new BrowserMsg { T = "stopped", Id = _jobId });   // also after a job: her answer may still be on its way
             Stop();
         };
     }

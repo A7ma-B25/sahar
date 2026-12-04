@@ -6,6 +6,20 @@ namespace Sahar.Core.Tests.Find;
 /// <summary>0.32.1 C1: the pipe between the engine and her browser window.</summary>
 public class BrowserWireTests
 {
+    /// <summary>Review I2: the window stays up 8 s after a search. «وقّفي» pressed then still stops her answer, so the
+    /// window tells the engine every time (with the last job's id), not only while a job runs.</summary>
+    [Fact]
+    public void StopPressed_AfterTheJob_StillTellsTheEngine()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
+        var host = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Sahar.Settings", "Browser", "BrowserHost.cs"));
+        int at = host.IndexOf("_window.StopPressed += ", StringComparison.Ordinal);
+        var handler = host[at..host.IndexOf("};", at, StringComparison.Ordinal)];
+        Assert.Contains("Send(new BrowserMsg { T = \"stopped\", Id = _jobId });", handler);
+        Assert.DoesNotContain("if (", handler);
+    }
+
     [Fact]
     public void Wire_RoundTrips()
     {
