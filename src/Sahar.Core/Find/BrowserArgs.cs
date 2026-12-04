@@ -1,3 +1,5 @@
+using Sahar.Core.Jobs;
+
 namespace Sahar.Core.Find;
 
 /// <summary>
@@ -12,6 +14,18 @@ public static class BrowserArgs
     public const string GateCheck = "https://gate-check.invalid/";
 
     public const string Csp = "connect-src https:; worker-src 'none'; form-action 'none'; object-src 'none'; frame-src https: about: data: blob:; webrtc 'block'";
+
+    /// <summary>Where her page view may go: about:blank, or a public https page of the site her search chose for this load
+    /// (<paramref name="chosen"/>: that host, or one of its own subdomains or parents, as «www.»). A page's own link, script,
+    /// form or download to any other site is cut before it asks (UI find: a hostile page sent her to its link). Nothing
+    /// chosen, or "" after about:blank: nowhere.</summary>
+    public static bool MayGo(string uri, string? chosen)
+    {
+        if (uri == "about:blank") return true;
+        if (string.IsNullOrEmpty(chosen) || !Uri.TryCreate(uri, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || !UrlGuard.PublicHost(uri)) return false;
+        string h = u.IdnHost.TrimEnd('.').ToLowerInvariant(), c = chosen.TrimEnd('.').ToLowerInvariant();
+        return h == c || h.EndsWith("." + c, StringComparison.Ordinal) || c.EndsWith("." + h, StringComparison.Ordinal);
+    }
 
     /// <summary>Headers that make the browser itself send reports later, out of every page's sight.</summary>
     public static readonly string[] Drop = ["Reporting-Endpoints", "Report-To", "NEL", "Content-Security-Policy-Report-Only", "Cross-Origin-Opener-Policy-Report-Only",

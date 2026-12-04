@@ -38,7 +38,7 @@ internal sealed class BrowserSearch(BrowserWindow window, BrowserGate gate, stri
     {
         await GoAsync("about:blank", FindLimits.RenderCap, ct);   // so the last page is never read as this one
         var clock = Stopwatch.StartNew();
-        window.Page.Navigate(url);
+        window.Go(url);
         string text = "";
         while (clock.Elapsed < FindLimits.RenderCap)
         {
@@ -79,7 +79,7 @@ internal sealed class BrowserSearch(BrowserWindow window, BrowserGate gate, stri
         view.NavigationCompleted += Completed;
         try
         {
-            view.Navigate(url);
+            window.Go(url);
             return await done.Task.WaitAsync(limit, ct);
         }
         catch (TimeoutException) { view.Stop(); return (false, 0); }

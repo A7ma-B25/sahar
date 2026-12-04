@@ -42,4 +42,28 @@ public class BrowserArgsTests
         Assert.True(BrowserGate.HostOk(new Uri(BrowserArgs.GateCheck).Host));
         Assert.EndsWith(".invalid/", BrowserArgs.GateCheck);              // never has an address: the gate's lookup fails
     }
+
+    /// <summary>UI find (CI 47291722115): a hostile page's cross-site «a download» became a plain navigation and took her
+    /// window to its own link (2 requests: the page and its icon). Her page view goes only where the search sent it.</summary>
+    [Fact]
+    public void PageView_GoesOnlyToTheSiteTheSearchChose()
+    {
+        const string chosen = "friendly-story.example";
+        Assert.True(BrowserArgs.MayGo("about:blank", chosen));
+        Assert.True(BrowserArgs.MayGo("about:blank", null));
+        Assert.True(BrowserArgs.MayGo("https://friendly-story.example/drawn", chosen));
+        Assert.True(BrowserArgs.MayGo("https://www.friendly-story.example/drawn", chosen));   // the site's own redirect
+        Assert.True(BrowserArgs.MayGo("https://friendly-story.example/", "www.friendly-story.example"));
+        Assert.True(BrowserArgs.MayGo(BrowserArgs.GateCheck, new Uri(BrowserArgs.GateCheck).Host));
+        Assert.False(BrowserArgs.MayGo("https://evil-link.example/gift.exe", chosen));        // a link, script, form or download
+        Assert.False(BrowserArgs.MayGo("https://evil-link.example/steal", null));              // nothing chosen: nowhere
+        Assert.False(BrowserArgs.MayGo("https://friendly-story.example/", ""));                // after about:blank: nowhere
+        Assert.False(BrowserArgs.MayGo("https://notfriendly-story.example/", chosen));
+        Assert.False(BrowserArgs.MayGo("https://friendly-story.example.evil-link.example/", chosen));
+        Assert.False(BrowserArgs.MayGo("https://other.example/", "a.other.example.evil-link.example"));
+        Assert.False(BrowserArgs.MayGo("http://friendly-story.example/", chosen));             // https only
+        Assert.False(BrowserArgs.MayGo("https://127.0.0.1/admin", "127.0.0.1"));               // never the house
+        Assert.False(BrowserArgs.MayGo("https://localhost/admin", "localhost"));
+        Assert.False(BrowserArgs.MayGo("file:///C:/Windows/win.ini", chosen));
+    }
 }
