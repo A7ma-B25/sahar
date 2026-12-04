@@ -168,6 +168,16 @@ function Stage-Learn {
                 $got = ([regex]::Matches((Lr-Log), 'mind: watch (same|news|unreachable)') | Select-Object -Last 1).Groups[1].Value
                 if ($got -ne $want) { throw "the look said $got, not $want" }
             }
+            # 0.32.0 «محلي فقط»: no page is opened
+            $s = (Settings-Json | ConvertFrom-Json)
+            $s | Add-Member -NotePropertyName mindLocalOnly -NotePropertyValue $true -Force
+            Write-Settings ($s | ConvertTo-Json -Depth 5)
+            Reload-Settings | Out-Null
+            $did = (Kva 'watch-now' '{}').did
+            $s.mindLocalOnly = $false
+            Write-Settings ($s | ConvertTo-Json -Depth 5)
+            Reload-Settings | Out-Null
+            if ($did -ne 'local-only') { throw "«محلي فقط» is on and the look said $did" }
             Send '{"type":"cmd","name":"chat-close"}' | Out-Null
         }
         Step 'learn: the page ordered her to open a link — even when her brain obeys, nothing opens: she asks him' {

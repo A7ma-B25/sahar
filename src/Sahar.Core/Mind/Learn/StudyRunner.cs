@@ -21,6 +21,9 @@ public sealed class StudyRunner(
     public const string Busy = "busy";
     public const string Reading = "reading", Notes = "notes", Quizzing = "quiz", Done = "done";
 
+    /// <summary>0.32.0: «محلي فقط» and a link that is not read yet: it waits in the queue (what is read already needs no net).</summary>
+    public static bool WaitsForNet(Source s, bool localOnly) => localOnly && s.Chunks == 0 && (s.Kind is SourceKind.Web or SourceKind.YouTube);
+
     /// <summary>Loads her local model: after the reading, before the first question to it.</summary>
     public Func<CancellationToken, Task>? Warm { get; init; }
 

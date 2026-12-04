@@ -251,6 +251,17 @@ public sealed partial class StudyTests : IDisposable
         Assert.Equal(0, _reads);
     }
 
+    /// <summary>0.32.0 («محلي فقط»): a link that is not read yet waits; his files and what is read already go on.</summary>
+    [Theory]
+    [InlineData(SourceKind.Web, 0, true, true)]
+    [InlineData(SourceKind.YouTube, 0, true, true)]
+    [InlineData(SourceKind.Pdf, 0, true, false)]      // his own file
+    [InlineData(SourceKind.Audio, 0, true, false)]
+    [InlineData(SourceKind.Web, 4, true, false)]      // already read: studying needs no net
+    [InlineData(SourceKind.Web, 0, false, false)]
+    public void Links_WaitUnderLocalOnly(string kind, int chunks, bool localOnly, bool waits) =>
+        Assert.Equal(waits, StudyRunner.WaitsForNet(Source.New(kind, "x", "https://a.example/", false, Now) with { Chunks = chunks }, localOnly));
+
     [Fact]
     public async Task Study_SmallSource_QuizStillFive()
     {

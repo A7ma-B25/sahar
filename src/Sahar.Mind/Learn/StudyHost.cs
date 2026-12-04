@@ -8,6 +8,7 @@ using Sahar.Core.Mind.Life;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Runtime;
+using Sahar.Core.Settings;
 
 namespace Sahar.Mind.Learn;
 
@@ -60,13 +61,23 @@ internal sealed class StudyHost : IDisposable
 
     private void Say(string kind, string line) => _send(new MindMsg { T = "learn", Op = "say", Kind = kind, Text = line });
 
-    /// <summary>His page changed something: a reading of what he deleted stops.</summary>
+    /// <summary>His page changed something, or «محلي فقط» was turned on: a reading of what he deleted, or of a link, stops.</summary>
     public void Poke()
     {
-        lock (_gate)
-            if (_read is { } r && Library.Find(r.Id) is null) r.Cts.Cancel();
+        StopRead();
         Begin();
     }
+
+    private void StopRead()
+    {
+        lock (_gate)
+            if (_read is { } r && (Library.Find(r.Id) is not { } s || Waits(s))) r.Cts.Cancel();
+    }
+
+    /// <summary>0.32.0 «محلي فقط» as it is now; settings that cannot be read count as on.</summary>
+    private static bool LocalOnly => WebRule.LocalOnlyNow(SettingsStore.DefaultPath) != false;
+
+    private static bool Waits(Source s) => StudyRunner.WaitsForNet(s, localOnly: true) && LocalOnly;   // the file is read only for a link
 
     /// <summary>0.30 a page he watches: the same walls as a page he gave her to study; only fingerprints of its lines go back.</summary>
     public async Task LookAsync(string id, string url)
@@ -74,7 +85,7 @@ internal sealed class StudyHost : IDisposable
         string? marks = null;
         try
         {
-            if (UrlGuard.PublicHost(url) && await _pages.HtmlAsync(url, _quit.Token) is { } html) marks = Sahar.Core.Mind.Initiative.WatchRules.Marks(ArticleText.From(html).Text);
+            if (!LocalOnly && UrlGuard.PublicHost(url) && await _pages.HtmlAsync(url, _quit.Token) is { } html) marks = Sahar.Core.Mind.Initiative.WatchRules.Marks(ArticleText.From(html).Text);
         }
         catch (Exception e) when (e is not OutOfMemoryException) { MindLog.Write($"watch: {e.GetType().Name}"); }
         _send(new MindMsg { T = "watch", Id = id, Ok = marks is { Length: > 0 }, Data = marks });
@@ -98,6 +109,7 @@ internal sealed class StudyHost : IDisposable
                 try
                 {
                     if (!Library.All().Any(s => s.Done > 0 && Library.Unindexed(s.Id).Count > 0)) return;
+                    if (!_embed.Ready && LocalOnly) return;   // 0.32.0: no download
                     if (!_embed.Ready && await _embedFile.EnsureAsync(null, _quit.Token) is var got && got != "ok") { MindLog.Write($"learn: search model {got}"); return; }
                     await Runner(_ => Task.FromResult(ReadResult.Bad(ReadCode.Unreadable))).IndexAsync(_quit.Token);
                 }
@@ -118,7 +130,10 @@ internal sealed class StudyHost : IDisposable
         return LearnText.Added(new Uri(link).Host);
     }
 
-    private static bool Open(Source s) => s.State is SourceState.Queued or SourceState.Studying;
+    private static bool Waiting(Source s) => s.State is SourceState.Queued or SourceState.Studying;
+
+    /// <summary>She may study it now: a link waits while «محلي فقط» is on (it stays in the queue, never failed).</summary>
+    private static bool Open(Source s) => Waiting(s) && !Waits(s);
 
     /// <summary>Needs her brain to be read: a picture, or a PDF whose text is missing.</summary>
     private static bool ByEyes(Source s) => s.Kind == SourceKind.Picture || (s.Kind == SourceKind.Pdf && s.Problem == ReadCode.Scanned);
@@ -131,8 +146,10 @@ internal sealed class StudyHost : IDisposable
             T = "life-done", Id = req.Id, Op = "study", Ok = ok, Error = error,
             Data = "{\"left\":" + Library.All().Count(Open).ToString(CultureInfo.InvariantCulture) + "}",
         };
-        var open = Library.All().Where(Open).ToList();
-        if (open.Count == 0) return Done(true);
+        StopRead();   // a link, if «محلي فقط» was turned on meanwhile
+        var all = Library.All();
+        var open = all.Where(Open).ToList();
+        if (open.Count == 0) return all.Any(Waiting) ? Done(false, "local-only") : Done(true);   // never «ok, next» over a link that waits
         FetchSearchModel();
         foreach (var s in open.Where(s => s.Chunks == 0 && !ByEyes(s)).Take(1)) Read(s);
         if (open.FirstOrDefault(s => s.Chunks > 0 || ByEyes(s)) is not { } now) return Done(false, "reading");
@@ -185,7 +202,7 @@ internal sealed class StudyHost : IDisposable
             {
                 try
                 {
-                    if (_embed.Ready) return;
+                    if (_embed.Ready || LocalOnly) return;   // 0.32.0 «محلي فقط»: no download
                     var r = await _embedFile.EnsureAsync(null, _quit.Token);
                     MindLog.Write($"learn: search model {r}");
                     if (r == "ok") await Runner(_ => Task.FromResult(ReadResult.Bad(ReadCode.Unreadable))).IndexAsync(_quit.Token);

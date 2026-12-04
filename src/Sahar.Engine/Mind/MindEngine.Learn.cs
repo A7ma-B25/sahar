@@ -67,7 +67,7 @@ internal sealed partial class MindEngine
         }
         if (!force && (DateTimeOffset.Now < _learnNotBefore || !LifeSchedule.MayRun(m) || JournalFirst(m))) return "not-now";
         bool open;
-        try { open = Library.Open(Sahar.Core.Mind.MindPaths.Learn, KeyWrap.Default).All().Any(s => s.State is SourceState.Queued or SourceState.Studying); }
+        try { open = Library.Open(Sahar.Core.Mind.MindPaths.Learn, KeyWrap.Default).All().Any(s => s.State is SourceState.Queued or SourceState.Studying && !StudyRunner.WaitsForNet(s, Settings().MindLocalOnly)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { return "no-library"; }
         if (!open) return "none";
         return SendLife("study", LifeSchedule.Today(m.Now), "{}", null) ? "study" : "no-mind";
