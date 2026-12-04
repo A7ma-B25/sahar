@@ -75,7 +75,7 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
         }
     }
 
-    private static async Task<byte[]?> ReadCappedAsync(HttpContent content, int max, CancellationToken ct)
+    internal static async Task<byte[]?> ReadCappedAsync(HttpContent content, int max, CancellationToken ct)
     {
         await using var s = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         using var ms = new MemoryStream();
