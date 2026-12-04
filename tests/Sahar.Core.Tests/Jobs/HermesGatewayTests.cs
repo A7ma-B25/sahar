@@ -109,4 +109,45 @@ public sealed class HermesGatewayTests
         Assert.Equal(1, _stops);
         g.Dispose();
     }
+
+    /// <summary>0.32 review I5: «محلي فقط» turned on while hers is still coming up: it is stopped, and that is no failed start.</summary>
+    [Fact]
+    public async Task StoppedWhileComingUp_IsNotAFailedStart()
+    {
+        _upAfter = int.MaxValue;
+        HermesGateway? g = null;
+        g = new HermesGateway(() => "hermes.exe", _ => { _starts++; return new Proc(this); }, _ => Task.FromResult(_healthy), () => _now)
+        { Delay = (d, _) => { _now += d; if (_starts == 1) g!.Stop(); else _healthy = true; return Task.CompletedTask; } };
+        Assert.Equal("not-started", await g.EnsureAsync(CancellationToken.None));
+        Assert.Equal((1, 1), (_starts, _stops));
+        Assert.False(g.Mine);
+        Assert.Equal("ok", await g.EnsureAsync(CancellationToken.None));   // off again: not ten minutes later
+        Assert.Equal(2, _starts);
+        g.Dispose();
+    }
+
+    /// <summary>0.32 review I5: she stops hers at once when Hermes may not be used, else when nothing needs it; never under a running job.</summary>
+    [Theory]
+    [InlineData(false, true, false, true)]    // not allowed now
+    [InlineData(false, false, true, true)]    // nothing needs it
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, true, false)]     // a job is being worked on: its flow stops the run first
+    public async Task StopIdle_Table(bool busy, bool off, bool unused, bool stopped)
+    {
+        using var g = Make();
+        Assert.False(g.StopIdle(busy, off, unused));   // none of hers yet
+        await g.EnsureAsync(CancellationToken.None);
+        Assert.Equal(stopped, g.StopIdle(busy, off, unused));
+        Assert.Equal((!stopped, stopped ? 1 : 0), (g.Mine, _stops));
+    }
+
+    [Fact]
+    public async Task StopIdle_NeverStopsHis()
+    {
+        _healthy = true;
+        using var g = Make();
+        await g.EnsureAsync(CancellationToken.None);
+        Assert.False(g.StopIdle(false, true, true));
+        Assert.Equal(0, _stops);
+    }
 }

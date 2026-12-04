@@ -37,15 +37,16 @@ public sealed class HermesGateway(Func<string?> program, Func<string, IGatewayPr
             if (program() is not { } exe) return "no-hermes";
             if (_failedAt is { } at && now() - at < TryAgainAfter) return "not-started";
             Stop();   // one of hers that no longer answers
-            try { _mine = start(exe); }
+            IGatewayProcess p;
+            try { _mine = p = start(exe); }
             catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException) { return Failed(); }
             var deadline = now() + StartLimit;
-            while (now() < deadline && !_mine.Exited)
+            while (now() < deadline && _mine == p && !p.Exited)
             {
                 if (await healthy(ct)) { _failedAt = null; return "ok"; }
                 await Delay(Tick, ct);
             }
-            return Failed();
+            return _mine == p ? Failed() : "not-started";   // stopped meanwhile (0.32 StopIdle): no failed start
         }
         catch (OperationCanceledException) { Stop(); throw; }
         finally { _one.Release(); }
@@ -56,6 +57,15 @@ public sealed class HermesGateway(Func<string?> program, Func<string, IGatewayPr
         Stop();
         _failedAt = now();
         return "not-started";
+    }
+
+    /// <summary>0.32: stops hers when Hermes may not be used (<paramref name="off"/>) or nothing needs it (<paramref name="unused"/>),
+    /// never under a job being worked on. True = it was stopped now.</summary>
+    public bool StopIdle(bool busy, bool off, bool unused)
+    {
+        if (busy || !(off || unused) || !Mine) return false;
+        Stop();
+        return true;
     }
 
     /// <summary>Stops the gateway she started; nothing when there is none.</summary>

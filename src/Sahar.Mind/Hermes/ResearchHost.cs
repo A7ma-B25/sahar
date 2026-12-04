@@ -135,6 +135,7 @@ internal sealed class ResearchHost : IDisposable
         if (!_settings().ReachOn()) return;
         EnsureRelay();
         var code = await _gateway.EnsureAsync(_quit.Token);   // review I3: not WakeAsync: looking after the door is not using her brain
+        StopIdle(Busy);   // «محلي فقط» turned on while it came up
         if (code != "ok") MindLog.Write($"reach: hermes {code}");
     }
 
@@ -242,6 +243,8 @@ internal sealed class ResearchHost : IDisposable
             case "refresh":
                 // the switch or the budget changed; final fix wave M3: back on, a waiting job goes on now (not in up to 2 minutes)
                 SendHermesStatus();
+                var busy = Busy;   // before the kick: that one only holds the jobs
+                _ = Task.Run(() => StopIdle(busy));
                 if (!Killed()) Kick();
                 _ = ReachAsync();   // 0.30
                 break;
@@ -569,9 +572,16 @@ internal sealed class ResearchHost : IDisposable
             try { await _runner.ResumeAsync(_quit.Token); }
             catch (OperationCanceledException) { return; }
             catch (Exception e) { MindLog.Write($"jobs: pump failed ({e.GetType().Name})"); }
+            StopIdle(_runner.Busy);   // «محلي فقط» came mid-run: the run is stopped by now
             lock (_gate)
                 if (!_again) return;
         }
+    }
+
+    /// <summary>0.32 review I5: with «محلي فقط» on, a Hermes she started (it reads Telegram) goes at once, not at the next waiting round.</summary>
+    private void StopIdle(bool busy, bool off = false, bool unused = false)
+    {
+        if (_gateway.StopIdle(busy, off || WebRule.LocalOnlyNow(SettingsStore.DefaultPath) == true, unused)) MindLog.Write("jobs: hermes stopped (hers, idle)");
     }
 
     /// <summary>A job waiting on Hermes (down, left running) is tried again every 2 minutes — one health call, nothing written or
@@ -583,11 +593,7 @@ internal sealed class ResearchHost : IDisposable
             try { await Task.Delay(WaitingEvery, _quit.Token); }
             catch (OperationCanceledException) { return; }
             if (Busy) { _busyAt = DateTimeOffset.UtcNow; continue; }   // the running flow watches the switch itself (1 s)
-            if (_gateway.Mine && (Killed() || WebRule.LocalOnlyNow(SettingsStore.DefaultPath) == true || (!_settings().ReachOn() && DateTimeOffset.UtcNow - _busyAt > GatewayIdle)))
-            {
-                _gateway.Stop();
-                MindLog.Write("jobs: hermes stopped (hers, idle)");
-            }
+            StopIdle(false, Killed(), !_settings().ReachOn() && DateTimeOffset.UtcNow - _busyAt > GatewayIdle);
             try { await ReachAsync(); }
             catch (OperationCanceledException) { return; }
             catch (Exception e) { MindLog.Write($"reach: {e.GetType().Name}"); }
