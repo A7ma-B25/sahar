@@ -6,6 +6,8 @@ using Sahar.Core.Mind.Hands;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Tools;
 using Sahar.Core.Open;
+using Sahar.Core.Settings;
+using Sahar.Engine.Surfaces;
 using Sahar.Engine.Diagnostics;
 using Sahar.Engine.Mind.Tools;
 using Windows.System;
@@ -24,11 +26,22 @@ internal sealed partial class MindEngine
     private readonly Dictionary<string, (FindUse Use, CancellationTokenSource Cts)> _finds = [];
     private DispatcherQueueTimer? _findWatch;
 
+    /// <summary>His last find (its turn id and request): «ادخلي أعمق» goes on from it; a forget drops it.</summary>
+    private (string Id, FindRequest R)? _lastFind;
+
     internal bool FindRunning => _finds.Count > 0;
+
+    /// <summary>A find came before: «ادخلي أعمق» may follow (FindAsk's afterFind).</summary>
+    internal bool AfterFind => _lastFind is not null;
+
+    /// <summary>Hermes research is offered now (the Mind lists its tool): «ابحثيلي» stays with Hermes (FindAsk's hermesOffered).</summary>
+    internal bool HermesOffered => _toolbox?.Announced.Any(t => t.Name == ResearchTool.Name) == true;
 
     /// <summary>Starts his find; returns the start code (FindCode). Not ok: nothing was sent, the caller says why.</summary>
     internal string FindNow(FindRequest r, bool window, bool voice, bool link)
     {
+        // «ادخلي أعمق»: the question is his last find's (B3), never the words after it.
+        if (r.Kind == FindKind.Deeper && _lastFind is { } last) r = last.R with { Kind = FindKind.Deeper };
         var s = Settings();
         var code = FindGateRules.Start(s, r.Kind, link, MindReady(), FindWindow is not null, _searches.Take);
         Log.Write($"find: {code} kind={KindName(r.Kind)}");
@@ -42,6 +55,7 @@ internal sealed partial class MindEngine
         };
         if (!SendMind(msg)) return FindCode.NoBrain;
         _finds[id] = (new FindUse(r), new CancellationTokenSource());
+        _lastFind = (id, r);
         _turns[id] = (ActSource.User, Clip(r.Question, 60), "find");
         _chatTurn = id;
         ThinkingFace(true);
@@ -66,12 +80,45 @@ internal sealed partial class MindEngine
         _ = FindWindow?.StopAsync();
     }
 
-    /// <summary>«انسي كل شي»: a running find stops and nothing of it stays. Lane F's mind-stop calls
-    /// <c>partial void FindForget()</c>; after F merges: <c>partial void FindForget() => FindForgetNow();</c></summary>
+    /// <summary>The answer card's taps. Call after AttachChat.</summary>
+    internal void AttachFind()
+    {
+        if (Chat is { } hub) hub.FindAction = click => Ui.TryEnqueue(() => Safe(() => FindTap(click)));
+    }
+
+    /// <summary>«انسي كل شي» (lane F's mind-stop): a running find stops and nothing of it stays, not even his last question.</summary>
+    partial void FindForget() => FindForgetNow();
+
     private void FindForgetNow()
     {
         FindStop("forget");
         foreach (var id in _finds.Keys.ToList()) FindGone(id);
+        _lastFind = null;
+    }
+
+    /// <summary>The Mind's answer card for his last find: into the chat, saved like any answer (owner change 5, Chrome too);
+    /// under a Chrome answer, the line that nothing is learned from it.</summary>
+    private void FindCardIn(MindMsg m)
+    {
+        if (m.Id is null || m.Id != _lastFind?.Id || Chat is not { } hub || FindCardView.CardFrom(m.Data) is not { } card) return;
+        hub.FindCard(FindCardView.Head(card, english: Settings().Language == UiLanguage.English), card);
+        if (_lastFind?.R.Kind is FindKind.Chrome or FindKind.ThisPage) hub.Said(FindWords.ChromeKept);
+    }
+
+    /// <summary>A tap on an answer card. «افتح المصدر»: that card's own checked link, opened as his act (web.open,
+    /// ActSource.User). «ادخلي أعمق»: five more minutes on his last question.</summary>
+    private void FindTap(FindClick click)
+    {
+        if (click.Action == "open" && click.Url is { } url)
+        {
+            var host = new Uri(url).Host;
+            Open(new Sahar.Core.Open.OpenTarget(Sahar.Core.Open.OpenWhat.Link, url), new OpenPick.Url(url, host), null, line => Chat?.Said(line), System.Diagnostics.Stopwatch.StartNew());
+            return;
+        }
+        if (click.Action != "deeper") return;
+        if (_lastFind is not { } last) { Chat?.Said(FindWords.For(FindCode.Refused)); return; }
+        var code = FindNow(last.R with { Kind = FindKind.Deeper }, window: true, voice: false, link: false);
+        if (code != FindCode.Ok) Chat?.Said(FindWords.For(code));   // already in her words for him: no Address.ToYou
     }
 
     /// <summary>A find turn ended (answered, failed, replaced): its proof goes.</summary>

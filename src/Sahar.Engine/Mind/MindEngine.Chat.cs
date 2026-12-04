@@ -504,6 +504,9 @@ internal sealed partial class MindEngine
             case "browse":   // 0.32.1: the Mind's find asks her window or his Chrome
                 Browse(m);
                 break;
+            case "find-card":   // 0.32.1: the checked answer as a card
+                FindCardIn(m);
+                break;
             case "tool-out" when m.Id is { } outId:
                 ToolOut(outId, m);
                 break;

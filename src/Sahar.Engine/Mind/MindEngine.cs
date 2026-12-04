@@ -87,6 +87,7 @@ internal sealed partial class MindEngine
         AttachMemory();
         AttachChat();
         AttachOpen();    // 0.32.1 «افتحي»: her app list ready before he asks
+        AttachFind();    // 0.32.1 «دوّري»: the answer card's taps
         AttachVoice();   // 0.23
         AttachEyes();    // 0.24
         AttachLife();    // 0.26 «دفتري»
