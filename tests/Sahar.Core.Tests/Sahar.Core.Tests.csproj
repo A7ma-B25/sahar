@@ -15,4 +15,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sahar.Core\Sahar.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The lab spike (tools/lab/ChromeRead): its pure rules only. -->
+    <Compile Include="..\..\tools\lab\ChromeRead\PageRules.cs" Link="Lab\PageRules.cs" />
+  </ItemGroup>
 </Project>
