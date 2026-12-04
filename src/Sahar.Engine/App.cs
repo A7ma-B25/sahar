@@ -1070,6 +1070,7 @@ internal sealed unsafe class App
         };
         browser.StopPressed += () => ui.TryEnqueue(() => Safe(() => mind?.FindStop("window")));
         mind.FindWindow = new Sahar.Engine.Mind.FindWindows(browser, () => [.. settings.EyesBlockedApps, .. settings.BlockedApps]);
+        mind.BrowserQuit = browser.QuitAsync;
         mind.Heart = lifeDirector.Heart;
         // ---- 0.23 Mark I-a: her ear and her voice ----
         mind.VoiceLine = text => ui.TryEnqueue(() => Safe(() => ChatLine(text, window: false, voice: true)));

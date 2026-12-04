@@ -181,6 +181,17 @@ internal sealed class BrowserClient(bool testMode) : IDisposable
         finally { _write.Release(); }
     }
 
+    /// <summary>«انسي كل شي»: the window quits now (asked; ended if it does not within 2 s), so her browser folder is free
+    /// to go. The window wipes the folder itself as it quits.</summary>
+    public async Task QuitAsync()
+    {
+        if (_writer is null) return;
+        await WriteAsync(new BrowserMsg { T = "quit" });
+        Drop();
+        if (_host is { } h && !await Task.Run(() => h.WaitForExit(FindLimits.StopWithin))) End("forget");
+        Log.Write("browser: window closed for forget");
+    }
+
     /// <summary>Two minutes with no job: the window quits (asked; ended if it does not).</summary>
     private async void QuitWhenIdle()
     {
