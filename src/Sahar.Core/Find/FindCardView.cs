@@ -8,8 +8,10 @@ using Sahar.Core.Surfaces;
 namespace Sahar.Core.Find;
 
 /// <summary>0.32.1 the web answer card as the chat keeps it (encrypted with the rest of the chat, owner change 5: an answer
-/// from his Chrome too). <see cref="FindItem.Page"/> is the 1-based number of its source in <see cref="Sources"/>.</summary>
-public sealed record FindCardData(string Id, string Code, IReadOnlyList<FindItem> Items, IReadOnlyList<FindSource> Sources, bool Partial = false);
+/// from his Chrome too). <see cref="FindItem.Page"/> is the 1-based number of its source in <see cref="Sources"/>.
+/// <see cref="Question"/>: his question, so «ادخلي أعمق» on this card digs it (review M7).</summary>
+public sealed record FindCardData(string Id, string Code, IReadOnlyList<FindItem> Items, IReadOnlyList<FindSource> Sources, bool Partial = false,
+    string Question = "");
 
 /// <summary>
 /// 0.32.1 the web answer card in the chat window: each item with its source number, then the sources (title, host, the date
@@ -62,6 +64,9 @@ public static class FindCardView
         try { return JsonSerializer.Deserialize(json, FindCardJson.Default.FindCardData); }
         catch (JsonException) { return null; }
     }
+
+    /// <summary>«ادخلي أعمق» on this card: its own question (review M7), or null when the card has none.</summary>
+    public static FindRequest? DeeperAsk(FindCardData d) => d.Question is { Length: > 0 } q ? new FindRequest(FindKind.Deeper, q) : null;
 
     private static string Cut(string s) => s.Length <= QuoteMax ? s : s[..QuoteMax];
 

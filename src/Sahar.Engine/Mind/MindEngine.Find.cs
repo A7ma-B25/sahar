@@ -29,6 +29,41 @@ internal sealed partial class MindEngine
     /// <summary>His last find (its turn id and request): «ادخلي أعمق» goes on from it; a forget drops it.</summary>
     private (string Id, FindRequest R)? _lastFind;
 
+    /// <summary>Review I6: the «ادخلي أعمق» dig running beside his chat (not <c>_chatTurn</c>); Window = its answer goes to the chat window.</summary>
+    private (string Id, bool Window)? _dig;
+
+    /// <summary>Review I4a: «بدك ابحث بكرومك؟» was asked about this question; his next line answers it (one use, 2 min).</summary>
+    private (string Question, DateTimeOffset At)? _chromeOffer;
+
+    /// <summary>Set when his line got her answer at once (no turn): the chat window must not wait for one.</summary>
+    private bool _answeredNow;
+
+    /// <summary>His line answers «بدك ابحث بكرومك؟»: a yes searches his Chrome with the same question. Any line ends the
+    /// offer. True: the line was taken.</summary>
+    private bool ChromeOfferTaken(string text, bool link)
+    {
+        if (_chromeOffer is not { } offer) return false;
+        _chromeOffer = null;
+        if (link || FindGateRules.ChromeYes(text, offer, DateTimeOffset.Now) is not { } ask) return false;
+        Log.Write("find: chrome after blocked (yes)");
+        var code = FindStart(ask, _fromWindowNext, _voiceNext, link: false);
+        if (code != FindCode.Ok) { _answeredNow = true; FindTell(FindWords.For(code), _fromWindowNext, _voiceNext); }
+        return true;
+    }
+
+    /// <summary>The offer when find <paramref name="id"/> ended on «محرك البحث وقّفني. بدك ابحث بكرومك؟» (her own search only).</summary>
+    private (string Question, DateTimeOffset At)? ChromeAsked(string id, string? text) =>
+        text == FindWords.Blocked && _lastFind is { R.Kind: FindKind.Hers or FindKind.Deeper } lf && lf.Id == id ? (lf.R.Question, DateTimeOffset.Now) : null;
+
+    /// <summary>Her line where he wrote: the chat window, the card, or her bubble (and aloud when he spoke).</summary>
+    private void FindTell(string words, bool window, bool voice)
+    {
+        if (window) Chat?.Said(words);
+        else if (Menu.IsOpen) Menu.SetReply(words);
+        else Speech.Say(words);
+        if (voice) SpeakLine(words);
+    }
+
     internal bool FindRunning => _finds.Count > 0;
 
     /// <summary>A find came before: «ادخلي أعمق» may follow (FindAsk's afterFind).</summary>
@@ -42,11 +77,20 @@ internal sealed partial class MindEngine
     {
         // «ادخلي أعمق»: the question is his last find's (B3), never the words after it.
         if (r.Kind == FindKind.Deeper && _lastFind is { } last) r = last.R with { Kind = FindKind.Deeper };
+        return FindStart(r, window, voice, link);
+    }
+
+    /// <summary>Starts <paramref name="r"/> as it is (a card's «ادخلي أعمق» brings its own question).</summary>
+    private string FindStart(FindRequest r, bool window, bool voice, bool link)
+    {
         var s = Settings();
         var code = FindGateRules.Start(s, r.Kind, link, MindReady(), FindWindow is not null, _searches.Take);
         Log.Write($"find: {code} kind={KindName(r.Kind)}");
         if (code != FindCode.Ok) return code;
-        if (_chatTurn is { } running) { SendMind(new MindMsg { T = "cancel", Id = running }); _turns.Remove(running); Forget(running); EndWindowTurn(running); LinkGone(running); }
+        // Review I6: «ادخلي أعمق» digs beside his chat. Any new find replaces a dig still running (only the last find's card shows).
+        bool beside = FindGateRules.Beside(r.Kind);
+        if (_dig is { } old) { SendMind(new MindMsg { T = "cancel", Id = old.Id }); _turns.Remove(old.Id); Forget(old.Id); }
+        if (!beside && _chatTurn is { } running) { SendMind(new MindMsg { T = "cancel", Id = running }); _turns.Remove(running); Forget(running); EndWindowTurn(running); LinkGone(running); }
         var id = "f" + (++_turnSeq).ToString(CultureInfo.InvariantCulture);
         var msg = new MindMsg
         {
@@ -57,12 +101,19 @@ internal sealed partial class MindEngine
         _finds[id] = (new FindUse(r), new CancellationTokenSource());
         _lastFind = (id, r);
         _turns[id] = (ActSource.User, Clip(r.Question, 60), "find");
+        WatchFind();
+        if (beside)
+        {
+            // Not his chat turn: no «عم فكّر…»; she says she goes on in the background, and her answer comes when it is ready.
+            _dig = (id, window);
+            FindTell(FindWords.Deeper, window, voice);
+            return code;
+        }
         _chatTurn = id;
         ThinkingFace(true);
         if (voice) VoiceTurnStarted(id);
         if (window) { _windowTurn = id; Chat?.Thinking(true); }
         else Menu.MindThinking(true);
-        WatchFind();
         return code;
     }
 
@@ -94,6 +145,7 @@ internal sealed partial class MindEngine
         FindStop("forget");
         foreach (var id in _finds.Keys.ToList()) FindGone(id);
         _lastFind = null;
+        _chromeOffer = null;
     }
 
     /// <summary>The Mind's answer card for his last find: into the chat, saved like any answer (owner change 5, Chrome too);
@@ -101,12 +153,13 @@ internal sealed partial class MindEngine
     private void FindCardIn(MindMsg m)
     {
         if (m.Id is null || m.Id != _lastFind?.Id || Chat is not { } hub || FindCardView.CardFrom(m.Data) is not { } card) return;
+        card = card with { Question = _lastFind?.R.Question ?? "" };   // review M7: the card keeps what «ادخلي أعمق» digs
         hub.FindCard(FindCardView.Head(card, english: Settings().Language == UiLanguage.English), card);
         if (_lastFind?.R.Kind is FindKind.Chrome or FindKind.ThisPage) hub.Said(FindWords.ChromeKept);
     }
 
     /// <summary>A tap on an answer card. «افتح المصدر»: that card's own checked link, opened as his act (web.open,
-    /// ActSource.User). «ادخلي أعمق»: five more minutes on his last question.</summary>
+    /// ActSource.User). «ادخلي أعمق»: five more minutes on that card's own question.</summary>
     private void FindTap(FindClick click)
     {
         if (click.Action == "open" && click.Url is { } url)
@@ -116,14 +169,16 @@ internal sealed partial class MindEngine
             return;
         }
         if (click.Action != "deeper") return;
-        if (_lastFind is not { } last) { Chat?.Said(FindWords.For(FindCode.Refused)); return; }
-        var code = FindNow(last.R with { Kind = FindKind.Deeper }, window: true, voice: false, link: false);
+        // Only a card from an unreleased 0.32.1 build has no question (ids restart, so his last find is no guide).
+        if (FindCardView.DeeperAsk(click.Card) is not { } ask) { Log.Write("find: deeper, card has no question"); return; }
+        var code = FindStart(ask, window: true, voice: false, link: false);
         if (code != FindCode.Ok) Chat?.Said(FindWords.For(code));   // already in her words for him: no Address.ToYou
     }
 
     /// <summary>A find turn ended (answered, failed, replaced): its proof goes.</summary>
     private void FindGone(string id)
     {
+        if (_dig?.Id == id) _dig = null;
         if (!_finds.Remove(id, out var f)) return;
         f.Cts.Cancel();
         f.Cts.Dispose();
@@ -200,8 +255,9 @@ internal sealed partial class MindEngine
         }
         if (call.Tool == FindTools.Open)
         {
-            // Lane A's own reading: a file, her settings or a bad link is refused as when he types it.
-            if (EngineTools.Str(call, "name") is not { Length: > 0 and <= HandsCatalog.NameMax } name || OpenAsk.Parse("افتحي " + name) is not { } target)
+            // Lane A's own reading: a file, her settings or a bad link is refused as when he types it; a link only if he typed it.
+            if (EngineTools.Str(call, "name") is not { Length: > 0 and <= HandsCatalog.NameMax } name
+                || FindTools.OpenFor(name, _links.GetValueOrDefault(id) ?? [], _tainted.Contains(id)) is not { } target)
             { Reply(id, n, false, "invalid", ToolTemplates.Failed); return; }
             OpenNow(target, false, line => Reply(id, n, true, null, line));
             return;

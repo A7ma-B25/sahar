@@ -23,4 +23,9 @@ public static class FindTools
     /// <summary>The engine's check of a call: <paramref name="kind"/> is how the turn started; <paramref name="tainted"/> =
     /// it already read something untrusted (a page, a file name, his clipboard).</summary>
     public static bool Allowed(string kind, bool link, bool tainted) => kind is "chat" or "voice" && !link && !tainted;
+
+    /// <summary>What the brain's «افتحي» may open: read as his «افتحي name» (Lane A), but a link only when he typed it in
+    /// this turn (0.23 spec §5, <see cref="Hands.HandsRules.FromHim"/>). Null = refused.</summary>
+    public static Sahar.Core.Open.OpenTarget? OpenFor(string name, IReadOnlyList<string> hisLinks, bool tainted) =>
+        Sahar.Core.Open.OpenAsk.Parse("افتحي " + name) is { } t && (t.What != Sahar.Core.Open.OpenWhat.Link || Hands.HandsRules.FromHim(t.Text, hisLinks, tainted)) ? t : null;
 }

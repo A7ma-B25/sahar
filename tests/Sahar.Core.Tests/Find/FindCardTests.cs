@@ -23,6 +23,15 @@ public class FindCardTests
         [new FindItem(1, "the kilo is 50 dollars", "الكيلو بـ 50 دولار."), new FindItem(2, "open from 9", "بيفتح من الساعة 9.")],
         [new FindSource("https://a.example/price", "Prices <b>", "2026-11-30"), new FindSource("https://b.example/hours", "Hours", null)], partial);
 
+    /// <summary>Review M7: «ادخلي أعمق» on a card digs that card's own question, also after a restart or on an older card.</summary>
+    [Fact]
+    public void Deeper_UsesTheCardsOwnQuestion()
+    {
+        var kept = FindCardView.CardFrom(FindCardView.Card(Card() with { Question = "قديش سعر الكيلو؟" }))!;
+        Assert.Equal(new FindRequest(FindKind.Deeper, "قديش سعر الكيلو؟"), FindCardView.DeeperAsk(kept));
+        Assert.Null(FindCardView.DeeperAsk(Card()));   // a card with no question: nothing to dig
+    }
+
     [Fact]
     public void Card_RoundTrips()
     {

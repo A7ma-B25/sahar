@@ -6,6 +6,35 @@ namespace Sahar.Core.Tests.Find;
 /// <summary>0.32.1 C1: the pipe between the engine and her browser window.</summary>
 public class BrowserWireTests
 {
+    /// <summary>Review I2: the window stays up 8 s after a search. «وقّفي» pressed then still stops her answer, so the
+    /// window tells the engine every time (with the last job's id), not only while a job runs.</summary>
+    [Fact]
+    public void StopPressed_AfterTheJob_StillTellsTheEngine()
+    {
+        var host = HostSource();
+        int at = host.IndexOf("_window.StopPressed += ", StringComparison.Ordinal);
+        var handler = host[at..host.IndexOf("};", at, StringComparison.Ordinal)];
+        Assert.Contains("Send(new BrowserMsg { T = \"stopped\", Id = _jobId });", handler);
+        Assert.DoesNotContain("if (", handler);
+    }
+
+    /// <summary>Review I4a: the start check that finds the gate not in use is «no-gate» (her own fault, its own line), never
+    /// «blocked» (the search engine stopped her, which offers his Chrome).</summary>
+    [Fact]
+    public void GateNotInUse_IsNoGate_NotBlocked()
+    {
+        var host = HostSource();
+        Assert.DoesNotContain("FindCode.Blocked", host);
+        Assert.Contains("Code = await _ready! ? FindCode.Ok : FindCode.NoGate", host);
+    }
+
+    private static string HostSource()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
+        return File.ReadAllText(Path.Combine(dir!.FullName, "src", "Sahar.Settings", "Browser", "BrowserHost.cs"));
+    }
+
     [Fact]
     public void Wire_RoundTrips()
     {

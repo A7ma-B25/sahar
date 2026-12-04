@@ -22,6 +22,26 @@ public static class FindGateRules
         return kind == FindKind.ThisPage ? FindCode.Ok : take();
     }
 
+    /// <summary>Review I6: «ادخلي أعمق» digs beside his chat (spec: «بتكمّل بالخلفية»): it is not his chat turn in the
+    /// engine and has its own slot in the Mind, so his next line neither ends it nor waits for it.</summary>
+    public static bool Beside(FindKind kind) => kind == FindKind.Deeper;
+
+    /// <summary>Review I6: the error for a Mind turn cut short. A find has its own time caps, so its cut is always a stop
+    /// («cancelled»); only a plain turn past its 3 min net is a «timeout» (whose line follows).</summary>
+    public static string CancelCode(bool find, bool quitting, TimeSpan took) =>
+        find || quitting || took < TimeSpan.FromMinutes(3) ? "cancelled" : "timeout";
+
+    /// <summary>Review I4a: after «بدك ابحث بكرومك؟» (a blocked search), his next line within 2 minutes. A plain yes (every
+    /// word one of Teach's yes words, or «ماشي») searches his Chrome with the same question; null for anything else.</summary>
+    public static FindRequest? ChromeYes(string line, (string Question, DateTimeOffset At)? offer, DateTimeOffset now) =>
+        offer is { } o && now - o.At <= TimeSpan.FromMinutes(2)
+        && Mind.Safety.Phrases.Fold(line).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 and <= 3 } words
+        && words.All(w => YesWords.Contains(w.Trim('،', ',', '.', '!', '؟', '?')))
+            ? new FindRequest(FindKind.Chrome, o.Question) : null;
+
+    private static readonly HashSet<string> YesWords =
+        [.. Mind.Safety.Phrases.FoldAll(["إي", "ايوه", "ايه", "اي", "صح", "تمام", "مزبوط", "مظبوط", "هيك", "نعم", "yes", "right", "ماشي"])];
+
     /// <summary>A <c>browse</c> op of the Mind for this find, counted; null = over its caps or not its kind (refused).</summary>
     public static FindUse? Serve(FindUse u, string op)
     {
