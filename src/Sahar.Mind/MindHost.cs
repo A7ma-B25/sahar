@@ -31,6 +31,8 @@ internal sealed class MindHost : ITurnIO
     private readonly CancellationTokenSource _quit = new();
     private MindMsg _hello = new() { T = "hello" };
     private (string Id, string Source, CancellationTokenSource Cts)? _turn;
+    /// <summary>Review I6: «ادخلي أعمق» digs in its own slot, beside his chat turns (FindGateRules.Beside).</summary>
+    private (string Id, CancellationTokenSource Cts)? _dig;
     private Sahar.Core.Mind.Turn.TurnTiming? _timing;
     private CancellationTokenSource? _download;
     private DateTimeOffset _lastUse = DateTimeOffset.UtcNow;
@@ -168,6 +170,7 @@ internal sealed class MindHost : ITurnIO
             case "tool-result" or "answer" when m.Id is { } id && m.Call is { } call:
                 _replies.GetOrAdd((id, call), _ => new TaskCompletionSource<MindMsg>(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult(m);
                 break;
+            case "cancel" when _dig is { } dig && m.Id == dig.Id: dig.Cts.Cancel(); break;
             case "cancel" when _turn is { } t && (m.Id is null || m.Id == t.Id): t.Cts.Cancel(); break;
             case "warm": _ = Warm(); break;
             case "unload": _ = Unload(); break;
@@ -238,7 +241,9 @@ internal sealed class MindHost : ITurnIO
         string source = turn.Source ?? "chat";
         // 0.21 review I2: a line of «تجربة Claude 🔗» is never a draft (a draft is his style, his samples, his name).
         if (source == "draft" && !Sahar.Core.Link.LinkTurns.MayDraft(turn.Link == true, draftAsk: true)) source = "chat";
-        if (_turn is { } running)
+        bool dig = turn is { Op: "find", Kind: "deeper" };   // review I6: beside his chat, in its own slot (FindGateRules.Beside)
+        if (dig) _dig?.Cts.Cancel();
+        else if (_turn is { } running)
         {
             // 0.32.1: a find comes after the engine cancelled his running turn; it does not wait for that turn to end.
             if (source is "chat" or "voice" or "draft" && (running.Source is not ("chat" or "voice" or "draft") || turn.Op == "find")) running.Cts.Cancel();
@@ -248,9 +253,10 @@ internal sealed class MindHost : ITurnIO
         // A last-resort net only: the runner keeps its own 20 s budget for the model, and an Ask may wait up to 150 s for
         // his «إي»/«لا» (review X1: a 25 s net cut the confirmation after his yes).
         // 0.18: plus the model's load deadline (a cold big brain may take minutes to load inside the turn).
-        cts.CancelAfter(source == "reflect" || turn is { Op: "find", Kind: "deeper" } ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(3) + EvalBudget().GetValueOrDefault() + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0));
+        cts.CancelAfter(source == "reflect" || dig ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(3) + EvalBudget().GetValueOrDefault() + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0));
         bool outside = turn.Outside == true;
-        _turn = (id, outside ? "outside" : source, cts);   // 0.30: his line on the laptop cancels it
+        if (dig) _dig = (id, cts);
+        else _turn = (id, outside ? "outside" : source, cts);   // 0.30: his line on the laptop cancels it
         _lastUse = DateTimeOffset.UtcNow;
         _ = Task.Run(async () =>
         {
@@ -362,16 +368,17 @@ internal sealed class MindHost : ITurnIO
                     await _runner.RunAsync(turn with { Id = id }, _hello, this, cts.Token);
                 }
             }
-            catch (OperationCanceledException) { Send(new MindMsg { T = "error", Id = id, Error = _quit.IsCancellationRequested || sw.Elapsed < TimeSpan.FromMinutes(3) ? "cancelled" : "timeout" }); }
+            catch (OperationCanceledException) { Send(new MindMsg { T = "error", Id = id, Error = Sahar.Core.Find.FindGateRules.CancelCode(turn.Op == "find", _quit.IsCancellationRequested, sw.Elapsed) }); }
             catch (MindRuntimeException e) { MindLog.Write($"turn: dropped {e.Code}{(e.Detail is { } d ? " " + d : "")}"); Send(new MindMsg { T = "error", Id = id, Error = e.Code }); }
             catch (Exception e) { MindLog.Write($"turn: failed ({e.GetType().Name})"); Send(new MindMsg { T = "error", Id = id, Error = "bad-output" }); }
             finally
             {
                 MindLog.Write($"turn: {source} {sw.ElapsedMilliseconds}ms{(_timing is { } tm ? $" ({tm})" : "")}");
-                CountSlow(source, sw.ElapsedMilliseconds);   // 0.26: her diary counts her slow replies
+                if (!dig) CountSlow(source, sw.ElapsedMilliseconds);   // 0.26: her diary counts her slow replies (a dig is meant to be long)
                 _timing = null;
                 if (_turn?.Id == id) _turn = null;
-                if (_turn is null && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }   // 0.19 review: never mid-turn
+                if (_dig?.Id == id) _dig = null;
+                if (_turn is null && _dig is null && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }   // 0.19 review: never mid-turn
                 _lastUse = DateTimeOffset.UtcNow;
                 Send(new MindMsg { T = "state", Id = id, Phase = "idle" });   // always: the header's «عم فكّر…» ends
             }
@@ -443,7 +450,7 @@ internal sealed class MindHost : ITurnIO
             {
                 MindLog.Write($"life: {sw.ElapsedMilliseconds}ms");
                 if (_turn?.Id == id) _turn = null;
-                if (_turn is null && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }
+                if (_turn is null && _dig is null && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }
                 _lastUse = DateTimeOffset.UtcNow;
             }
         });
@@ -456,7 +463,7 @@ internal sealed class MindHost : ITurnIO
     /// running turn ends, never under it.</summary>
     private void Switched()
     {
-        if (_turn is null) { _runner = null; _ = Unload(); }
+        if (_turn is null && _dig is null) { _runner = null; _ = Unload(); }
         else Interlocked.Exchange(ref _switchAfterTurn, 1);
     }
     private readonly SemaphoreSlim _onlineOps = new(1, 1);
@@ -669,7 +676,7 @@ internal sealed class MindHost : ITurnIO
         {
             try { await Task.Delay(TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("SAHAR_MIND_FAST_IDLE") == "1" ? 2 : 15), _quit.Token); }
             catch (OperationCanceledException) { return; }
-            if (_turn is not null || _download is not null || Volatile.Read(ref _busy) > 0 || _research.Busy) continue;   // 0.27: never unloaded or gone under a job
+            if (_turn is not null || _dig is not null || _download is not null || Volatile.Read(ref _busy) > 0 || _research.Busy) continue;   // 0.27: never unloaded or gone under a job
             var s = Settings();
             bool battery = Native.OnBattery();
             var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, battery, s.MindUnloadMinutes);

@@ -590,6 +590,18 @@ internal sealed partial class MindEngine
             return;
         }
         if (id == _outsideTurn) { if (m.Final != false) OutsideEnd(Address.For(Address.You, ChatWords(m.Text ?? ""))); return; }   // 0.30: back to his phone, never drawn here
+        if (_dig is { } dig && dig.Id == id)
+        {
+            // Review I6: the «ادخلي أعمق» answer, beside whatever he said since («بقلّك بس خلّص»).
+            _turns.Remove(id);
+            Forget(id);
+            var digLine = dig.Window ? ChatWords(m.Text ?? "") : Words(m.Text ?? "");
+            Log.Write($"mind: dig said ({digLine.Length} chars)");
+            if (digLine.Length == 0) return;
+            if (dig.Window) Chat?.Said(To(id, digLine), brain: m.Brain == "online" ? "online" : "local");
+            else Speech.Say(To(id, digLine));
+            return;
+        }
         _ran.Remove(id, out var ran);
         if (id == _chatTurn) EndWork();
         if (id != _chatTurn) { _turns.Remove(id); Forget(id); LinkGone(id); Log.Write("mind: said dropped (late)"); return; }   // a replaced turn's late words

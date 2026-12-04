@@ -8,6 +8,25 @@ namespace Sahar.Core.Tests.Find;
 /// <summary>0.32.1 E1, E2: where his line goes, who may start a search, and what the Mind may ask the window for.</summary>
 public class FindGateRulesTests
 {
+    /// <summary>Review I6: «ادخلي أعمق» digs beside his chat: his next line neither ends it nor waits for it.</summary>
+    [Theory]
+    [InlineData(FindKind.Deeper, true)]
+    [InlineData(FindKind.Hers, false)]
+    [InlineData(FindKind.Chrome, false)]
+    [InlineData(FindKind.ThisPage, false)]
+    public void Deeper_RunsBesideHisChat(FindKind kind, bool beside) => Assert.Equal(beside, FindGateRules.Beside(kind));
+
+    /// <summary>Review I6: a find stopped after 3 minutes is «cancelled» (so the engine ends it), never a «timeout» that
+    /// waits for a line that will not come.</summary>
+    [Theory]
+    [InlineData(true, false, 4, "cancelled")]    // a dig he stopped at minute 4
+    [InlineData(true, false, 1, "cancelled")]
+    [InlineData(false, false, 4, "timeout")]     // a plain turn past its 3 min net: its line follows
+    [InlineData(false, false, 1, "cancelled")]
+    [InlineData(false, true, 4, "cancelled")]    // she is quitting
+    public void StoppedFind_IsCancelled_NotTimeout(bool find, bool quitting, int minutes, string code) =>
+        Assert.Equal(code, FindGateRules.CancelCode(find, quitting, TimeSpan.FromMinutes(minutes)));
+
     private static string Start(SaharSettings? s = null, FindKind kind = FindKind.Hers, bool link = false, bool mind = true, bool window = true, string take = FindCode.Ok)
     {
         int took = 0;

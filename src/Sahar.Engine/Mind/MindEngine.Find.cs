@@ -29,6 +29,9 @@ internal sealed partial class MindEngine
     /// <summary>His last find (its turn id and request): «ادخلي أعمق» goes on from it; a forget drops it.</summary>
     private (string Id, FindRequest R)? _lastFind;
 
+    /// <summary>Review I6: the «ادخلي أعمق» dig running beside his chat (not <c>_chatTurn</c>); Window = its answer goes to the chat window.</summary>
+    private (string Id, bool Window)? _dig;
+
     internal bool FindRunning => _finds.Count > 0;
 
     /// <summary>A find came before: «ادخلي أعمق» may follow (FindAsk's afterFind).</summary>
@@ -52,7 +55,10 @@ internal sealed partial class MindEngine
         var code = FindGateRules.Start(s, r.Kind, link, MindReady(), FindWindow is not null, _searches.Take);
         Log.Write($"find: {code} kind={KindName(r.Kind)}");
         if (code != FindCode.Ok) return code;
-        if (_chatTurn is { } running) { SendMind(new MindMsg { T = "cancel", Id = running }); _turns.Remove(running); Forget(running); EndWindowTurn(running); LinkGone(running); }
+        // Review I6: «ادخلي أعمق» digs beside his chat. Any new find replaces a dig still running (only the last find's card shows).
+        bool beside = FindGateRules.Beside(r.Kind);
+        if (_dig is { } old) { SendMind(new MindMsg { T = "cancel", Id = old.Id }); _turns.Remove(old.Id); Forget(old.Id); }
+        if (!beside && _chatTurn is { } running) { SendMind(new MindMsg { T = "cancel", Id = running }); _turns.Remove(running); Forget(running); EndWindowTurn(running); LinkGone(running); }
         var id = "f" + (++_turnSeq).ToString(CultureInfo.InvariantCulture);
         var msg = new MindMsg
         {
@@ -63,12 +69,22 @@ internal sealed partial class MindEngine
         _finds[id] = (new FindUse(r), new CancellationTokenSource());
         _lastFind = (id, r);
         _turns[id] = (ActSource.User, Clip(r.Question, 60), "find");
+        WatchFind();
+        if (beside)
+        {
+            // Not his chat turn: no «عم فكّر…»; she says she goes on in the background, and her answer comes when it is ready.
+            _dig = (id, window);
+            if (window) Chat?.Said(FindWords.Deeper);
+            else if (Menu.IsOpen) Menu.SetReply(FindWords.Deeper);
+            else Speech.Say(FindWords.Deeper);
+            if (voice) SpeakLine(FindWords.Deeper);
+            return code;
+        }
         _chatTurn = id;
         ThinkingFace(true);
         if (voice) VoiceTurnStarted(id);
         if (window) { _windowTurn = id; Chat?.Thinking(true); }
         else Menu.MindThinking(true);
-        WatchFind();
         return code;
     }
 
@@ -132,6 +148,7 @@ internal sealed partial class MindEngine
     /// <summary>A find turn ended (answered, failed, replaced): its proof goes.</summary>
     private void FindGone(string id)
     {
+        if (_dig?.Id == id) _dig = null;
         if (!_finds.Remove(id, out var f)) return;
         f.Cts.Cancel();
         f.Cts.Dispose();
