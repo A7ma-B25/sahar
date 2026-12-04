@@ -192,7 +192,7 @@ public sealed class OpenAiClient : ILlm, IDisposable
                     w.WriteStartArray("content");
                     w.WriteStartObject();
                     w.WriteString("type", "text");
-                    w.WriteString("text", m.Content);
+                    w.WriteString("text", ChatMarkers.Strip(m.Content));
                     w.WriteEndObject();
                     w.WriteStartObject();
                     w.WriteString("type", "image_url");
@@ -202,7 +202,7 @@ public sealed class OpenAiClient : ILlm, IDisposable
                     w.WriteEndObject();
                     w.WriteEndArray();
                 }
-                else w.WriteString("content", m.Content);
+                else w.WriteString("content", ChatMarkers.Strip(m.Content));   // 0.32: pages, files, tools and chat all pass here
                 w.WriteEndObject();
             }
             w.WriteEndArray();
