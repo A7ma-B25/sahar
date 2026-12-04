@@ -379,6 +379,29 @@ function Stage-Jarvis {
             Stop-SettingsApp
             Jv-Hold $false
         }
+        Step 'jarvis 0.32.0 «محلي فقط» on mid-run — the run is stopped, the job waits as local-only; off again, it finishes by itself' {
+            function Jv-LocalOnly([bool]$on) {
+                $s = (Settings-Json | ConvertFrom-Json)
+                $s | Add-Member -NotePropertyName mindLocalOnly -NotePropertyValue $on -Force
+                Write-Settings ($s | ConvertTo-Json -Depth 5)
+                Reload-Settings | Out-Null
+            }
+            Jv-Hold $true
+            Jv-ChatOpen
+            $id = Jv-Ask
+            Wait-Until { Start-Sleep -Milliseconds 300; $j = Jv-Job $id; $j.state -eq 'running' -and [int]$j.steps -eq 2 } 30000 'not running'
+            try {
+                Jv-LocalOnly $true
+                Wait-Until { @((Jv-Runs $id)[0].stops).Count -ge 1 } 5000 'the run was never stopped'
+                Wait-Until { Start-Sleep -Milliseconds 300; $j = Jv-Job $id; $j.state -eq 'queued' -and $j.error -eq 'local-only' } 10000 "not waiting as local-only: $((Jv-Job $id) | ConvertTo-Json -Compress)"
+                $runs = @(Jv-Runs $id).Count
+                Reload-Settings | Out-Null   # a kick while it is on starts nothing
+                Start-Sleep -Seconds 3
+                if (@(Jv-Runs $id).Count -ne $runs) { throw 'a run started with «محلي فقط» on' }
+            }
+            finally { Jv-LocalOnly $false; Jv-Hold $false }
+            Jv-WaitState $id 'ready' 30000 'it did not go on when «محلي فقط» went off'
+        }
         foreach ($case in @(
                 @{ scenario = 'loop'; error = 'loop'; what = '§10 a loop: the 5th identical call stops the run (failed «loop»)' },
                 @{ scenario = 'approval'; error = 'approval'; what = '§6 an approval asked: denied, the run stopped (failed «approval»)' },

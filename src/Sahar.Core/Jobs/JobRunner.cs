@@ -30,7 +30,7 @@ namespace Sahar.Core.Jobs;
 /// error codes only — never the question, a URL, a quote or Hermes' text.
 /// </summary>
 public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain, IHermes> hermes,
-    Func<string, CancellationToken, Task<string?>> fetch, Func<bool> killed, Func<bool> bigModelReady,
+    Func<string, CancellationToken, Task<string?>> fetch, Func<bool> killed,
     Func<CancellationToken, Task<bool>> loadBigModel, Action<Job> changed, Func<DateTimeOffset> now)
 {
     public const string Type = "research";
@@ -69,20 +69,17 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     public Func<CancellationToken, Task<bool>>? NetworkOk { get; init; }
     /// <summary>0.32: «محلي فقط» now (<see cref="WebRule.LocalOnlyNow"/>; null = the settings cannot be read). Hermes' brain is online,
     /// so nothing new goes to it unless this is a clear false; a run already there is stopped only by a clear true.</summary>
-    public Func<bool?> LocalOnly { get; init; } = () => false;
+    public required Func<bool?> LocalOnly { get; init; }
     /// <summary>0.32: she may open pages now (<see cref="WebRule.OkNow"/>).</summary>
-    public Func<bool> WebOk { get; init; } = () => true;
+    public required Func<bool> WebOk { get; init; }
     /// <summary>0.32: what the brain is chosen from, read before anything is written. May throw <see cref="IOException"/> (the key box
-    /// is busy): the job then stays as it is. Null = both keys there, no loop of her own.</summary>
-    public Func<BrainInputs>? Brains { get; init; }
-
-    private BrainInputs Facts() => Brains?.Invoke()
-        ?? new(LocalOnly() != false, false, true, true, true, budget.Left, budget.QuotaHitToday, bigModelReady(), true, false);
+    /// is busy): the job then stays as it is.</summary>
+    public required Func<BrainInputs> Brains { get; init; }
 
     /// <summary>Codes a queued job waits with: tried again quietly (nothing written, nothing sent) until the reason is gone.</summary>
     public static bool Waits(string? code) => code is "down" or "no-hermes" or "not-started" or SlowNet || Held(code);
     /// <summary>0.32: waits only this job has (no brain may take it): the jobs behind it run, and Hermes is not even asked for its health.</summary>
-    public static bool Held(string? code) => code is LocalOnlyCode or BrainChooser.NoBrain;
+    public static bool Held(string? code) => code is LocalOnlyCode or BrainChooser.NoBrain or BrainChooser.LocalBusy;
     public const string SlowNet = "slow-net", LocalOnlyCode = "local-only", LocalFailed = "local-failed";
 
     private readonly SemaphoreSlim _one = new(1, 1);
@@ -245,7 +242,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                         if (Asked(jobId) == Kind.Stop) return await ParkAsync(job, JobState.Stopped, null);
                         if (Killed(strict: true)) return job;   // the switch is off: nothing new starts
                         if (Later(job)) return job;
-                        facts = Holding(job) ? null : Facts();
+                        facts = Holding(job) ? null : Brains();
                         if (HeldCode(job, facts) is { } held) return Hold(job, held);
                         if (Waits(job.Error) && !await ReadyAgainAsync(job.Error!, ct)) return job;   // still so: nothing written, nothing sent
                         job = await MoveAsync(job, JobState.Running, j => j with { Error = null, NotBefore = null });
@@ -341,7 +338,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         if (job.RunId is { } existing) return await ContinueAsync(job, existing, ct);
 
         if (await GateAsync(job) is { } gated) return gated;
-        if (!Holding(job)) facts ??= Facts();
+        if (!Holding(job)) facts ??= Brains();
         if ((Holding(job) ? job.Brain : BrainChooser.Choose(facts!)) is not { } b)
         {
             var why = BrainChooser.Why(facts!);
@@ -386,6 +383,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         job = await MoveAsync(job, JobState.Running, j => j with
         {
             Brain = b, Reserved = JobBudget.Reserve, Steps = 0, Error = null,
+            QuotaOut = facts is null ? j.QuotaOut : b == JobBrain.Local && facts.HasOnlineKey,
             SessionId = j.SessionId ?? "sahar-" + j.Id,
         });
         if (await GateAsync(job) is { } beforeStart) return beforeStart;   // settles the reservation just made

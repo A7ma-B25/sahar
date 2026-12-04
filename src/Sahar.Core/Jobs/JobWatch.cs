@@ -70,17 +70,22 @@ public sealed class JobWatch
         if (!_jobs.TryGetValue(j.Id, out var s)) _jobs[j.Id] = s = new Seen1();
         string? line = null;
         bool live = j.State is "queued" or "running" or "verifying";
-        if (live && j.Brain == "local" && !s.ToldLocal) { s.ToldLocal = true; line = ToolTemplates.ResearchLocal; }
-        else if (j.State == "queued" && j.Error is { } code && JobRunner.Waits(code) && s.ToldWaits.Add(code))
-            line = code switch
+        if (j.State == "queued" && j.Error is { } code && JobRunner.Waits(code))   // a waiting job is on no brain, whichever it had
+            line = !s.ToldWaits.Add(code) ? null : code switch
             {
                 "no-hermes" => ToolTemplates.ResearchNoHermes,
                 "not-started" => ToolTemplates.ResearchNotStarted,
                 JobRunner.SlowNet => ToolTemplates.ResearchSlowNet,
                 JobRunner.LocalOnlyCode => ToolTemplates.ResearchLocalOnly,
                 BrainChooser.NoBrain => ToolTemplates.ResearchNoBrain,
+                BrainChooser.LocalBusy => ToolTemplates.ResearchLocalBusy,
                 _ => ToolTemplates.ResearchDown,
             };
+        else if (live && j.Brain == "local" && !s.ToldLocal)
+        {
+            s.ToldLocal = true;
+            line = j.QuotaOut > 0 ? ToolTemplates.ResearchLocal : ToolTemplates.ResearchLocalPlain;
+        }
         if (j.State is "running" or "verifying") s.Since ??= now;
         else s.Since = null;
         if (!live) _jobs.Remove(j.Id);

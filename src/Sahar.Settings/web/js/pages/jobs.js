@@ -19,8 +19,8 @@ export function leave() {
 const num = (n) => (getLang() === 'ar' ? shown(String(n)) : String(n));
 const STOPPABLE = new Set(['queued', 'running', 'verifying', 'paused-quota']);
 const OPENABLE = new Set(['ready', 'decided', 'failed', 'paused-quota']);
-const ERRORS = new Set(['loop', 'velocity', 'approval', 'killed', 'interrupted', 'bad-report', 'bad-output', 'timeout', 'local-failed', 'quota', 'local-only', 'no-brain']);
-const HELD = new Set(['local-only', 'no-brain']);   // a waiting job says why when only he can change it
+const ERRORS = new Set(['loop', 'velocity', 'approval', 'killed', 'interrupted', 'bad-report', 'bad-output', 'timeout', 'local-failed', 'quota', 'local-only', 'no-brain', 'local-busy']);
+const HELD = new Set(['local-only', 'no-brain', 'local-busy']);   // a waiting job says why when no brain may take it
 
 export async function render({ S, tx, ask }) {
   leave();

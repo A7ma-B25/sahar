@@ -79,7 +79,7 @@ internal sealed class ResearchHost : IDisposable
         var budget = _budget = new JobBudget(box, () => DateTimeOffset.UtcNow, () => Math.Clamp(settings().HermesDailyBudget, 5, 50));
         _gateway = new HermesGateway(() => GatewayProcess.Find(testMode), GatewayProcess.Start,
             async ct => await Client(JobBrain.Online).HealthAsync(ct) == "ok", () => DateTimeOffset.UtcNow);
-        _runner = new JobRunner(_ledger, budget, Client, _pages.TextAsync, () => KillSwitch.Killed(SettingsStore.DefaultPath), BigReady, LoadBigAsync, Changed, () => DateTimeOffset.UtcNow)
+        _runner = new JobRunner(_ledger, budget, Client, _pages.TextAsync, () => KillSwitch.Killed(SettingsStore.DefaultPath), LoadBigAsync, Changed, () => DateTimeOffset.UtcNow)
         {
             Log = MindLog.Write,
             ReleaseBigModel = ReleaseBigAsync,
@@ -135,6 +135,7 @@ internal sealed class ResearchHost : IDisposable
         if (!_settings().ReachOn()) return;
         EnsureRelay();
         var code = await _gateway.EnsureAsync(_quit.Token);   // review I3: not WakeAsync: looking after the door is not using her brain
+        StopIdle(Busy);   // «محلي فقط» turned on while it came up
         if (code != "ok") MindLog.Write($"reach: hermes {code}");
     }
 
@@ -172,8 +173,9 @@ internal sealed class ResearchHost : IDisposable
     {
         var box = MindParts.SecretBox(MindPaths.Personal);
         bool HasKey(JobBrain b) => box.TryRead(HermesProfiles.KeyName(b), out var data) ? data is { Length: > 0 } : throw new IOException("key-busy");
+        var big = Big();
         return new(WebRule.LocalOnlyNow(SettingsStore.DefaultPath) != false, WebRule.OkNow(SettingsStore.DefaultPath), HasKey(JobBrain.Online),
-            HasKey(JobBrain.Local), HermesUp: true, _budget.Left, _budget.QuotaHitToday, BigReady(), RamGuardOk: true, InsideReady: false);
+            HasKey(JobBrain.Local), HermesUp: true, _budget.Left, _budget.QuotaHitToday, big.Present, big.Room, InsideReady: false);
     }
 
     /// <summary>A job is being worked on (her brain stays up and loaded under it).</summary>
@@ -242,6 +244,8 @@ internal sealed class ResearchHost : IDisposable
             case "refresh":
                 // the switch or the budget changed; final fix wave M3: back on, a waiting job goes on now (not in up to 2 minutes)
                 SendHermesStatus();
+                var busy = Busy;   // before the kick: that one only holds the jobs
+                _ = Task.Run(() => StopIdle(busy));
                 if (!Killed()) Kick();
                 _ = ReachAsync();   // 0.30
                 break;
@@ -466,12 +470,16 @@ internal sealed class ResearchHost : IDisposable
     // ---- her big brain (spec §7.1) ----
 
     /// <summary>Spec §7.1 case 2, the 0.18 guard: the big model's file is there and fits his RAM.</summary>
-    private bool BigReady()
+    private bool BigReady() => Big() is (true, true);
+
+    /// <summary>0.32: what is for good (no file, or bigger than all his RAM: waiting changes nothing) = not present; what may pass (the
+    /// guard could not be read now) = no room.</summary>
+    private (bool Present, bool Room) Big()
     {
-        if (_runtime is not RuntimeHost) return false;   // the CI script brain has no big model
-        if (_registry.Find(ModelCatalog.BigId) is not { Installed: true, LocalPath: { } path } || !File.Exists(path)) return false;
-        try { return !Tiers.TooBig(Sahar.Mind.Probe.Read(), new FileInfo(path).Length); }
-        catch (Exception) { return false; }
+        if (_runtime is not RuntimeHost) return default;   // the CI script brain has no big model
+        if (_registry.Find(ModelCatalog.BigId) is not { Installed: true, LocalPath: { } path } || !File.Exists(path)) return default;
+        try { return Tiers.TooBig(Sahar.Mind.Probe.Read(), new FileInfo(path).Length) ? default : (true, true); }
+        catch (Exception) { return (true, false); }
     }
 
     private bool HerBrainIsBig => _registry.Active?.Id == ModelCatalog.BigId;
@@ -569,9 +577,16 @@ internal sealed class ResearchHost : IDisposable
             try { await _runner.ResumeAsync(_quit.Token); }
             catch (OperationCanceledException) { return; }
             catch (Exception e) { MindLog.Write($"jobs: pump failed ({e.GetType().Name})"); }
+            StopIdle(_runner.Busy);   // «محلي فقط» came mid-run: the run is stopped by now
             lock (_gate)
                 if (!_again) return;
         }
+    }
+
+    /// <summary>0.32 review I5: with «محلي فقط» on, a Hermes she started (it reads Telegram) goes at once, not at the next waiting round.</summary>
+    private void StopIdle(bool busy, bool off = false, bool unused = false)
+    {
+        if (_gateway.StopIdle(busy, off || WebRule.LocalOnlyNow(SettingsStore.DefaultPath) == true, unused)) MindLog.Write("jobs: hermes stopped (hers, idle)");
     }
 
     /// <summary>A job waiting on Hermes (down, left running) is tried again every 2 minutes — one health call, nothing written or
@@ -583,11 +598,7 @@ internal sealed class ResearchHost : IDisposable
             try { await Task.Delay(WaitingEvery, _quit.Token); }
             catch (OperationCanceledException) { return; }
             if (Busy) { _busyAt = DateTimeOffset.UtcNow; continue; }   // the running flow watches the switch itself (1 s)
-            if (_gateway.Mine && (Killed() || WebRule.LocalOnlyNow(SettingsStore.DefaultPath) == true || (!_settings().ReachOn() && DateTimeOffset.UtcNow - _busyAt > GatewayIdle)))
-            {
-                _gateway.Stop();
-                MindLog.Write("jobs: hermes stopped (hers, idle)");
-            }
+            StopIdle(false, Killed(), !_settings().ReachOn() && DateTimeOffset.UtcNow - _busyAt > GatewayIdle);
             try { await ReachAsync(); }
             catch (OperationCanceledException) { return; }
             catch (Exception e) { MindLog.Write($"reach: {e.GetType().Name}"); }

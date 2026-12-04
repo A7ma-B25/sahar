@@ -9,7 +9,7 @@ public sealed record BrainInputs(bool LocalOnly, bool WebUnderLocalOnly, bool Ha
 /// (any model: spec §8.4); else null. «محلي فقط» leaves her own loop only, and only with web pages allowed.</summary>
 public static class BrainChooser
 {
-    public const string NoBrain = "no-brain";
+    public const string NoBrain = "no-brain", LocalBusy = "local-busy";
 
     public static JobBrain? Choose(BrainInputs i)
     {
@@ -20,10 +20,12 @@ public static class BrainChooser
     }
 
     /// <summary>Why there is none (<see cref="Choose"/> is null): a code. Spec §7: a 429 today = «quota», only too little left =
-    /// «quota-short» (she asks «بكرا؟»); both need an online key, or tomorrow changes nothing.</summary>
+    /// «quota-short» (she asks «بكرا؟»); both need an online key, or tomorrow changes nothing.
+    /// «local-busy»: her big model is there with its key and only has no room now.</summary>
     public static string Why(BrainInputs i) =>
         i.LocalOnly ? JobRunner.LocalOnlyCode
         : i.HasOnlineKey && i.QuotaHitToday ? "quota"
         : i.HasOnlineKey && i.OnlineLeft < JobBudget.Reserve ? "quota-short"
+        : i.HasLocalKey && i.BigModelPresent && !i.RamGuardOk ? LocalBusy
         : NoBrain;
 }

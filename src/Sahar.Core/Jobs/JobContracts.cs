@@ -32,7 +32,8 @@ public sealed record JobProposal(string Intent, string Source, string Touches, s
 public sealed record Job(string Id, string Type, string Goal, int Minutes, int Attempt, JobState State, JobBrain? Brain,
     string? RunId, string? SessionId, int Reserved, int Used, int Steps, DateTimeOffset Created, DateTimeOffset? Started,
     string? Error, JobProposal Proposal, ResearchReport? Report, VerifiedReport? Verified, string? Choice, string? Raw = null, int QuotaRetries = 0,
-    bool Shown = false, string? FinishRunId = null, int Rechecks = 0, DateTimeOffset? CheckedAt = null, DateTimeOffset? NotBefore = null)
+    bool Shown = false, string? FinishRunId = null, int Rechecks = 0, DateTimeOffset? CheckedAt = null, DateTimeOffset? NotBefore = null,
+    bool QuotaOut = false)
 {
     /// <summary>Sent as the <c>Idempotency-Key</c> header (lesson 15-16): a new attempt is a new key.</summary>
     public string IdempotencyKey => $"sahar-{Id}-{Attempt}";
