@@ -6,7 +6,8 @@ from ui_groups import ALL, plan
 class UiGroupsTests(unittest.TestCase):
     def test_all_is_ten_groups_covering_every_stage_once(self):
         groups = plan("all")
-        self.assertEqual(15, len(groups))   # 0.23: + voice; 0.24: + eyes; 0.26: + journal; 0.27: + jarvis; 0.28: + learn; 0.30: + reach
+        self.assertEqual(16, len(groups))   # 0.23: + voice; 0.24: + eyes; 0.26: + journal; 0.27: + jarvis; 0.28: + learn; 0.30: + reach; 0.32.1: + find
+        self.assertIn({"name": "find", "stages": "find"}, groups)         # 0.32.1: «افتحي ودوّري» (the fake web)
         self.assertIn({"name": "voice", "stages": "voice"}, groups)   # 0.23: her ear, her voice and her hands
         self.assertIn({"name": "eyes", "stages": "eyes"}, groups)     # 0.24: her eyes
         self.assertIn({"name": "journal", "stages": "journal"}, groups)   # 0.26: «دفتري»

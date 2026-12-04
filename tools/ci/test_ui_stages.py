@@ -63,7 +63,7 @@ class UiStagesTests(unittest.TestCase):
         self.assertIn("function Stage-Eyes", read("tests", "ui", "eyes.ps1"))   # 0.24
         self.assertIn("function Stage-Journal", read("tests", "ui", "journal.ps1"))   # 0.26
         self.assertIn("function Stage-Jarvis", read("tests", "ui", "jarvis.ps1"))     # 0.27
-        self.assertEqual(set(ALL) - {"look", "voice", "eyes", "journal", "jarvis", "learn", "reach"}, names)
+        self.assertEqual(set(ALL) - {"look", "voice", "eyes", "journal", "jarvis", "learn", "reach", "find"}, names)
 
     def test_reach_owns_the_outside_door(self):
         # 0.30 «بتوصلني من برا»
@@ -72,6 +72,16 @@ class UiStagesTests(unittest.TestCase):
             self.assertEqual(["smoke", "reach"], select({f: None}))
         self.assertEqual(["smoke", "learn", "reach"], select({"src/Sahar.Engine/Mind/MindEngine.Watch.cs": None}))
         self.assertEqual(["smoke", "jarvis", "reach"], select({"src/Sahar.Core/Jobs/LocalRelay.cs": None}))
+
+    def test_find_owns_open_and_search(self):
+        # 0.32.1 «افتحي ودوّري»: her window, its gate, the loop and its fake web
+        self.assertIn("function Stage-Find", read("tests", "ui", "find.ps1"))
+        for f in ("tests/ui/find.ps1", "tests/ui/fake_find.py", "src/Sahar.Core/Find/FindCheck.cs", "src/Sahar.Core/Open/OpenAsk.cs",
+                  "src/Sahar.Settings/Browser/BrowserHost.cs", "src/Sahar.Settings/web/browser/bar.js", "src/Sahar.Engine/Browser/BrowserClient.cs",
+                  "src/Sahar.Mind/Find/FindHost.cs", "src/Sahar.Engine/Mind/MindEngine.Find.cs"):
+            self.assertEqual(["smoke", "find"], select({f: None}), f)
+        self.assertEqual(["smoke", "eyes", "find"], select({"src/Sahar.Engine/Glances/UiaPage.cs": None}))   # his Chrome, read like a glance
+        self.assertEqual(ALL, select({"src/Sahar.Settings/Program.cs": None}))   # the rest of the settings app: every stage
 
     def test_learn_owns_what_she_studies(self):
         # 0.28 «مهاراتي»
