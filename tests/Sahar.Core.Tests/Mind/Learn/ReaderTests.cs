@@ -50,7 +50,7 @@ public sealed class ReaderTests
     [InlineData("", false)]
     public void YouTube_NoNet_IsNotTheVideosFault(string errors, bool offline) => Assert.Equal(offline, YtDlpText.Offline(errors));
 
-    /// <summary>0.32: 5 MB of open tags (the first two may never close) is read in one pass.</summary>
+    /// <summary>0.32: 5 MB of open tags (the first two may never close) is read in one pass (under 1 s here, 3 s on a busy runner; the old way took minutes).</summary>
     [Theory] [InlineData("<form>")] [InlineData("<nav>")] [InlineData("<article>")] [InlineData("<form><p>")] [InlineData("<FORM a='>'>")] [InlineData("<form")]
     [InlineData("<form><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<")] [InlineData("<form><p></form><form>")]
     [InlineData("<form><form x ")] [InlineData("<form></form>")] [InlineData("<form><article>")]
@@ -59,7 +59,7 @@ public sealed class ReaderTests
         var html = "<body><p>نص ظاهر</p>" + string.Concat(Enumerable.Repeat(tag, Flood / tag.Length));
         var t = System.Diagnostics.Stopwatch.StartNew();
         Assert.Contains("نص ظاهر", ArticleText.From(html).Text);
-        Assert.True(t.Elapsed < TimeSpan.FromSeconds(2), $"{t.Elapsed}");
+        Assert.True(t.Elapsed < TimeSpan.FromSeconds(10), $"{t.Elapsed}");
     }
 
     private const int Flood = 5_000_000;
