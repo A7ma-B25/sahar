@@ -55,7 +55,7 @@ internal sealed class BrowserHost
             Wipe(folder);
             var ui = new UiSyncContext();
             SynchronizationContext.SetSynchronizationContext(ui);
-            // Test mode only: the UI test's fake sites (SAHAR_TEST_RESOLVE) and its fake search engine (SAHAR_TEST_ENGINE).
+            // Test mode only: the UI test's fake sites (TestHosts) and its fake search engine (SAHAR_TEST_ENGINE).
             using var gate = new BrowserGate(new GateLimits(), Sahar.Core.Jobs.TestHosts.FromEnvironment(options.TestMode));
             var host = new BrowserHost(ui, gate, pipeName, options.TestMode ? Environment.GetEnvironmentVariable("SAHAR_TEST_ENGINE") : null);
             ui.Post(_ => host.Start(folder), null);

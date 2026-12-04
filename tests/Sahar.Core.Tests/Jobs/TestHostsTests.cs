@@ -127,13 +127,16 @@ public class TestHostsTests
         Assert.Contains("new Hermes.ResearchHost(Settings, Send, _runtime, _registry, () => _lastUse = DateTimeOffset.UtcNow, testMode)",
             File.ReadAllText(Path.Combine(src, "Sahar.Mind", "MindHost.cs")));
         Assert.Contains("new MindHost(pipe, Arg(\"--script\"), args.Contains(\"--test-mode\"))", File.ReadAllText(Path.Combine(src, "Sahar.Mind", "Program.cs")));
+        // 0.32.1: her browser window's gate, from the Settings app's own --test-mode flag.
+        Assert.Contains("new BrowserGate(new GateLimits(), Sahar.Core.Jobs.TestHosts.FromEnvironment(options.TestMode))",
+            File.ReadAllText(Path.Combine(src, "Sahar.Settings", "Browser", "BrowserHost.cs")));
         foreach (var f in Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")))
         {
             if (Path.GetFileName(f) == "TestHosts.cs") continue;
             var text = File.ReadAllText(f);
             Assert.DoesNotContain("SAHAR_TEST_RESOLVE", text);
             Assert.DoesNotContain("TestHosts.Parse(", text);
-            if (Path.GetFileName(f) is not ("ResearchHost.cs" or "StudyHost.cs")) Assert.DoesNotContain("TestHosts.FromEnvironment(", text);
+            if (Path.GetFileName(f) is not ("ResearchHost.cs" or "StudyHost.cs" or "BrowserHost.cs")) Assert.DoesNotContain("TestHosts.FromEnvironment(", text);
         }
     }
 
