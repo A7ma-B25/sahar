@@ -73,8 +73,8 @@ internal static unsafe partial class UiaPage
     }
 
     /// <summary>
-    /// One read of the page in <paramref name="hwnd"/>, within <paramref name="limit"/>. Page.Code: ok, refused (a rule; no
-    /// text), no-chrome (no such window), nothing (no page in it), time (a hung browser, no UI Automation, too slow). The
+    /// One read of the page in <paramref name="hwnd"/>, within <paramref name="limit"/>. Page.Code: ok, a rule's refusal as
+    /// <see cref="ChromeRules.Code"/> gives it (no text), no-chrome (no such window), nothing (no page in it), time (a hung browser, no UI Automation, too slow). The
     /// results are the page's links as <see cref="ChromeText.Results"/> takes them (a search page's results).
     /// </summary>
     internal static (ChromePage Page, IReadOnlyList<SearchHit> Results) Read(nint hwnd, TimeSpan limit, IReadOnlyList<string> blocked)
@@ -125,16 +125,16 @@ internal static unsafe partial class UiaPage
                 // The rules first, before a word of the page is read.
                 var url = Text(doc, PValue) ?? Text(doc, PLegacyValue);
                 var incognito = Private(root, doc);
-                if (ChromeRules.Check(facts, HasPassword(doc), url, Name(root) ?? "", blocked, incognito) != ChromeRules.Ok)
-                    return (No(FindCode.Refused), NoHits);
+                if (ChromeRules.Check(facts, HasPassword(doc), url, Name(root) ?? "", blocked, incognito) is var why && why != ChromeRules.Ok)
+                    return (No(ChromeRules.Code(why)), NoHits);
                 var byPattern = ChromeText.Clean(PatternText(doc));
                 var (walk, links, password) = Walk(doc);
                 // Again after: a cold browser may not have told of its password box the first time, and he may have moved on.
                 var now = Text(doc, PValue) ?? Text(doc, PLegacyValue);
                 var anyPassword = password == false ? HasPassword(doc) : password;
-                if (ChromeRules.Check(facts with { Title = Title(hwnd) }, anyPassword, now, Name(root) ?? "", blocked, incognito) != ChromeRules.Ok
-                    || !ChromeRules.Same(url, now))
-                    return (No(FindCode.Refused), NoHits);
+                var after = ChromeRules.Check(facts with { Title = Title(hwnd) }, anyPassword, now, Name(root) ?? "", blocked, incognito);
+                if (after == ChromeRules.Ok && !ChromeRules.Same(url, now)) after = ChromeRules.Changed;
+                if (after != ChromeRules.Ok) return (No(ChromeRules.Code(after)), NoHits);
                 var page = new ChromePage(FindCode.Ok, Name(doc) ?? "", url!, ChromeText.Choose(byPattern, ChromeText.Clean(walk)));
                 return (page, ChromeText.Results(links));
             }

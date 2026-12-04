@@ -28,7 +28,7 @@ public static class FindWords
     public const string NoChrome = "ما لقيت كروم مفتوح قدّامي.";
     public const string ChromeMissing = "كروم مو منزّل على جهازك.";
     public const string ChromeEmpty = "ما قدرت اقرا هالصفحة.";
-    public const string ChromePrivate = "هالصفحة فيها دفع أو كلمة سر، ما بقراها 🙈";
+    public const string ChromePrivate = "هالصفحة فيها دفع أو كلمة سر، أو الشباك متخفّي، ما بقراها 🙈";
     public const string ChromeBlocked = "هالشباك بلستة المنع تبع «عيوني»، ما بقراه.";
     public const string NoGate = "ما قدرت اتأكّد إنّو شبّاك البحث تبعي آمن، فما دوّرت.";
 
@@ -67,5 +67,7 @@ public static class FindWords
         FindCode.Time => LateNothing,
         FindCode.Stopped => Stopped,
         FindCode.NoGate => NoGate,
+        FindCode.Private => ChromePrivate,
+        FindCode.ChromeBlocked => ChromeBlocked,
         _ => ChromeEmpty,
     };}

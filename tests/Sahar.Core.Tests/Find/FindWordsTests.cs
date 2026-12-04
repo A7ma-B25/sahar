@@ -63,6 +63,23 @@ public class FindWordsTests
         Assert.Equal(FindWords.ChromeKept, FindWords.History(ok, answered: true, chrome: true));
     }
 
+    [Theory]
+    [InlineData("password-field", FindWords.ChromePrivate)]
+    [InlineData("password-manager", FindWords.ChromePrivate)]
+    [InlineData("bank", FindWords.ChromePrivate)]
+    [InlineData("login", FindWords.ChromePrivate)]
+    [InlineData("private", FindWords.ChromePrivate)]
+    [InlineData("blocked", FindWords.ChromeBlocked)]
+    [InlineData("not-web", FindWords.ChromeEmpty)]
+    [InlineData("changed", FindWords.ChromeEmpty)]
+    [InlineData("unsure", FindWords.ChromeEmpty)]
+    public void ChromeRefusal_SaysWhy(string rule, string line)
+    {
+        // review I3: a Chrome rule's refusal was «refused», said as «البحث بس لصاحبي، ومن عنده»
+        Assert.Equal(line, FindWords.For(ChromeRules.Code(rule), Gender.Male));
+        Assert.Contains("متخفّي", FindWords.ChromePrivate);   // an Incognito window has no payment or password in it
+    }
+
     [Fact]
     public void NoGate_HasItsOwnTrueLine()
     {
