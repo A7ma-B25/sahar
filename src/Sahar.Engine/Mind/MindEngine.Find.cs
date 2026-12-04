@@ -32,6 +32,38 @@ internal sealed partial class MindEngine
     /// <summary>Review I6: the «ادخلي أعمق» dig running beside his chat (not <c>_chatTurn</c>); Window = its answer goes to the chat window.</summary>
     private (string Id, bool Window)? _dig;
 
+    /// <summary>Review I4a: «بدك ابحث بكرومك؟» was asked about this question; his next line answers it (one use, 2 min).</summary>
+    private (string Question, DateTimeOffset At)? _chromeOffer;
+
+    /// <summary>Set when his line got her answer at once (no turn): the chat window must not wait for one.</summary>
+    private bool _answeredNow;
+
+    /// <summary>His line answers «بدك ابحث بكرومك؟»: a yes searches his Chrome with the same question. Any line ends the
+    /// offer. True: the line was taken.</summary>
+    private bool ChromeOfferTaken(string text, bool link)
+    {
+        if (_chromeOffer is not { } offer) return false;
+        _chromeOffer = null;
+        if (link || FindGateRules.ChromeYes(text, offer, DateTimeOffset.Now) is not { } ask) return false;
+        Log.Write("find: chrome after blocked (yes)");
+        var code = FindStart(ask, _fromWindowNext, _voiceNext, link: false);
+        if (code != FindCode.Ok) { _answeredNow = true; FindTell(FindWords.For(code), _fromWindowNext, _voiceNext); }
+        return true;
+    }
+
+    /// <summary>The offer when find <paramref name="id"/> ended on «محرك البحث وقّفني. بدك ابحث بكرومك؟» (her own search only).</summary>
+    private (string Question, DateTimeOffset At)? ChromeAsked(string id, string? text) =>
+        text == FindWords.Blocked && _lastFind is { R.Kind: FindKind.Hers or FindKind.Deeper } lf && lf.Id == id ? (lf.R.Question, DateTimeOffset.Now) : null;
+
+    /// <summary>Her line where he wrote: the chat window, the card, or her bubble (and aloud when he spoke).</summary>
+    private void FindTell(string words, bool window, bool voice)
+    {
+        if (window) Chat?.Said(words);
+        else if (Menu.IsOpen) Menu.SetReply(words);
+        else Speech.Say(words);
+        if (voice) SpeakLine(words);
+    }
+
     internal bool FindRunning => _finds.Count > 0;
 
     /// <summary>A find came before: «ادخلي أعمق» may follow (FindAsk's afterFind).</summary>
@@ -74,10 +106,7 @@ internal sealed partial class MindEngine
         {
             // Not his chat turn: no «عم فكّر…»; she says she goes on in the background, and her answer comes when it is ready.
             _dig = (id, window);
-            if (window) Chat?.Said(FindWords.Deeper);
-            else if (Menu.IsOpen) Menu.SetReply(FindWords.Deeper);
-            else Speech.Say(FindWords.Deeper);
-            if (voice) SpeakLine(FindWords.Deeper);
+            FindTell(FindWords.Deeper, window, voice);
             return code;
         }
         _chatTurn = id;
@@ -116,6 +145,7 @@ internal sealed partial class MindEngine
         FindStop("forget");
         foreach (var id in _finds.Keys.ToList()) FindGone(id);
         _lastFind = null;
+        _chromeOffer = null;
     }
 
     /// <summary>The Mind's answer card for his last find: into the chat, saved like any answer (owner change 5, Chrome too);

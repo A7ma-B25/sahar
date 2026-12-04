@@ -205,6 +205,7 @@ internal sealed partial class MindEngine
         _fromWindowNext = true;   // review I3: the card's «عم فكّر…» is not for this turn
         try { if (!TakeChat(c, text)) return false; }
         finally { _fromWindowNext = false; }
+        if (_answeredNow) { _answeredNow = false; return true; }   // review I4a: already answered, no turn to wait for
         _windowTurn = _chatTurn;
         Chat?.Thinking(true);
         return true;
@@ -321,6 +322,7 @@ internal sealed partial class MindEngine
     private bool OnChat(ChatCommand c, string text)
     {
         bool link = _linkNext || (_fromWindowNext && Chat?.InLink == true);
+        if (ChromeOfferTaken(text, link)) return true;   // review I4a: his «إي» to «بدك ابحث بكرومك؟»
         // 0.22 heart: he talked to her (or Claude did, in «تجربة Claude 🔗»); another assistant's name is playful jealousy.
         // The line itself never reaches her heart or the log: only these event names.
         if (link) Feel("link.chat");
@@ -590,9 +592,12 @@ internal sealed partial class MindEngine
             return;
         }
         if (id == _outsideTurn) { if (m.Final != false) OutsideEnd(Address.For(Address.You, ChatWords(m.Text ?? ""))); return; }   // 0.30: back to his phone, never drawn here
+        // Review I4a: her line asks «بدك ابحث بكرومك؟» (a blocked search of hers): his next line may answer it.
+        var asked = turn.Kind == "find" ? ChromeAsked(id, m.Text) : null;
         if (_dig is { } dig && dig.Id == id)
         {
             // Review I6: the «ادخلي أعمق» answer, beside whatever he said since («بقلّك بس خلّص»).
+            _chromeOffer = asked ?? _chromeOffer;
             _turns.Remove(id);
             Forget(id);
             var digLine = dig.Window ? ChatWords(m.Text ?? "") : Words(m.Text ?? "");
@@ -607,6 +612,7 @@ internal sealed partial class MindEngine
         if (id != _chatTurn) { _turns.Remove(id); Forget(id); LinkGone(id); Log.Write("mind: said dropped (late)"); return; }   // a replaced turn's late words
         _chatTurn = null;
         _turns.Remove(id);
+        if (asked is not null) _chromeOffer = asked;
         if (FromWindow(id))
         {
             _windowTurn = null;

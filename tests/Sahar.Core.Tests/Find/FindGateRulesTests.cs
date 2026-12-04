@@ -8,6 +8,25 @@ namespace Sahar.Core.Tests.Find;
 /// <summary>0.32.1 E1, E2: where his line goes, who may start a search, and what the Mind may ask the window for.</summary>
 public class FindGateRulesTests
 {
+    /// <summary>Review I4a: after «محرك البحث وقّفني. بدك ابحث بكرومك؟» his «إي» within 2 minutes searches his Chrome
+    /// with the same question; anything else, or later, does not.</summary>
+    [Theory]
+    [InlineData("إي", 1, true)]
+    [InlineData("إي، ماشي", 1, true)]
+    [InlineData("ايوه", 1, true)]
+    [InlineData("yes", 1, true)]
+    [InlineData("إي", 3, false)]           // too late
+    [InlineData("لا", 1, false)]
+    [InlineData("اي ساعة صار؟", 1, false)]  // «اي» as «which»: a new question
+    [InlineData("إي بس مو هلق", 1, false)]
+    public void Blocked_HisYes_SearchesChrome(string line, int minutes, bool chrome)
+    {
+        var at = new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
+        var ask = FindGateRules.ChromeYes(line, ("سعر الدهب", at), at.AddMinutes(minutes));
+        Assert.Equal(chrome ? new FindRequest(FindKind.Chrome, "سعر الدهب") : null, ask);
+        Assert.Null(FindGateRules.ChromeYes(line, null, at));   // no question was asked
+    }
+
     /// <summary>Review I6: «ادخلي أعمق» digs beside his chat: his next line neither ends it nor waits for it.</summary>
     [Theory]
     [InlineData(FindKind.Deeper, true)]

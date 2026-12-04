@@ -31,6 +31,17 @@ public static class FindGateRules
     public static string CancelCode(bool find, bool quitting, TimeSpan took) =>
         find || quitting || took < TimeSpan.FromMinutes(3) ? "cancelled" : "timeout";
 
+    /// <summary>Review I4a: after «بدك ابحث بكرومك؟» (a blocked search), his next line within 2 minutes. A plain yes (every
+    /// word one of Teach's yes words, or «ماشي») searches his Chrome with the same question; null for anything else.</summary>
+    public static FindRequest? ChromeYes(string line, (string Question, DateTimeOffset At)? offer, DateTimeOffset now) =>
+        offer is { } o && now - o.At <= TimeSpan.FromMinutes(2)
+        && Mind.Safety.Phrases.Fold(line).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 and <= 3 } words
+        && words.All(w => YesWords.Contains(w.Trim('،', ',', '.', '!', '؟', '?')))
+            ? new FindRequest(FindKind.Chrome, o.Question) : null;
+
+    private static readonly HashSet<string> YesWords =
+        [.. Mind.Safety.Phrases.FoldAll(["إي", "ايوه", "ايه", "اي", "صح", "تمام", "مزبوط", "مظبوط", "هيك", "نعم", "yes", "right", "ماشي"])];
+
     /// <summary>A <c>browse</c> op of the Mind for this find, counted; null = over its caps or not its kind (refused).</summary>
     public static FindUse? Serve(FindUse u, string op)
     {
