@@ -69,6 +69,19 @@ public class FindPromptTests
     }
 
     [Fact]
+    public void Pick_TheTitleDoesNotChooseThePiece()
+    {
+        // the top of a page repeats its title; the piece that answers holds the question's other words
+        var title = "طريقة إعادة ضبط المصنع لراوتر TK-820";
+        var text = title + "\n\n" + Words("أخبار عامة عن الموقع", 110) + "\n\n" + Words("كابس الزر الخلفي", 40);
+        var page = new FindPage(1, "https://a.example/", title, text);
+        var other = Page(2, Words("طقس", 900));
+        var got = FindPieces.Pick("كيف ضبط المصنع لراوتر TK-820؟ قديش ضل كابس الزر؟", [other, page], 2_000);
+        Assert.Equal(1, got[0].Page);   // still the best page first
+        Assert.Contains("كابس", got[0].Text);
+    }
+
+    [Fact]
     public void Pick_EmptyPages_IsEmpty()
     {
         Assert.Empty(FindPieces.Pick("سؤال", [], 12_000));
