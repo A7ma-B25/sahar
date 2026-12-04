@@ -72,7 +72,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     /// a Mind-side run failed — the turn ends here (spec §7).</summary>
     internal sealed record Outcome(string Tool, bool Ok, string Summary, string? Data, bool Read, string? Output = null, bool Stop = false, bool Fixed = false);
 
-    public string Prefix(MindMsg hello, string source = "chat") => Prefix(hello, source, Tools(hello, source));
+    public string Prefix(MindMsg hello, string source = "chat") =>
+        Prefix(hello, source, [.. Tools(hello, source), .. FindTools.ToolsFor(new MindMsg { Source = source }, false)]);
 
     private string Prefix(MindMsg hello, string source, IReadOnlyList<ToolSpec> tools, bool link = false, bool outside = false) =>
         PromptBuilder.Prefix(prompts.Persona(source == "draft" ? MindVoice.Self : hello.Caps?.Voice ?? MindVoice.Complementary,
@@ -113,7 +114,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             var skill = chat && source != "draft" && !link && !outside ? Skill : null;
             var lib = chat && source != "draft" && !link && !outside ? Library : Learn.LibraryContext.None;
             // A draft (Ruling 6: «اكتبلي رد بأسلوبي…») is words only: no tool is announced, so nothing can run or send.
-            var tools = Tools(hello, source, link, outside);
+            IReadOnlyList<ToolSpec> tools = [.. Tools(hello, source, link, outside), .. FindTools.ToolsFor(turn, lib.Any)];   // 0.32.1 E4: library text is page text
             var registry = MindParts.ToolRegistry(tools);
             var schema = registry.DecisionSchema();
             var messages = PromptBuilder.Build(Prefix(hello, source, tools, link, outside), source == "draft" || link ? [] : Recent(),
