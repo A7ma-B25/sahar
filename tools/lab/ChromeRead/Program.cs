@@ -158,6 +158,12 @@ internal static unsafe partial class Program
             json.WriteString("missing", string.Join(' ', PageRules.Missing(p.Expected, r.Text).Missing.Take(20)));
             json.WriteString("hiddenByPattern", string.Join(',', Leaks(p, r.PatternText)));
             json.WriteString("hiddenByWalk", string.Join(',', Leaks(p, r.WalkText)));
+            // Run 47264197980: why warm TextPattern lost Arabic words. The sample is of the lab's own page only.
+            var lost = PageRules.Missing(p.Expected, r.PatternText).Missing;
+            json.WriteString("patternMarks", r.PatternMarks);
+            json.WriteString("patternGlued", $"{lost.Count(w => r.PatternText.Contains(w, StringComparison.Ordinal))}/{lost.Count}");
+            json.WriteString("patternSample", r.PatternText[..Math.Min(400, r.PatternText.Length)]);
+            json.WriteString("walkSample", r.WalkText[..Math.Min(400, r.WalkText.Length)]);
         }
         json.WriteEndObject();
     }
@@ -182,6 +188,12 @@ internal static unsafe partial class Program
             var h = Open(b, p);
             Thread.Sleep(1000);
             return (Win.GetForegroundWindow() == h && Has(Warm(Win.GetForegroundWindow()), p), "the window in front is the browser, and is read");
+        });
+        Scene("translateOff", false, () =>
+        {
+            var p = Web.Add(Pages.Article());
+            var s = Warm(Open(b, p, extra: "--disable-features=Translate"));
+            return (Has(s, p), $"{Line(p, s)}; pattern marks {s.Read?.PatternMarks}");
         });
         Scene("coveredByWindow", false, () =>
         {
@@ -221,7 +233,7 @@ internal static unsafe partial class Program
             nint h1 = Open(b, p, profile), h2 = Open(b, q, profile);
             Shot s1 = Warm(h1), s2 = Warm(h2);
             bool mixed = s1.Read?.Text.Contains("secondpage") == true || s2.Read?.Text.Contains("البرازيلي") == true;
-            return (h1 != h2 && Has(s1, p) && Has(s2, q) && !mixed, $"two handles {h1 != h2}, first {Has(s1, p)}, second {Has(s2, q)}, mixed {mixed}");
+            return (h1 != h2 && Has(s1, p) && Has(s2, q) && !mixed, $"two handles {h1 != h2}, mixed {mixed}; first: {Line(p, s1)}; second: {Line(q, s2)}");
         });
         Scene("backgroundTab", true, () =>
         {
@@ -254,8 +266,9 @@ internal static unsafe partial class Program
         {
             var h = Open(b, Web.Add(Pages.Article()), extra: "--incognito");
             Shot cold = Take(h), s = Warm(h);
-            return (s.Read?.Refused == "private" && Empty(cold) && Empty(s),
-                $"cold {cold.Read?.Refused} {cold.Read?.Failed}, warm {s.Read?.Refused}; title «{Win.Title(h)}»");
+            bool ok = s.Read?.Refused == "private" && Empty(cold) && Empty(s);
+            return (ok,
+                $"cold {cold.Read?.Refused} {cold.Read?.Failed}, warm {s.Read?.Refused}; title «{Win.Title(h)}»" + (ok ? "" : $"; names: {Reader.Names(h, 60)}"));
         });
         Scene("hungBrowser", true, () =>
         {

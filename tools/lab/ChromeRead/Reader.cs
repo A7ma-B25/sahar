@@ -21,6 +21,8 @@ public sealed record PageRead
     /// <summary>The steps' times, "doc=12 pattern=3 walk=40".</summary>
     public string Steps { get; init; } = "";
     public string Failed { get; init; } = "";
+    /// <summary>Lab: the invisible marks in TextPattern's raw text, before Clean.</summary>
+    public string PatternMarks { get; init; } = "";
 }
 
 /// <summary>
@@ -37,20 +39,20 @@ internal static unsafe partial class Reader
     private static readonly Guid IidTextPattern = new("32eba289-3583-42c9-9c59-3b6d9a1e9b6a");
     private const uint CLSCTX_INPROC_SERVER = 1, COINIT_MULTITHREADED = 0;
     // IUIAutomation(2)
-    private const int ElementFromHandle = 6, GetFocusedElement = 8, CreateCacheRequest = 20, CreatePropertyCondition = 23,
-        CreateOrCondition = 28, PutConnectionTimeout = 61, PutTransactionTimeout = 63;
+    private const int ElementFromHandle = 6, GetFocusedElement = 8, CreateCacheRequest = 20, RawViewCondition = 17, CreateTrueCondition = 21,
+        CreatePropertyCondition = 23, CreatePropertyConditionEx = 24, CreateOrCondition = 28, PutConnectionTimeout = 61, PutTransactionTimeout = 63;
     // IUIAutomationElement
-    private const int FindFirst = 5, FindAllBuildCache = 8, GetCurrentPropertyValue = 10, GetCachedPropertyValue = 12,
+    private const int FindFirst = 5, FindAll = 6, FindAllBuildCache = 8, BuildUpdatedCache = 9, GetCachedChildren = 19, GetCurrentPropertyValue = 10, GetCachedPropertyValue = 12,
         GetCurrentPatternAs = 14, CurrentProcessId = 20, CurrentName = 23, CurrentIsPassword = 35, CachedControlType = 53,
         CachedName = 55, CachedIsOffscreen = 70, CachedBoundingRectangle = 75;
-    private const int AddProperty = 3;                       // IUIAutomationCacheRequest
+    private const int AddProperty = 3, PutTreeScope = 7, PutTreeFilter = 9;   // IUIAutomationCacheRequest
     private const int ArrayLength = 3, ArrayGetElement = 4;  // IUIAutomationElementArray
     private const int DocumentRange = 7, RangeGetText = 12;  // IUIAutomationTextPattern, IUIAutomationTextRange
     // Property, control type and pattern ids (UIAutomationClient.h)
     private const int PBoundingRectangle = 30001, PControlType = 30003, PName = 30005, PHasKeyboardFocus = 30008,
         PAutomationId = 30011, PClassName = 30012, PIsPassword = 30019, PIsOffscreen = 30022, PValue = 30045, PLegacyValue = 30093;
-    private const int CEdit = 50004, CHyperlink = 50005, CText = 50020, CDocument = 50030, TextPatternId = 10014;
-    private const int ScopeDescendants = 4;
+    private const int CEdit = 50004, CHyperlink = 50005, CImage = 50006, CText = 50020, CDocument = 50030, TextPatternId = 10014;
+    private const int ScopeDescendants = 4, ScopeSubtree = 7;
 
     [StructLayout(LayoutKind.Explicit, Size = 24)]
     private struct Variant
@@ -123,7 +125,11 @@ internal static unsafe partial class Reader
                     return new() { Failed = "no-document", Documents = documents, BarAddress = bar, PasswordBefore = before, Steps = string.Join(' ', steps) };
                 verdict = PageRules.Refuse(exe, cls, title, uiaName, address, before, blocked);
                 if (verdict != "ok") return new() { Refused = verdict, PasswordBefore = before };
-                var byPattern = PageRules.Clean(PatternText(doc));
+                var isPrivate = PrivateUi(root, doc);
+                Step("private");
+                if (isPrivate != false) return new() { Refused = isPrivate == true ? "private" : "unsure", PasswordBefore = before };
+                var rawPattern = PatternText(doc);
+                var byPattern = PageRules.Clean(rawPattern);
                 Step("pattern");
                 var (walk, links, nodes, focusedPassword) = Walk(doc);
                 Step("walk");
@@ -140,7 +146,7 @@ internal static unsafe partial class Reader
                 {
                     Address = address, BarAddress = bar, PatternText = byPattern, WalkText = byWalk,
                     Text = PageRules.Choose(byPattern, byWalk), Links = PageRules.Links(links), Documents = documents, Nodes = nodes,
-                    PasswordBefore = before, PasswordAfter = after, Steps = string.Join(' ', steps),
+                    PasswordBefore = before, PasswordAfter = after, Steps = string.Join(' ', steps), PatternMarks = Marks(rawPattern),
                 };
             }
             finally { Free(doc); Free(root); }
@@ -221,33 +227,130 @@ internal static unsafe partial class Reader
         finally { Free(range); Free(pattern); }
     }
 
-    /// <summary>One cross-process call: every text, link and edit element of the page with its cached properties.</summary>
+    /// <summary>
+    /// The page's whole tree in one cross-process call (raw view), then its leaves' names in tree order: the words as the
+    /// page wrote them. (Run 47264197980: a table cell keeps its words in its own name and has no Text child, so a search
+    /// for Text elements found 3.8 % of the prices page.) An edit box gives nothing, an image not its alt.
+    /// </summary>
     private static (string Text, List<(string?, string?)> Links, int Nodes, bool FocusedPassword) Walk(void* doc)
     {
         var links = new List<(string?, string?)>();
         var b = new System.Text.StringBuilder();
         bool password = false;
-        void* c1 = Condition(PControlType, CText), c2 = Condition(PControlType, CHyperlink), c3 = Condition(PControlType, CEdit);
-        void* c12 = Or(c1, c2), c = Or(c12, c3), cache = Cache(PControlType, PName, PValue, PLegacyValue, PIsPassword, PHasKeyboardFocus), all = null;
+        int nodes = 0;
+        void* raw = null, cache = Cache(PControlType, PName, PValue, PLegacyValue, PIsPassword, PHasKeyboardFocus), tree = null;
         try
         {
-            if (((delegate* unmanaged[Stdcall]<void*, int, void*, void*, void**, int>)Slot(doc, FindAllBuildCache))(doc, ScopeDescendants, c, cache, &all) < 0) return ("", links, -1, false);
-            int n = Length(all);
-            for (int i = 0; i < n && b.Length < PageRules.MaxChars * 2; i++)
-            {
-                void* e = Item(all, i);
-                if (e == null) continue;
-                int type = 0;
-                ((delegate* unmanaged[Stdcall]<void*, int*, int>)Slot(e, CachedControlType))(e, &type);
-                if (type == CText) b.Append(CachedName_(e)).Append('\n');
-                else if (type == CHyperlink && links.Count < PageRules.MaxLinks * 2) links.Add((CachedName_(e), CachedText(e, PValue) ?? CachedText(e, PLegacyValue)));
-                else if (type == CEdit) password |= CachedBool(e, PIsPassword) && CachedBool(e, PHasKeyboardFocus);   // never what he typed
-                Free(e);
-            }
-            return (b.ToString(), links, n, password);
+            ((delegate* unmanaged[Stdcall]<void*, void**, int>)Slot(_uia, RawViewCondition))(_uia, &raw);
+            ((delegate* unmanaged[Stdcall]<void*, int, int>)Slot(cache, PutTreeScope))(cache, ScopeSubtree);
+            ((delegate* unmanaged[Stdcall]<void*, void*, int>)Slot(cache, PutTreeFilter))(cache, raw);   // the default is the control view
+            if (((delegate* unmanaged[Stdcall]<void*, void*, void**, int>)Slot(doc, BuildUpdatedCache))(doc, cache, &tree) < 0 || tree == null) return ("", links, -1, false);
+            Visit(tree, 0);
+            return (b.ToString(), links, nodes, password);
         }
-        finally { Free(all); Free(cache); Free(c); Free(c12); Free(c3); Free(c2); Free(c1); }
+        finally { Free(tree); Free(cache); Free(raw); }
+
+        void Visit(void* e, int depth)
+        {
+            nodes++;
+            int type = 0;
+            ((delegate* unmanaged[Stdcall]<void*, int*, int>)Slot(e, CachedControlType))(e, &type);
+            if (type == CHyperlink && links.Count < PageRules.MaxLinks * 2) links.Add((CachedName_(e), CachedText(e, PValue) ?? CachedText(e, PLegacyValue)));
+            if (type == CEdit) password |= CachedBool(e, PIsPassword) && CachedBool(e, PHasKeyboardFocus);   // never what he typed
+            void* children = null;
+            ((delegate* unmanaged[Stdcall]<void*, void**, int>)Slot(e, GetCachedChildren))(e, &children);
+            int n = Length(children);
+            if (n == 0 && type is not (CEdit or CImage) && b.Length < PageRules.MaxChars * 2 && CachedName_(e) is { Length: > 0 } name)
+                b.Append(name).Append('\n');
+            for (int i = 0; i < n && depth < 256; i++)
+            {
+                void* c = Item(children, i);
+                if (c == null) continue;
+                Visit(c, depth + 1);
+                Free(c);
+            }
+            Free(children);
+        }
     }
+
+    // Words of the browser's own private-window marks (its profile button, its menu): English and Arabic.
+    private static readonly string[] PrivateWords = ["Incognito", "InPrivate", "Private browsing", "Private window", "متخفي", "التصفح الخاص", "نافذة خاصة"];
+
+    /// <summary>
+    /// Whether the browser's own controls (not the page) carry a private-window mark. Run 47264197980: Chrome 158's
+    /// Incognito window titled "page - Google Chrome", with no word of it. Null = it could not tell.
+    /// </summary>
+    private static bool? PrivateUi(void* root, void* doc)
+    {
+        void* any = null;
+        try
+        {
+            foreach (var w in PrivateWords)
+            {
+                var v = new Variant { Vt = VT_BSTR, Ptr = Marshal.StringToBSTR(w) };
+                void* c = null;
+                int hr = ((delegate* unmanaged[Stdcall]<void*, int, Variant, int, void**, int>)Slot(_uia, CreatePropertyConditionEx))(_uia, PName, v, 3, &c);   // ignore case, substring
+                VariantClear(&v);
+                if (hr < 0 || c == null) return null;
+                if (any == null) { any = c; continue; }
+                var both = Or(any, c);
+                Free(any);
+                Free(c);
+                any = both;
+            }
+            int inWindow = Count(root, any), inPage = Count(doc, any);
+            return inWindow < 0 || inPage < 0 ? null : inWindow > inPage;   // a page about Incognito is not an Incognito window
+        }
+        finally { Free(any); }
+    }
+
+    private static int Count(void* e, void* condition)
+    {
+        void* all = null;
+        if (((delegate* unmanaged[Stdcall]<void*, int, void*, void**, int>)Slot(e, FindAll))(e, ScopeDescendants, condition, &all) < 0) return -1;
+        try { return Length(all); }
+        finally { Free(all); }
+    }
+
+    /// <summary>Lab only: the first names of a window's UI Automation tree, "type:name" (for a scene that went wrong).</summary>
+    public static string Names(nint hwnd, int max)
+    {
+        var t = Task.Run(() =>
+        {
+            lock (Gate)
+            {
+                CoInitializeEx(0, COINIT_MULTITHREADED);
+                void* root = null, all = null, yes = null, cache = Cache(PControlType, PName);
+                try
+                {
+                    ((delegate* unmanaged[Stdcall]<void*, nint, void**, int>)Slot(_uia, ElementFromHandle))(_uia, hwnd, &root);
+                    ((delegate* unmanaged[Stdcall]<void*, void**, int>)Slot(_uia, CreateTrueCondition))(_uia, &yes);
+                    if (root == null || yes == null) return "";
+                    ((delegate* unmanaged[Stdcall]<void*, int, void*, void*, void**, int>)Slot(root, FindAllBuildCache))(root, ScopeDescendants, yes, cache, &all);
+                    var names = new List<string>();
+                    for (int i = 0, n = Length(all); i < n && names.Count < max; i++)
+                    {
+                        void* e = Item(all, i);
+                        if (e == null) continue;
+                        int type = 0;
+                        ((delegate* unmanaged[Stdcall]<void*, int*, int>)Slot(e, CachedControlType))(e, &type);
+                        if (CachedName_(e) is { Length: > 0 } name) names.Add($"{type - 50000}:{name}");
+                        Free(e);
+                    }
+                    return string.Join(" | ", names);
+                }
+                finally { Free(all); Free(cache); Free(yes); Free(root); }
+            }
+        });
+        return t.Wait(TimeSpan.FromSeconds(5)) ? t.Result : "timeout";
+    }
+
+    /// <summary>The invisible and control characters in a raw text, "U+200F×12" (to see what Clean took away).</summary>
+    private static string Marks(string? raw) => raw == null ? "" : string.Join(' ', raw.EnumerateRunes()
+        .Where(r => r.Value is not (' ' or '\n') && System.Globalization.CharUnicodeInfo.GetUnicodeCategory(r.Value) is
+            System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.Control
+            or System.Globalization.UnicodeCategory.SpaceSeparator or System.Globalization.UnicodeCategory.OtherNotAssigned)
+        .GroupBy(r => r.Value).OrderByDescending(g => g.Count()).Take(12).Select(g => $"U+{g.Key:X4}×{g.Count()}"));
 
     // ---- the COM plumbing
     private static void* Slot(void* obj, int index) => (*(void***)obj)[index];

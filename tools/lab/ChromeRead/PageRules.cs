@@ -24,10 +24,10 @@ public static class PageRules
         {
             int c = r.Value;
             if (c == '\n') { lines++; space = false; continue; }
-            if (c == 0xFFFC || (Rune.IsWhiteSpace(r) && c != '\r')) { space = true; continue; }
-            // Control and direction marks, soft hyphen, zero-width space, BOM, and the invisible «tag» letters.
+            if (c is 0xFFFC or 0x200B || (Rune.IsWhiteSpace(r) && c != '\r')) { space = true; continue; }   // 200B: a zero-width space parts words
+            // Control and direction marks, soft hyphen, BOM, and the invisible «tag» letters.
             // The joiners 200C/200D stay (emoji, Persian).
-            if (Rune.IsControl(r) || c is 0xAD or 0x200B or 0x200E or 0x200F or 0x61C or 0xFEFF or (>= 0x202A and <= 0x202E)
+            if (Rune.IsControl(r) || c is 0xAD or 0x200E or 0x200F or 0x61C or 0xFEFF or (>= 0x202A and <= 0x202E)
                 or (>= 0x2060 and <= 0x2069) or (>= 0xE0000 and <= 0xE007F)) continue;
             int gap = b.Length == 0 ? 0 : lines > 0 ? Math.Min(lines, 2) : space ? 1 : 0;
             if (b.Length + gap + r.Utf16SequenceLength > max) break;

@@ -11,6 +11,7 @@ public class PageRulesTests
     [InlineData("x\uFFFCy", "x y")]                                  // the object mark of an embedded element
     [InlineData("\u200Fمرحبا\u202E \u2066hi\u2069\uFEFF", "مرحبا hi")] // direction marks
     [InlineData("so\u00ADft\u200B", "soft")]
+    [InlineData("\u0643\u0644\u0645\u0629\u200B\u062A\u0627\u0646\u064A\u0629", "\u0643\u0644\u0645\u0629 \u062A\u0627\u0646\u064A\u0629")]                  // a zero-width space parts two words
     [InlineData("\U000E0041\U000E0042ok", "ok")]                     // invisible «tag» letters: hidden orders
     [InlineData("a\u0007b", "ab")]
     [InlineData("👨\u200D👩", "👨\u200D👩")]                            // a joined emoji stays whole
