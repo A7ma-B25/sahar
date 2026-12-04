@@ -37,6 +37,8 @@ internal static class Program
         var options = Options.Parse(args);
         // 0.16: her warm surface host (pickers, inputs, ask bubbles, tray menu, «الدرج», the chat), started by the engine.
         if (args.Contains("--surfaces")) return Surfaces.SurfaceHost.Run(options);
+        // 0.32.1: her browser window, started by the engine with its own pipe name.
+        if (args.Contains("--browser")) return Browser.BrowserHost.Run(options, Array.IndexOf(args, "--pipe") is var p and >= 0 && p + 1 < args.Length ? args[p + 1] : null);
         using var mutex = new Mutex(initiallyOwned: true, @"Local\Sahar.Settings", out bool first);
         if (!first)
         {
