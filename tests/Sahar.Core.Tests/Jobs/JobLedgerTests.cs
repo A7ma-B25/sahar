@@ -45,6 +45,19 @@ public sealed class JobLedgerTests : IDisposable
     }
 
     [Fact]
+    public void WaitsFor_OnlyAQueuedJob_OnlyItsCode()
+    {
+        var l = Ledger();
+        var job = l.Add("research", "goal", 10);
+        Assert.Equal(job with { Error = "local-only" }, l.WaitsFor(job.Id, "local-only"));
+        Assert.Equal("local-only", Ledger().Get(job.Id)!.Error);
+        l.Move(job.Id, JobState.Running, j => j with { Error = null });
+        Assert.Null(l.WaitsFor(job.Id, "local-only"));
+        Assert.Null(l.Get(job.Id)!.Error);
+        Assert.Null(l.WaitsFor("nope", "local-only"));
+    }
+
+    [Fact]
     public void Move_LegalPath_AppliesChangeAndPersists()
     {
         var l = Ledger();

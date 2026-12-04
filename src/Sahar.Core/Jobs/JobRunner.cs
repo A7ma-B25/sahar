@@ -67,10 +67,15 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     public Func<CancellationToken, Task<string>>? Wake { get; init; }
     /// <summary>0.28 Task 0b: the network can carry a research now (asked before any quota is spent). Null = not asked.</summary>
     public Func<CancellationToken, Task<bool>>? NetworkOk { get; init; }
+    /// <summary>0.32: «محلي فقط» now (<see cref="WebRule.LocalOnlyNow"/>; null = the settings cannot be read). Hermes' brain is online,
+    /// so nothing new goes to it unless this is a clear false; a run already there is stopped only by a clear true.</summary>
+    public Func<bool?> LocalOnly { get; init; } = () => false;
+    /// <summary>0.32: she may open pages now (<see cref="WebRule.OkNow"/>).</summary>
+    public Func<bool> WebOk { get; init; } = () => true;
 
     /// <summary>Codes a queued job waits with: tried again quietly (nothing written, nothing sent) until the reason is gone.</summary>
-    public static bool Waits(string? code) => code is "down" or "no-hermes" or "not-started" or SlowNet;
-    public const string SlowNet = "slow-net";
+    public static bool Waits(string? code) => code is "down" or "no-hermes" or "not-started" or SlowNet or LocalOnlyCode;
+    public const string SlowNet = "slow-net", LocalOnlyCode = "local-only";
 
     private readonly SemaphoreSlim _one = new(1, 1);
     private readonly object _gate = new();
@@ -228,6 +233,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                     case JobState.Queued:
                         if (Asked(jobId) == Kind.Stop) return await ParkAsync(job, JobState.Stopped, null);
                         if (Killed(strict: true)) return job;   // the switch is off: nothing new starts
+                        if (NoHermes(job)) return Hold(job, LocalOnlyCode);
                         if (Waits(job.Error) && !await ReadyAgainAsync(job.Error!, ct)) return job;   // still so: nothing written, nothing sent
                         job = await MoveAsync(job, JobState.Running, j => j with { Error = null });
                         break;
@@ -257,8 +263,19 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         }
     }
 
+    /// <summary>0.32: a queued job that cannot run here now: its code is written and told once; then nothing is written, sent or asked
+    /// (no probe, no Hermes call).</summary>
+    private Job Hold(Job job, string code)
+    {
+        if (job.Error == code || ledger.WaitsFor(job.Id, code) is not { } held) return job;
+        Log?.Invoke($"job: {held.Id} queued {code} attempt={held.Attempt} steps={held.Steps}");
+        Notify(held);
+        return held;
+    }
+
     private async Task<bool> ReadyAgainAsync(string code, CancellationToken ct)
     {
+        if (code == LocalOnlyCode) return LocalOnly() == false;
         if (code == SlowNet) return await NetOkAsync(ct);
         string health;
         try { health = await Call(hermes(JobBrain.Online).HealthAsync, ct); }
@@ -280,12 +297,16 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         catch (Exception) when (!ct.IsCancellationRequested) { return false; }
     }
 
-    /// <summary>The switch and his stop, checked again at each step before a run exists (1 s can pass between them). Null = go on;
-    /// else the job as parked: the switch keeps it queued, his stop stops it; any attempt it held is settled.</summary>
+    /// <summary>0.32: «محلي فقط» (or settings that cannot be read): nothing new goes to Hermes. Her own loop has its own rule.</summary>
+    private bool NoHermes(Job job) => job.Brain != JobBrain.Inside && LocalOnly() != false;
+
+    /// <summary>The switch, his stop and «محلي فقط», checked again at each step before a run exists (1 s can pass between them). Null =
+    /// go on; else the job as parked: the switch and «محلي فقط» keep it queued, his stop stops it; any attempt it held is settled.</summary>
     private async Task<Job?> GateAsync(Job job)
     {
         if (Killed(strict: true)) return await MoveAsync(job, JobState.Queued, j => Settled(j, 0, job.Steps) with { Error = "killed" });
         if (Asked(job.Id) == Kind.Stop) return await ParkAsync(job, JobState.Stopped, null);
+        if (NoHermes(job)) return await MoveAsync(job, JobState.Queued, j => Settled(j, 0, job.Steps) with { Error = LocalOnlyCode });
         return null;
     }
 
@@ -322,6 +343,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         catch (HermesException e) when (e.Code == "down") { Checks.Set(b, "down"); return await MoveAsync(job, JobState.Queued, j => j with { Error = "down" }); }
         catch (HermesException e) { Checks.Set(b, e.Code); return await FailAsync(job, e.Code); }
 
+        if (await GateAsync(job) is { } beforeProbe) return beforeProbe;
         // a job that already holds an attempt goes on with its key; only a fresh one waits for a better line
         if (job.Reserved == 0 && !await NetOkAsync(ct)) return await MoveAsync(job, JobState.Queued, j => j with { Error = SlowNet });
         if (await GateAsync(job) is { } beforeLoad) return beforeLoad;
@@ -360,12 +382,12 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             var (f, output, ok) = await FollowUpAsync(job, h, ResearchReport.FinishPrompt, "finish", ct, finishing);
             return ok ? await ReportAsync(f, h, output, 1, ct) : f;
         }
-        if (Check(job.Id, DateTimeOffset.MaxValue, main: true) is { Kind: Kind.Kill or Kind.Stop } early) return await EndAsync(job, h, run, early, ct);
+        if (Check(job.Id, DateTimeOffset.MaxValue, main: true) is { Kind: Kind.Kill or Kind.Stop or Kind.LocalOnly } early) return await EndAsync(job, h, run, early, ct);
         HermesRun st;
         try
         {
             var (answer, stop) = await RaceAsync(c => h.StatusAsync(run, c), job.Id, DateTimeOffset.MaxValue, main: true, ct);
-            if (stop is { Kind: Kind.Kill or Kind.Stop }) return await EndAsync(job, h, run, stop, ct);
+            if (stop is { Kind: Kind.Kill or Kind.Stop or Kind.LocalOnly }) return await EndAsync(job, h, run, stop, ct);
             if (stop is not null) return await WatchMainAsync(job, h, run, ct);   // «اكتب يلي عندك» pressed meanwhile: the watch takes it
             st = answer!;
         }
@@ -497,6 +519,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     public async Task<IReadOnlyList<Job>> RecheckAsync(CancellationToken ct)
     {
         var changedJobs = new List<Job>();
+        if (!WebOk()) return changedJobs;   // no page may be opened: the try is not used up
         foreach (var j in ledger.All().Where(j => MayRecheck(j) && now() - j.CheckedAt >= RecheckAfter).ToList())
         {
             var v = j.Verified!;
@@ -520,6 +543,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                 }
                 options.Add(o with { Checks = checks, Confirmed = checks.Contains(SourceCheck.Verified) });
             }
+            if (!WebOk()) return changedJobs;   // turned off in the middle of it
             try
             {
                 if (ledger.Reverified(j.Id, v with { Options = options }, now()) is not { } kept) continue;
@@ -534,6 +558,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     private async Task<string?> PageAsync(string url, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();   // a slot freed by the cancel itself opens no page
+        if (!WebOk()) return null;
         try { return await fetch(url, ct); }
         catch (Exception) when (!ct.IsCancellationRequested) { return null; }   // unreachable, never not-found
     }
@@ -546,6 +571,11 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         // the main run is already over: a kill or his stop here ends the job (no later attempt, nothing queued)
         if (Killed(strict: true)) return (await ParkAsync(job, JobState.Stopped, "killed"), null, false);
         if (Asked(job.Id) == Kind.Stop) return (await ParkAsync(job, JobState.Stopped, null), null, false);
+        if (LocalOnly() == true)
+        {
+            if (existing is not null) await StopRunAsync(h, existing, ct);
+            return (await RetryAsync(await SettleAsync(job), LocalOnlyCode, quota: true), null, false);
+        }
         if (job.Brain == JobBrain.Local && !_bigHeld) await LoadBigAsync(ct);   // a resumed local job: only now it needs the brain
         string run;
         if (existing is not null) run = existing;
@@ -580,6 +610,10 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             case Kind.Stop:
                 await StopRunAsync(h, run, ct);
                 return await ParkAsync(job, JobState.Stopped, null);
+            case Kind.LocalOnly:
+                // a new attempt number, not one of the 3 tries: with the old key Hermes would answer with the run just stopped
+                await StopRunAsync(h, run, ct);
+                return await RetryAsync(await SettleAsync(job), LocalOnlyCode, quota: true);
             case Kind.Loop or Kind.Velocity:
                 await StopRunAsync(h, run, ct);
                 return await FailAsync(job, o.Kind == Kind.Loop ? "loop" : "velocity");
@@ -605,7 +639,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
 
     // ---- watching a run ----
 
-    private enum Kind { None, Completed, Kill, Stop, Finish, Timeout, Cap, Loop, Velocity, Approval, Quota, Denied, Interrupted, Unknown }
+    private enum Kind { None, Completed, Kill, Stop, Finish, Timeout, Cap, Loop, Velocity, Approval, Quota, Denied, Interrupted, Unknown, LocalOnly }
 
     private sealed record Outcome(Kind Kind, string? Output = null, IReadOnlyList<HermesControl>? Pending = null, string? Code = null, HermesRun? Run = null);
 
@@ -752,11 +786,13 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         catch (Exception) { return null; }   // the stream will tell
     }
 
-    /// <summary>The switch, then his stop / finish (finish only means something on the main run), then the time.</summary>
+    /// <summary>The switch, then his stop / finish (finish only means something on the main run), then «محلي فقط» (a clear yes; a
+    /// file that cannot be read is the switch's case), then the time.</summary>
     private Outcome? Check(string id, DateTimeOffset deadline, bool main)
     {
         if (Killed()) return new(Kind.Kill);
         if (Asked(id) is { } ask and not Kind.None && (main || ask != Kind.Finish)) return new(ask);
+        if (LocalOnly() == true) return new(Kind.LocalOnly);
         return now() >= deadline ? new(Kind.Timeout) : null;
     }
 

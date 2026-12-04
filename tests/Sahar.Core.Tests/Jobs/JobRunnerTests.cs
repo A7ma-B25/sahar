@@ -29,6 +29,9 @@ public sealed class JobRunnerTests : IDisposable
     };
     private Func<string>? _wake;          // null = she cannot start Hermes (the runner is told "down")
     private bool _slowNet;
+    private bool? _localOnly = false;   // null = the settings cannot be read
+    private bool _webOk = true;
+    private int _probes;
     private Func<CancellationToken, Task>? _gate;   // holds every page until it lets go
     private bool _killed, _bigReady, _switchUnreadable;
     private int _missesLeft;   // the next n switch reads fail (then it reads fine again)
@@ -63,7 +66,9 @@ public sealed class JobRunnerTests : IDisposable
             Delay = (_, ct) => Task.Delay(1, ct),
             Log = l => { lock (_log) _log.Add(l); _onLog?.Invoke(l); },
             Wake = _ => Task.FromResult(_wake?.Invoke() ?? "down"),
-            NetworkOk = _ => Task.FromResult(!_slowNet),
+            NetworkOk = _ => { _probes++; return Task.FromResult(!_slowNet); },
+            LocalOnly = () => _localOnly,
+            WebOk = () => _webOk,
             ReleaseBigModel = () => { lock (_changes) _releasedAt.Add(_changes[^1].State); return Task.CompletedTask; },
         };
     }
@@ -306,6 +311,194 @@ public sealed class JobRunnerTests : IDisposable
         _gate = null;
         await _runner.ResumeAsync(CancellationToken.None);                        // the next start goes on
         Assert.Equal(JobState.Ready, _ledger.Get(id)!.State);
+    }
+
+    // ---- 0.32 item 5, decision 3: «محلي فقط» stops research ----
+
+    [Fact(Timeout = 30_000)]
+    public async Task LocalOnly_MidRun_StopsSettlesAndQueues()
+    {
+        _online.Script = (_, _) => [Started("web_search", "d1"), FakeHermes.HookEv, FakeHermes.Hang];
+        _online.Hook = () => _localOnly = true;
+
+        var j = await RunNew();
+
+        Assert.Equal((JobState.Queued, "local-only"), (j.State, j.Error));
+        Assert.Equal(["r1"], _online.Stopped);
+        Assert.Equal(0, j.Reserved);
+        Assert.Null(j.RunId);
+        Assert.Equal(2, j.Attempt);
+        Assert.Equal(1, j.QuotaRetries);                                          // not one of the 3 tries
+        var left = _budget.Left;
+        Assert.Equal(25 - 1, left);
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal(left, _budget.Left);                                         // settled once, nothing new
+        Assert.Single(_online.Starts);
+        _localOnly = false;
+        _online.Hook = null;
+        _online.Outputs.Add("");
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [Done];
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal(JobState.Ready, _ledger.Get(j.Id)!.State);
+        Assert.NotEqual(_online.Starts[0].Key, _online.Starts[1].Key);            // with the old key Hermes answers with the stopped run
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(null)]
+    public async Task LocalOnly_Queued_AsksNobody(bool? now)
+    {
+        _localOnly = now;
+        _online.Health = "down";
+        int woken = 0;
+        _wake = () => { woken++; return "ok"; };
+        var id = _runner.Start("q", 10);
+        for (var i = 0; i < 3; i++) await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal((JobState.Queued, "local-only"), (_ledger.Get(id)!.State, _ledger.Get(id)!.Error));
+        Assert.Equal((0, 0, 0), (_online.HealthCalls, _probes, woken));
+        Assert.Empty(_online.Starts);
+        Assert.Single(_changes);                                                  // told once, and never shown as running
+        Assert.Equal(1 + 1, _box.JobWrites);                                      // the queueing, and the code once
+    }
+
+    [Fact]
+    public async Task LocalOnly_SlowNetJob_DoesNotProbe()
+    {
+        _slowNet = true;
+        var job = await RunNew();
+        Assert.Equal("slow-net", job.Error);
+        int probes = _probes, health = _online.HealthCalls;
+        _localOnly = true;
+        for (var i = 0; i < 3; i++) await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal((probes, health), (_probes, _online.HealthCalls));
+        Assert.Equal("local-only", _ledger.Get(job.Id)!.Error);
+        _localOnly = false;
+        _slowNet = false;
+        _online.Outputs.Add(GoodReport);
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal(JobState.Ready, _ledger.Get(job.Id)!.State);
+    }
+
+    /// <summary>Turned on while the fixed check is asked: the network is not probed, nothing is reserved or sent.</summary>
+    [Fact]
+    public async Task LocalOnly_DuringTheCheck_NoProbe_NothingStarts()
+    {
+        _online.OnTools = () => _localOnly = true;
+        var job = await RunNew();
+        Assert.Equal((JobState.Queued, "local-only"), (job.State, job.Error));
+        Assert.Equal(0, _probes);
+        Assert.Empty(_online.Starts);
+        Assert.Equal(25, _budget.Left);
+        Assert.Equal(1, job.Attempt);
+    }
+
+    [Fact]
+    public async Task LocalOnly_AfterTheReservation_NothingStarts()
+    {
+        _onChange = j => { if (j is { State: JobState.Running, Reserved: > 0, RunId: null }) _localOnly = true; };
+        var job = await RunNew();
+        Assert.Equal((JobState.Queued, "local-only"), (job.State, job.Error));
+        Assert.Empty(_online.Starts);
+        Assert.Equal(0, job.Reserved);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task LocalOnly_WhileTheRunStarts_TheRunIsStopped()
+    {
+        _online.OnStart = () => _localOnly = true;
+        _online.Script = (_, _) => [Started("web_search", "d1"), Completed("web_search"), Done];
+        var job = await RunNew();
+        Assert.Equal((JobState.Queued, "local-only"), (job.State, job.Error));
+        Assert.Equal(["r1"], _online.Stopped);
+        Assert.Equal(0, _online.Consumed);
+        Assert.Equal(0, job.Reserved);
+    }
+
+    /// <summary>Turned on while the time limit stops the main run: no «write what you have» run is sent.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task LocalOnly_BeforeTheFinishRun_ItIsNotSent()
+    {
+        _online.Script = (run, _) => run == "r1" ? [Started("web_search", "d1"), FakeHermes.Jump(TimeSpan.FromMinutes(11)), FakeHermes.Hang] : [Done];
+        _online.Advance = d => _now += d;
+        _online.OnStop = () => _localOnly = true;
+        var job = await RunNew();
+        Assert.Equal((JobState.Queued, "local-only"), (job.State, job.Error));
+        Assert.Single(_online.Starts);
+        Assert.Equal(0, job.Reserved);
+        Assert.Equal(2, job.Attempt);
+    }
+
+    [Theory(Timeout = 30_000)]
+    [InlineData(null)]
+    [InlineData("f9")]
+    public async Task LocalOnly_RunLeftFromBefore_IsStopped(string? finishRun)
+    {
+        var job = RunningSince("r9", "s9", finishRun: finishRun);
+        _localOnly = true;
+        await _runner.ResumeAsync(CancellationToken.None);
+        var after = _ledger.Get(job.Id)!;
+        Assert.Equal((JobState.Queued, "local-only"), (after.State, after.Error));
+        Assert.Equal([finishRun ?? "r9"], _online.Stopped);
+        Assert.Empty(_online.Starts);
+        Assert.Equal((0, 2), (after.Reserved, after.Attempt));
+        Assert.Null(after.FinishRunId);
+    }
+
+    /// <summary>A settings file that cannot be read for a moment is the kill switch's case: it never stops a run by itself.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task LocalOnly_UnreadableMidRun_KeepsRunning()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [Started("web_search", "d1"), FakeHermes.HookEv, Completed("web_search"), Done];
+        _online.Hook = () => _localOnly = null;
+        Assert.Equal(JobState.Ready, (await RunNew()).State);
+        Assert.Empty(_online.Stopped);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task LocalOnly_AndHisStop_HisStopWins()
+    {
+        var id = _runner.Start("q", 10);
+        _online.Script = (_, _) => [Started("web_search", "d1"), FakeHermes.HookEv, FakeHermes.Hang];
+        _online.Hook = () => { _runner.Stop(id); _localOnly = true; };
+        var job = await _runner.RunAsync(id, CancellationToken.None);
+        Assert.Equal((JobState.Stopped, (string?)null), (job.State, job.Error));
+    }
+
+    [Fact]
+    public async Task NoWeb_Verify_OpensNoPage()
+    {
+        _online.Outputs.Add(GoodReport);
+        _webOk = false;
+        int asked = 0;
+        _gate = _ => { asked++; return Task.CompletedTask; };
+        var job = await RunNew();
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal(0, asked);
+        Assert.All(job.Verified!.Options, o => Assert.Equal([SourceCheck.Unreachable], o.Checks));
+    }
+
+    [Fact]
+    public async Task NoWeb_Recheck_IsNotUsedUp()
+    {
+        _pages.Remove("https://a.example/page");
+        _online.Outputs.Add(GoodReport);
+        var job = await RunNew();
+        _now += TimeSpan.FromMinutes(15);
+        _webOk = false;
+        int asked = 0;
+        _gate = _ => { asked++; return Task.CompletedTask; };
+        Assert.Empty(await _runner.RecheckAsync(CancellationToken.None));
+        Assert.Equal((0, 0), (_ledger.Get(job.Id)!.Rechecks, asked));
+        _webOk = true;
+        _gate = _ => { asked++; _webOk = false; return Task.CompletedTask; };     // turned off in the middle of it
+        Assert.Empty(await _runner.RecheckAsync(CancellationToken.None));
+        Assert.Equal(0, _ledger.Get(job.Id)!.Rechecks);
+        _webOk = true;
+        _gate = null;
+        await _runner.RecheckAsync(CancellationToken.None);
+        Assert.Equal(1, _ledger.Get(job.Id)!.Rechecks);
     }
 
     // ---- 0.28 Task 0b: research without hands ----

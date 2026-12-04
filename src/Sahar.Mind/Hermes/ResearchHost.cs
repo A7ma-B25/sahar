@@ -85,6 +85,8 @@ internal sealed class ResearchHost : IDisposable
             ReleaseBigModel = ReleaseBigAsync,
             Checks = _checks,
             Wake = WakeAsync,
+            LocalOnly = () => WebRule.LocalOnlyNow(SettingsStore.DefaultPath),
+            WebOk = () => WebRule.OkNow(SettingsStore.DefaultPath),
             NetworkOk = test is null ? NetworkOkAsync : null,   // the UI tests' names are not on the network
         };
     }
@@ -570,7 +572,7 @@ internal sealed class ResearchHost : IDisposable
             try { await Task.Delay(WaitingEvery, _quit.Token); }
             catch (OperationCanceledException) { return; }
             if (Busy) { _busyAt = DateTimeOffset.UtcNow; continue; }   // the running flow watches the switch itself (1 s)
-            if (_gateway.Mine && (Killed() || (!_settings().ReachOn() && DateTimeOffset.UtcNow - _busyAt > GatewayIdle)))
+            if (_gateway.Mine && (Killed() || WebRule.LocalOnlyNow(SettingsStore.DefaultPath) == true || (!_settings().ReachOn() && DateTimeOffset.UtcNow - _busyAt > GatewayIdle)))
             {
                 _gateway.Stop();
                 MindLog.Write("jobs: hermes stopped (hers, idle)");

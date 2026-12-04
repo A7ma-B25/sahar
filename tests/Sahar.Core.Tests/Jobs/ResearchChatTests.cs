@@ -270,6 +270,17 @@ public sealed class ResearchChatTests
     }
 
     [Fact]
+    public void Watch_LocalOnly_SaidOnce()
+    {
+        var w = new JobWatch();
+        Assert.True(JobRunner.Waits("local-only"));
+        var first = w.Seen(Info("queued", brain: null, error: "local-only"), T0);
+        Assert.Equal(ToolTemplates.ResearchLocalOnly, first.Line);
+        Assert.Null(first.Face);
+        Assert.Null(w.Seen(Info("queued", brain: null, error: "local-only"), T0).Line);
+    }
+
+    [Fact]
     public void Watch_EachWaitingReasonToldOnce()
     {
         var w = new JobWatch();

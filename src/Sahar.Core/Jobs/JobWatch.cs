@@ -77,6 +77,7 @@ public sealed class JobWatch
                 "no-hermes" => ToolTemplates.ResearchNoHermes,
                 "not-started" => ToolTemplates.ResearchNotStarted,
                 JobRunner.SlowNet => ToolTemplates.ResearchSlowNet,
+                JobRunner.LocalOnlyCode => ToolTemplates.ResearchLocalOnly,
                 _ => ToolTemplates.ResearchDown,
             };
         if (j.State is "running" or "verifying") s.Since ??= now;
