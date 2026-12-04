@@ -365,7 +365,8 @@ internal sealed partial class MindEngine
         OutsideEnd(Sahar.Core.Mind.Reach.OutsideDoor.Busy);   // 0.30 review I2: the Mind cancels it without a word; his phone hears now
         if (link) _linkTurns.Add(id);
         if (_linkNext) { LinkTurnId = id; _linkEnd = null; }
-        _links[id] = link ? [] : Sahar.Core.Mind.Hands.HandsRules.Links(text);   // 0.23: web.open acts alone only on a link he gave
+        // 0.23: web.open acts alone only on a link he gave; 0.32.1: or the site his «افتحي» line named
+        _links[id] = link ? [] : [.. Sahar.Core.Mind.Hands.HandsRules.Links(text), .. Sahar.Core.Mind.Hands.HandsRules.SiteLinks(text)];
         ThinkingFace(true);   // 0.17 spec §8: her body answers before any word
         if (_voiceNext) VoiceTurnStarted(id);
         _turns[id] = (ActSource.User, Clip(text, 60), source);

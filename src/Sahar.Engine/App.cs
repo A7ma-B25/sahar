@@ -700,7 +700,8 @@ internal sealed unsafe class App
         };
         void ChatLine(string text, bool window, bool link = false, bool voice = false)
         {
-            var c = Sahar.Core.Chat.ChatCommands.Parse(text);
+            // 0.32.1 E1: «افتحي …», a find, «وقّفي» read from his whole line (find, stop: FindAsk.Parse / FindAsk.Stop, lane B3)
+            var c = Sahar.Core.Find.FindGateRules.Route(Sahar.Core.Chat.ChatCommands.Parse(text), text, find: null, stop: false);
             Log.Write($"chat: {c.Kind}{(window ? " (window)" : voice ? " (voice)" : "")}");
             if (c.Kind == Sahar.Core.Chat.ChatKind.Empty) return;
             // 0.14: the Mind took a line the fast path does not run; 0.23: a voice line is a «voice» turn (her reply is spoken)
@@ -715,8 +716,20 @@ internal sealed unsafe class App
                 if (voice) mind?.SpeakLine(reply);   // 0.23: voice follows voice
                 act();
             }
+            void Seen(string words)
+            {
+                if (window) chat.Said(words);
+                else if (menu.IsOpen) menu.SetReply(words);
+                else speech.Say(words);
+                if (voice) mind?.SpeakLine(words);
+            }
             switch (c.Kind)
             {
+                case Sahar.Core.Chat.ChatKind.Open when c.Open is { } open:
+                    // 0.32.1 «افتحي X»: no brain, no question; never from Claude's door (OpenNow says so). Her one line comes later.
+                    if (mind is null) { Seen(Address.ToYou(Sahar.Core.Open.OpenWords.Failed)); return; }
+                    mind.OpenNow(open, link, words => ui.TryEnqueue(() => Safe(() => Seen(words))));
+                    return;
                 case Sahar.Core.Chat.ChatKind.Greeting: greetings++; break;
                 case Sahar.Core.Chat.ChatKind.Timer:
                     if (!c.OutOfRange && Sahar.Core.Chat.ChatReply.TimerLength(c) is { } length) timerTool.Start(length);
@@ -728,13 +741,6 @@ internal sealed unsafe class App
                 case Sahar.Core.Chat.ChatKind.ScreenLook:
                     // 0.24 «شو عالشاشة؟»: his own request only — never Claude's (a picture of his screen never goes to the link).
                     if (link) { chat.Said(Sahar.Core.Mind.Eyes.EyesWords.FromLink); return; }
-                    void Seen(string words)
-                    {
-                        if (window) chat.Said(words);
-                        else if (menu.IsOpen) menu.SetReply(words);
-                        else speech.Say(words);
-                        if (voice) mind?.SpeakLine(words);
-                    }
                     if (mind is null) { ui.TryEnqueue(() => Safe(() => Seen(Address.ToYou(Sahar.Core.Mind.Eyes.EyesWords.NoEyes)))); break; }
                     mind.ScreenLook(c.Online, words => ui.TryEnqueue(() => Safe(() => Seen(words))));
                     break;

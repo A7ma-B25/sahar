@@ -1,0 +1,130 @@
+using Sahar.Core.Chat;
+using Sahar.Core.Find;
+using Sahar.Core.Open;
+using Sahar.Core.Settings;
+
+namespace Sahar.Core.Tests.Find;
+
+/// <summary>0.32.1 E1, E2: where his line goes, who may start a search, and what the Mind may ask the window for.</summary>
+public class FindGateRulesTests
+{
+    private static string Start(SaharSettings? s = null, FindKind kind = FindKind.Hers, bool link = false, bool mind = true, bool window = true, string take = FindCode.Ok)
+    {
+        int took = 0;
+        var code = FindGateRules.Start(s ?? new(), kind, link, mind, window, () => { took++; return take; });
+        Assert.True(took <= 1);
+        return code;
+    }
+
+    [Fact]
+    public void LocalOnly_RefusesBeforeSearch()
+    {
+        int took = 0;
+        Assert.Equal(FindCode.LocalOnly, FindGateRules.Start(new() { MindLocalOnly = true }, FindKind.Hers, false, true, true, () => { took++; return FindCode.Ok; }));
+        Assert.Equal(FindCode.LocalOnly, Start(new() { MindLocalOnly = true }, FindKind.Chrome));
+        Assert.Equal(0, took);   // a refused start never uses the gap
+        Assert.Equal(FindCode.Ok, Start(new() { MindLocalOnly = true, MindWebUnderLocalOnly = true }));
+    }
+
+    [Fact]
+    public void ThisPage_WorksUnderLocalOnly() => Assert.Equal(FindCode.Ok, Start(new() { MindLocalOnly = true }, FindKind.ThisPage));
+
+    [Theory]
+    [InlineData(FindKind.Hers)]
+    [InlineData(FindKind.Chrome)]
+    [InlineData(FindKind.ThisPage)]
+    [InlineData(FindKind.Deeper)]
+    public void Link_Refused(FindKind kind) => Assert.Equal(FindCode.Refused, Start(kind: kind, link: true));
+
+    [Fact]
+    public void NoBrain_Refused() => Assert.Equal(FindCode.NoBrain, Start(mind: false));
+
+    [Fact]
+    public void NoWindow_Refused() => Assert.Equal(FindCode.NoWindow, Start(window: false));
+
+    /// <summary>Spec §12.1: no daily count, so the old «Limit» is the 2-second gap.</summary>
+    [Fact]
+    public void Busy_Refused() => Assert.Equal(FindCode.Busy, Start(take: FindCode.Busy));
+
+    [Theory]
+    [InlineData(FindKind.Hers, "search", 2)]
+    [InlineData(FindKind.Hers, "render", 2)]
+    [InlineData(FindKind.Hers, "chrome-read", 0)]
+    [InlineData(FindKind.Hers, "chrome-search", 0)]
+    [InlineData(FindKind.Deeper, "search", 4)]
+    [InlineData(FindKind.Deeper, "render", 4)]
+    [InlineData(FindKind.Chrome, "chrome-search", 1)]
+    [InlineData(FindKind.Chrome, "chrome-read", 3)]
+    [InlineData(FindKind.Chrome, "search", 0)]
+    [InlineData(FindKind.ThisPage, "chrome-read", 1)]
+    [InlineData(FindKind.ThisPage, "chrome-search", 0)]
+    [InlineData(FindKind.Hers, "open", 0)]
+    public void Serve_KeepsTheCaps(FindKind kind, string op, int cap)
+    {
+        var use = new FindUse(new FindRequest(kind, "س"));
+        int served = 0;
+        for (int i = 0; i < 10 && FindGateRules.Serve(use, op) is { } next; i++) { use = next; served++; }
+        Assert.Equal(cap, served);
+    }
+
+    [Fact]
+    public void Stop_IsAlwaysServed() => Assert.NotNull(FindGateRules.Serve(new FindUse(new FindRequest(FindKind.Chrome, "س")), "stop"));
+
+    private static ChatKind Kind(string line, FindRequest? find = null, bool stop = false) =>
+        FindGateRules.Route(ChatCommands.Parse(line), line, find, stop).Kind;
+
+    public static TheoryData<string, ChatKind> OldLines => new()
+    {
+        { "مؤقت 5 دقائق", ChatKind.Timer },
+        { "وقفي المؤقت", ChatKind.TimerStop },
+        { "ملاحظة: اشتري خبز", ChatKind.Note },
+        { "ملاحظة", ChatKind.Note },
+        { "hush 2 hours", ChatKind.Hush },
+        { "نامي", ChatKind.Sleep },
+        { "مرحبا", ChatKind.Greeting },
+        { "شو عالشاشة؟", ChatKind.ScreenLook },
+        { "ارقصي", ChatKind.Move },
+        { "ابحثيلي عن أفضل كاميرا", ChatKind.Unknown },      // Hermes, when FindAsk leaves it
+        { "افتحي ملف الميزانية", ChatKind.Unknown },          // a file: today's road
+        { "لا تفتحي يوتيوب", ChatKind.Unknown },
+        { "ليش افتحي يوتيوب؟", ChatKind.Unknown },
+        { "افتحي يوتيوب واكتبي رسالة", ChatKind.Unknown },
+        { "افتحي الإعدادات", ChatKind.Unknown },
+        { "شو رأيك بالطقس اليوم", ChatKind.Unknown },
+        { "شغلي موسيقى", ChatKind.Unknown },
+        { "وقفي", ChatKind.Unknown },                          // «وقّفي» with no find running
+    };
+
+    [Theory]
+    [MemberData(nameof(OldLines))]
+    public void Lines_GoWhereTheyShould_OldOnesKeepTheirKind(string line, ChatKind kind)
+    {
+        Assert.Equal(ChatCommands.Parse(line).Kind, kind);
+        Assert.Equal(kind, Kind(line));
+    }
+
+    [Theory]
+    [InlineData("افتحي يوتيوب", OpenWhat.AppOrSite)]
+    [InlineData("افتحيلي فوتوشوب", OpenWhat.AppOrSite)]
+    [InlineData("ممكن تفتحيلي يوتيوب لو سمحتي", OpenWhat.AppOrSite)]
+    [InlineData("يا سحر افتحي يوتيوب", OpenWhat.AppOrSite)]
+    [InlineData("افتحي موقع الأكاديمية", OpenWhat.Site)]
+    [InlineData("افتحي github.com", OpenWhat.Link)]
+    [InlineData("open https://a.com/x", OpenWhat.Link)]
+    public void Lines_GoWhereTheyShould_Open(string line, OpenWhat what)
+    {
+        var c = FindGateRules.Route(ChatCommands.Parse(line), line, null, false);
+        Assert.Equal(ChatKind.Open, c.Kind);
+        Assert.Equal(what, c.Open!.What);
+    }
+
+    [Fact]
+    public void Lines_GoWhereTheyShould_Find()
+    {
+        var ask = new FindRequest(FindKind.Hers, "سعر الذهب");
+        var c = FindGateRules.Route(ChatCommands.Parse("دوريلي على سعر الذهب"), "دوريلي على سعر الذهب", ask, false);
+        Assert.Equal((ChatKind.Find, ask), (c.Kind, c.Find));
+        Assert.Equal(ChatKind.FindStop, Kind("وقفي", stop: true));
+        Assert.Equal(ChatKind.Timer, Kind("مؤقت 5 دقائق", ask));   // an old command never becomes a search
+    }
+}
