@@ -11,6 +11,9 @@ internal sealed record StartApp(string Name, string? Shortcut, Windows.Applicati
 internal static class StartMenu
 {
     private static (DateTimeOffset At, IReadOnlyList<StartApp> Apps)? _cache;
+
+    /// <summary>0.32.1: the last list made (maybe older than 10 minutes), or null before the first.</summary>
+    public static IReadOnlyList<StartApp>? Last => _cache?.Apps;
     private static readonly string[] Skip = ["uninstall", "إلغاء التثبيت", "readme", "release notes", "help", "documentation", "license", "website"];
 
     public static async Task<IReadOnlyList<StartApp>> ListAsync()
@@ -74,11 +77,14 @@ internal static class StartMenu
         return done.Task;
     }
 
-    private static unsafe bool Open(string file)
+    private static bool Open(string file) => Shell(file) > 32;
+
+    /// <summary>ShellExecute «open»: its code (above 32 = opened).</summary>
+    public static unsafe nint Shell(string file)
     {
         fixed (char* verb = "open")
         fixed (char* f = file)
-            return Native.ShellExecute(0, verb, f, null, null, 1) > 32;
+            return Native.ShellExecute(0, verb, f, null, null, 1);
     }
 
     public static async Task<bool> LaunchAsync(StartApp app)

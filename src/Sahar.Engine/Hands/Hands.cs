@@ -68,6 +68,38 @@ internal sealed class Hands(bool testMode, Func<nint> herWindow, Senses.Clipboar
         return ok ? Ok(c, $"فتحتلك {ToolTemplates.Iso(app.Name)}") : No("failed", "ما قدرت افتحه.");
     }
 
+    // ---- 0.32.1 «افتحي»: no question, his own line only (MindEngine.Open) ----
+
+    /// <summary>Lists the Start menu ahead, so his first «افتحي» does not wait for it.</summary>
+    public static void Prewarm() => StartMenu.ListAsync().ContinueWith(_ => { }, TaskScheduler.Default);
+
+    /// <summary>The Start menu within <paramref name="wait"/>: the fresh list, else the last one while a new one is made;
+    /// null when none is ready yet.</summary>
+    public static async Task<IReadOnlyList<StartApp>?> AppsAsync(TimeSpan wait)
+    {
+        var list = StartMenu.ListAsync();
+        if (await Task.WhenAny(list, Task.Delay(wait)) == list && list.IsCompletedSuccessfully) return list.Result;
+        return StartMenu.Last;
+    }
+
+    /// <summary>A site or his link in his browser: https to a public host only (checked again here). "ok", "no-browser"
+    /// (Windows has nothing that opens links), "invalid" or "failed". Call on the UI thread (test mode records it).</summary>
+    public async Task<string> OpenUrlAsync(string url)
+    {
+        if (HandsRules.HttpsUrl(url) is not { } u || !Sahar.Core.Jobs.UrlGuard.PublicHost(u)) return "invalid";
+        if (testMode) { Did("link:" + u); return "ok"; }
+        nint code = 0;
+        if (await StartMenu.Sta(() => (code = StartMenu.Shell(u)) > 32)) return "ok";
+        return code is 27 or 31 ? "no-browser" : "failed";   // SE_ERR_ASSOCINCOMPLETE, SE_ERR_NOASSOC
+    }
+
+    /// <summary>An app of the Start menu list. Call on the UI thread (test mode records it).</summary>
+    public Task<bool> OpenAppAsync(StartApp app)
+    {
+        if (testMode) { Did("app:" + app.Name); return Task.FromResult(true); }
+        return StartMenu.LaunchAsync(app);
+    }
+
     // ---- his files ----
 
     public static IReadOnlyList<(string Label, string Path)> Roots()

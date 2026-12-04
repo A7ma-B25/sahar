@@ -91,6 +91,11 @@ public static partial class HandsRules
         return list;
     }
 
+    /// <summary>0.32.1: the site-table address of a site he named in a plain «افتحي X» line (<see cref="Open.OpenAsk"/>), so the
+    /// model's road does not ask about it either. Empty for any other line (a question, a «no», an app name, a link).</summary>
+    public static IReadOnlyList<string> SiteLinks(string? line) =>
+        Open.OpenAsk.Parse(line) is { What: not Open.OpenWhat.Link } t && Open.Sites.Url(t.Text) is { } u && HttpsUrl(u) is { } url ? [url] : [];
+
     /// <summary>Spec §5: a link opens without asking only when it came from him in this turn (not from a page, a file, his
     /// clipboard or a tool's output). <paramref name="tainted"/>: the turn already read untrusted text.</summary>
     public static bool FromHim(string url, IReadOnlyList<string> hisLinks, bool tainted)
