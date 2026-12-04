@@ -23,6 +23,13 @@ internal sealed partial class MindEngine
     partial void AttachWatch()
     {
         Received += OnWatch;
+        // 0.32.0 «محلي فقط»: a look in progress is dropped, and her Mind stops reading a link at once
+        SettingsChanged += s => Ui.TryEnqueue(() => Safe(() =>
+        {
+            if (!s.MindLocalOnly) return;
+            _look = null;
+            SendIfRunning(new MindMsg { T = "learn", Op = "poke" });
+        }));
         if (!TestMode) return;
         Pipe.Register("watch-now", _ => new PipeReply(true, "did=" + LookTick(all: true)));
         Pipe.Register("watch-say", _ => new PipeReply(true, "did=" + SayPages(DateTimeOffset.Now)));
@@ -32,6 +39,7 @@ internal sealed partial class MindEngine
     private string LookTick(bool all = false)
     {
         if (!Settings().MindEnabled) return "off";
+        if (Settings().MindLocalOnly) { _look = null; return "local-only"; }   // 0.32.0: dropped, not counted: she never says the page fails
         if (_look is { } l)
         {
             if (DateTimeOffset.Now - l.At < LookLimit) return "looking";
@@ -49,6 +57,7 @@ internal sealed partial class MindEngine
     {
         if (m.T != "watch" || m.Id is not { } id || _look?.Id != id) return;
         _look = null;
+        if (Settings().MindLocalOnly) return;   // her Mind may have refused it
         bool news = Watches.Looked(id, m.Ok == true ? m.Data : null);
         Log.Write($"mind: watch {(m.Ok != true ? "unreachable" : news ? "news" : "same")}");
     }

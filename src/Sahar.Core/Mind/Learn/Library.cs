@@ -18,9 +18,14 @@ public static class SourceState
     public const string Queued = "queued", Studying = "studying", Ready = "ready", Failed = "failed";
 }
 
-/// <summary>One thing he gave her to study. <see cref="Ref"/>: its link or file (encrypted with the rest, never logged).</summary>
+/// <summary>May this source be read now: go | it took her Mind down twice | the write was refused (it is not opened).</summary>
+public enum ReadStart { Go, TooMany, Busy }
+
+/// <summary>One thing he gave her to study. <see cref="Ref"/>: its link or file (encrypted with the rest, never logged).
+/// <see cref="Tries"/> (0.32.0): readings that began and never ended.</summary>
 public sealed record Source(string Id, string Kind, string Label, bool His, int Chunks, int Done, string? Summary,
-    string Ref = "", string State = SourceState.Queued, string? Problem = null, DateTimeOffset At = default, string? Skill = null, int? Quiz = null)
+    string Ref = "", string State = SourceState.Queued, string? Problem = null, DateTimeOffset At = default, string? Skill = null, int? Quiz = null,
+    int Tries = 0)
 {
     public static Source New(string kind, string label, string @ref, bool his, DateTimeOffset at) =>
         new(Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6)), kind, Learn.Skill.Line(label), his, 0, 0, null, @ref, At: at);
@@ -73,10 +78,27 @@ public sealed class Library(ISecretBox hers, ISecretBox his)
     public string GiveFile(string path, DateTimeOffset at) =>
         SourceKinds.OfFile(path) is { } kind ? Give(kind, Path.GetFileName(path), path, his: true, at) : "kind";
 
+    public const int MaxTries = 2;
+
+    /// <summary>0.32.0: a reading begins — its try is on disk BEFORE the file is opened, so a file that kills her Mind is tried
+    /// twice. A scan stays a scan: her eyes go on with it, and their crash counts too.</summary>
+    public ReadStart BeginRead(string id)
+    {
+        lock (_writes)
+            return Find(id) is not { } s ? ReadStart.Busy : s.Tries >= MaxTries ? ReadStart.TooMany
+                : Add(s with { State = SourceState.Studying, Problem = s.Problem == ReadCode.Scanned ? s.Problem : null, Tries = s.Tries + 1 }) ? ReadStart.Go : ReadStart.Busy;
+    }
+
+    /// <summary>The reading ended by itself (read, failed, or stopped for something else): only a dead process leaves its try.</summary>
+    public bool EndRead(string id)
+    {
+        lock (_writes) return Find(id) is { } s && (s.Tries == 0 || Add(s with { Tries = 0 }));
+    }
+
     /// <summary>A failed source, or a failed test (her notes stay), once more: ok | not-found | not-failed | busy.</summary>
     public string Retry(string id) =>
         Find(id) is not { } s ? "not-found" : !(s.State == SourceState.Failed || s is { State: SourceState.Ready, Quiz: < StudyRunner.Pass }) ? "not-failed"
-        : Update(id, x => x with { State = SourceState.Queued, Problem = null }) ? Given : "busy";
+        : Update(id, x => x with { State = SourceState.Queued, Problem = null, Tries = 0 }) ? Given : "busy";
 
     private string Give(string kind, string label, string @ref, bool his, DateTimeOffset at) =>
         All().FirstOrDefault(s => string.Equals(s.Ref, @ref, his ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) is { } old
@@ -90,16 +112,17 @@ public sealed class Library(ISecretBox hers, ISecretBox his)
             return Find(id) is { } s
                 && Put(Box(s), P + id + PiecesEnd, [.. pieces], LearnJson.Default.ListPiece)
                 && Put(Box(s), P + id + NotesEnd, [.. new string?[pieces.Count]], LearnJson.Default.ListString)
-                && Add(s with { Chunks = pieces.Count, Done = 0 })
+                && Add(s with { Chunks = pieces.Count, Done = 0, Tries = 0 })
                 && Try(() => Box(s).Delete(P + id + ReadEnd));
     }
 
-    /// <summary>What a long reading (a recording's cuts, a scan's pages) has so far: it goes on from there.</summary>
+    /// <summary>What a long reading (a recording's cuts, a scan's pages) has so far: it goes on from there. A part more is
+    /// progress: its tries start over.</summary>
     public ReadParts ReadSoFar(string id) => Find(id) is { } s ? Get(Box(s), P + id + ReadEnd, LearnJson.Default.ReadParts) ?? ReadParts.None : ReadParts.None;
 
     public bool SetReadSoFar(string id, ReadParts parts)
     {
-        lock (_writes) return Find(id) is { } s && Put(Box(s), P + id + ReadEnd, parts, LearnJson.Default.ReadParts);
+        lock (_writes) return Find(id) is { } s && Put(Box(s), P + id + ReadEnd, parts, LearnJson.Default.ReadParts) && (s.Tries == 0 || Add(s with { Tries = 0 }));
     }
 
     public IReadOnlyList<Piece> Pieces(string id) => Find(id) is { } s ? Get(Box(s), P + id + PiecesEnd, LearnJson.Default.ListPiece) ?? [] : [];
