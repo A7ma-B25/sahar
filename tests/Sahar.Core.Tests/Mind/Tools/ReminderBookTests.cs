@@ -9,9 +9,30 @@ public sealed class ReminderBookTests
     private sealed class Box : ISecretBox
     {
         public readonly Dictionary<string, byte[]> Files = [];
-        public byte[]? Read(string name) => Files.TryGetValue(name, out var b) ? b : null;
-        public void Write(string name, ReadOnlySpan<byte> data) => Files[name] = data.ToArray();
+        public readonly List<string> Aside = [];
+        public bool Busy, FailWrites, KeepWorks = true, Sealed;   // Sealed: the file is there and does not open (null bytes)
+        public int Reads;
+        public byte[]? Read(string name) => TryRead(name, out var b) ? b : null;
+        public bool TryRead(string name, out byte[]? data)
+        {
+            Reads++;
+            data = !Busy && !Sealed && Files.TryGetValue(name, out var b) ? b : null;
+            return !Busy;
+        }
+        public void Write(string name, ReadOnlySpan<byte> data)
+        {
+            if (Busy || FailWrites) throw new MindStoreException("busy");
+            Files[name] = data.ToArray();
+        }
         public void Delete(string name) => Files.Remove(name);
+        public IReadOnlyList<string> Names() => [.. Files.Keys];
+        public bool KeepAside(string name)
+        {
+            if (Busy || !KeepWorks || !Files.Remove(name)) return false;
+            Aside.Add(name);
+            Sealed = false;
+            return true;
+        }
     }
 
     private DateTimeOffset _now = new(2026, 11, 14, 9, 0, 0, TimeSpan.FromHours(3));
@@ -21,8 +42,8 @@ public sealed class ReminderBookTests
     public void Reminders_PersistAcrossRestart()
     {
         var book = new ReminderBook(_box, () => _now);
-        var a = book.Add("اشرب مي", _now.AddMinutes(30), self: false);
-        var b = book.Add("قوم تمشّى", _now.AddHours(2), self: true);
+        var a = book.Add("اشرب مي", _now.AddMinutes(30), self: false)!;
+        var b = book.Add("قوم تمشّى", _now.AddHours(2), self: true)!;
         Assert.Single(_box.Files);
         Assert.DoesNotContain(".", _box.Files.Keys.Single());
         var after = new ReminderBook(_box, () => _now);   // the engine started again
@@ -36,8 +57,8 @@ public sealed class ReminderBookTests
     public void Reminders_DueOnesAndTheGate()
     {
         var book = new ReminderBook(_box, () => _now);
-        var his = book.Add("x", _now.AddMinutes(1), self: false);
-        var hers = book.Add("y", _now.AddMinutes(1), self: true);
+        var his = book.Add("x", _now.AddMinutes(1), self: false)!;
+        var hers = book.Add("y", _now.AddMinutes(1), self: true)!;
         Assert.Empty(book.Due());
         _now = _now.AddMinutes(2);
         Assert.Equal(2, book.Due().Count);
@@ -50,6 +71,92 @@ public sealed class ReminderBookTests
     public void Reminders_ABrokenBoxStartsEmpty()
     {
         _box.Files[ReminderBook.File] = "nope"u8.ToArray();
+        var book = new ReminderBook(_box, () => _now);
+        Assert.Empty(book.Pending());
+        Assert.Equal([ReminderBook.File], _box.Aside);   // put aside, never written over
+        Assert.True(book.TakeDamaged());                 // said once
+        Assert.False(book.TakeDamaged());
+        Assert.True(book.Loaded);
+    }
+
+    [Fact]
+    public void Damaged_AFileThatDoesNotOpen_IsPutAsideToo()
+    {
+        _box.Files[ReminderBook.File] = "sealed"u8.ToArray();
+        _box.Sealed = true;
+        var book = new ReminderBook(_box, () => _now);
+        Assert.Empty(book.Pending());
+        Assert.True(book.TakeDamaged());
+        Assert.NotNull(book.Add("x", _now, false));
+    }
+
+    [Fact]
+    public void Damaged_NotPutAside_WritesNothing()
+    {
+        _box.Files[ReminderBook.File] = "nope"u8.ToArray();
+        _box.KeepWorks = false;
+        var book = new ReminderBook(_box, () => _now);
+        Assert.Null(book.Add("x", _now, false));
+        Assert.False(book.Loaded);
+        Assert.False(book.TakeDamaged());
+        Assert.Equal("nope"u8.ToArray(), _box.Files[ReminderBook.File]);
+    }
+
+    [Fact]
+    public void AFirstStart_IsLoaded_NotDamaged()
+    {
+        var book = new ReminderBook(_box, () => _now);
+        Assert.Empty(book.Pending());
+        Assert.True(book.Loaded);
+        Assert.False(book.TakeDamaged());
+    }
+
+    [Fact]
+    public void Add_WhileBusy_RefusesAndKeepsTheFile()
+    {
+        new ReminderBook(_box, () => _now).Add("قديم", _now.AddHours(1), false);
+        var before = _box.Files[ReminderBook.File];
+        _box.Busy = true;
+        var book = new ReminderBook(_box, () => _now);
+        Assert.Empty(book.Pending());
+        Assert.False(book.Loaded);
+        Assert.Null(book.Add("جديد", _now.AddHours(2), false));
+        Assert.Equal(before, _box.Files[ReminderBook.File]);
+        _box.Busy = false;
+        _now = _now.AddSeconds(31);
+        Assert.Equal("قديم", Assert.Single(book.Pending()).Text);
+    }
+
+    [Fact]
+    public void Busy_IsAskedOnceIn30Seconds()
+    {
+        _box.Busy = true;
+        var book = new ReminderBook(_box, () => _now);
+        for (int i = 0; i < 5; i++) book.Pending();
+        Assert.Equal(1, _box.Reads);
+    }
+
+    [Fact]
+    public void Add_WriteFails_SaysSo_AndForgetsIt()
+    {
+        _box.FailWrites = true;
+        var book = new ReminderBook(_box, () => _now);
+        Assert.Null(book.Add("x", _now, false));
+        Assert.Empty(book.Pending());
+        _box.FailWrites = false;
+        Assert.Empty(book.Pending());
+        Assert.Empty(_box.Files);   // what he was told was not saved never appears later
+    }
+
+    [Fact]
+    public void Remove_WriteFails_IsTriedAgain()
+    {
+        var book = new ReminderBook(_box, () => _now);
+        var r = book.Add("x", _now, false)!;
+        _box.FailWrites = true;
+        Assert.True(book.Remove(r.Id));
+        _box.FailWrites = false;
+        book.Pending();
         Assert.Empty(new ReminderBook(_box, () => _now).Pending());
     }
 }
