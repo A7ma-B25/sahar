@@ -1,20 +1,22 @@
 using System.Net;
 using System.Text;
+using Sahar.Core.Jobs;
+using Sahar.Core.Mind.Tools;
 
 namespace Sahar.Core.Mind.Learn.Readers;
 
 /// <summary>
 /// 0.28: a web page as an article: the longest &lt;article&gt; or &lt;main&gt; (else the whole page), without scripts, menus,
-/// headers, footers and forms; paragraphs stay apart. One linear pass, no regex.
+/// headers, footers and forms; paragraphs stay apart. One linear pass, no regex. 0.32: nor what the page hides (<see cref="HtmlHidden"/>).
 /// </summary>
 public static class ArticleText
 {
     private const int Enough = 120;
     private static readonly HashSet<string> Dropped = new(StringComparer.OrdinalIgnoreCase)
-        { "script", "style", "noscript", "nav", "header", "footer", "label", "textarea", "aside", "svg", "iframe", "template", "head", "button", "select" };
+        { "script", "style", "noscript", "nav", "header", "footer", "label", "textarea", "aside", "svg", "iframe", "head", "button", "select" };
     private const int SmallForm = 2000;
     private const int NestedForms = 8;
-    private static readonly HashSet<string> Raw = new(StringComparer.OrdinalIgnoreCase) { "script", "style", "noscript", "template" };
+    private static readonly HashSet<string> Raw = new(StringComparer.OrdinalIgnoreCase) { "script", "style", "noscript" };
     private static readonly HashSet<string> Blocks = new(StringComparer.OrdinalIgnoreCase)
         { "p", "div", "section", "article", "main", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote", "pre", "hr", "body" };
     private static readonly HashSet<string> Lines = new(StringComparer.OrdinalIgnoreCase) { "br", "li", "tr", "dt", "dd" };
@@ -44,14 +46,13 @@ public static class ArticleText
             if (lt > i) Add(html[i..lt]);
             if (string.CompareOrdinal(html, lt, "<!--", 0, 4) == 0)
             {
-                int end = html.IndexOf("-->", lt + 4, StringComparison.Ordinal);
-                if (end < 0) break;
-                i = end + 3;
+                i = HtmlHidden.CommentEnd(html, lt);
+                if (i < 0) break;
                 continue;
             }
             char n = lt + 1 < html.Length ? html[lt + 1] : ' ';
             if (!(char.IsAsciiLetter(n) || n is '/' or '!' or '?')) { Add("&lt;"); i = lt + 1; continue; }
-            int gt = TagEnd(html, lt + 1);
+            int gt = HtmlHidden.TagEnd(html, lt + 1);
             if (gt < 0) break;
             bool closing = n == '/';
             string name = Name(html, lt + (closing ? 2 : 1), gt);
@@ -59,6 +60,12 @@ public static class ArticleText
             if (!closing && Dropped.Contains(name) && html[gt - 1] != '/')
             {
                 i = Skip(html, i, name);
+                Add(" ");
+                continue;
+            }
+            if (char.IsAsciiLetter(n) && HtmlHidden.Is(html.AsSpan(lt + 1, gt - lt - 1)) && HtmlHidden.Skip(html, lt, gt) is var shown && shown > i)
+            {
+                i = shown;
                 Add(" ");
                 continue;
             }
@@ -131,7 +138,7 @@ public static class ArticleText
             space = false;
             o.Append(c);
         }
-        return o.ToString();
+        return ToolOutput.Visible(o.ToString());
     }
 
     private static string? Title(string s)
@@ -139,23 +146,7 @@ public static class ArticleText
         int t = s.IndexOf("<title", StringComparison.OrdinalIgnoreCase);
         int gt = t < 0 ? -1 : s.IndexOf('>', t);
         int end = gt < 0 ? -1 : s.IndexOf("</title", gt, StringComparison.OrdinalIgnoreCase);
-        return end < 0 || end - gt > 1000 ? null : Skill.Line(WebUtility.HtmlDecode(s[(gt + 1)..end])) is { Length: > 0 } title ? title : null;
-    }
-
-    private static int TagEnd(string s, int from)
-    {
-        char q = '\0';
-        for (int i = from; i < s.Length; i++)
-        {
-            char c = s[i];
-            if (q != '\0')
-            {
-                if (c == q) q = '\0';
-            }
-            else if (c is '"' or '\'') q = c;
-            else if (c == '>') return i;
-        }
-        return -1;
+        return end < 0 || end - gt > 1000 ? null : ToolOutput.Visible(Skill.Line(WebUtility.HtmlDecode(s[(gt + 1)..end]))) is { Length: > 0 } title ? title : null;
     }
 
     private static string Name(string s, int from, int end)

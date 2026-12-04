@@ -1,12 +1,14 @@
 using System.Net;
 using System.Text;
+using Sahar.Core.Mind.Tools;
 
 namespace Sahar.Core.Jobs;
 
 /// <summary>
 /// HTML to plain text for the quote check (spec §9). One linear pass (no regex, so no backtracking blow-up on a 2 MiB page):
 /// drops script/style/noscript blocks and comments, replaces tags by a space (inline tags by nothing, so a word split by
-/// &lt;b&gt; stays whole), then decodes entities and collapses whitespace.
+/// &lt;b&gt; stays whole), then decodes entities and collapses whitespace. 0.32: what the page hides (<see cref="HtmlHidden"/>) and
+/// letters nobody can see (<see cref="ToolOutput.Visible"/>) are not read.
 /// </summary>
 public static class HtmlText
 {
@@ -25,26 +27,26 @@ public static class HtmlText
             sb.Append(html, i, lt - i);
             if (string.CompareOrdinal(html, lt, "<!--", 0, 4) == 0)
             {
-                var end = html.IndexOf("-->", lt + 4, StringComparison.Ordinal);
-                if (end < 0) break;
-                i = end + 3;
+                i = HtmlHidden.CommentEnd(html, lt);
+                if (i < 0) break;
                 continue;
             }
             var n = lt + 1 < html.Length ? html[lt + 1] : ' ';
             if (!(char.IsAsciiLetter(n) || n is '/' or '!' or '?')) { sb.Append('<'); i = lt + 1; continue; } // "a < b" is text
-            var close = TagEnd(html, lt + 1);
+            var close = HtmlHidden.TagEnd(html, lt + 1);
             if (close < 0) break;
             var name = TagName(html, lt + 1, close);
             i = close + 1;
             if (html[lt + 1] != '/' && Blocks.Contains(name))
             {
-                var endTag = html.IndexOf("</" + name, i, StringComparison.OrdinalIgnoreCase);
+                var endTag = HtmlHidden.RawEnd(html, i, name);
                 if (endTag < 0) break;
                 var gt = html.IndexOf('>', endTag);
                 i = gt < 0 ? html.Length : gt + 1;
                 sb.Append(' ');
                 continue;
             }
+            if (char.IsAsciiLetter(n) && HtmlHidden.Is(html.AsSpan(lt + 1, close - lt - 1))) i = HtmlHidden.Skip(html, lt, close);
             if (!Inline.Contains(name)) sb.Append(' ');
         }
 
@@ -57,21 +59,7 @@ public static class HtmlText
             if (space) { o.Append(' '); space = false; }
             o.Append(c);
         }
-        return o.ToString();
-    }
-
-    /// <summary>Index of the '>' that ends the tag starting after '&lt;', skipping quoted attribute values; -1 if none.</summary>
-    private static int TagEnd(string s, int from)
-    {
-        char q = '\0';
-        for (var i = from; i < s.Length; i++)
-        {
-            var c = s[i];
-            if (q != '\0') { if (c == q) q = '\0'; }
-            else if (c is '"' or '\'') q = c;
-            else if (c == '>') return i;
-        }
-        return -1;
+        return ToolOutput.Visible(o.ToString());
     }
 
     private static string TagName(string s, int from, int end)
