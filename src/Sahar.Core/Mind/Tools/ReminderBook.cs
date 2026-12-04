@@ -7,8 +7,9 @@ namespace Sahar.Core.Mind.Tools;
 /// <summary>One reminder: his words (encrypted at rest), when, and whether she set it on her own.</summary>
 public sealed record Reminder(string Id, string Text, DateTimeOffset Due, bool Self);
 
-/// <summary>0.32: what to do with a reminder that is due: say it, wait for a calm moment, or wait until he is back.</summary>
-public enum ReminderStep { Speak, WaitGate, WaitHim }
+/// <summary>0.32: what to do with a reminder that is due: say it, wait for a calm moment, wait until he is back, or wait until
+/// the full screen she is hidden behind ends.</summary>
+public enum ReminderStep { Speak, WaitGate, WaitHim, WaitScreen }
 
 /// <summary>
 /// Her reminders (reminder.set), kept in the encrypted box so they survive a restart. One she set on her own speaks
@@ -26,6 +27,7 @@ public sealed class ReminderBook(ISecretBox box, Func<DateTimeOffset> now)
     private List<Reminder>? _list;   // null: not loaded
     private bool _unsaved;           // a removal the box did not take yet
     private bool _damaged;
+    private readonly HashSet<string> _reached = [];   // told outside already, this run
     private DateTimeOffset? _asked;
 
     /// <summary>False while the box could not be read: what it holds is not known.</summary>
@@ -69,13 +71,23 @@ public sealed class ReminderBook(ISecretBox box, Func<DateTimeOffset> now)
         _box = fresh;
         _list = [];
         _damaged = false;
+        _reached.Clear();
         _unsaved = fresh.Names().Contains(File);
     }
 
     public bool Has(string id) => List().Any(r => r.Id == id);
 
-    public static ReminderStep Step(Reminder r, bool gateOpen, bool away) =>
-        away ? ReminderStep.WaitHim : r.Self && !gateOpen ? ReminderStep.WaitGate : ReminderStep.Speak;
+    /// <summary>His own reminder told outside, once a run: one that was not sent (quiet hours, the day's cap, no Mind) may be
+    /// tried again. True when it went now.</summary>
+    public bool Reach(Reminder r, Func<string, bool> send) => !r.Self && !_reached.Contains(r.Id) && send(r.Text) && _reached.Add(r.Id);
+
+    /// <summary>Not here, for a reminder (review I3): a locked session; or nothing touched for 5 minutes, unless a video plays
+    /// or something is full screen (a film, a game with a controller): then he is here.</summary>
+    public static bool Away(bool idle, bool locked, bool video, bool fullscreen) => locked || (idle && !video && !fullscreen);
+
+    /// <param name="covered">She is hidden behind a full screen on her own monitor: a bubble now would not be seen.</param>
+    public static ReminderStep Step(Reminder r, bool gateOpen, bool away, bool covered = false) =>
+        away ? ReminderStep.WaitHim : r.Self && !gateOpen ? ReminderStep.WaitGate : covered ? ReminderStep.WaitScreen : ReminderStep.Speak;
 
     private List<Reminder> List()
     {
