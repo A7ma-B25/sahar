@@ -19,12 +19,19 @@ public static class HtmlText
     public static string From(string html)
     {
         var sb = new StringBuilder(html.Length);
-        var i = 0;
-        while (i < html.Length)
+        var hidden = HtmlHidden.Ranges(html);
+        int i = 0, h = 0;
+        while ((i = HtmlHidden.Past(hidden, ref h, i)) < html.Length)
         {
             var lt = html.IndexOf('<', i);
             if (lt < 0) { sb.Append(html, i, html.Length - i); break; }
             sb.Append(html, i, lt - i);
+            i = HtmlHidden.Past(hidden, ref h, lt);
+            if (i > lt)
+            {
+                if (!Inline.Contains(TagName(html, lt + 1, i))) sb.Append(' ');
+                continue;
+            }
             if (string.CompareOrdinal(html, lt, "<!--", 0, 4) == 0)
             {
                 i = HtmlHidden.CommentEnd(html, lt);
@@ -46,7 +53,6 @@ public static class HtmlText
                 sb.Append(' ');
                 continue;
             }
-            if (char.IsAsciiLetter(n) && HtmlHidden.Is(html.AsSpan(lt + 1, close - lt - 1))) i = HtmlHidden.Skip(html, lt, close);
             if (!Inline.Contains(name)) sb.Append(' ');
         }
 

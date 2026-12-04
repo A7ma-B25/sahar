@@ -28,7 +28,8 @@ public static class ArticleText
         StringBuilder? inside = null;
         string insideTag = "";
         int depth = 0;
-        int i = 0;
+        var hidden = HtmlHidden.Ranges(html);
+        int i = 0, h = 0;
         void Add(string s)
         {
             whole.Append(s);
@@ -39,11 +40,17 @@ public static class ArticleText
             if (inside is not null && Tidy(inside) is var t && t.Length > best.Length) best = t;
             inside = null;
         }
-        while (i < html.Length)
+        while ((i = HtmlHidden.Past(hidden, ref h, i)) < html.Length)
         {
             int lt = html.IndexOf('<', i);
             if (lt < 0) { Add(html[i..]); break; }
             if (lt > i) Add(html[i..lt]);
+            i = HtmlHidden.Past(hidden, ref h, lt);
+            if (i > lt)
+            {
+                Add(" ");
+                continue;
+            }
             if (string.CompareOrdinal(html, lt, "<!--", 0, 4) == 0)
             {
                 i = HtmlHidden.CommentEnd(html, lt);
@@ -60,12 +67,6 @@ public static class ArticleText
             if (!closing && Dropped.Contains(name) && html[gt - 1] != '/')
             {
                 i = Skip(html, i, name);
-                Add(" ");
-                continue;
-            }
-            if (char.IsAsciiLetter(n) && HtmlHidden.Is(html.AsSpan(lt + 1, gt - lt - 1)) && HtmlHidden.Skip(html, lt, gt) is var shown && shown > i)
-            {
-                i = shown;
                 Add(" ");
                 continue;
             }
