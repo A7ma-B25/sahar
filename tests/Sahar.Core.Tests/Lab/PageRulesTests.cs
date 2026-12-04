@@ -100,6 +100,9 @@ public class PageRulesTests
         Assert.Equal("a b c d e f", PageRules.Choose("", "a b c d e f"));
         Assert.Equal("a b c d e f", PageRules.Choose("a", "a b c d e f"));   // the iframe's words are in the walk only
         Assert.Equal("a b c d e", PageRules.Choose("a b c d e", ""));
+        // run 47266147142: TextPattern glues Arabic to numbers after its first use (one word lost per glue); the walk had them all
+        Assert.Equal("بن 240000 ليرة و 185000", PageRules.Choose("بن240000 ليرة و185000 x", "بن 240000 ليرة و 185000"));
+        Assert.Equal("a b c d e f g h i j k l m n o p q r s", PageRules.Choose("a b c d e f g h i j k l m n o p q r s t", "a b c d e f g h i j k l m n o p q r s"));
     }
 
     [Fact]

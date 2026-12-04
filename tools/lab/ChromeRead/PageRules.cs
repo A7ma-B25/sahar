@@ -82,8 +82,9 @@ public static class PageRules
         return Rule(u.Host + " " + Uri.UnescapeDataString(u.AbsolutePath));     // not the query: that is what he searched for
     }
 
-    /// <summary>TextPattern's reading, unless the tree walk has over 5 % more words.</summary>
-    public static string Choose(string byPattern, string byWalk) => Words(byWalk).Length > Words(byPattern).Length * 1.05 ? byWalk : byPattern;
+    /// <summary>The tree walk's reading, unless it has under 95 % of TextPattern's words (run 47266147142: TextPattern glues
+    /// Arabic to the numbers beside it once it was used, and the walk read every page whole).</summary>
+    public static string Choose(string byPattern, string byWalk) => Words(byWalk).Length >= Words(byPattern).Length * 0.95 ? byWalk : byPattern;
 
     public static string[] Words(string text) =>
         [.. text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
