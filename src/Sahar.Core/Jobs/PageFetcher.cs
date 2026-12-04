@@ -61,7 +61,7 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
                 uri = loc.IsAbsoluteUri ? loc : new Uri(uri, loc);
                 continue;
             }
-            if (!res.IsSuccessStatusCode) return null;
+            if (res.StatusCode != HttpStatusCode.OK) return null;   // 0.32: only a 200 is the page (a 202 is a wall or "later")
             var type = res.Content.Headers.ContentType?.MediaType;
             if (!string.Equals(type, "text/html", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(type, "text/plain", StringComparison.OrdinalIgnoreCase)) return null;
