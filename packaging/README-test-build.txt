@@ -1,5 +1,20 @@
-سَحَر · Sahar — نسخة تجريبية 0.32.1 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.33.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.33.0 — تصليحات المرحلة الأولى 🔧
+-------------------------------------------------
+- «شو هالصفحة؟» صارت تقرا صفحة كرومك المفتوحة وتجاوب منها، بدل ما تخترع. «دوّري على … بهالصفحة» بيضل بحث.
+- «شو شايفة؟» صارت تخلّيها تتطلّع فعلاً عالشاشة قبل ما تحكي. وإذا عيونها مطفية بتقلّك كيف تطلب.
+- شبابيكها ما عاد تاكل كبساتك: الإطار الشفاف حول البطاقة بيمرّق الكبسة للشباك يلي تحتها، والبطاقة وذيل الفقاعة والمسكة بس بياخدوا الكبس.
+- اسمها: صارت تعرف «سحر» متل ما بتلفظها إنت، حتى لو انكتب «سحار» أو «ستحار». «تحار» و«سحوره» بيصحّوها بس إذا كانوا أول كلمة.
+- مذكّرتها ما عاد تعيد حالها: بتشوف آخر أسبوع قبل ما تكتب، وإذا طلعت الصفحة متل وحدة قديمة بتجرّب مرة تانية، وإذا ما زبط بتحتفظ بالأولى وما بتضيّع يومها.
+- «محلي فقط» صار يوقّف كمان الطقس وكلمات الأغاني.
+- الصفحات العربية القديمة (ترميز ويندوز) صارت تنقرا مزبوط، ومصادر البحث بالتقرير صارت روابط حقيقية.
+- شغل هيرمز يلي بيستنّى موافقة ما بتنقرا ما عاد يعلّق لآخر الوقت: بعد 3 محاولات بيوقف وبيقلّك.
+- بالإعدادات: «انحفظ» جنب مفتاح هيرمز بيضل ظاهر لما الصفحة تتحدّث، وبيروح لما تطلع منها.
+- أيام استخدامك للبرامج ما عاد تنمسح أبداً.
+- لسا: «وقّف» بنص شغل هيرمز الطويل، وعدّاد Groq يلي بيرجع صفر بنص الليل. لاقينا السبب، وتصليحهن بالمرحلة الجاية.
+- لسا ما جرّبناها على لابتوب حقيقي: الكبس حول الشبابيك، «شو هالصفحة؟» على كرومك، وسماع اسمها بالمايك عندك.
 
 شو الجديد بـ 0.32.1 — افتحي ودوّري 🔎
 -------------------------------------------------
@@ -310,7 +325,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.32.1.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.33.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -344,7 +359,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  1. ثبّتها من Sahar-Setup-0.32.1.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  1. ثبّتها من Sahar-Setup-0.33.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   2. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   3. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   4. افتح «النماذج» وكبّس «نزّليه» (≈ 5 غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -500,12 +515,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.32.1.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.33.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.32.1-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.33.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -560,8 +575,23 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.32.1 (Windows)
+Sahar — test build 0.33.0 (Windows)
 ==================================
+
+What's new in 0.33.0 — phase 1 fixes 🔧
+-------------------------------------------------
+- “شو هالصفحة؟” now reads your open Chrome page and answers from it, instead of making things up. “دوّري على … بهالصفحة” stays a search.
+- “شو شايفة؟” now makes her really look at the screen before she talks. If her eyes are off, she tells you how to ask.
+- Her windows no longer eat your clicks: the clear frame around a card lets the click through to the window under it; only the card, the bubble's tail and the clasp take clicks.
+- Her name: she now knows “سحر” the way you say it, even when it is written “سحار” or “ستحار”. “تحار” and “سحوره” wake her only as the first word.
+- Her diary no longer repeats itself: she reads her last week before writing, tries once more if a page comes out like an old one, and if that fails keeps the first so her day is not lost.
+- «Local only» now also stops the weather and song lyrics.
+- Old Arabic pages (Windows encodings) now read right, and research sources in the report are real links.
+- A Hermes job waiting on an approval she cannot read no longer hangs until the deadline: after 3 tries it stops and tells you.
+- Settings: “Saved” next to the Hermes key stays when the page redraws, and goes when you leave it.
+- Your app-usage days are never deleted.
+- Not yet: “Stop” in the middle of a long Hermes job, and the Groq count that resets at local midnight. The causes are found; the fixes come in the next phase.
+- Not tested on a real laptop yet: clicks around her windows, “شو هالصفحة؟” on your Chrome, and hearing her name through your mic.
 
 What's new in 0.32.1 — open and search 🔎
 -------------------------------------------------
@@ -877,7 +907,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.32.1.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.33.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -1037,11 +1067,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.32.1.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.33.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.32.1-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.33.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".

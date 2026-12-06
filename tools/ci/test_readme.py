@@ -37,14 +37,26 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_32_1_everywhere(self):
-        self.assertIn("<Version>0.32.1</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.32.1"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.32.1"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_33_0_everywhere(self):
+        self.assertIn("<Version>0.33.0</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.33.0"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.33.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_33_0_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.33.0", "What's new in 0.33.0", "test build 0.33.0", "Sahar-Setup-0.33.0.exe"):
+            self.assertIn(needle, text)
+        ar = text.split("شو الجديد بـ 0.33.0", 1)[1].split("شو الجديد بـ 0.32.1", 1)[0]
+        en = text.split("What's new in 0.33.0", 1)[1].split("What's new in 0.32.1", 1)[0]
+        # bugs 3 and 4 are found, not fixed; and the live checks wait for his laptop
+        for needle in ("المرحلة الجاية", "لابتوب حقيقي"):
+            self.assertIn(needle, ar)
+        for needle in ("next phase", "real laptop"):
+            self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_32_1_honestly(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.32.1", "What's new in 0.32.1", "test build 0.32.1", "«افتحي", "«دوّري"):
+        for needle in ("شو الجديد بـ 0.32.1", "What's new in 0.32.1", "«افتحي", "«دوّري"):
             self.assertIn(needle, text)
         ar = text.split("شو الجديد بـ 0.32.1", 1)[1].split("شو الجديد بـ 0.32.0", 1)[0]
         en = text.split("What's new in 0.32.1", 1)[1].split("What's new in 0.32.0", 1)[0]
