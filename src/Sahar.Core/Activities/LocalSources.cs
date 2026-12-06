@@ -80,11 +80,10 @@ public sealed class AwayLog
 
 /// <summary>
 /// Screen time (spec 0.13 §2): seconds per app per day while you are there (not idle, not locked; a playing video
-/// counts), in <c>usage\YYYY-MM-DD.json</c>, kept 7 days. App names only (no paths, no titles).
+/// counts), in <c>usage\YYYY-MM-DD.json</c>, kept forever. App names only (no paths, no titles).
 /// </summary>
 public sealed class ScreenTime(string folder)
 {
-    public const int KeepDays = 7;
     private DateOnly? _day;
     private Dictionary<string, double> _apps = [];
 
@@ -151,19 +150,6 @@ public sealed class ScreenTime(string folder)
                 w.WriteEndObject();
             }
             File.WriteAllBytes(FileFor(day), s.ToArray());
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
-
-    /// <summary>Days older than the last 7 go (only our dated files).</summary>
-    public void Prune(DateTimeOffset now)
-    {
-        var oldest = DateOnly.FromDateTime(now.Date).AddDays(-(KeepDays - 1));
-        try
-        {
-            foreach (var f in Directory.EnumerateFiles(folder, "*.json"))
-                if (DateOnly.TryParseExact(Path.GetFileNameWithoutExtension(f), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && d < oldest)
-                    File.Delete(f);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

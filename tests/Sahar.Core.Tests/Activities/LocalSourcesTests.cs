@@ -120,14 +120,14 @@ public class LocalSourcesTests
     }
 
     [Fact]
-    public void ScreenTime_PrunesAfterSevenDays()
+    public void ScreenTime_OldDays_NeverDeleted()
     {
         var dir = Folder();
-        foreach (var d in new[] { 0, 6, 7, 30 }) File.WriteAllText(Path.Combine(dir, $"{DateOnly.FromDateTime(T.Date).AddDays(-d):yyyy-MM-dd}.json"), "{}");
-        File.WriteAllText(Path.Combine(dir, "notes.txt"), "not ours");
-        new ScreenTime(dir).Prune(T);
-        var left = Directory.GetFiles(dir).Select(Path.GetFileName).Order().ToList();
-        Assert.Equal(["2026-11-07.json", "2026-11-13.json", "notes.txt"], left);
+        foreach (var d in new[] { 30, 400 }) File.WriteAllText(Path.Combine(dir, $"{DateOnly.FromDateTime(T.Date).AddDays(-d):yyyy-MM-dd}.json"), "{}");
+        var st = new ScreenTime(dir);
+        st.Add("Code", TimeSpan.FromMinutes(5), T);
+        st.Save();
+        Assert.Equal(3, Directory.GetFiles(dir, "*.json").Length);
     }
 
     [Fact]

@@ -10,7 +10,7 @@ namespace Sahar.Engine.Activities;
 
 /// <summary>
 /// Screen time (spec 0.13 §2, an approved extra, off until you turn it on): seconds per app per day while you are
-/// there (not idle, not locked; a playing video counts), in <c>%LOCALAPPDATA%\Sahar\usage\</c>, 7 days. App names only.
+/// there (not idle, not locked; a playing video counts), in <c>%LOCALAPPDATA%\Sahar\usage\</c>, kept forever. App names only.
 /// It never hangs a tag by itself; its card is in the wheel's cycle.
 /// </summary>
 internal sealed class ScreenTimeSource : IDisposable
@@ -32,7 +32,6 @@ internal sealed class ScreenTimeSource : IDisposable
         _idle = idle;
         _locked = locked;
         _video = video;
-        _time.Prune(DateTimeOffset.Now);
         var t = ui.CreateTimer();
         t.Interval = TimeSpan.FromSeconds(30);
         t.Tick += (_, _) => Safe(Step);
