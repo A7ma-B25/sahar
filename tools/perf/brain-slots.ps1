@@ -33,29 +33,42 @@ $prompt = [regex]::Unescape('\u0627\u0643\u062A\u0628 \u0641\u0642\u0631\u0629 \
 $body = [Text.Encoding]::UTF8.GetBytes((@{ prompt = $prompt; n_predict = $Tokens } | ConvertTo-Json -Compress))
 $base = "http://127.0.0.1:$Port"
 
+Add-Type -AssemblyName System.Net.Http
+$http = New-Object System.Net.Http.HttpClient
+$http.Timeout = [TimeSpan]::FromSeconds(600)
+
 foreach ($slots in 1, 3) {
     $p = $null
     try {
+        # Start-Process does not quote array elements in 5.1: quote the path ourselves.
         $p = Start-Process -FilePath $Server -PassThru -WindowStyle Hidden -ArgumentList @(
-            '--parallel', $slots, '-c', (4096 * $slots), '--port', $Port, '-m', $Model)
+            '--parallel', $slots, '-c', (4096 * $slots), '--port', $Port, '-m', ('"{0}"' -f $Model))
         $ok = $false
         for ($i = 0; $i -lt 120 -and -not $ok -and -not $p.HasExited; $i++) {
-            try { $ok = (Invoke-RestMethod "$base/health" -TimeoutSec 2).status -eq 'ok' } catch { Start-Sleep 1 }
+            try { $ok = (Invoke-RestMethod "$base/health" -TimeoutSec 2).status -eq 'ok' } catch { $ok = $false }
+            if (-not $ok) { Start-Sleep 1 }
         }
         if (-not $ok) { 'server did not become healthy'; exit 3 }
 
-        $jobs = 1..$slots | ForEach-Object {
-            Start-Job { param($u, $b) Invoke-RestMethod $u -Method Post -Body $b -ContentType 'application/json; charset=utf-8' -TimeoutSec 600 } -ArgumentList "$base/completion", $body
-        }
+        # All requests leave one process, so they overlap fully; RAM sampling starts with them.
+        $tasks = @(1..$slots | ForEach-Object {
+            $c = New-Object System.Net.Http.ByteArrayContent (, $body)
+            $c.Headers.ContentType = 'application/json; charset=utf-8'
+            $http.PostAsync("$base/completion", $c)
+        })
         $peak = 0
-        while ($jobs | Where-Object { $_.State -eq 'Running' }) {
-            $p.Refresh(); $peak = [math]::Max($peak, $p.WorkingSet64 / 1MB); Start-Sleep -Milliseconds 500
-        }
+        do {
+            $p.Refresh(); $peak = [math]::Max($peak, $p.WorkingSet64 / 1MB)
+            try { $done = [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]$tasks, 500) } catch { $done = $true }
+        } until ($done)
         $p.Refresh(); $peak = [math]::Max($peak, $p.WorkingSet64 / 1MB)
-        $replies = @($jobs | Receive-Job -ErrorAction SilentlyContinue | Where-Object { $_.timings })
-        $jobs | Remove-Job -Force
-        if ($replies.Count -ne $slots) { 'a request failed'; exit 3 }
-        Format-Result $slots $replies $peak
+        $replies = @()
+        foreach ($t in $tasks) {
+            try { $replies += ($t.Result.Content.ReadAsStringAsync().Result | ConvertFrom-Json) } catch { }
+        }
+        $good = @($replies | Where-Object { $null -ne $_.timings -and $null -ne $_.timings.predicted_per_second })
+        if ($good.Count -ne $slots) { 'a request failed'; exit 3 }
+        Format-Result $slots $good $peak
     } finally {
         if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force; $p.WaitForExit() }
     }
