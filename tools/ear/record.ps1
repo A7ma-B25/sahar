@@ -1,4 +1,4 @@
-# Records the 20 sentences of sentences-ar.txt, one WAV each (16 kHz mono 16-bit) from the default Windows microphone.
+﻿# Records the 20 sentences of sentences-ar.txt, one WAV each (16 kHz mono 16-bit) from the default Windows microphone.
 # The sentence is shown on this screen only; nothing about it, the audio or the device name is logged or printed.
 param([int]$From = 1, [int]$Only = 0, [string]$Device = '', [string]$Dir = (Join-Path $env:LOCALAPPDATA 'Sahar\diag\ear'), [switch]$Help)
 $ErrorActionPreference = 'Stop'
@@ -17,12 +17,13 @@ $range = if ($Only) { $Only..$Only } else { $From..$sentences.Count }
 foreach ($n in $range) {
     $wav = Join-Path $Dir ('{0:00}.wav' -f $n)
     Write-Host ""; Write-Host ("[{0}/{1}]  {2}" -f $n, $sentences.Count, $sentences[$n - 1]) -ForegroundColor Cyan
-    [void](Read-Host 'Enter to start')
+    [void](Read-Host 'كبّس Enter لتبلّش')
     $psi = New-Object Diagnostics.ProcessStartInfo 'ffmpeg'
     $psi.Arguments = '-hide_banner -loglevel quiet -y -f dshow -i audio="' + $Device + '" -ar 16000 -ac 1 -c:a pcm_s16le "' + $wav + '"'
     $psi.UseShellExecute = $false; $psi.RedirectStandardInput = $true; $psi.CreateNoWindow = $true
     $p = [Diagnostics.Process]::Start($psi)
-    [void](Read-Host 'speak, then Enter to stop')
+    Start-Sleep -Milliseconds 800   # pre-roll: the mic is already open before he is told to speak (clips began in the first 0.1 s)
+    [void](Read-Host 'احكي، وبعدين Enter لتوقّف')
     $p.StandardInput.WriteLine('q'); $p.StandardInput.Flush()   # a clean stop finalises the WAV header
     if (-not $p.WaitForExit(5000)) { $p.Kill() }
 }

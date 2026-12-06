@@ -13,7 +13,7 @@ namespace Sahar.Mind
     internal static class Native { public static void KillWithMe(nint process) { } }
 }
 
-// ear-check's engine: for each NN.wav prints one line of numbers, never any text (the sentence, the transcript, the key).
+// ear-check's engine: for each NN.wav prints one line of numbers, never any text (the sentence, the transcript, the key). The one exception is EAR_FORMS=1, a local-only diagnostic (off by default, never set by a script) that prints how her name was spelled (the first words heard) to stderr.
 //   EarCheck <wav-folder> <sentences-file>
 // level: median RMS of the voiced 30 ms frames; cut: the VAD cut a piece (at his mic's level); wake: local whisper on
 // the piece's first 2.5 s (prompt «سحر») hears her name; wer_*: word error rate of the whole file against its sentence.
