@@ -105,7 +105,7 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
             try { enc = Encoding.GetEncoding(name.Equals("utf8", StringComparison.OrdinalIgnoreCase) ? "utf-8" : name); }
             catch (ArgumentException) { return null; }
         }
-        return enc.GetString(body).TrimStart('﻿');
+        return enc.GetString(body).TrimStart('\uFEFF');
     }
 
     /// <summary>The charset a page names in its own start (old Arabic pages, no word of it in the header); null: none.</summary>
