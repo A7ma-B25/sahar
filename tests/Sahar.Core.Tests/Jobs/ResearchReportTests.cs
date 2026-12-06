@@ -76,6 +76,13 @@ public class ResearchReportTests
     }
 
     [Fact]
+    public void Link_WwwWithoutScheme_IsHttpsLink()
+    {
+        Assert.Equal("[x.com](https://www.x.com/a)", ReportMarkdown.Link("www.x.com/a"));
+        Assert.Equal("[x.com](https://www.x.com/a)", ReportMarkdown.Link("  WWW.x.com/a "));
+    }
+
+    [Fact]
     public void Link_EscapesParen()
     {
         var l = ReportMarkdown.Link("https://a.example/x)(evil)");

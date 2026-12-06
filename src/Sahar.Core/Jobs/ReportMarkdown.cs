@@ -98,7 +98,9 @@ public static partial class ReportMarkdown
     /// so it cannot close its own parentheses.</summary>
     public static string Link(string url)
     {
-        if (!Uri.TryCreate((url ?? "").Trim(), UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https") || u.Host.Length == 0)
+        var src = (url ?? "").Trim();
+        if (src.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) src = "https://" + src;   // no scheme: GFM would auto-link it back
+        if (!Uri.TryCreate(src, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https") || u.Host.Length == 0)
             return NoLink(Url(Line(url)));
         var host = u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host;
         var target = u.AbsoluteUri.Replace("(", "%28", StringComparison.Ordinal).Replace(")", "%29", StringComparison.Ordinal)
