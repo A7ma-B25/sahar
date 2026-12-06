@@ -15,6 +15,9 @@ namespace Sahar.Core.Jobs;
 /// </summary>
 public sealed class PageFetcher(HttpMessageHandler inner, Func<string, CancellationToken, Task<IPAddress[]>> resolve, TestHosts? test = null)
 {
+    // Bug 9: windows-1256, shift_jis & co. live in the code-pages provider (shared framework, AOT-safe); register it once.
+    static PageFetcher() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
     public const int MaxRedirects = 3;
     public const int MaxBytes = 2 * 1024 * 1024;
     /// <summary>0.28: a page he gave her to study may be longer.</summary>
@@ -69,7 +72,7 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
 
             var body = await ReadCappedAsync(res.Content, max, ct).ConfigureAwait(false);
             if (body is null) return null;
-            if (DecodeBody(body, res.Content.Headers.ContentType?.CharSet, study) is not { } decoded) return null;   // a charset it cannot read: ⚠
+            if (DecodeBody(body, res.Content.Headers.ContentType?.CharSet) is not { } decoded) return null;   // a charset it cannot read: ⚠
             var text = study ? decoded : HtmlText.From(decoded);
             return string.IsNullOrWhiteSpace(text) ? null : text;
         }
@@ -92,14 +95,13 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
     /// <summary>The body in its declared charset (none = UTF-8). Final fix wave I4: a charset this build cannot decode (e.g.
     /// windows-1256 without the code-pages provider) is null = unreachable (⚠), never a silent UTF-8 decode whose garbage would
     /// read as «the quote is not on the page» (✖).</summary>
-    private static string? DecodeBody(byte[] body, string? charset, bool codePages)
+    private static string? DecodeBody(byte[] body, string? charset)
     {
         Encoding enc = Encoding.UTF8;
-        if (codePages && string.IsNullOrWhiteSpace(charset)) charset = MetaCharset(body);
+        if (string.IsNullOrWhiteSpace(charset)) charset = MetaCharset(body);
         if (!string.IsNullOrWhiteSpace(charset))
         {
             var name = charset.Trim('"', '\'', ' ');
-            if (codePages && CodePagesEncodingProvider.Instance.GetEncoding(name) is { } old) return old.GetString(body);
             try { enc = Encoding.GetEncoding(name); }
             catch (ArgumentException) { return null; }
         }

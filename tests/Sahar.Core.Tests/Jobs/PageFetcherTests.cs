@@ -221,15 +221,28 @@ public class PageFetcherTests
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = c };
     }
 
-    /// <summary>A charset this build cannot decode is «unreachable» (⚠), never a silent UTF-8 decode that turns into ✖.</summary>
+    /// <summary>Bug 9: legacy charsets decode on every path (header or the page's own meta); a name nobody knows is still «unreachable» (⚠).</summary>
     [Theory]
-    [InlineData("text/html; charset=windows-1256")]
-    [InlineData("text/html; charset=x-no-such-charset")]
-    [InlineData("text/html; charset=\"shift_jis\"")]
-    public async Task UnsupportedCharset_Unreachable(string contentType)
+    [InlineData("windows-1256", new byte[] { 0xD3, 0xCD, 0xD1 }, "سحر")]
+    [InlineData("iso-8859-6", new byte[] { 0xD3, 0xCD, 0xD1 }, "سحر")]
+    [InlineData("shift_jis", new byte[] { 0x93, 0xFA, 0x96, 0x7B }, "日本")]
+    public async Task LegacyCharset_Decoded(string charset, byte[] bytes, string expected)
     {
-        var f = new PageFetcher(new FakeHandler(_ => Bytes(Encoding.UTF8.GetBytes("<p>the battery lasts for twelve hours</p>"), contentType)), PublicDns);
+        byte[] Wrap(string head) => [.. Encoding.ASCII.GetBytes(head + "<p>"), .. bytes, .. Encoding.ASCII.GetBytes("</p>")];
+        foreach (var (body, type) in new[] { (Wrap(""), $"text/html; charset={charset}"), (Wrap($"<meta charset=\"{charset}\">"), "text/html") })
+        {
+            var f = new PageFetcher(new FakeHandler(_ => Bytes(body, type)), PublicDns);
+            Assert.Equal(expected, await f.TextAsync("https://a.test/x", default));
+            Assert.Contains(expected, await f.HtmlAsync("https://a.test/x", default));
+        }
+    }
+
+    [Fact]
+    public async Task UnknownCharset_StillUnreachable()
+    {
+        var f = new PageFetcher(new FakeHandler(_ => Bytes(Encoding.UTF8.GetBytes("<p>the battery lasts for twelve hours</p>"), "text/html; charset=x-bogus")), PublicDns);
         Assert.Null(await f.TextAsync("https://a.test/x", default));
+        Assert.Null(await f.HtmlAsync("https://a.test/x", default));
     }
 
     [Theory]
