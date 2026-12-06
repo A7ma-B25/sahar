@@ -55,3 +55,9 @@ Not reachable through the door (each answered «بس لصاحبي، ومن عن�
 Hearing (same window): pieces at levels 137–312 checked, all `other`; `no piece in a minute (loudest 729, floor 30)`.
 
 Her replies, read from the «تجربة Claude» screen he typed in: «شو على الشاشة؟» → she said there is no window in front of her (Chrome was open and in view), so the `hidden` refusal reaches him as "no window". Research → «ما زبط افتح شباك البحث. جرّب مرة تانية.» although the log shows the browser window connected in 167 ms; the search then ended `no-window`. **New finding E: the quick search fails right after its window connects.** To retry once before Task 1 closes.
+
+## Bug 3 and 4 tests (Task 6)
+
+- `JobRunnerTests.Stop_ThenFinish_StillStops` (Skip "phase 2أ: bug 3"): FAILS as predicted. `Assert.Equal() Failure: Expected: Stopped, Actual: Failed` (Finish overwrote the pending Stop, a finish run started instead). Confirms the cause.
+- `JobRunnerTests.Stop_DuringFinishRun_StopsTheFinishRun` (NOT skipped): PASSES against current code. The "Stop checked late during the finish run" candidate is not confirmed; the finish run already honors a Stop made as it starts (r2 stopped, state Stopped). Kept as a regression guard.
+- `OnlineStateTests.Groq_UsageKeptAcrossLocalMidnight_SameUtcDay` (Skip "phase 2أ: bug 4"): FAILS as predicted. `Expected: (100, 1000), Actual: (0, null)` (the Groq entry is keyed by local day and dropped at local midnight). Confirms the cause.

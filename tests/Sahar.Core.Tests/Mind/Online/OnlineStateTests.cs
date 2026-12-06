@@ -23,6 +23,17 @@ public sealed class OnlineStateTests
         Assert.True(s.Usable("groq"));
     }
 
+    /// <summary>Bug 4: Groq counts its day by UTC; 23:30 and 01:00 at +03:00 are the same UTC day, so the count stays.</summary>
+    [Fact(Skip = "phase 2أ: bug 4")]
+    public void Groq_UsageKeptAcrossLocalMidnight_SameUtcDay()
+    {
+        _now = new(2026, 12, 6, 23, 30, 0, TimeSpan.FromHours(3));
+        var s = New();
+        s.Seen("groq", new(Remaining: 900, Limit: 1000, RetryAfterS: null));
+        _now = new(2026, 12, 7, 1, 0, 0, TimeSpan.FromHours(3));
+        Assert.Equal((100, (int?)1000), s.Usage("groq"));
+    }
+
     [Fact]
     public void BackLine_OncePerOutage()
     {

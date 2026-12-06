@@ -460,6 +460,33 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Empty(_online.Stopped);
     }
 
+    /// <summary>Bug 3: his stop, then «اكتب يلي عندك» in the same moment: the stop stays (Finish must not overwrite a pending Stop).</summary>
+    [Fact(Timeout = 30_000, Skip = "phase 2أ: bug 3")]
+    public async Task Stop_ThenFinish_StillStops()
+    {
+        var id = _runner.Start("q", 10);
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (run, _) => run == "r1" ? [Started("web_search", "d1"), FakeHermes.HookEv, FakeHermes.Hang] : [Done];   // a finish run, if it starts, ends
+        _online.OnStart = () => { _runner.Stop(id); _runner.Finish(id); };
+        var job = await _runner.RunAsync(id, CancellationToken.None);
+        Assert.Equal(JobState.Stopped, job.State);
+        Assert.Single(_online.Starts);
+        Assert.Equal(["r1"], _online.Stopped);
+    }
+
+    /// <summary>Bug 3: his stop while the finish run is starting stops that run too.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Stop_DuringFinishRun_StopsTheFinishRun()
+    {
+        var id = _runner.Start("q", 10);
+        _online.Script = (run, _) => run == "r1" ? [Started("web_search", "d1"), FakeHermes.Jump(TimeSpan.FromMinutes(11)), FakeHermes.Hang] : [FakeHermes.Hang];
+        _online.Advance = d => _now += d;
+        _online.OnStart = () => { if (_online.Starts.Count == 2) _runner.Stop(id); };
+        var job = await _runner.RunAsync(id, CancellationToken.None);
+        Assert.Contains("r2", _online.Stopped);
+        Assert.Equal(JobState.Stopped, job.State);
+    }
+
     [Fact(Timeout = 30_000)]
     public async Task LocalOnly_AndHisStop_HisStopWins()
     {
