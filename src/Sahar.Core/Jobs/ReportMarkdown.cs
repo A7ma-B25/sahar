@@ -9,7 +9,7 @@ namespace Sahar.Core.Jobs;
 /// 0.27 «احفظ التقرير» (spec §5.5): the verified report as one Markdown file for <c>Documents\Sahar\بحث\</c>. Each source
 /// carries its badge (<see cref="Badge"/>: ✔ verified, ⚠ unreachable, ✖ the quote is not on the page) next to its link and
 /// its quote, word for word. Text that came from the web is data: one-line fields are kept on one line (a title cannot open a
-/// heading or a list of its own), links are written as <c>&lt;url&gt;</c>, digits are Western (quotes and links untouched).
+/// heading or a list of its own), sources are written as <c>[host](url)</c> (<see cref="Link"/>), digits are Western (quotes and links untouched).
 /// The file's name is the date and time only (<see cref="FileName"/>), never a title. Pure.
 /// </summary>
 public static partial class ReportMarkdown
@@ -48,7 +48,7 @@ public static partial class ReportMarkdown
             {
                 var s = opt.Sources[i];
                 var check = i < o.Checks.Count ? o.Checks[i] : SourceCheck.Unreachable;
-                b.Append("- ").Append(Badge(check)).Append(": <").Append(Url(s.Url)).Append(">\n  > ").Append(Quote(s.Quote)).Append('\n');
+                b.Append("- ").Append(Badge(check)).Append(": ").Append(Link(s.Url)).Append("\n  > ").Append(Quote(s.Quote)).Append('\n');
             }
         }
         if (r.RecommendOption is { } rec)
@@ -92,6 +92,19 @@ public static partial class ReportMarkdown
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^(\d+)\.")] private static partial System.Text.RegularExpressions.Regex LeadingNumber();
+
+    /// <summary>Bug 12: a source is written <c>[host](url)</c> (host without <c>www.</c>). Only an absolute http/https URL becomes a link;
+    /// anything else stays escaped plain text. In the link the URL is re-escaped (<c>AbsoluteUri</c>, then <c>( ) [ ] &lt; &gt;</c> as %XX),
+    /// so it cannot close its own parentheses.</summary>
+    public static string Link(string url)
+    {
+        if (!Uri.TryCreate((url ?? "").Trim(), UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https") || u.Host.Length == 0)
+            return NoLink(Url(Line(url)));
+        var host = u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host;
+        var target = u.AbsoluteUri.Replace("(", "%28", StringComparison.Ordinal).Replace(")", "%29", StringComparison.Ordinal)
+            .Replace("[", "%5B", StringComparison.Ordinal).Replace("]", "%5D", StringComparison.Ordinal);
+        return "[" + host.Replace("[", "%5B", StringComparison.Ordinal).Replace("]", "%5D", StringComparison.Ordinal) + "](" + Url(target) + ")";
+    }
 
     /// <summary>A link cannot close its own angle brackets.</summary>
     private static string Url(string s) => s.Replace("<", "%3C", StringComparison.Ordinal).Replace(">", "%3E", StringComparison.Ordinal).Replace(" ", "%20", StringComparison.Ordinal);

@@ -168,7 +168,7 @@ public sealed class ResearchFixR1Tests
         Assert.DoesNotContain("<script>", md);
         Assert.DoesNotContain("<b>", md);
         Assert.Contains("\\# heading", md);
-        Assert.Contains("<https://a.example/x>", md);   // our own autolink stays
+        Assert.Contains("[a.example](https://a.example/x)", md);   // our own labelled link stays
     }
 
     /// <summary>Final fix wave M5: a web text cannot make a link in the saved file — «[text](url)» and a bare «](» are escaped
@@ -180,11 +180,12 @@ public sealed class ResearchFixR1Tests
             ["[pro](https://evil.example/p)"], [], [new("https://a.example/x", "a quote with [a link](https://evil.example/q) inside it")]), [SourceCheck.Verified], true)],
             "A", "[why](https://evil.example/w)", ["gap ](https://evil.example/g)"]);
         var md = ReportMarkdown.From(bad, "[his](https://evil.example/h) question");
-        Assert.DoesNotMatch(@"(?<!\\)\]\(", md);                 // no «](» left unescaped anywhere
-        Assert.DoesNotMatch(@"(?<!\\)\[[^\]\n]*\]\(", md);
+        var web = md.Replace("[a.example](https://a.example/x)", "");   // our own labelled link is the only real one
+        Assert.DoesNotMatch(@"(?<!\\)\]\(", web);                 // no «](» left unescaped anywhere else
+        Assert.DoesNotMatch(@"(?<!\\)\[[^\]\n]*\]\(", web);
         Assert.Contains("\\[click]\\(https://evil.example/x)", md);
         Assert.Contains("a quote with \\[a link]\\(https://evil.example/q) inside it", md);
-        Assert.Contains("<https://a.example/x>", md);              // our own autolink stays
+        Assert.Contains("[a.example](https://a.example/x)", md);   // our own labelled link stays
     }
 
     // ---- 9: «افتح المصدر» only to a public host ----

@@ -65,6 +65,41 @@ public class ResearchReportTests
         Assert.Null(ResearchReport.Parse(""));
     }
 
+    private static string Saved(string url, string quote = Q) =>
+        ReportMarkdown.From(new VerifiedReport([new(new ReportOption("A", "t", "s", [], [], [new(url, quote)]), [SourceCheck.Verified], true)], "A", "w", []), "q");
+
+    [Fact]
+    public void Source_HasHostLabel()
+    {
+        Assert.Equal("[example.org](https://www.example.org/a?b=1)", ReportMarkdown.Link("https://www.example.org/a?b=1"));
+        Assert.Contains("- ✔ تأكدت: [example.org](https://www.example.org/a?b=1)\n", Saved("https://www.example.org/a?b=1"));
+    }
+
+    [Fact]
+    public void Link_EscapesParen()
+    {
+        var l = ReportMarkdown.Link("https://a.example/x)(evil)");
+        Assert.Equal("[a.example](https://a.example/x%29%28evil%29)", l);
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("file:///c:/x")]
+    [InlineData("not a url")]
+    public void Link_NotHttp_NoLink(string url)
+    {
+        var l = ReportMarkdown.Link(url);
+        Assert.DoesNotContain("](", l);
+        Assert.DoesNotContain("[", l.Replace("\\[", ""));
+    }
+
+    [Fact]
+    public void Quote_StillNoLink()
+    {
+        var md = Saved("https://a.example/x", "quote with [x](http://y) inside it ok");
+        Assert.Contains("\\[x]\\(http://y)", md);
+    }
+
     [Fact]
     public void Instructions_NameTheRules()
     {

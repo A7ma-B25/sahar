@@ -147,8 +147,8 @@ public sealed class ResearchChatTests
         Assert.Contains("✔ تأكدت", md);
         Assert.Contains("⚠ ما قدرت اتأكد", md);
         Assert.Contains("✖", md);
-        Assert.Contains("<https://a.example/yeti>", md);
-        Assert.Contains("<https://c.example/k669>", md);
+        Assert.Contains("[a.example](https://a.example/yeti)", md);
+        Assert.Contains("[c.example](https://c.example/k669)", md);
         Assert.Contains("the Yeti Nano sounds clear and costs 99 dollars", md);   // quotes verbatim
         Assert.Contains("أوضح صوت بالسعر", md);
         Assert.Contains("ما لقيت تجارب عربية", md);
