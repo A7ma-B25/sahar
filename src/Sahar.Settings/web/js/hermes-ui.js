@@ -13,6 +13,10 @@ import './strings/jobs.js';
 let gen = 0;
 let sidebarAsked = false;   // S1: the sidebar is asked again once per page life after the first key shows (never a loop)
 
+// «انحفظ» is kept here, not per draw: S1's reload redraws the section and would lose it. ponytail: hermesLeave runs on every
+// redraw too (app.js calls leave() on each render), so it cannot clear this; the note drops when the status shows the key gone.
+const keyStored = new Set();
+
 export function hermesLeave() {
   gen++;
   stopPoll('hermes');
@@ -86,6 +90,7 @@ export async function hermesSection({ S, tx, ask, reload }) {
       box.value = '';   // never kept in the page once sent
       if (!key) return;
       result.textContent = '';
+      keyStored.delete(profile);   // a new key is on its way: «انحفظ» is said again once the status shows it
       const r = await ask('hermes.key.set', { profile, key });
       result.textContent = r.ok ? tx('hmKeySent') : r.error === 'engine-off' ? tx('hmEngineOff') : tx('hmKeyBad');
       sent[profile] = r.ok;   // «انحفظ» only once the status shows the key (her Mind seals it a moment later, then checks it)
@@ -118,7 +123,9 @@ export async function hermesSection({ S, tx, ask, reload }) {
       const known = st.ok && st.keys;   // from the box's names: yes or no; unknown says nothing
       keyState[p].textContent = !known ? '' : hasKey(p) ? tx('hmKeySaved') : tx('hmKeyNone');
       keyState[p].classList.toggle('accent', hasKey(p));
-      if (hasKey(p) && sent[p]) { sent[p] = false; keyResult[p].textContent = tx('hmKeyStored'); }
+      if (hasKey(p) && sent[p]) { sent[p] = false; keyStored.add(p); }
+      if (known && !hasKey(p)) keyStored.delete(p);   // the key is gone: the note goes with it
+      if (keyStored.has(p)) keyResult[p].textContent = tx('hmKeyStored');
     }
     // S1: the first key is there and the sidebar does not have «شغلي» yet: ask the app once to read its pages again
     const listed = Array.isArray(S.caps?.pages) && S.caps.pages.includes('jobs');

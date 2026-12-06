@@ -241,6 +241,21 @@ test('hermes: her Mind wakes or finishes a check while the section is open — t
   assert.match(text(byId(roots, 'hm-check-online')), /✔/);
 }));
 
+test('stored note survives the reload', () => live(async ({ roots, state, tick }) => {
+  state.status = { ...STATUS, mind: true, keys: { online: false, local: false } };
+  byId(roots, 'hm-key-online').value = 'KEY1';
+  await byId(roots, 'hm-save-online').click();
+  state.status = { ...STATUS, keys: { online: true, local: false } };
+  await tick(hermes.STATUS_MS);
+  assert.equal(text(byId(roots, 'hm-result-online')), tx('hmKeyStored'));
+  // the app's reload redraws the section from scratch: the note must still be there
+  const ask = async (type) => (type === 'hermes.status' ? state.status : { ok: true });
+  const S = { value: { hermesEnabled: true, hermesDailyBudget: 25 }, caps: { pages: ['online', 'jobs'] } };
+  const again = await hermes.hermesSection({ S, tx, ask, reload: () => {} });
+  assert.equal(text(byId(again, 'hm-result-online')), tx('hmKeyStored'));
+  assert.equal(text(byId(again, 'hm-result-local')), '');
+}));
+
 test('S1: the first key shows while «شغلي» is not in the sidebar — the app is asked once to read its pages again', async () => {
   const first = await draw({ caps: { pages: ['online'] } });
   assert.equal(first.reloads.length, 1);
