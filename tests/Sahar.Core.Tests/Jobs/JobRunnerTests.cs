@@ -973,6 +973,19 @@ public sealed class JobRunnerTests : IDisposable
     }
 
     [Fact(Timeout = 20_000)]
+    public async Task WaitingApproval_Unreadable_StreamStaysOpen_FailsAfterGrace()
+    {
+        _online.Script = (_, _) => [FakeHermes.Hang];   // Hermes keeps the stream open and silent while it waits
+        _online.StatusOf = _ => new HermesRun("waiting_for_approval", null, null, [], null, Unreadable: 1);
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Equal("approval", job.Error);
+        Assert.Contains("r1", _online.Stopped);
+    }
+
+    [Fact(Timeout = 20_000)]
     public async Task WaitingApproval_ReadableOnPoll2_NormalApproval()
     {
         var control = new HermesControl("p-7", 3);

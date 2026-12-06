@@ -208,7 +208,10 @@ public sealed partial class HermesClient(HttpClient http, Uri baseUri, string pr
                 if (c.ValueKind == JsonValueKind.Object && Str(c, "prompt_id") is { } pid
                     && Int(c, "execution_generation") is { } gi)   // no (integer) generation = cannot be denied exactly: skipped
                     pending.Add(new HermesControl(pid, gi));
-                else unreadable++;
+                else
+                {
+                    unreadable++;
+                }
         string? error = null;
         if (o.TryGetProperty("error", out var er))
             error = er.ValueKind == JsonValueKind.String ? er.GetString()

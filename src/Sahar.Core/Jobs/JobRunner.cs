@@ -751,6 +751,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                 try { await dog; } catch (OperationCanceledException) { }
             }
             result ??= Volatile.Read(ref fired);
+            if (result is { Kind: Kind.None }) result = null;   // the watchdog only woke the stream: the status poll below decides
             if (result is not null) return (result, job);
             ct.ThrowIfCancellationRequested();
 
@@ -774,6 +775,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             if (st.Pending.Count > 0) return (new(Kind.Approval, Pending: st.Pending), job);
             // bug 10: a control we cannot read can never be denied or answered; after a short grace it takes the Approval path
             // (nothing to deny, stop the run, fail «approval») instead of waiting to the deadline
+            // a waiting run with no controls at all (Unreadable == 0) is left to the deadline on purpose: ticks are ~1 s and Hermes may still be posting its control
             unreadable = st.Status == "waiting_for_approval" && st.Unreadable > 0 ? unreadable + 1 : 0;
             if (unreadable >= UnreadableApprovalPolls) return (new(Kind.Approval, Pending: []), job);
             switch (st.Status)
@@ -816,7 +818,9 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             using var t = CancellationTokenSource.CreateLinkedTokenSource(ct);
             t.CancelAfter(StatusTimeout);
             var st = await h.StatusAsync(run, t.Token);
-            return st.Pending.Count > 0 ? new(Kind.Approval, Pending: st.Pending) : null;
+            if (st.Pending.Count > 0) return new(Kind.Approval, Pending: st.Pending);
+            // an unreadable control on a silent stream: wake the stream so the outer loop's status poll counts it (Kind.None is never an outcome)
+            return st.Status == "waiting_for_approval" && st.Unreadable > 0 ? new(Kind.None) : null;
         }
         catch (HermesQuota) { return new(Kind.Quota); }
         catch (Exception) { return null; }   // the stream will tell
