@@ -68,7 +68,7 @@ public sealed class LifeRunner(
                 log(FormattableString.Invariant($"life: journal bad-output {s1}s"));
                 return Done(req, op, false, BadOutput, null, chargeDay, budget);
             }
-            if (LifeParse.Repeats(page.Entry, Past(data.Day)) && budget.Allows(chargeDay, journal.UsedOn(chargeDay)))
+            if (LifeParse.Repeats(page.Entry, Past(data.Day, digest.Last7)) && budget.Allows(chargeDay, journal.UsedOn(chargeDay)))
             {
                 // She repeated her last days: one more try, once. Whatever it gives (even a repeat) is kept; a failed retry keeps the first.
                 log("life: journal repeats, retry");
@@ -152,9 +152,9 @@ public sealed class LifeRunner(
     private IReadOnlyList<string> Last7(DateOnly day) =>
         [.. Enumerable.Range(1, 7).Select(i => journal.Summary(day.AddDays(-i))).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!)];
 
-    /// <summary>What a new page is checked against: the last 7 days' summaries and full pages. Memory only, never logged.</summary>
-    private IReadOnlyList<string> Past(DateOnly day) =>
-        [.. Last7(day), .. Enumerable.Range(1, 7).Select(i => journal.Day(day.AddDays(-i))?.Entry).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!)];
+    /// <summary>What a new page is checked against: the last 7 days' summaries (read once, for the digest) and full pages. Memory only, never logged.</summary>
+    private IReadOnlyList<string> Past(DateOnly day, IReadOnlyList<string>? last7) =>
+        [.. last7 ?? [], .. Enumerable.Range(1, 7).Select(i => journal.Day(day.AddDays(-i))?.Entry).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!)];
 
     private MindMsg Done(MindMsg req, string op, bool ok, string? error, string? ideas, DateOnly chargeDay, LifeBudget budget) => new()
     {
