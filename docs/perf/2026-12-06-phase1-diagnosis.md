@@ -61,3 +61,15 @@ Her replies, read from the «تجربة Claude» screen he typed in: «شو عل
 - `JobRunnerTests.Stop_ThenFinish_StillStops` (Skip "phase 2أ: bug 3"): FAILS as predicted. `Assert.Equal() Failure: Expected: Stopped, Actual: Failed` (Finish overwrote the pending Stop, a finish run started instead). Confirms the cause.
 - `JobRunnerTests.Stop_DuringFinishRun_StopsTheFinishRun` (NOT skipped): PASSES against current code. The "Stop checked late during the finish run" candidate is not confirmed; the finish run already honors a Stop made as it starts (r2 stopped, state Stopped). Kept as a regression guard.
 - `OnlineStateTests.Groq_UsageKeptAcrossLocalMidnight_SameUtcDay` (Skip "phase 2أ: bug 4"): FAILS as predicted. `Expected: (100, 1000), Actual: (0, null)` (the Groq entry is keyed by local day and dropped at local midnight). Confirms the cause.
+
+## Bug 5: the 20-sentence check (Task 10 Step 2, 23:29–23:40)
+
+His 20 recordings (16 kHz mono, kept on the laptop only), run through `tools/ear/ear-check.ps1` (replica path, hook=0), Groq on his yes:
+
+`total n=20 median_level=1498 cut=20 wake=7 wer_local=0.87 wer_groq=0.61`
+
+- **Capture: passes.** Every clip was cut into a piece; his median speech level is 1498, far above the 180 bound. The «quiet mic» candidate does not hold at his normal distance.
+- **Wake: fails.** The name was heard in 7 of 20 wake windows (local `whisper-small-q5_1`, first 2.5 s).
+- **Text: fails.** Word-error rate 0.87 local, 0.61 Groq. Two local rows are above 1.0 (extra words: the small model invents).
+- **Recording faults (the tool, not her ear):** clip 1 holds 0.5 s of speech in 34 s; clips 14, 15 and 19 start speaking within the first 0.1 s, so the recorder's start delay may have clipped «سحر». To be re-recorded after the recorder starts before the prompt.
+- Open: how much of the word-error rate is dialect spelling (e.g. «دقايق» against «دقائق») rather than mishearing. Next: character-error rate, and the forms the wake window heard for the name.
