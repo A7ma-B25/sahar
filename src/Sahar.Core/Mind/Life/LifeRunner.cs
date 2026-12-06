@@ -68,6 +68,17 @@ public sealed class LifeRunner(
                 log(FormattableString.Invariant($"life: journal bad-output {s1}s"));
                 return Done(req, op, false, BadOutput, null, chargeDay, budget);
             }
+            if (LifeParse.Repeats(page.Entry, digest.Last7 ?? []) && budget.Allows(chargeDay, journal.UsedOn(chargeDay)))
+            {
+                // She repeated her last days: one more try, once. Whatever it gives (even a repeat) is kept; a failed retry keeps the first.
+                log("life: journal repeats, retry");
+                try
+                {
+                    var again = await Ask(LifePrompt.Journal(digest, ctx.Who, ctx.English), LifePrompt.JournalSchema, LifePrompt.JournalSampling, ct);
+                    if (LifeParse.Journal(again, ctx.English) is { } second) page = second;
+                }
+                finally { Charge(); }
+            }
             LifeReview? review = null;
             if (budget.Allows(chargeDay, journal.UsedOn(chargeDay)))
             {
@@ -132,8 +143,12 @@ public sealed class LifeRunner(
         var kinds = day.Where(a => !OwnDecisions.Is(a)).GroupBy(a => a.Tool, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         // «تعلّمي من حكينا» off: his chats are not even read.
         IReadOnlyList<string> gists = ctx.LearnChats ? LifeDigest.ForPrompt(true, chatGists(d.Day)) : [];
-        return new LifeDigest(d.Day, d.CatchUp, d.Heart, kinds, gists, PerfDigest.From(day, slowTurns()), journal.Summary(d.Day.AddDays(-1)));
+        return new LifeDigest(d.Day, d.CatchUp, d.Heart, kinds, gists, PerfDigest.From(day, slowTurns()), journal.Summary(d.Day.AddDays(-1)), Last7(d.Day));
     }
+
+    /// <summary>The summaries of the 7 days before <paramref name="day"/>, newest first (those she has). Never logged.</summary>
+    private IReadOnlyList<string> Last7(DateOnly day) =>
+        [.. Enumerable.Range(1, 7).Select(i => journal.Summary(day.AddDays(-i))).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!)];
 
     private MindMsg Done(MindMsg req, string op, bool ok, string? error, string? ideas, DateOnly chargeDay, LifeBudget budget) => new()
     {

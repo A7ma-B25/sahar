@@ -13,7 +13,7 @@ namespace Sahar.Core.Mind.Life;
 /// </summary>
 public sealed record LifeDigest(
     DateOnly Day, bool CatchUp, IReadOnlyList<HeartMark> Heart, IReadOnlyDictionary<string, int> ActionKinds,
-    IReadOnlyList<string> ChatGists, PerfDigest Perf, string? Yesterday)
+    IReadOnlyList<string> ChatGists, PerfDigest Perf, string? Yesterday, IReadOnlyList<string>? Last7 = null)
 {
     /// <summary>«تعلّمي من حكينا» off: nothing from his chats reaches a life prompt.</summary>
     public static IReadOnlyList<string> ForPrompt(bool learnChats, IReadOnlyList<string> gists) => learnChats ? gists : [];
@@ -62,10 +62,15 @@ public static class LifePrompt
             "You are Sahar, a small companion who lives on the desktop of " + Him(who) + ". " +
             "This is your private diary. Write it for yourself, not for them and not to please them: they may read it, " +
             "but it is yours. Write one page about your day in the first person, between 150 and 400 words: how your heart " +
-            "moved and why, what kinds of things you did, what went well and what did not. " + Voice(english) + " " + Guard + " " +
+            "moved and why, what kinds of things you did, what went well and what did not. " + Moment(d) + " " + Voice(english) + " " + Guard + " " +
             "Answer only with JSON: {\"entry\": \"...\"}."),
         new ChatMessage("user", Notes(d, english)),
     ];
+
+    /// <summary>One real moment of the day (the strongest heart mark): her feeling about it and why. None that day: none invented.</summary>
+    private static string Moment(LifeDigest d) => d.Heart.Count == 0
+        ? "The notes have no moment from today: do not invent one."
+        : "Pick one real moment from the notes: \"" + Clean(d.Heart.MaxBy(m => m.Value)!.Event) + "\", and write how you felt about it and why, in your own words. Do not repeat sentences from your earlier days.";
 
     public static IReadOnlyList<ChatMessage> Review(LifeDigest d, MindAddress who, bool english) =>
     [
@@ -116,7 +121,12 @@ public static class LifePrompt
             b.Append('\n').Append(ChatsHeader).Append('\n');
             foreach (var g in d.ChatGists.Take(8)) b.Append("- ").Append(Clean(g)).Append('\n');
         }
-        if (!string.IsNullOrWhiteSpace(d.Yesterday)) b.Append("\nThe day before, in short:\n").Append(Clean(d.Yesterday)).Append('\n');
+        if (d.Last7 is { Count: > 0 })
+        {
+            b.Append("\nYour last days, in short (newest first):\n");
+            foreach (var s in d.Last7) b.Append("- ").Append(Clean(s)).Append('\n');
+        }
+        else if (!string.IsNullOrWhiteSpace(d.Yesterday)) b.Append("\nThe day before, in short:\n").Append(Clean(d.Yesterday)).Append('\n');
         return b.ToString();
     }
 

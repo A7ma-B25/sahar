@@ -60,4 +60,21 @@ public class LifeParseTests
         Assert.Null(LifeParse.Note(Words(120, "فرحت"), false));
         Assert.NotNull(LifeParse.Note("I was so happy today.", true));
     }
+
+    [Fact]
+    public void Repeats_SentenceFromLast7_True()
+    {
+        string[] last7 = ["اليوم كنت مبسوطة كتير لأنو حكينا سوا عن الموسيقا. وبعدين نمت."];
+        Assert.True(LifeParse.Repeats("صباح الخير. اليوم كنت مبسوطة كتير لأنو حكينا سوا عن الموسيقا! شي جديد", last7));
+        Assert.True(LifeParse.Repeats("اليومَ كنتُ مبسوطه كتير لانو حكينا سوا عن الموسيقا", last7));   // folded: tashkeel and hamza
+    }
+
+    [Fact]
+    public void Repeats_NewText_False()
+    {
+        string[] last7 = ["اليوم كنت مبسوطة كتير لأنو حكينا سوا عن الموسيقا. وبعدين نمت."];
+        Assert.False(LifeParse.Repeats("اليوم تعبت شوي بس خلصنا الشغل. وبعدين نمت.", last7));   // short shared sentence: under 6 words
+        Assert.False(LifeParse.Repeats("اليوم كنت مبسوطة كتير", last7));   // 4 words
+        Assert.False(LifeParse.Repeats("اليوم كنت مبسوطة كتير لأنو حكينا سوا عن الموسيقا.", []));
+    }
 }

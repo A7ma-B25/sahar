@@ -70,4 +70,25 @@ public class LifePromptTests
         Assert.Contains("فخر", text);
         Assert.Contains("task.done", text);
     }
+
+    [Fact]
+    public void Prompt_HasLast7Summaries()
+    {
+        var d = Digest() with { Last7 = ["ملخص يوم واحد", "ملخص يوم تاني"] };
+        var text = All(LifePrompt.Journal(d, Who, false));
+        Assert.Contains("ملخص يوم واحد", text);
+        Assert.Contains("ملخص يوم تاني", text);
+    }
+
+    [Fact]
+    public void Prompt_AsksFeelingAndWhy()
+    {
+        var text = All(LifePrompt.Journal(Digest(), Who, false));
+        Assert.Contains("talked", text);   // the strongest mark of the day, named as the moment to write about
+        Assert.Contains("how you felt about it and why", text);
+        var none = Digest() with { Heart = [] };
+        var plain = All(LifePrompt.Journal(none, Who, false));
+        Assert.DoesNotContain("how you felt about it and why", plain);   // no event that day: nothing is invented
+        Assert.Contains("do not invent", plain);
+    }
 }

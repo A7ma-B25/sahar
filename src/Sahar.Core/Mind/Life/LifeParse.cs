@@ -54,6 +54,29 @@ public static class LifeParse
         return s;
     }
 
+    public const int RepeatWords = 6;
+
+    /// <summary>True when a sentence of at least 6 words from <paramref name="entry"/> already appears in one of her last
+    /// days' texts. Sentences split on . ! ? ؟ … and newlines; compared folded, punctuation dropped.</summary>
+    public static bool Repeats(string entry, IReadOnlyList<string> last7)
+    {
+        if (last7.Count == 0) return false;
+        var old = last7.Select(t => " " + Plain(t) + " ").ToList();
+        foreach (var sentence in entry.Split(['.', '!', '?', '؟', '…', '\n', '\r']))
+        {
+            var p = Plain(sentence);
+            if (Words(p) >= RepeatWords && old.Any(o => o.Contains(" " + p + " ", StringComparison.Ordinal))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Folded, with everything but letters and digits turned to single spaces.</summary>
+    private static string Plain(string text)
+    {
+        var f = Sahar.Core.Text.ArabicFold.Fold(text);
+        return Sahar.Core.Text.ArabicFold.Fold(new string([.. f.Select(c => char.IsLetterOrDigit(c) ? c : ' ')]));
+    }
+
     public static int Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
     /// <summary>True when the text's letters fit her language: Arabic = at most half Latin; English = more than half.</summary>

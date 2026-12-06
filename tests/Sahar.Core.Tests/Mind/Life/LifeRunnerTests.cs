@@ -262,4 +262,34 @@ public sealed class LifeJobTests : IDisposable
         foreach (var word in new[] { "نهاري", "هادي", "الغنية", "مي", "فخورة", "الشغل", "Sami", "امتحان", "فيروز", "talked", "task.done" })
             Assert.DoesNotContain(word, all);
     }
+
+    private static readonly string Repeated = "اليوم كنت مبسوطة كتير لأنو حكينا سوا عن الموسيقا";
+    private static string Page(string sentence) => sentence + ". " + Entry;
+
+    private void Yesterday() =>
+        Journal().Write(Day.AddDays(-1), new JournalOut(Entry, Repeated + ".", []), T.AddDays(-1), false);
+
+    [Fact]
+    public async Task Runner_Repeat_RetriesOnce_ThenStores()
+    {
+        Yesterday();
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Page(Repeated)), JournalJson(Page("اليوم تعبت شوي بس خلصنا الشغل بنجاح")), ReviewJson);
+        var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
+        Assert.True(r.Ok);
+        Assert.Equal(3, llm.Calls);   // page, retry, review
+        Assert.StartsWith("اليوم تعبت", Journal().Day(Day)!.Entry);
+        Assert.Contains(Repeated, string.Join('\n', llm.Asked[0].Messages.Select(m => m.Content)));   // she sees her last week
+    }
+
+    [Fact]
+    public async Task Runner_Repeat_RetryAlsoRepeats_StoresTheSecond_NeverLoops()
+    {
+        Yesterday();
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Page(Repeated)), JournalJson(Page(Repeated) + " تاني"), ReviewJson);
+        var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
+        Assert.True(r.Ok);
+        Assert.Equal(3, llm.Calls);
+        Assert.EndsWith("تاني", Journal().Day(Day)!.Entry);
+        Assert.DoesNotContain(Repeated, string.Join('\n', _log));   // counts only, never text
+    }
 }
