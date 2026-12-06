@@ -30,6 +30,11 @@ public class FindAskTests
     public void ThisPage(string line) => Assert.Equal(FindKind.ThisPage, FindAsk.Parse(line, false)?.Kind);
 
     [Theory]
+    [InlineData("دوريلي شو الموقع الأحسن للسفر")]
+    [InlineData("دوري عصفحة عن الطقس")]
+    public void SearchAskMentioningPage_IsNotThisPage(string line) => Assert.NotEqual(FindKind.ThisPage, FindAsk.Parse(line, false)?.Kind);
+
+    [Theory]
     [InlineData("شو هالصفحة؟", true)]
     [InlineData("شو بهالصفحة", true)]
     [InlineData("شو مكتوب هون بالصفحة", true)]

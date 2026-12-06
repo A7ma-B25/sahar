@@ -37,7 +37,7 @@ public static class FindAsk
         var raw = (line ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim(Marks)).Where(w => w.Length > 0).ToArray();
         var f = raw.Select(ArabicFold.Fold).ToArray();
         int at = Skip(f, 0);
-        if (At(f, at, PageAsks) > 0 || IsPageAsk(line!)) return new FindRequest(FindKind.ThisPage, line!.Trim());
+        if (At(f, at, PageAsks) > 0 || At(f, at, Verbs) == 0 && IsPageAsk(line!)) return new FindRequest(FindKind.ThisPage, line!.Trim());
         if (At(f, at, DeeperAsks) is var deep and > 0)
             return afterFind ? new FindRequest(FindKind.Deeper, string.Join(' ', raw[(at + deep)..Back(f, at + deep)])) : null;
 
