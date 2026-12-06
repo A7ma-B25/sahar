@@ -56,7 +56,7 @@ public sealed class AbilitiesTests : IDisposable
         Assert.DoesNotContain("ألعاب", b);
         Assert.DoesNotContain("رسم صورة", b);         // no media tool
         Assert.DoesNotContain("أدوات مربوطة", b);     // no MCP server
-        Assert.Contains("ما بقدر هلق: أحذف شي (بقلّو وينه وهو بيحذفه)، أبعت رسائل، أشوف الشاشة (إلا ما تشغّل «عيوني» بالإعدادات).", b);   // 0.24: without her eyes
+        Assert.Contains("ما بقدر هلق: أحذف شي (بقلّو وينه وهو بيحذفه)، أبعت رسائل، أشوف الشاشة هلق (بشوفها لما تشغّل «عيوني» ويكون عقلي المحلي هو يلي بشوف).", b);   // 0.24: without her eyes
         Assert.Contains("عقلي هلق: محلي", b);
         Assert.StartsWith(Abilities.Open, b);
         Assert.EndsWith(Abilities.Close, b);
@@ -186,5 +186,21 @@ public sealed class AbilitiesTests : IDisposable
         Assert.Equal(old, file.Load());
         Assert.True(file.Edited);
         Assert.Equal(old + "\n", File.ReadAllText(file.Path));
+    }
+
+    /// <summary>Bug 6: the three common phrasings; and when her eyes are not ready she says she can see once her local brain is the one that sees.</summary>
+    [Fact]
+    public void Abilities_EyesNotReady_SaysWhy()
+    {
+        ToolSpec[] tools = [new("timer.start", "x", [], ActionClass.A)];
+        var ready = Abilities.Block(new Abilities(tools, null) { EyesReady = true }, her: false);
+        Assert.Contains("شو على الشاشة", ready);
+        Assert.Contains("شو شايفة", ready);
+        Assert.Contains("شوفي الشاشة", ready);
+        var no = Abilities.Block(new Abilities(tools, "OpenRouter") { EyesReady = false }, her: true);
+        Assert.Contains("بشوف", no);
+        Assert.Contains("عقلي المحلي", no);
+        Assert.DoesNotContain("ما بقدر أشوف", no);
+        Assert.True(no.Length <= Abilities.MaxChars);
     }
 }

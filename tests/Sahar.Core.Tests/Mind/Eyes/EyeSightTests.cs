@@ -166,7 +166,7 @@ public sealed class EyeSightTests
         var none = Abilities.Block(new Abilities(tools, null), her: false);
         Assert.Contains("أشوف الشاشة", none);
         var ready = Abilities.Block(new Abilities(tools, null) { EyesReady = true }, her: false);
-        Assert.Contains("شو عالشاشة", ready);
+        Assert.Contains("شو على الشاشة", ready);
         Assert.DoesNotContain("أشوف الشاشة", ready);
         var on = Abilities.Block(new Abilities(tools, null) { EyesReady = true, EyesOn = true }, her: false);
         Assert.Contains("بعقلي المحلي", on);

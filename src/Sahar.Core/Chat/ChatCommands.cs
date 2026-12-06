@@ -55,6 +55,20 @@ public static class ChatCommands
         "شوفي الشاشة", "شوفي الشاشه", "شوفي شاشتي", "طلعي عالشاشة", "اطلعي عالشاشة", "طلعي على الشاشة", "شو شايفة عالشاشة",
         "what's on my screen", "what’s on my screen", "whats on my screen", "what is on my screen", "look at my screen",
     ];
+    private static readonly HashSet<string> ScreenVerbs = ["شوفي", "طلعي", "اطلعي", "look"];
+    private static readonly HashSet<string> ScreenIn = ["على", "في", "ع", "فى"];
+
+    /// <summary>Bug 6: «شو شايفة؟», «شو على الشاشة», «شوفي الشاشة وقليلي …» — a short line (≤ 8 whole words; ة/ه folded here only) with a screen
+    /// word and an ask, or «شو شايفة». The fixed list stays as extra positives. «شو هالصفحة» has no screen word: the page read keeps it.</summary>
+    public static bool IsScreenAsk(string line)
+    {
+        var w = Normalize(line).Split([' ', '?', '؟', '!', '.', '،', ','], StringSplitOptions.RemoveEmptyEntries).Select(t => t.Replace('ة', 'ه')).ToArray();
+        if (w.Length is 0 or > 8) return false;
+        static bool Screen(string t) => t.StartsWith('ع') || t.StartsWith('ب') || t.StartsWith('و') ? Screen(t[1..]) : t is "شاشه" or "الشاشه";
+        bool Ask(int i) => i + 1 < w.Length && w[i] is "شو" && (w[i + 1] is "شايفه" || ScreenIn.Contains(w[i + 1]) || Screen(w[i + 1]));
+        return Enumerable.Range(0, w.Length).Any(Ask) || (w.Any(Screen) && w.Any(ScreenVerbs.Contains));
+    }
+
     private static readonly HashSet<string> OnlineWords = ["اونلاين", "بالنت", "بالانترنت", "online"];
 
     public static ChatCommand Parse(string text)
@@ -65,7 +79,7 @@ public static class ChatCommands
         var words = norm.Split(' ');
         // 0.24 «شو عالشاشة؟»: a short line that asks for it (a leading «سحر» is fine), «أونلاين» in it sends it online.
         var plain = " " + string.Join(' ', norm.Split([' ', '?', '؟', '!', '.', '،', ','], StringSplitOptions.RemoveEmptyEntries)) + " ";
-        if (words.Length <= 7 && ScreenAsks.Any(p => plain.Contains(" " + p + " ", StringComparison.Ordinal)))
+        if ((words.Length <= 7 && ScreenAsks.Any(p => plain.Contains(" " + p + " ", StringComparison.Ordinal))) || IsScreenAsk(text ?? ""))
             return new(ChatKind.ScreenLook, Online: OnlineWords.Any(w => plain.Contains(" " + w + " ", StringComparison.Ordinal)));
         int skip = words.Length > 1 && words[0] == "يلا" ? 1 : 0;
         // 0.14.1: «حطيلي مؤقت 5 دقايق», «سجلي ملاحظة: …» — a polite verb before a command word is skipped too.

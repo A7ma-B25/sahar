@@ -25,13 +25,13 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
     /// <summary>0.23's limits (Mark I-a: she opens apps and files now; deleting stays a can't forever — she says where it is
     /// and he deletes it himself; no messages; no screen until I-b).</summary>
     private static string Cannot(bool her, bool eyes) => "ما بقدر هلق: أحذف شي (" + (her ? "بقلّها وينه وهي بتحذفه" : "بقلّو وينه وهو بيحذفه") + ")، أبعت رسائل"
-        + (eyes ? "." : "، أشوف الشاشة (إلا ما " + (her ? "تشغّلي" : "تشغّل") + " «عيوني» بالإعدادات).");
+        + (eyes ? "." : "، أشوف الشاشة هلق (بشوفها لما " + (her ? "تشغّلي" : "تشغّل") + " «عيوني» ويكون عقلي المحلي هو يلي بشوف).");
 
     /// <summary>0.24 her eyes, in his words (only what is true now).</summary>
     private static string? Eyes(Abilities a, bool her) => !a.EyesReady ? null
-        : a.Online is { Length: > 0 } ? "- عندي عيون بعقلي المحلي: «شو عالشاشة؟» بشوفها هونيك، مو بالأونلاين"   // 0.26.1 (#10): the online brain never denies them
-        : a.EyesOn ? "- عيوني: بطلّع عالشباك يلي " + (her ? "قدّامها" : "قدّامو") + " كل شوي بعقلي المحلي (الصورة ما بتنحفظ ولا بتطلع)، و«شو عالشاشة؟» لما " + (her ? "تطلب" : "يطلب")
-        : "- «شو عالشاشة؟» لما " + (her ? "تطلب" : "يطلب") + " (بعقلي المحلي)";
+        : a.Online is { Length: > 0 } ? "- عندي عيون بعقلي المحلي: «شو على الشاشة؟»، «شو شايفة؟»، «شوفي الشاشة» بشوفها هونيك، مو بالأونلاين"   // 0.26.1 (#10): the online brain never denies them
+        : a.EyesOn ? "- عيوني: بطلّع عالشباك يلي " + (her ? "قدّامها" : "قدّامو") + " كل شوي بعقلي المحلي (الصورة ما بتنحفظ ولا بتطلع)، و«شو على الشاشة؟»/«شو شايفة؟»/«شوفي الشاشة» لما " + (her ? "تطلب" : "يطلب")
+        : "- «شو على الشاشة؟»/«شو شايفة؟»/«شوفي الشاشة» لما " + (her ? "تطلب" : "يطلب") + " (بعقلي المحلي)";
 
     /// <summary>0.23 her hands, in his words: what she just does, then what needs his yes each time.</summary>
     private static readonly (string Tool, string Words)[] Hands =

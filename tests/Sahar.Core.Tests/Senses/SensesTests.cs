@@ -1,3 +1,4 @@
+using Sahar.Core.Chat;
 using Sahar.Core.Senses;
 
 namespace Sahar.Core.Tests.Senses;
@@ -434,5 +435,25 @@ public class ReviewFixTests : IDisposable
         Assert.True(l.Gap > TimeSpan.FromMinutes(45));
         l.NewDay();
         Assert.Equal(TimeSpan.FromMinutes(45), l.Gap);
+    }
+}
+
+public class ScreenAskTests
+{
+    [Theory]
+    [InlineData("شو شايفة؟", true)]
+    [InlineData("شو شايفه", true)]
+    [InlineData("شو على الشاشة", true)]
+    [InlineData("شو عالشاشه", true)]
+    [InlineData("شوفي الشاشة وقليلي شو فيها", true)]
+    [InlineData("شوفي شو بدك", false)]
+    [InlineData("الشاشة تبعي مكسورة", false)]
+    [InlineData("شايفة الفيلم امبارح؟", false)]
+    [InlineData("شو هالصفحة؟", false)]   // a page ask goes to the page read, not the screen look
+    [InlineData("شو رأيك بالشاشة الجديدة", false)]
+    public void ScreenAsk_Phrasings(string line, bool expected)
+    {
+        Assert.Equal(expected, ChatCommands.IsScreenAsk(line));
+        Assert.Equal(expected, ChatCommands.Parse(line).Kind == ChatKind.ScreenLook);
     }
 }
