@@ -19,7 +19,8 @@ internal sealed class SurfaceHost
     public const string Host = "sahar.surfaces";
     public const string Origin = "https://" + Host + "/";
     /// <summary>The transparent margin around a card that holds its shadow (DIP).</summary>
-    private const float ML = 24, MT = 20, MR = 24, MB = 32;
+    private const float ML = Sahar.Core.Surfaces.SurfaceShadow.Left, MT = Sahar.Core.Surfaces.SurfaceShadow.Top,
+        MR = Sahar.Core.Surfaces.SurfaceShadow.Right, MB = Sahar.Core.Surfaces.SurfaceShadow.Bottom;
     public static UiSyncContext? Ui { get; private set; }
 
     private sealed class Surface(string name, VisualWindow win)

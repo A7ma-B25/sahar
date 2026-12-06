@@ -200,6 +200,26 @@ function Stage-Reach {
             if (-not $closed) { throw "with hermes off: $($r.code), $($r.said.Length) letters" }
             if ((Rc-Count (Rc-Log) 'mind: turn outside') -ne $turns) { throw 'a turn started with hermes off' }
         }
+        Step 'bug 1: a card takes the mouse on the card only — a point in its shadow margin belongs to the window under it' {
+            # Nothing is clicked (it could land on his own app): WindowFromPoint is what a click there would reach.
+            Send '{"type":"cmd","name":"menu-open"}' | Out-Null
+            Wait-Menu 'true' 2000 'menu open' | Out-Null
+            Press 'clipboard'
+            $s = Wait-Surface 'panel'
+            $c = $s.panel
+            $at = @{
+                inside = @(($c.x + [int]($c.w / 2)), ($c.y + [int]($c.h / 2)))
+                left   = @(($c.x - 8), ($c.y + [int]($c.h / 2)))
+                right  = @(($c.x + $c.w + 8), ($c.y + [int]($c.h / 2)))
+                top    = @(($c.x + [int]($c.w / 2)), ($c.y - 8))
+                bottom = @(($c.x + [int]($c.w / 2)), ($c.y + $c.h + 8))
+            }
+            $who = @{}; foreach ($k in $at.Keys) { $who[$k] = [ZProbe]::At($at[$k][0], $at[$k][1]) }
+            Write-Host "    card $($c.x),$($c.y) $($c.w)x$($c.h): $(($who.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value.Split('|')[-1])" }) -join ' ')"
+            if ($who.inside -notmatch '\|SaharSurface$') { throw "the card itself is not hers under the pointer ($($who.inside))" }
+            foreach ($k in 'left', 'right', 'top', 'bottom') { if ($who[$k] -match '\|SaharSurface$') { throw "the $k shadow margin takes the click ($($who[$k]))" } }
+            Close-Panel
+        }
         Step 'reach: no log holds his words, her words, the link or the key' {
             foreach ($f in @((Join-Path $rcHome 'mind.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\settings.log'))) {
                 if (-not (Test-Path $f)) { continue }

@@ -122,10 +122,27 @@ internal static unsafe partial class LinkWindowList
             byte a;
             if ((ex & LinkWindows.Layered) != 0 && GetLayeredWindowAttributes(h, &key, &a, &flags) != 0 && (flags & LWA_ALPHA) != 0) alpha = a;
             uint style = (uint)(long)Native.GetWindowLongPtr(h, -16 /* GWL_STYLE */);
+            string role = LinkWindows.Role(kind, title, n > 0 ? new string(cls, 0, n) : null);
+            int cardW = 0, cardH = 0;
+            if (role == "surface")
+            {
+                // Bug 1: a surface takes the mouse on its region (the card), not on its rect; report that, and what the card is.
+                float dpi = Native.GetDpiForWindow(h) is var d and > 0 ? d / 96f : 1f;
+                var card = Sahar.Core.Surfaces.SurfaceShadow.Card(r.Right - r.Left, r.Bottom - r.Top, dpi);
+                (cardW, cardH) = (card.R - card.L + 2, card.B - card.T + 2);   // +2 px: the host and this read the DPI separately
+                nint rgn = Native.CreateRectRgn(0, 0, 0, 0);
+                try
+                {
+                    RECT box;
+                    if (Native.GetWindowRgn(h, rgn) > 0 /* 0 = no region */ && Native.GetRgnBox(rgn, &box) > 0)
+                        r = new RECT { Left = r.Left + box.Left, Top = r.Top + box.Top, Right = r.Left + box.Right, Bottom = r.Top + box.Bottom };
+                }
+                finally { Native.DeleteObject(rgn); }
+            }
             bool under = cursor.X >= r.Left && cursor.X < r.Right && cursor.Y >= r.Top && cursor.Y < r.Bottom;
-            var w = new LinkWindow(LinkWindows.Role(kind, title, n > 0 ? new string(cls, 0, n) : null),
+            var w = new LinkWindow(role,
                 r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, Native.IsWindowVisible(h) != 0, alpha, ex,
-                Z: z, Disabled: (style & 0x08000000 /* WS_DISABLED */) != 0, UnderCursor: under);
+                Z: z, Disabled: (style & 0x08000000 /* WS_DISABLED */) != 0, UnderCursor: under, CardWidth: cardW, CardHeight: cardH);
             roles[h] = w.Role;
             if (!sawHerMouseWindow && LinkWindows.TakesMouse(w)) { sawHerMouseWindow = true; othersAbove = othersSoFar; }
             list.Add(w);

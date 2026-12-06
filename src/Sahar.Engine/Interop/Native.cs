@@ -442,6 +442,15 @@ internal static unsafe partial class Native
     public static partial int SetWindowRgn(nint hwnd, nint rgn, int redraw);
 
     [LibraryImport("gdi32.dll")]
+    public static partial nint CreateRectRgn(int left, int top, int right, int bottom);
+
+    [LibraryImport("user32.dll")]
+    public static partial int GetWindowRgn(nint hwnd, nint rgn);
+
+    [LibraryImport("gdi32.dll")]
+    public static partial int GetRgnBox(nint rgn, RECT* box);
+
+    [LibraryImport("gdi32.dll")]
     public static partial nint GetStockObject(int index);
 
     [LibraryImport("user32.dll")]

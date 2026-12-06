@@ -77,7 +77,8 @@ internal sealed class VisualWindow
 
     private bool Hovered => _tracking;
 
-    /// <summary>The window's place and size (px) and the page's scale; the controller fills it.</summary>
+    /// <summary>The window's place and size (px) and the page's scale; the controller fills it. Called on every show,
+    /// resize and DPI change, so the hit region is set here each time.</summary>
     public void Place(int x, int y, int w, int h, float scale, bool show, bool activate)
     {
         if (_ctl is null) return;
@@ -85,6 +86,11 @@ internal sealed class VisualWindow
         _ctl.Bounds = new System.Drawing.Rectangle(0, 0, w, h);
         uint flags = SN.SWP_NOACTIVATE | (show ? SN.SWP_SHOWWINDOW : 0);
         SN.SetWindowPos(Hwnd, 0, x, y, w, h, flags | SN.SWP_NOZORDER);
+        // Bug 1: the window takes the mouse on the card only; its transparent shadow margin goes to the app under it.
+        // (The shadow drawn in the margin is clipped by the region; a click that lands there is more important.)
+        var c = Sahar.Core.Surfaces.SurfaceShadow.Card(w, h, scale);
+        var rgn = SN.CreateRectRgn(c.L, c.T, c.R, c.B);
+        if (SN.SetWindowRgn(Hwnd, rgn, false) == 0 && rgn != 0) SN.DeleteObject(rgn);   // Windows owns the region once it is set
         if (show)
         {
             _ctl.IsVisible = true;

@@ -81,7 +81,7 @@ public sealed class LinkClients<T> where T : class
 
 /// <summary>One of her own top-level windows, as sahar_windows reports it (screen px).</summary>
 public sealed record LinkWindow(string Role, int X, int Y, int Width, int Height, bool Visible, byte Alpha, uint ExStyle,
-    int Z = -1, bool Disabled = false, bool UnderCursor = false);
+    int Z = -1, bool Disabled = false, bool UnderCursor = false, int CardWidth = 0, int CardHeight = 0);
 
 /// <summary>0.23 bug 13 (clicks blocked on other apps — diagnose with the owner, no guessed fix): where the pointer is,
 /// whose top-level window is under it and in front (hers by role, anyone else's only as «other»: nothing of it is read),
@@ -126,6 +126,11 @@ public static class LinkWindows
 
     public static bool TakesMouse(LinkWindow w) => w.Visible && (w.ExStyle & Transparent) == 0 && w.Alpha > 0 && w.Width > 0 && w.Height > 0;
 
+    /// <summary>Bug 1: a visible surface whose hit area (its rect, or its region once it has one) is larger than its card:
+    /// the transparent shadow margin takes clicks meant for the app under it.</summary>
+    public static bool SurfaceOverhang(LinkWindow w, int cardWidth, int cardHeight) =>
+        w.Role == "surface" && TakesMouse(w) && (w.Width > cardWidth || w.Height > cardHeight);
+
     public static string Line(LinkWindow w)
     {
         var flags = new List<string>();
@@ -140,6 +145,7 @@ public static class LinkWindows
         if (w.Z >= 0) line += string.Create(CultureInfo.InvariantCulture, $" z={w.Z}");
         if (w.Disabled) line += " disabled=true";
         if (w.UnderCursor) line += " cursor=inside";
+        if (w.CardWidth > 0 && SurfaceOverhang(w, w.CardWidth, w.CardHeight)) line += " overhang=true";
         return line;
     }
 

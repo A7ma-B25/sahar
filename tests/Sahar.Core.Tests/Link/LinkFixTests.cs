@@ -280,6 +280,21 @@ public sealed class LinkFixTests
         Assert.Contains("input-body", text.Split('\n')[1]);   // the ones that take the mouse first
     }
 
+    /// <summary>Bug 1: a visible surface whose hit area is bigger than its card (the transparent shadow margin takes clicks)
+    /// is flagged; once its region is the card it is not.</summary>
+    [Fact]
+    public void Bug1_SurfaceOverhang_Flagged()
+    {
+        LinkWindow S(int w, int h, string role = "surface", bool visible = true) => new(role, 0, 0, w, h, visible, 255, 0);
+        Assert.True(LinkWindows.SurfaceOverhang(S(448, 352), 400, 300));    // 48 x 52 larger than the card
+        Assert.False(LinkWindows.SurfaceOverhang(S(400, 300), 400, 300));   // region = card
+        Assert.False(LinkWindows.SurfaceOverhang(S(448, 352, visible: false), 400, 300));
+        Assert.False(LinkWindows.SurfaceOverhang(S(448, 352, role: "overlay"), 400, 300));
+        // the shared margin rule: 24/20/24/32 DIP, scaled by the window's DPI
+        Assert.Equal((24, 20, 424, 320), Sahar.Core.Surfaces.SurfaceShadow.Card(448, 352, 1f));
+        Assert.Equal((36, 30, 636, 960), Sahar.Core.Surfaces.SurfaceShadow.Card(672, 1008, 1.5f));
+    }
+
     /// <summary>0.23 bug 13 (diagnose with the owner): sahar_windows says where the pointer is, whose window is under it
     /// and in front (hers by role, «other» for anyone else), each of her windows' z-order place and whether it is under
     /// the pointer — so a blocked click on his laptop shows which window of hers (if any) took it.</summary>
