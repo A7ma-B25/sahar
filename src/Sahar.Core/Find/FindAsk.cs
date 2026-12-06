@@ -56,13 +56,23 @@ public static class FindAsk
     }
 
     private static readonly HashSet<string> PageWords = Asked.Set("الصفحه هالصفحه بهالصفحه بالصفحه الموقع هالموقع");
-    private static readonly HashSet<string> PageAskWords = Asked.Set("شو اقري اقريلي لخص لخصيلي فيها مكتوب what read");
+    private static readonly HashSet<string> PageAskWords = Asked.Set("اقري اقريلي لخص لخصيلي فيها مكتوب what read");
+    private static readonly HashSet<string> PageGap = Asked.Set("في مكتوب هون");
 
-    /// <summary>Bug 14: «شو هالصفحة؟» — a short line (≤ 8 words) with a whole page word and an ask word. The fixed list stays as extra positives.</summary>
+    /// <summary>Bug 14: «شو هالصفحة؟» — a short line (≤ 8 words) with a whole page word and an ask word; «شو» counts only right
+    /// before the page word (في/مكتوب/هون may sit between), so «شو رأيك بالصفحة» is chat. The fixed list stays as extra positives.</summary>
     public static bool IsPageAsk(string line)
     {
         var f = (line ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => ArabicFold.Fold(w.Trim(Marks))).Where(w => w.Length > 0).ToArray();
-        return f.Length is > 0 and <= 8 && f.Any(PageWords.Contains) && f.Any(PageAskWords.Contains);
+        if (f.Length is 0 or > 8 || !f.Any(PageWords.Contains)) return false;
+        bool What(int i)   // «شو» then only gap words, then the page word
+        {
+            if (f[i] != "شو") return false;
+            int j = i + 1;
+            while (j < f.Length && PageGap.Contains(f[j])) j++;
+            return j < f.Length && PageWords.Contains(f[j]);
+        }
+        return f.Any(PageAskWords.Contains) || Enumerable.Range(0, f.Length).Any(What);
     }
 
     /// <summary>The whole line is «وقّفي» (her name may come first): «وقفي الموسيقى» is not.</summary>

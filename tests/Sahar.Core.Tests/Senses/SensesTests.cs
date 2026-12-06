@@ -451,6 +451,8 @@ public class ScreenAskTests
     [InlineData("شايفة الفيلم امبارح؟", false)]
     [InlineData("شو هالصفحة؟", false)]   // a page ask goes to the page read, not the screen look
     [InlineData("شو رأيك بالشاشة الجديدة", false)]
+    [InlineData("شو الشاشة الأحسن للألعاب؟", false)]
+    [InlineData("شو بالشاشة", true)]
     [InlineData("شو في؟", false)]
     [InlineData("شو في عندي بكرا", false)]
     [InlineData("شو على بالك", false)]

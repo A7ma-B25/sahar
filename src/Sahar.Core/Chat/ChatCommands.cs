@@ -66,8 +66,9 @@ public static class ChatCommands
         if (w.Length is 0 or > 8) return false;
         static bool Screen(string t) => t.StartsWith('ع') || t.StartsWith('ب') || t.StartsWith('و') ? Screen(t[1..]) : t is "شاشه" or "الشاشه";
         bool At(int i) => i < w.Length && Screen(w[i]);
+        bool Prefixed(int i) => i < w.Length && w[i][0] is 'ع' or 'ب' && Screen(w[i]);   // «شو الشاشة الأحسن للألعاب» is chat; «شو عالشاشة» is not
         // «شو» + screen word, «شو على/في» + screen word, or «شو شايفة» alone (or with only filler / a screen word after it).
-        bool Ask(int i) => w[i] is "شو" && i + 1 < w.Length && (At(i + 1) || (ScreenIn.Contains(w[i + 1]) && At(i + 2))
+        bool Ask(int i) => w[i] is "شو" && i + 1 < w.Length && (Prefixed(i + 1) || (ScreenIn.Contains(w[i + 1]) && At(i + 2))
             || (w[i + 1] is "شايفه" && w[(i + 2)..].All(t => Filler.Contains(t) || Screen(t))));
         // the look verb sits right before the screen word («شوفي الشاشة», «طلعي عالشاشة»)
         bool Look(int i) => ScreenVerbs.Contains(w[i]) && i + 1 < w.Length && (At(i + 1) || (ScreenIn.Contains(w[i + 1]) && At(i + 2)));

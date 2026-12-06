@@ -42,6 +42,8 @@ public class FindAskTests
     [InlineData("اقريلي الموقع", true)]
     [InlineData("شو في بهالصفحة يا سحر", true)]
     [InlineData("افتحيلي صفحة جديدة", false)]
+    [InlineData("شو رأيك بالصفحة الجديدة", false)]
+    [InlineData("شو صار بالصفحة الأولى من الرواية", false)]
     [InlineData("شو رأيك بصفحتي عالفيسبوك", false)]
     [InlineData("الصفحة الأولى من الكتاب حلوة", false)]
     [InlineData("سكري الصفحة", false)]
