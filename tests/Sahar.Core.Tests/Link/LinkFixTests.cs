@@ -301,15 +301,20 @@ public sealed class LinkFixTests
     public void Final1_Region_KeepsTheTailAndTheClasp()
     {
         const int W = 448, H = 352;   // card 24,20 .. 424,320 at 1x
-        bool Hit(int x, int y, float dpi = 1f, int w = W, int h = H) =>
-            Sahar.Core.Surfaces.SurfaceShadow.Parts(w, h, dpi).Any(r => x >= r.L && x < r.R && y >= r.T && y < r.B);
+        bool Hit(int x, int y, float dpi = 1f, int w = W, int h = H, int side = 0, float claspY = 0) =>
+            Sahar.Core.Surfaces.SurfaceShadow.Parts(w, h, dpi, side, claspY).Any(r => x >= r.L && x < r.R && y >= r.T && y < r.B);
         Assert.True(Hit(224, 320 + 9));    // the tail's tip
         Assert.True(Hit(224, 100));        // the card
-        Assert.True(Hit(24 - 9, 100));     // the clasp on the left
-        Assert.True(Hit(424 + 9, 100));    // ... or the right
+        Assert.False(Hit(24 - 9, 100));    // no clasp: the side margin is click-through (CI reach, 0.33.0)
+        Assert.False(Hit(424 + 9, 100));
+        Assert.True(Hit(24 - 9, 100, side: -1, claspY: 80));    // the clasp on the left, at its height (card y 80 = window y 100)
+        Assert.False(Hit(24 - 9, 100 + 12, side: -1, claspY: 80));   // ... and only there
+        Assert.False(Hit(424 + 9, 100, side: -1, claspY: 80));  // ... not on the other side
+        Assert.True(Hit(424 + 9, 100, side: 1, claspY: 80));    // the clasp on the right
+        Assert.True(Hit(636 + 14, 30 + 120 + 14, 1.5f, 672, 528, side: 1, claspY: 80));   // 1.5x: ring edge at 15 px
         Assert.False(Hit(224, 320 + 12));  // below the tail
         Assert.False(Hit(60, 320 + 5));    // the margin beside the tail
-        Assert.False(Hit(24 - 11, 100));   // beyond the clasp
+        Assert.False(Hit(24 - 11, 100, side: -1, claspY: 80));   // beyond the clasp
         Assert.False(Hit(5, 5));           // the corner
         Assert.True(Hit(336, 480 + 14, 1.5f, 672, 528));  // 1.5x: tail tip at card bottom + 15 px
         var b = Sahar.Core.Surfaces.SurfaceShadow.Bounds(W, H, 1f);

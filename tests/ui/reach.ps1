@@ -209,8 +209,8 @@ function Stage-Reach {
             $c = $s.panel
             $at = @{
                 inside = @(($c.x + [int]($c.w / 2)), ($c.y + [int]($c.h / 2)))
-                left   = @(($c.x - 8), ($c.y + [int]($c.h / 2)))
-                right  = @(($c.x + $c.w + 8), ($c.y + [int]($c.h / 2)))
+                left   = @(($c.x - 8), ($c.y + $c.h - 8))   # below the clasp (it sits 24 DIP or more above the card's bottom)
+                right  = @(($c.x + $c.w + 8), ($c.y + $c.h - 8))
                 top    = @(($c.x + [int]($c.w / 2)), ($c.y - 8))
                 bottom = @(($c.x + [int]($c.w / 2)), ($c.y + $c.h + 8))
             }
