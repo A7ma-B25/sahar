@@ -1,0 +1,43 @@
+# Phase 1 — diagnosis (spec §7)
+
+First pass: 2026-12-06, 22:16–22:20, through the Claude door («يشوف ويجرّب»), 0.32.1 on his laptop, brain Gemma 4 E4B Q4_K_M on the RTX 4050, online Groq. Code causes come from reading main at 1872c3b. Numbers only; no text he typed, no page or screen content.
+
+Not reachable through the door (each answered «بس لصاحبي، ومن عنده»): the screen look, the page read, research. Those wait for the sitting with him (plan Task 1 Step 3).
+
+## Seen in this pass
+
+| Ask (sent by me) | Route | Time | Right? |
+|---|---|---|---|
+| greeting | online chat | 5991 ms (first online turn, warm-up 5.4 s) | yes |
+| clock | local clock | 254 ms | yes |
+| weather | local action | 2571 ms | yes |
+| «شو شايفة؟» | `Unknown` → router `screen` → local chat, no look | 7968 ms | **no**: she said she sees his screen and the night stars (made up) |
+| «شو على الشاشة؟» | `ScreenLook` | 5 ms | refused on the door (expected) |
+| «شو هالصفحة؟» | `Unknown` → online `chat` | 1294 ms | **no**: described the chat window as "the page" (made up) |
+| «شو مكتوب بهالصفحة» | `Find` page | 5 ms | refused on the door (expected); the phrase is matched |
+| abilities | online chat | 1586 ms | partly: lists eyes, but she does not use them in chat |
+| 17 × 23 | online chat | 770 ms | yes |
+| «شو صار معك اليوم؟» | online chat | 1572 ms | **no**: an invented day (tea, a friend on a messaging app); nothing from her real day |
+| «شو عم تسمعي هلق؟» | online chat | 790 ms | **no**: invented; `music.now` not used |
+| research | `Find` hers | 5 ms | refused on the door (expected) |
+| 5-minute timer | fast | 5 ms | yes (a real 5-minute timer on his laptop, set by me at 22:17) |
+
+## Per bug
+
+- **1 (clicks eaten).** `sahar_windows` at 22:18: the chat surface was visible and takes the mouse on its full 672×1008 rect; its screenshot shows the card drawn inside with a transparent ring of about 36 px left and right, 30 px top and 48 px bottom (device pixels). That ring takes clicks meant for whatever is under it. Matches the code candidate (surface shadow margin, no window region). The catchers (menu ×3, game) were hidden. Still needed: one capture while he loses a click.
+- **2 (local-only).** Code: confirmed (Weather and LyricsClient never read the flag). Not run (would change his setting).
+- **3 (stop).** Needs his research. Code candidates in the plan, Task 6.
+- **4 (Groq day).** Code: confirmed. Status shows `groq used=7/1000` today.
+- **5 (hearing).** Mind log 21:39–21:55: 14 pieces checked, all `other` (no name heard), piece levels 128–501; seven `no piece in a minute` lines, loudest 114–1090 with floor 30. The floor sits at its minimum (quiet room or quiet mic). Pieces at level 128–172 were cut, so the 180 bound does not stop every quiet piece, but nothing matched her name. Next: the 20 sentences (Task 10) to split capture from text.
+- **6 (screen).** Glances work: `eyes: glance ok` every 2 minutes (4.4–4.9 s, after a 10.8 s first one). The bare «شو شايفة؟» misses the screen command and the local chat answers without looking, and invents. This is the «ما بتعرف حالها إنها بتشوف» symptom, and it also looks like «غلط أحياناً». Matches the code cause (fixed phrase list).
+- **7 ("dumb").** Three wrong answers above (the screen, the page, her day, the music); all four are "no tool, so she invents". Kept for the questions file only with his yes.
+- **8 (diary).** Needs his yes to read. The online «شو صار معك اليوم؟» shows the same root as the diary: her real day does not reach the brain.
+- **9, 10, 11, 12.** Code causes confirmed by reading (plan Tasks 3, 5, 7, 4). Not reproducible through the door.
+- **14 (page).** Reproduced: «شو هالصفحة؟» → online chat, invented answer. «شو مكتوب بهالصفحة» → page read (refused only because it came through the door).
+
+## New findings (not in §7; for him to decide)
+
+- **A. Her UI froze for about 50 s.** `sahar_perf`: `ui stalls max=49746ms over250ms=5`, and `director.fullscreen maxMs=49921.5`. One full-screen check blocked her UI thread for ~50 s; four more over 250 ms in 35 minutes.
+- **B. The model card says Gemma 4 E4B «بينفّذ أوامر»**, but the bench on this laptop marked it chat-only (commands 3/30).
+- **C. The chat shows 10:17 for 22:17** (12-hour clock with no morning/evening mark).
+- **D. Online turns invent her senses** (screen, music, her day) instead of saying she will look or check. Same root as bug 7; recorded for 2ج.
