@@ -19,6 +19,9 @@ public static class WakeWord
         "سحر", "صحر", "سحرو", "سحره", "سحار", "ستحار", "استحار", "تحار", "سحارو", "سحوره", "sahar", "sahr", "sahara", "saher", "sahhar",
     };
 
+    // Too close to real words («ما تحار بشي»): they wake her only as the first word (after a call), like the glue rule.
+    private static readonly HashSet<string> OnlyFirst = new(StringComparer.Ordinal) { "تحار", "سحوره" };
+
     private static readonly HashSet<string> Calls = new(StringComparer.Ordinal) { "يا", "ya", "hey", "hi", "اي", "ايه", "اه" };
 
     // Local whisper glues the name to the next word («ستحاركيفك»); «تحار» is left out: too close to real words.
@@ -38,7 +41,7 @@ public static class WakeWord
             seen++;
             if (Calls.Contains(w)) { seen--; continue; }
             var bare = w.StartsWith("يا", StringComparison.Ordinal) && w.Length > 3 ? w[2..] : w;   // «ياسحر»
-            if (Forms.Contains(w) || Forms.Contains(bare))
+            if ((Forms.Contains(w) || Forms.Contains(bare)) && (seen == 1 || !OnlyFirst.Contains(bare)))
                 return new(true, string.Join(' ', words.Skip(i + 1)).Trim().TrimStart('،', ',', '.', '!', '؟', '?', ':', '-', ' ').Trim());
             if (seen == 1 && GluedStarts.FirstOrDefault(g => w.StartsWith(g, StringComparison.Ordinal) && w.Length - g.Length >= 2) is { } head)
                 return new(true, (w[head.Length..] + " " + string.Join(' ', words.Skip(i + 1))).Trim());

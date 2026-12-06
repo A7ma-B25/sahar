@@ -101,6 +101,8 @@ public sealed class VoiceTests
     [InlineData("استحارشوا", true, "شوا")]
     [InlineData("ستحارك", false, "")]
     [InlineData("بتحار شو بدك", false, "")]
+    [InlineData("ما تحار بشي", false, "")]
+    [InlineData("حضرت سحوره", false, "")]
     [InlineData("تحارب الجيوش", false, "")]
     [InlineData("سحور رمضان طيب", false, "")]
     [InlineData("احتار شو اعمل", false, "")]
