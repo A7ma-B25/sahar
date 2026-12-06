@@ -73,3 +73,7 @@ His 20 recordings (16 kHz mono, kept on the laptop only), run through `tools/ear
 - **Text: fails.** Word-error rate 0.87 local, 0.61 Groq. Two local rows are above 1.0 (extra words: the small model invents).
 - **Recording faults (the tool, not her ear):** clip 1 holds 0.5 s of speech in 34 s; clips 14, 15 and 19 start speaking within the first 0.1 s, so the recorder's start delay may have clipped «سحر». To be re-recorded after the recorder starts before the prompt.
 - Open: how much of the word-error rate is dialect spelling (e.g. «دقايق» against «دقائق») rather than mishearing. Next: character-error rate, and the forms the wake window heard for the name.
+
+**Second pass (punctuation no longer counted as words; letter-level error added):** `wer_local=0.80 wer_groq=0.57 cer_local=0.37 cer_groq=0.25`. Most of the word errors are dialect spelling; Groq gets three letters in four right.
+
+**The wake ring is the failure, and the cause is the name's spelling.** He says the name the Syrian way; the transcribers write it as variants of «سحار»: Groq's first word was «ستحار»/«استحار»/«تحار»/«سحارو»/«سحوره» on most misses, and the local wake window often turned the opening into standard-Arabic filler (the small model). Name heard in the whole transcript: Groq 7/20, local 3/20 (only exact «سحر»/«سحار» count today). Fix (Task 10 Step 3, wake ring): add these forms to `WakeWord.Match` with a table test, then re-run the same recordings.

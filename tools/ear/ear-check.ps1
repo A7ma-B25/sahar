@@ -41,7 +41,7 @@ $out = foreach ($row in $rows) {
     $f
 }
 $lines = foreach ($f in $out) {
-    if ($f.missing) { "n=$($f.n) missing=1" } else { "n=$($f.n) level=$($f.level) cut=$($f.cut) wake=$($f.wake) wer_local=$($f.wer_local) wer_groq=$($f.wer_groq)" }
+    if ($f.missing) { "n=$($f.n) missing=1" } else { "n=$($f.n) level=$($f.level) cut=$($f.cut) wake=$($f.wake) wer_local=$($f.wer_local) wer_groq=$($f.wer_groq) cer_local=$($f.cer_local) cer_groq=$($f.cer_groq)" }
 }
 $lines
 $ok = @($out | Where-Object { -not $_.missing })
@@ -49,4 +49,4 @@ $inv = [Globalization.CultureInfo]::InvariantCulture
 function Mean($name) { $v = @($ok | Where-Object { $_[$name] -ne 'na' } | ForEach-Object { [double]::Parse($_[$name], $inv) }); if ($v.Count) { ($v | Measure-Object -Average).Average.ToString('0.00', $inv) } else { 'na' } }
 $lv = @($ok | ForEach-Object { [double]::Parse($_.level, $inv) } | Sort-Object)
 $med = if ($lv.Count) { $lv[[int][Math]::Floor($lv.Count / 2)].ToString('0', $inv) } else { 'na' }
-"total n=$($ok.Count) median_level=$med cut=$(@($ok | Where-Object { $_.cut -eq 1 }).Count) wake=$(@($ok | Where-Object { $_.wake -eq 1 }).Count) wer_local=$(Mean 'wer_local') wer_groq=$(Mean 'wer_groq') hook=$([int]$hook)"
+"total n=$($ok.Count) median_level=$med cut=$(@($ok | Where-Object { $_.cut -eq 1 }).Count) wake=$(@($ok | Where-Object { $_.wake -eq 1 }).Count) wer_local=$(Mean 'wer_local') wer_groq=$(Mean 'wer_groq') cer_local=$(Mean 'cer_local') cer_groq=$(Mean 'cer_groq') hook=$([int]$hook)"

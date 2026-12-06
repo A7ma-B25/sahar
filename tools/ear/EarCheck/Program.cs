@@ -48,11 +48,14 @@ static class Program
                 var head = seg.Samples.Length > WakeWindow.TotalSeconds * EnergyVad.Rate ? seg.Samples[..(int)(WakeWindow.TotalSeconds * EnergyVad.Rate)] : seg.Samples;
                 var t = await whisper.TranscribeAsync(Wav.Write(head), "سحر", (int)WakeWindow.TotalMilliseconds, CancellationToken.None);
                 wake = WakeWord.Match(t).Woke;
+                // EAR_FORMS=1: the first two words the wake window heard (her name's spelling only), to grow WakeWord's table
+                if (!wake && Environment.GetEnvironmentVariable("EAR_FORMS") == "1") Console.Error.WriteLine($"form n={i} {string.Join(' ', Words(t).Take(2))}");
             }
             var wav = Wav.Write(pcm);
             var local = await whisper.TranscribeAsync(wav, prompt, null, CancellationToken.None);
             var (g, _) = await groq.TranscribeAsync(wav, key, prompt, CancellationToken.None);
-            Console.WriteLine(FormattableString.Invariant($"n={i} level={level:0} cut={(seg is null ? 0 : 1)} wake={(wake ? 1 : 0)} wer_local={Wer(sentences[i - 1], local):0.00} wer_groq={(g is null ? "na" : Wer(sentences[i - 1], g).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))}"));
+            if (Environment.GetEnvironmentVariable("EAR_FORMS") == "1") Console.Error.WriteLine($"name n={i} local={(WakeWord.Match(local).Woke ? 1 : 0)} groq={(g is not null && WakeWord.Match(g).Woke ? 1 : 0)} groq1={string.Join(' ', Words(g).Take(1))} local1={string.Join(' ', Words(local).Take(1))}");
+            Console.WriteLine(FormattableString.Invariant($"n={i} level={level:0} cut={(seg is null ? 0 : 1)} wake={(wake ? 1 : 0)} wer_local={Wer(sentences[i - 1], local):0.00} wer_groq={(g is null ? "na" : Wer(sentences[i - 1], g).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))} cer_local={Cer(sentences[i - 1], local):0.00} cer_groq={(g is null ? "na" : Cer(sentences[i - 1], g).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))}"));
         }
         return 0;
     }
@@ -74,11 +77,18 @@ static class Program
         return (level, segs.FirstOrDefault());
     }
 
-    // word-level edit distance / reference words, after the project's Arabic folding
-    static double Wer(string reference, string? hyp)
+    // the project's Arabic folding, then punctuation dropped (whisper writes «سحر،» and «؟»; they are not words)
+    static string[] Words(string? text) =>
+        new string(ArabicFold.Fold(text).Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+    // character error rate over the words joined without spaces: dialect spellings («دقايق»/«دقائق») cost a letter, not a word
+    static double Cer(string reference, string? hyp) => Dist(string.Concat(Words(reference)).Select(c => c.ToString()).ToArray(), string.Concat(Words(hyp)).Select(c => c.ToString()).ToArray());
+
+    // word-level edit distance / reference words
+    static double Wer(string reference, string? hyp) => Dist(Words(reference), Words(hyp));
+
+    static double Dist(string[] r, string[] h)
     {
-        var r = ArabicFold.Fold(reference).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var h = ArabicFold.Fold(hyp).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var d = new int[r.Length + 1, h.Length + 1];
         for (int i = 0; i <= r.Length; i++) d[i, 0] = i;
         for (int j = 0; j <= h.Length; j++) d[0, j] = j;
