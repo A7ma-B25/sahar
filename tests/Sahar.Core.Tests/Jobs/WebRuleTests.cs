@@ -22,6 +22,12 @@ public sealed class WebRuleTests : IDisposable
     }
 
     [Fact]
+    public void NetAllowed_LocalOnly_False() => Assert.False(WebRule.NetAllowed(new() { MindLocalOnly = true, MindWebUnderLocalOnly = true }));
+
+    [Fact]
+    public void NetAllowed_Online_True() => Assert.True(WebRule.NetAllowed(new()));
+
+    [Fact]
     public void Unreadable_MeansNoWeb()
     {
         var path = Path.Combine(_dir, "settings.json");

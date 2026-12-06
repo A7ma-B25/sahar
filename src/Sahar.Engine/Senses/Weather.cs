@@ -24,8 +24,11 @@ internal sealed class Weather : IDisposable
     public double? Longitude { get; private set; }
     public bool On => Latitude is not null && Longitude is not null;
 
-    public Weather(DispatcherQueue ui, string? stubDir, double? lat, double? lon)
+    private readonly Func<bool> _netAllowed;   // bug 2: read at each call, so «محلي فقط» takes effect without a restart
+
+    public Weather(DispatcherQueue ui, string? stubDir, double? lat, double? lon, Func<bool> netAllowed)
     {
+        _netAllowed = netAllowed;
         _ui = ui;
         _stub = stubDir;
         (Latitude, Longitude) = (lat, lon);
@@ -51,6 +54,7 @@ internal sealed class Weather : IDisposable
     /// <summary>Finds a city; null if Open-Meteo doesn't know it or can't be reached (the error says which).</summary>
     public async Task<(GeoResult? Place, string? Error)> FindAsync(string city)
     {
+        if (!_netAllowed()) return (null, "«محلي فقط» شغّال، ما بقدر أدوّر على المدينة");
         try
         {
             var json = _stub is not null
@@ -83,7 +87,7 @@ internal sealed class Weather : IDisposable
     {
         try
         {
-            if (!On || !_gate.TryStart(DateTimeOffset.Now)) return;
+            if (!On || !_netAllowed() || !_gate.TryStart(DateTimeOffset.Now)) return;   // local-only: keep the last reading, no fetch
             double lat = Latitude!.Value, lon = Longitude!.Value;
             var json = _stub is not null
                 ? await File.ReadAllTextAsync(Path.Combine(_stub, "forecast.json"))

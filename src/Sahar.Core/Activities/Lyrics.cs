@@ -50,7 +50,7 @@ public sealed record LyricsResult(LyricsStatus Status, IReadOnlyList<(TimeSpan A
 /// question; only the song's title, artist, album and length are sent, with a generic User-Agent. Answers are cached in
 /// <c>%LOCALAPPDATA%\Sahar\lyrics\</c> under a hash of the song, "none" too; a failed request is not cached.
 /// </summary>
-public sealed class LyricsClient(HttpMessageHandler handler, string cacheDir)
+public sealed class LyricsClient(HttpMessageHandler handler, string cacheDir, Func<bool>? netAllowed = null)
 {
     public const string Host = "lrclib.net";
     private readonly HttpClient _http = MakeClient(handler);
@@ -64,7 +64,7 @@ public sealed class LyricsClient(HttpMessageHandler handler, string cacheDir)
 
     public async Task<LyricsResult> GetAsync(string title, string artist, string? album, TimeSpan duration, bool enabled, bool consented)
     {
-        if (!enabled || !consented || string.IsNullOrWhiteSpace(title)) return LyricsResult.Of(LyricsStatus.Off);
+        if (!enabled || !consented || string.IsNullOrWhiteSpace(title) || netAllowed?.Invoke() == false) return LyricsResult.Of(LyricsStatus.Off);
         int seconds = (int)Math.Round(duration.TotalSeconds);
         var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{artist}\n{title}\n{album}\n{seconds}")));
         var file = Path.Combine(cacheDir, key);

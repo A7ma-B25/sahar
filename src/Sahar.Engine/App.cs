@@ -367,7 +367,7 @@ internal sealed unsafe class App
         // Rain coming (opt-in): the tray item asks for your city.
         // Owner ruling 4 (0.13): with no city of its own the weather uses the prayer place.
         var weatherPlace = settings.WeatherEnabled ? Sahar.Core.Activities.WeatherCity.Resolve(settings) : null;
-        using var weather = new Weather(ui, _options.WeatherStubDir, weatherPlace?.Lat, weatherPlace?.Lon);
+        using var weather = new Weather(ui, _options.WeatherStubDir, weatherPlace?.Lat, weatherPlace?.Lon, () => Sahar.Core.Jobs.WebRule.NetAllowed(settings));
         tray.WeatherCity = weather.On ? settings.WeatherCity : null;
         void AskCity(string why) => Sahar.Engine.Surfaces.Cards.City(panel, ui, why, weather.FindAsync, (place, city) => Safe(() =>
         {

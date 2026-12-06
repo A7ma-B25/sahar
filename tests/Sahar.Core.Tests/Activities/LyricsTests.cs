@@ -51,6 +51,24 @@ public class LyricsTests
     }
 
     [Fact]
+    public async Task LocalOnly_NoRequest_Off()
+    {
+        var fake = new Fake(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        var r = await new LyricsClient(fake, Dir(), () => false).GetAsync("t", "a", null, TimeSpan.FromMinutes(3), true, true);
+        Assert.Equal(LyricsStatus.Off, r.Status);
+        Assert.Empty(fake.Asked);
+    }
+
+    [Fact]
+    public async Task LocalOnlyOff_Fetches()
+    {
+        var fake = new Fake(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"syncedLyrics\":\"[00:01.00]x\"}") });
+        var r = await new LyricsClient(fake, Dir(), () => true).GetAsync("t", "a", null, TimeSpan.FromMinutes(3), true, true);
+        Assert.Equal(LyricsStatus.Found, r.Status);
+        Assert.Single(fake.Asked);
+    }
+
+    [Fact]
     public async Task Lyrics_Found_CachedSecondTime()
     {
         var fake = new Fake(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"syncedLyrics\":\"[00:01.00]أهلا\"}") });

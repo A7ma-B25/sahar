@@ -265,7 +265,7 @@ internal sealed class MediaSource
         var s = _settings();   // read after the save above: the client still refuses without both switches
         _lyricsView = LyricsView.Loading;
         _lyricsFor = song.Key;
-        var client = new LyricsClient(new HttpClientHandler(), _lyricsDir);
+        var client = new LyricsClient(new HttpClientHandler(), _lyricsDir, () => Sahar.Core.Jobs.WebRule.NetAllowed(_settings()));
         client.GetAsync(song.Title, song.Artist, song.Album, song.End, s.LyricsEnabled, s.LyricsConsented).ContinueWith(t =>
         {
             _ui.TryEnqueue(() => Safe(() =>
