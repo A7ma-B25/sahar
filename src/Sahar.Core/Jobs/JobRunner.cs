@@ -48,6 +48,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     public static readonly TimeSpan StatusTimeout = TimeSpan.FromSeconds(10);
     /// <summary>Hermes unreachable this many ticks in a row mid-run = the run is interrupted (spec §13: a new attempt when back).</summary>
     public const int DownTicks = 30;
+    /// <summary>Polls of «waiting for approval» with an unreadable control before the run fails as «approval» (bug 10).</summary>
+    public const int UnreadableApprovalPolls = 3;
     /// <summary>The «write what you have» and repair runs get this long.</summary>
     public static readonly TimeSpan FollowUpLimit = TimeSpan.FromMinutes(5);
     /// <summary>One Hermes call (not the event stream) gets this long; longer = down.</summary>
@@ -708,6 +710,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         var velocity = new Velocity();
         var steps = job.Steps;
         var away = 0;
+        var unreadable = 0;   // consecutive polls of «waiting for approval» whose control could not be read
         while (true)
         {
             if (Check(job.Id, deadline, main) is { } early) return (early, job);
@@ -769,6 +772,10 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             }
             catch (HermesException) { return (new(Kind.Interrupted), job); }   // 404 and the rest
             if (st.Pending.Count > 0) return (new(Kind.Approval, Pending: st.Pending), job);
+            // bug 10: a control we cannot read can never be denied or answered; after a short grace it takes the Approval path
+            // (nothing to deny, stop the run, fail «approval») instead of waiting to the deadline
+            unreadable = st.Status == "waiting_for_approval" && st.Unreadable > 0 ? unreadable + 1 : 0;
+            if (unreadable >= UnreadableApprovalPolls) return (new(Kind.Approval, Pending: []), job);
             switch (st.Status)
             {
                 case "completed": return (new(Kind.Completed, st.Output), job);

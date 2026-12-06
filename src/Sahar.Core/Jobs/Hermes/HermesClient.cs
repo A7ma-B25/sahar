@@ -13,7 +13,7 @@ public sealed record HermesControl(string PromptId, int Generation);
 /// <see cref="AdmissionId"/> / <see cref="Generation"/> (final fix wave I5): an <c>unknown</c> run's identity, echoed exactly to
 /// <c>POST /v1/runs/{id}/resolve-unknown</c>; null when absent or not of the documented kind.</summary>
 public sealed record HermesRun(string Status, string? Output, string? SessionId, IReadOnlyList<HermesControl> Pending, string? Error,
-    string? AdmissionId = null, int? Generation = null)
+    string? AdmissionId = null, int? Generation = null, int Unreadable = 0)
 {
     /// <summary>Status only: Hermes' text (output, error) must never reach a log through the generated ToString.</summary>
     public override string ToString() => $"HermesRun {{ Status = {Status} }}";
@@ -202,18 +202,20 @@ public sealed partial class HermesClient(HttpClient http, Uri baseUri, string pr
         if (o.ValueKind != JsonValueKind.Object) throw new HermesException("bad-output");
         var status = Str(o, "status") ?? "unknown";
         var pending = new List<HermesControl>();
+        var unreadable = 0;
         if (o.TryGetProperty("pending_controls", out var pc) && pc.ValueKind == JsonValueKind.Array)
             foreach (var c in pc.EnumerateArray())
                 if (c.ValueKind == JsonValueKind.Object && Str(c, "prompt_id") is { } pid
                     && Int(c, "execution_generation") is { } gi)   // no (integer) generation = cannot be denied exactly: skipped
                     pending.Add(new HermesControl(pid, gi));
+                else unreadable++;
         string? error = null;
         if (o.TryGetProperty("error", out var er))
             error = er.ValueKind == JsonValueKind.String ? er.GetString()
                 : er.ValueKind == JsonValueKind.Object ? Str(er, "message") ?? er.GetRawText() : null;
         if (error is not null && QuotaText().IsMatch(error))
             throw new HermesQuota();
-        return new HermesRun(status, Str(o, "output"), Str(o, "session_id"), pending, error, Str(o, "admission_id"), Int(o, "execution_generation"));
+        return new HermesRun(status, Str(o, "output"), Str(o, "session_id"), pending, error, Str(o, "admission_id"), Int(o, "execution_generation"), unreadable);
     }
 
     public async IAsyncEnumerable<HermesEvent> EventsAsync(string runId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)

@@ -957,6 +957,40 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(["r1"], _online.Stopped);
     }
 
+    [Fact(Timeout = 20_000)]
+    public async Task WaitingApproval_Unreadable_FailsAfterGrace()
+    {
+        _online.Script = (_, _) => [Started("web_search", "d1")];
+        var polls = 0;
+        _online.StatusOf = _ => { Interlocked.Increment(ref polls); return new HermesRun("waiting_for_approval", null, null, [], null, Unreadable: 1); };
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Equal("approval", job.Error);
+        Assert.Equal(["r1"], _online.Stopped);
+        Assert.Equal(3, polls);
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task WaitingApproval_ReadableOnPoll2_NormalApproval()
+    {
+        var control = new HermesControl("p-7", 3);
+        _online.Script = (_, _) => [Started("web_search", "d1")];
+        var polls = 0;
+        _online.StatusOf = _ => Interlocked.Increment(ref polls) == 1
+            ? new HermesRun("waiting_for_approval", null, null, [], null, Unreadable: 1)
+            : new HermesRun("waiting_for_approval", null, null, [control], null);
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Equal("approval", job.Error);
+        Assert.Equal([("r1", control)], _online.Denied);
+        Assert.Equal(["r1"], _online.Stopped);
+        Assert.Equal(2, polls);
+    }
+
     [Fact(Timeout = 20_000)]   // a hanging stream must fail the test, never hang the suite
     public async Task Timeout_FinishRun_ThenParse()
     {

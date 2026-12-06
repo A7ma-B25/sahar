@@ -236,6 +236,15 @@ public sealed class HermesClientTests
         Assert.Equal(new HermesControl("b", 1), Assert.Single((await Client(f).StatusAsync("r", default)).Pending));
     }
 
+    [Fact]
+    public async Task PendingWithoutPromptId_CountedUnreadable()
+    {
+        var f = new FakeProvider(Json("{\"status\":\"waiting_for_approval\",\"pending_controls\":[{\"execution_generation\":2}]}"));
+        var run = await Client(f).StatusAsync("r", default);
+        Assert.Empty(run.Pending);
+        Assert.Equal(1, run.Unreadable);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not json")]
