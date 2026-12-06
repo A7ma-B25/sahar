@@ -295,6 +295,28 @@ public sealed class LinkFixTests
         Assert.Equal((36, 30, 636, 960), Sahar.Core.Surfaces.SurfaceShadow.Card(672, 1008, 1.5f));
     }
 
+    /// <summary>Final review 1: the hit region is the card plus the bubble's tail (10 DIP below, centred) and the panel's
+    /// clasp (7 DIP + 3 DIP ring beside it); the rest of the margin stays click-through, and the overhang rule agrees.</summary>
+    [Fact]
+    public void Final1_Region_KeepsTheTailAndTheClasp()
+    {
+        const int W = 448, H = 352;   // card 24,20 .. 424,320 at 1x
+        bool Hit(int x, int y, float dpi = 1f, int w = W, int h = H) =>
+            Sahar.Core.Surfaces.SurfaceShadow.Parts(w, h, dpi).Any(r => x >= r.L && x < r.R && y >= r.T && y < r.B);
+        Assert.True(Hit(224, 320 + 9));    // the tail's tip
+        Assert.True(Hit(224, 100));        // the card
+        Assert.True(Hit(24 - 9, 100));     // the clasp on the left
+        Assert.True(Hit(424 + 9, 100));    // ... or the right
+        Assert.False(Hit(224, 320 + 12));  // below the tail
+        Assert.False(Hit(60, 320 + 5));    // the margin beside the tail
+        Assert.False(Hit(24 - 11, 100));   // beyond the clasp
+        Assert.False(Hit(5, 5));           // the corner
+        Assert.True(Hit(336, 480 + 14, 1.5f, 672, 528));  // 1.5x: tail tip at card bottom + 15 px
+        var b = Sahar.Core.Surfaces.SurfaceShadow.Bounds(W, H, 1f);
+        Assert.Equal((14, 20, 434, 331), b);
+        Assert.False(LinkWindows.SurfaceOverhang(new LinkWindow("surface", 0, 0, 420, 311, true, 255, 0), 420, 311));
+    }
+
     /// <summary>0.23 bug 13 (diagnose with the owner): sahar_windows says where the pointer is, whose window is under it
     /// and in front (hers by role, «other» for anyone else), each of her windows' z-order place and whether it is under
     /// the pointer — so a blocked click on his laptop shows which window of hers (if any) took it.</summary>

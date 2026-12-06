@@ -62,6 +62,7 @@ internal static unsafe partial class SN
     [LibraryImport("user32.dll")] public static partial nint MonitorFromPoint(POINT p, uint flags);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool GetMonitorInfoW(nint monitor, MONITORINFO* info);
     [LibraryImport("gdi32.dll")] public static partial nint CreateRectRgn(int left, int top, int right, int bottom);
+    [LibraryImport("gdi32.dll")] public static partial int CombineRgn(nint dest, nint src1, nint src2, int mode);
     [LibraryImport("gdi32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool DeleteObject(nint obj);
     [LibraryImport("user32.dll")] public static partial int SetWindowRgn(nint hwnd, nint rgn, [MarshalAs(UnmanagedType.Bool)] bool redraw);
     [LibraryImport("user32.dll")] public static partial nint LoadCursorW(nint instance, nint name);

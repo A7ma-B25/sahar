@@ -128,7 +128,7 @@ internal static unsafe partial class LinkWindowList
             {
                 // Bug 1: a surface takes the mouse on its region (the card), not on its rect; report that, and what the card is.
                 float dpi = Native.GetDpiForWindow(h) is var d and > 0 ? d / 96f : 1f;
-                var card = Sahar.Core.Surfaces.SurfaceShadow.Card(r.Right - r.Left, r.Bottom - r.Top, dpi);
+                var card = Sahar.Core.Surfaces.SurfaceShadow.Bounds(r.Right - r.Left, r.Bottom - r.Top, dpi);   // card + tail + clasp
                 (cardW, cardH) = (card.R - card.L + 2, card.B - card.T + 2);   // +2 px: the host and this read the DPI separately
                 nint rgn = Native.CreateRectRgn(0, 0, 0, 0);
                 try
