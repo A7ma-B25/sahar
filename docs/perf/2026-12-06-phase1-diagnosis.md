@@ -41,3 +41,15 @@ Not reachable through the door (each answered «بس لصاحبي، ومن عن�
 - **B. The model card says Gemma 4 E4B «بينفّذ أوامر»**, but the bench on this laptop marked it chat-only (commands 3/30).
 - **C. The chat shows 10:17 for 22:17** (12-hour clock with no morning/evening mark).
 - **D. Online turns invent her senses** (screen, music, her day) instead of saying she will look or check. Same root as bug 7; recorded for 2ج.
+
+## His own pass (22:33–22:37)
+
+| Ask | Route | Time | Seen |
+|---|---|---|---|
+| «شو هالصفحة؟» | `Unknown` → online chat | 2301 ms | bug 14 reproduced on his own chat |
+| «شو مكتوب بهالصفحة» | `Find` page → `chrome-read ok` → local | 8568 ms | works: read his Chrome page and answered from it |
+| «شو شايفة؟» | `Unknown` → local `screen` chat, no look | 2639 ms | bug 6 reproduced |
+| «شو على الشاشة؟» | `ScreenLook` → `eyes: deep look refused (hidden)` | — | **new evidence for «ما بتشوف»**: the look targets the window he was on before her chat took the front (`MindEngine.Eyes.cs:279`, `_front.Hwnd`), and that window failed `EyeRules.Check`'s `Visible` test (`EyeRules.cs:75`). Chrome was open and in view. Candidate: `_front` holds a stale or non-visible window. |
+| research | `Find` hers → browser window connected → `no-window` after 13.7 s → `find: search offline` | 13735 ms | **new**: her search returned nothing and fell back to "offline". Network looked flaky earlier (image check `NameResolutionError` at 22:01). Needs a second try before calling it a bug. «وقّف» on a Hermes run was not reached (this was the quick search, not Hermes). |
+
+Hearing (same window): pieces at levels 137–312 checked, all `other`; `no piece in a minute (loudest 729, floor 30)`.
