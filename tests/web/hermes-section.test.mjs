@@ -256,6 +256,33 @@ test('stored note survives the reload', () => live(async ({ roots, state, tick }
   assert.equal(text(byId(again, 'hm-result-local')), '');
 }));
 
+test('stored note: gone after away() then a redraw; kept when the page only redraws', () => live(async ({ roots, state, tick }) => {
+  state.status = { ...STATUS, mind: true, keys: { online: false, local: false } };
+  byId(roots, 'hm-key-online').value = 'KEY1';
+  await byId(roots, 'hm-save-online').click();
+  state.status = { ...STATUS, keys: { online: true, local: false } };
+  await tick(hermes.STATUS_MS);
+  const ask = async (type) => (type === 'hermes.status' ? state.status : { ok: true });
+  const S = { value: { hermesEnabled: true, hermesDailyBudget: 25 }, caps: { pages: ['online', 'jobs'] } };
+  assert.equal(text(byId(await hermes.hermesSection({ S, tx, ask, reload: () => {} }), 'hm-result-online')), tx('hmKeyStored'));
+  hermes.hermesAway();
+  assert.equal(text(byId(await hermes.hermesSection({ S, tx, ask, reload: () => {} }), 'hm-result-online')), '');
+}));
+
+test('stored note: dropped when the status shows the key gone', () => live(async ({ roots, state, tick }) => {
+  state.status = { ...STATUS, mind: true, keys: { online: false, local: false } };
+  byId(roots, 'hm-key-online').value = 'KEY1';
+  await byId(roots, 'hm-save-online').click();
+  state.status = { ...STATUS, keys: { online: true, local: false } };
+  await tick(hermes.STATUS_MS);
+  state.status = { ...STATUS, keys: { online: false, local: false } };
+  await tick(hermes.STATUS_MS);
+  state.status = { ...STATUS, keys: { online: true, local: false } };   // a key again, not sent by him this time
+  const ask = async (type) => (type === 'hermes.status' ? state.status : { ok: true });
+  const S = { value: { hermesEnabled: true, hermesDailyBudget: 25 }, caps: { pages: ['online', 'jobs'] } };
+  assert.equal(text(byId(await hermes.hermesSection({ S, tx, ask, reload: () => {} }), 'hm-result-online')), '');
+}));
+
 test('S1: the first key shows while «شغلي» is not in the sidebar — the app is asked once to read its pages again', async () => {
   const first = await draw({ caps: { pages: ['online'] } });
   assert.equal(first.reloads.length, 1);

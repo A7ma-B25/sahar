@@ -13,9 +13,10 @@ import './strings/jobs.js';
 let gen = 0;
 let sidebarAsked = false;   // S1: the sidebar is asked again once per page life after the first key shows (never a loop)
 
-// «انحفظ» is kept here, not per draw: S1's reload redraws the section and would lose it. ponytail: hermesLeave runs on every
-// redraw too (app.js calls leave() on each render), so it cannot clear this; the note drops when the status shows the key gone.
+// «انحفظ» is kept here, not per draw: S1's reload redraws the section and would lose it. It is cleared when he really goes to
+// another page (hermesAway, from the host page's away(): app.js go()); hermesLeave runs on every redraw, so it cannot.
 const keyStored = new Set();
+export function hermesAway() { keyStored.clear(); }
 
 export function hermesLeave() {
   gen++;

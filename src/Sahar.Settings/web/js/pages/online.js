@@ -12,10 +12,12 @@ import { icon } from '../icons.js';
 import { card, meta, chip, hand } from '../mind-ui.js';
 import { TEST_LINES } from '../strings/mind-online.js';
 import { startPoll, stopPoll } from '../poll.js';
-import { hermesSection, hermesLeave } from '../hermes-ui.js';
+import { hermesSection, hermesLeave, hermesAway } from '../hermes-ui.js';
 
 let gen = 0;
 let customOpen = null;   // «مزوّد مخصّص (متقدّم)» unfolded by him (kept across a redraw); null: folded unless set up
+/** Going to another page (not a redraw: app.js go()). */
+export function away() { hermesAway(); }
 export function leave() {
   gen++;
   stopPoll('online');
