@@ -301,9 +301,10 @@ public sealed class LinkFixTests
     public void Final1_Region_KeepsTheTailAndTheClasp()
     {
         const int W = 448, H = 352;   // card 24,20 .. 424,320 at 1x
-        bool Hit(int x, int y, float dpi = 1f, int w = W, int h = H, int side = 0, float claspY = 0) =>
-            Sahar.Core.Surfaces.SurfaceShadow.Parts(w, h, dpi, side, claspY).Any(r => x >= r.L && x < r.R && y >= r.T && y < r.B);
+        bool Hit(int x, int y, float dpi = 1f, int w = W, int h = H, int side = 0, float claspY = 0, bool tail = true) =>
+            Sahar.Core.Surfaces.SurfaceShadow.Parts(w, h, dpi, tail, side, claspY).Any(r => x >= r.L && x < r.R && y >= r.T && y < r.B);
         Assert.True(Hit(224, 320 + 9));    // the tail's tip
+        Assert.False(Hit(224, 320 + 9, tail: false));   // no bubble, no tail: the bottom margin is click-through (CI reach, 0.33.0)
         Assert.True(Hit(224, 100));        // the card
         Assert.False(Hit(24 - 9, 100));    // no clasp: the side margin is click-through (CI reach, 0.33.0)
         Assert.False(Hit(424 + 9, 100));

@@ -79,7 +79,7 @@ internal sealed class VisualWindow
 
     /// <summary>The window's place and size (px) and the page's scale; the controller fills it. Called on every show,
     /// resize and DPI change, so the hit region is set here each time.</summary>
-    public void Place(int x, int y, int w, int h, float scale, bool show, bool activate, int claspSide = 0, float claspY = 0)
+    public void Place(int x, int y, int w, int h, float scale, bool show, bool activate, bool tail = false, int claspSide = 0, float claspY = 0)
     {
         if (_ctl is null) return;
         if (Math.Abs(_ctl.RasterizationScale - scale) > 0.001) _ctl.RasterizationScale = scale;
@@ -88,7 +88,7 @@ internal sealed class VisualWindow
         // margin goes to the app under it. The region is set BEFORE the window is shown, so no frame overhangs.
         // A region of 0 would remove clipping: when it cannot be built the window stays as it was.
         nint rgn = 0;
-        foreach (var r in Sahar.Core.Surfaces.SurfaceShadow.Parts(w, h, scale, claspSide, claspY))
+        foreach (var r in Sahar.Core.Surfaces.SurfaceShadow.Parts(w, h, scale, tail, claspSide, claspY))
         {
             nint part = SN.CreateRectRgn(r.L, r.T, r.R, r.B);
             if (part == 0) continue;

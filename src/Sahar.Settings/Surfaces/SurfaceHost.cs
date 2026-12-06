@@ -345,8 +345,9 @@ internal sealed class SurfaceHost
         int w = (int)MathF.Ceiling(card.Width + (ML + MR) * dpi), h = (int)MathF.Ceiling(card.Height + (MT + MB) * dpi);
         s.Card = ((int)card.X, (int)card.Y, (int)card.Width, (int)card.Height);
         // the beside panel's clasp (panel.js): on the card's right edge when the card is on her left, else on its left edge
+        // and the ask bubble's tail, drawn under the cards shown above her head (Cards.cs: the ask kinds use "above")
         int claspSide = m.Mode is null or "beside" ? (left ? 1 : -1) : 0;
-        s.Win.Place(x, y, w, h, dpi, show: true, activate: !again && !m.Quiet, claspSide, claspY);   // review I2: a quiet ask never takes his focus
+        s.Win.Place(x, y, w, h, dpi, show: true, activate: !again && !m.Quiet, tail: m.Mode == "above", claspSide, claspY);   // review I2: a quiet ask never takes his focus
         Post(s, $$"""{"t":"place","seq":{{m.Seq}},"left":{{(left ? "true" : "false")}},"claspY":{{claspY.ToString(System.Globalization.CultureInfo.InvariantCulture)}},"mode":"{{m.Mode ?? "beside"}}","again":{{(again ? "true" : "false")}}}""");
     }
 
