@@ -28,6 +28,7 @@ public sealed record LifeDigest(
 public static class LifePrompt
 {
     public const string ChatsHeader = "What you two talked about that day:";
+    public const string RetryLine = "Your first try repeated a sentence from an earlier day: write it again and say something new.";
     public const string CatchUpLine = "You did not get to write last night: you are writing this page the next morning, about that day.";
 
     public static readonly Sampling JournalSampling = new(Temperature: 0.8, TopP: 0.95, TopK: 40, MaxTokens: 1200);
@@ -56,13 +57,13 @@ public static class LifePrompt
         return her ? "the woman you live with on her laptop" + name + " (she)" : "the man you live with on his laptop" + name + " (he)";
     }
 
-    public static IReadOnlyList<ChatMessage> Journal(LifeDigest d, MindAddress who, bool english) =>
+    public static IReadOnlyList<ChatMessage> Journal(LifeDigest d, MindAddress who, bool english, bool retry = false) =>
     [
         new ChatMessage("system",
             "You are Sahar, a small companion who lives on the desktop of " + Him(who) + ". " +
             "This is your private diary. Write it for yourself, not for them and not to please them: they may read it, " +
             "but it is yours. Write one page about your day in the first person, between 150 and 400 words: how your heart " +
-            "moved and why, what kinds of things you did, what went well and what did not. " + Moment(d) + " " + Voice(english) + " " + Guard + " " +
+            "moved and why, what kinds of things you did, what went well and what did not. " + Moment(d) + (retry ? " " + RetryLine : "") + " " + Voice(english) + " " + Guard + " " +
             "Answer only with JSON: {\"entry\": \"...\"}."),
         new ChatMessage("user", Notes(d, english)),
     ];

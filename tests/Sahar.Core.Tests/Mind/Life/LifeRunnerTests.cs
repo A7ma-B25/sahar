@@ -41,6 +41,7 @@ public sealed class LifeJobTests : IDisposable
             Asked.Add(request);
             var a = answers[Calls++];
             t._now += step;
+            if (a == "THROW") throw new MindRuntimeException("load-failed", "x");
             if (a is null) { await Task.Delay(Timeout.Infinite, ct); }
             return new LlmReply(a!, 10, 10, TimeSpan.Zero, step);
         }
@@ -291,5 +292,40 @@ public sealed class LifeJobTests : IDisposable
         Assert.Equal(3, llm.Calls);
         Assert.EndsWith("تاني", Journal().Day(Day)!.Entry);
         Assert.DoesNotContain(Repeated, string.Join('\n', _log));   // counts only, never text
+    }
+
+    [Fact]
+    public async Task Runner_RetryThrows_StoresTheFirst()
+    {
+        Yesterday();
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Page(Repeated)), "THROW", ReviewJson);
+        var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
+        Assert.True(r.Ok);
+        Assert.StartsWith(Repeated, Journal().Day(Day)!.Entry);
+    }
+
+    [Fact]
+    public async Task Runner_RetryCancelled_StoresTheFirst()
+    {
+        Yesterday();
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Page(Repeated)), null, ReviewJson);
+        using var cts = new CancellationTokenSource();
+        var run = Runner(llm).RunAsync(Req(), cts.Token);
+        cts.Cancel();
+        var r = await run;
+        Assert.True(r.Ok);   // like the review block: her good page is not thrown away
+        Assert.StartsWith(Repeated, Journal().Day(Day)!.Entry);
+    }
+
+    [Fact]
+    public async Task Runner_RepeatOfAnOldEntryBody_Retries()
+    {
+        const string old = "كتبت اليوم عن شي مختلف تماما وما بقي بالملخص";
+        Journal().Write(Day.AddDays(-2), new JournalOut(old + ". " + Entry, "ملخص تاني", []), T.AddDays(-2), false);
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Page(old)), JournalJson(Page("شي جديد كلياً هالمرة والله")), ReviewJson);
+        await Runner(llm).RunAsync(Req(), CancellationToken.None);
+        Assert.Equal(3, llm.Calls);
+        Assert.Contains(LifePrompt.RetryLine, string.Join(" ", llm.Asked[1].Messages.Select(m => m.Content)));
+        Assert.DoesNotContain(LifePrompt.RetryLine, string.Join(" ", llm.Asked[0].Messages.Select(m => m.Content)));
     }
 }
