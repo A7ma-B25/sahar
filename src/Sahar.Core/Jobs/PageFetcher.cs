@@ -102,10 +102,10 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
         if (!string.IsNullOrWhiteSpace(charset))
         {
             var name = charset.Trim('"', '\'', ' ');
-            try { enc = Encoding.GetEncoding(name); }
+            try { enc = Encoding.GetEncoding(name.Equals("utf8", StringComparison.OrdinalIgnoreCase) ? "utf-8" : name); }
             catch (ArgumentException) { return null; }
         }
-        return enc.GetString(body);
+        return enc.GetString(body).TrimStart('﻿');
     }
 
     /// <summary>The charset a page names in its own start (old Arabic pages, no word of it in the header); null: none.</summary>
@@ -113,7 +113,15 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
     {
         if (body.AsSpan().StartsWith(Encoding.UTF8.Preamble)) return null;
         var head = Encoding.Latin1.GetString(body, 0, Math.Min(body.Length, 2048));
-        int at = head.IndexOf("charset=", StringComparison.OrdinalIgnoreCase);
+        // only inside a <meta ...> tag: a script, comment or URL further up may say "charset=" too
+        int at = -1;
+        for (int m = head.IndexOf("<meta", StringComparison.OrdinalIgnoreCase); m >= 0; m = head.IndexOf("<meta", m + 5, StringComparison.OrdinalIgnoreCase))
+        {
+            int end = head.IndexOf('>', m);
+            if (end < 0) end = head.Length;
+            at = head.IndexOf("charset=", m, end - m, StringComparison.OrdinalIgnoreCase);
+            if (at >= 0) break;
+        }
         if (at < 0) return null;
         var name = new string(head[(at + 8)..].TrimStart('"', '\'', ' ').TakeWhile(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_').ToArray());
         return name.Length is > 0 and < 30 ? name : null;

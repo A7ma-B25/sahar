@@ -237,6 +237,24 @@ public class PageFetcherTests
         }
     }
 
+    [Theory]
+    [InlineData("<meta charset=utf8>")]
+    [InlineData("<script>var u=\"?charset=windows-1256\"</script><meta charset=\"utf-8\">")]
+    [InlineData("<!-- charset=windows-1256 --><meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\">")]
+    public async Task Utf8Page_MetaTricks_StillUtf8(string head)
+    {
+        var f = new PageFetcher(new FakeHandler(_ => Bytes(Encoding.UTF8.GetBytes(head + "<p>سحر</p>"), "text/html")), PublicDns);
+        Assert.Equal("سحر", await f.TextAsync("https://a.test/x", default));
+    }
+
+    [Fact]
+    public async Task Utf8Bom_NoCharset_Decoded()
+    {
+        byte[] body = [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes("<p>سحر</p>")];
+        var f = new PageFetcher(new FakeHandler(_ => Bytes(body, "text/html")), PublicDns);
+        Assert.Equal("سحر", await f.TextAsync("https://a.test/x", default));
+    }
+
     [Fact]
     public async Task UnknownCharset_StillUnreachable()
     {
