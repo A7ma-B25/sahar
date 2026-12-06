@@ -30,6 +30,24 @@ public class FindAskTests
     public void ThisPage(string line) => Assert.Equal(FindKind.ThisPage, FindAsk.Parse(line, false)?.Kind);
 
     [Theory]
+    [InlineData("شو هالصفحة؟", true)]
+    [InlineData("شو بهالصفحة", true)]
+    [InlineData("شو مكتوب هون بالصفحة", true)]
+    [InlineData("لخصيلي هالصفحة", true)]
+    [InlineData("اقريلي الموقع", true)]
+    [InlineData("شو في بهالصفحة يا سحر", true)]
+    [InlineData("افتحيلي صفحة جديدة", false)]
+    [InlineData("شو رأيك بصفحتي عالفيسبوك", false)]
+    [InlineData("الصفحة الأولى من الكتاب حلوة", false)]
+    [InlineData("سكري الصفحة", false)]
+    [InlineData("شو بدي احكي مع صاحبي اليوم عن هاد الموضوع في الصفحة", false)]
+    public void PageAsk_Phrasings(string line, bool expected)
+    {
+        Assert.Equal(expected, FindAsk.IsPageAsk(line));
+        Assert.Equal(expected, FindAsk.Parse(line, false)?.Kind == FindKind.ThisPage);
+    }
+
+    [Theory]
     [InlineData("ادخلي أعمق")]
     [InlineData("كمّلي بحث")]
     [InlineData("go deeper")]

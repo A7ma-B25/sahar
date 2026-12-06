@@ -37,7 +37,7 @@ public static class FindAsk
         var raw = (line ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim(Marks)).Where(w => w.Length > 0).ToArray();
         var f = raw.Select(ArabicFold.Fold).ToArray();
         int at = Skip(f, 0);
-        if (At(f, at, PageAsks) > 0) return new FindRequest(FindKind.ThisPage, line!.Trim());
+        if (At(f, at, PageAsks) > 0 || IsPageAsk(line!)) return new FindRequest(FindKind.ThisPage, line!.Trim());
         if (At(f, at, DeeperAsks) is var deep and > 0)
             return afterFind ? new FindRequest(FindKind.Deeper, string.Join(' ', raw[(at + deep)..Back(f, at + deep)])) : null;
 
@@ -53,6 +53,16 @@ public static class FindAsk
             else words.Add(raw[i]);
         while (words.Count > 0 && About.Contains(ArabicFold.Fold(words[0]))) words.RemoveAt(0);   // «دوري بكروم عن …»
         return words.Count == 0 ? null : new FindRequest(kind, string.Join(' ', words));
+    }
+
+    private static readonly HashSet<string> PageWords = Asked.Set("الصفحه هالصفحه بهالصفحه بالصفحه الموقع هالموقع");
+    private static readonly HashSet<string> PageAskWords = Asked.Set("شو اقري اقريلي لخص لخصيلي فيها مكتوب what read");
+
+    /// <summary>Bug 14: «شو هالصفحة؟» — a short line (≤ 8 words) with a whole page word and an ask word. The fixed list stays as extra positives.</summary>
+    public static bool IsPageAsk(string line)
+    {
+        var f = (line ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => ArabicFold.Fold(w.Trim(Marks))).Where(w => w.Length > 0).ToArray();
+        return f.Length is > 0 and <= 8 && f.Any(PageWords.Contains) && f.Any(PageAskWords.Contains);
     }
 
     /// <summary>The whole line is «وقّفي» (her name may come first): «وقفي الموسيقى» is not.</summary>
