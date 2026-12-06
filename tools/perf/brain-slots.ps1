@@ -1,6 +1,9 @@
 # 1-vs-3 slot throughput of the local brain. Prints numbers only (never paths or names).
 param([string]$Server, [string]$Model, [int]$Port = 8655, [int]$Tokens = 128, [switch]$SelfTest)
 
+# Never let PowerShell print its default error block (it carries the script path).
+trap { if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force }; 'unexpected error'; exit 4 }
+
 # Pure: slot count + parsed /completion replies + peak RAM (MB) -> output lines.
 function Format-Result([int]$Slots, [object[]]$Replies, [double]$RamMb) {
     $c = [Globalization.CultureInfo]::InvariantCulture
@@ -18,7 +21,12 @@ if ($SelfTest) {
     $want = @('slots=1 requests=1 tok_s_each=21.5 tok_s_total=21.5 ram_mb=100',
               'slots=3 requests=3 tok_s_each=21.5 tok_s_total=64.5 ram_mb=200')
     if (($got -join "`n") -ne ($want -join "`n")) { throw 'unexpected output' }
-    foreach ($l in $got) { if ($l -match '[\/]|\.gguf') { throw 'path-like text in output' } }
+    $pathLike = '[\\/]|\.gguf'
+    foreach ($s in 'C:\m.gguf', 'C:\dir\m', 'a/b') { if ($s -notmatch $pathLike) { throw 'path guard misses a path' } }
+    if ('slots=1 requests=1 tok_s_each=46 tok_s_total=46 ram_mb=3246' -match $pathLike) { throw 'path guard false positive' }
+    foreach ($l in $got) { if ($l -match $pathLike) { throw 'path-like text in output' } }
+    $u = @(10, 20, 30, 40 | ForEach-Object { ('{{"timings":{{"predicted_per_second":{0}}}}}' -f $_) | ConvertFrom-Json })
+    if ((Format-Result 4 $u 1) -ne 'slots=4 requests=4 tok_s_each=25 tok_s_total=100 ram_mb=1') { throw 'unequal rates' }
     'self-test ok'
     exit 0
 }
