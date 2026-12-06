@@ -12,14 +12,17 @@ public static class WakeWord
 {
     public const int Within = 3;
 
-    /// <summary>How local whisper writes her name (folded): the name itself, its common mishearings at the start of a
-    /// call, and Latin.</summary>
+    /// <summary>How the transcribers write her name (folded): the name itself, the Syrian way of saying the name, and
+    /// Latin.</summary>
     public static IReadOnlySet<string> Forms { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "سحر", "صحر", "سحرو", "سحره", "سحار", "sahar", "sahr", "sahara", "saher", "sahhar",
+        "سحر", "صحر", "سحرو", "سحره", "سحار", "ستحار", "استحار", "تحار", "سحارو", "سحوره", "sahar", "sahr", "sahara", "saher", "sahhar",
     };
 
     private static readonly HashSet<string> Calls = new(StringComparer.Ordinal) { "يا", "ya", "hey", "hi", "اي", "ايه", "اه" };
+
+    // Local whisper glues the name to the next word («ستحاركيفك»); «تحار» is left out: too close to real words.
+    private static readonly string[] GluedStarts = ["سحار", "ستحار", "استحار"];
 
     public sealed record Hit(bool Woke, string Rest);
 
@@ -37,6 +40,8 @@ public static class WakeWord
             var bare = w.StartsWith("يا", StringComparison.Ordinal) && w.Length > 3 ? w[2..] : w;   // «ياسحر»
             if (Forms.Contains(w) || Forms.Contains(bare))
                 return new(true, string.Join(' ', words.Skip(i + 1)).Trim().TrimStart('،', ',', '.', '!', '؟', '?', ':', '-', ' ').Trim());
+            if (seen == 1 && GluedStarts.FirstOrDefault(g => w.StartsWith(g, StringComparison.Ordinal) && w.Length - g.Length >= 2) is { } head)
+                return new(true, (w[head.Length..] + " " + string.Join(' ', words.Skip(i + 1))).Trim());
         }
         return new(false, "");
     }
