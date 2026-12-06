@@ -451,6 +451,16 @@ public class ScreenAskTests
     [InlineData("شايفة الفيلم امبارح؟", false)]
     [InlineData("شو هالصفحة؟", false)]   // a page ask goes to the page read, not the screen look
     [InlineData("شو رأيك بالشاشة الجديدة", false)]
+    [InlineData("شو في؟", false)]
+    [InlineData("شو في عندي بكرا", false)]
+    [InlineData("شو على بالك", false)]
+    [InlineData("شو ع بالك", false)]
+    [InlineData("دوريلي شو على الشاشات الجديدة", false)]
+    [InlineData("شوفي لي سعر شاشة سامسونج", false)]
+    [InlineData("شو شايفة بالفيلم", false)]
+    [InlineData("شو شايفة هلق؟", true)]
+    [InlineData("شو شايفة يا سحر", true)]
+    [InlineData("طلعي عالشاشة", true)]
     public void ScreenAsk_Phrasings(string line, bool expected)
     {
         Assert.Equal(expected, ChatCommands.IsScreenAsk(line));

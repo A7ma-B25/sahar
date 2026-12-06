@@ -65,9 +65,19 @@ public static class ChatCommands
         var w = Normalize(line).Split([' ', '?', '؟', '!', '.', '،', ','], StringSplitOptions.RemoveEmptyEntries).Select(t => t.Replace('ة', 'ه')).ToArray();
         if (w.Length is 0 or > 8) return false;
         static bool Screen(string t) => t.StartsWith('ع') || t.StartsWith('ب') || t.StartsWith('و') ? Screen(t[1..]) : t is "شاشه" or "الشاشه";
-        bool Ask(int i) => i + 1 < w.Length && w[i] is "شو" && (w[i + 1] is "شايفه" || ScreenIn.Contains(w[i + 1]) || Screen(w[i + 1]));
-        return Enumerable.Range(0, w.Length).Any(Ask) || (w.Any(Screen) && w.Any(ScreenVerbs.Contains));
+        bool At(int i) => i < w.Length && Screen(w[i]);
+        // «شو» + screen word, «شو على/في» + screen word, or «شو شايفة» alone (or with only filler / a screen word after it).
+        bool Ask(int i) => w[i] is "شو" && i + 1 < w.Length && (At(i + 1) || (ScreenIn.Contains(w[i + 1]) && At(i + 2))
+            || (w[i + 1] is "شايفه" && w[(i + 2)..].All(t => Filler.Contains(t) || Screen(t))));
+        // the look verb sits right before the screen word («شوفي الشاشة», «طلعي عالشاشة»)
+        bool Look(int i) => ScreenVerbs.Contains(w[i]) && i + 1 < w.Length && (At(i + 1) || (ScreenIn.Contains(w[i + 1]) && At(i + 2)));
+        int first = w[0] is "سحر" or "يا" ? Math.Min(1 + (w.Length > 1 && w[0] == "يا" ? 1 : 0), w.Length - 1) : 0;   // a search ask stays a search
+        if (SearchVerbs.Contains(w[first])) return false;
+        return Enumerable.Range(0, w.Length).Any(i => Ask(i) || Look(i));
     }
+
+    private static readonly HashSet<string> SearchVerbs = ["دوري", "دوريلي", "دوريلنا", "فتشي", "فتشيلي", "ابحثي", "ابحثيلي", "search"];
+    private static readonly HashSet<string> Filler = ["هلق", "هون", "سحر", "يا", "الان"];
 
     private static readonly HashSet<string> OnlineWords = ["اونلاين", "بالنت", "بالانترنت", "online"];
 
