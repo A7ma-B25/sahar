@@ -104,3 +104,11 @@ Installed on his «إي» (installer from the branch's green ui-test run, SHA-25
 **New finding G:** the brain router still sends a chat question that names the screen («شو الشاشة الأحسن للألعاب؟») to a screen look, which asks his OK. Same family as bug 6; for 2ج.
 
 Still with him: bug 1 (normal use, the panel's clasp and the bubble's tail), bug 5 (her name by mic), bug 6 (10×3 screen measurement and the hidden deep-look target), bug 14 (live «شو هالصفحة؟» on his Chrome), bug 8 (diary digest counts).
+
+## Sitting with him on 0.33.0 (2026-12-07 09:51–10:05): page and screen
+
+| He typed (his own chat) | Route | Time | Seen |
+|---|---|---|---|
+| «شو هل الصفحة» | `Unknown` → online chat | 3948 ms | **missed**: the rule knows «هالصفحة», not «هل الصفحة»; she answered with questions. His call: no more phrases in rules; the online brain gets her tools and reads context (notebook 07/12, 2ج). |
+| «شو هالصفحة؟» | `Find` page → `chrome-read ok` (0.4 s) → local | 6484 ms | **works**: he says she spoke about what is really on the page. Bug 14 confirmed on his laptop. |
+| «شو شايفة؟» | `ScreenLook` → deep look (local) | 9669 ms | **looks now** (bug 6 route confirmed, no «hidden» refusal this time), but the description is general («a lot of text about a topic»): the local eyes see, the detail is weak. For 2ج with the brain change. |
