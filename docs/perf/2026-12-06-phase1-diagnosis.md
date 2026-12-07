@@ -79,3 +79,28 @@ His 20 recordings (16 kHz mono, kept on the laptop only), run through `tools/ear
 **The wake ring is the failure, and the cause is the name's spelling.** He says the name the Syrian way; the transcribers write it as variants of «سحار»: Groq's first word was «ستحار»/«استحار»/«تحار»/«سحارو»/«سحوره» on most misses, and the local wake window often turned the opening into standard-Arabic filler (the small model). Name heard in the whole transcript: Groq 7/20, local 3/20 (only exact «سحر»/«سحار» count today). Fix (Task 10 Step 3, wake ring): add these forms to `WakeWord.Match` with a table test, then re-run the same recordings.
 
 **After the name forms (db8173e), same 20 recordings:** her name is now found in the whole transcript 14/20 by Groq (was 7) and 6/20 locally (was 3); the wake window itself is unchanged at 7/20. Clip 1 is near-silent and counts as a miss. What is left is the local wake model, not the name list: on the first 2.5 s the small local model often writes standard-Arabic filler instead of what he said, so no list of forms can catch it. Next step is his choice: a bigger local model for the wake check, or Groq for it.
+
+## 0.33.0 on his laptop (Task 13 Step 3, 2026-12-07 09:20–09:33)
+
+Installed on his «إي» (installer from the branch's green ui-test run, SHA-256 checked, silent upgrade). Her data: the same file count in every folder before and after, sizes equal or grown by new log lines. Version 0.33.0+2d2fe7e.
+
+| Check | Result |
+|---|---|
+| greeting | online 3615 ms (first online turn) |
+| «شو هالصفحة؟» | page route, 6 ms (refused on the door, expected) — bug 14 fixed |
+| «شو شايفة؟» | screen-look route, 8 ms (refused on the door, expected) — bug 6 fixed |
+| «شو رأيك بالصفحة الجديدة؟» | chat (right) |
+| «شو الشاشة الأحسن للألعاب؟» | `IsScreenAsk` false (right), but the brain router sent it `local (screen)` and she asked his OK to look; he said no. **New finding G** |
+| timer 2 min + cancel | fast, 6 / 7 ms |
+| 17 × 23 | online 525 ms, right |
+| image / voice tool checks | ok / ok |
+| expression, motion | ok |
+| chat surface | region = card (600×930 of a 672×1008 window at 1.5x), mouse only on the card |
+| logs (engine, mind, settings) | numbers and codes only; no text, link, title, path or name |
+| perf | max UI stall 149 ms, none over 250 ms (finding A not seen) |
+
+**New finding F:** Groq's day count read 1 before the upgrade and 0 right after her restart, the same local and UTC day. Look at it with bug 4 in 2أ.
+
+**New finding G:** the brain router still sends a chat question that names the screen («شو الشاشة الأحسن للألعاب؟») to a screen look, which asks his OK. Same family as bug 6; for 2ج.
+
+Still with him: bug 1 (normal use, the panel's clasp and the bubble's tail), bug 5 (her name by mic), bug 6 (10×3 screen measurement and the hidden deep-look target), bug 14 (live «شو هالصفحة؟» on his Chrome), bug 8 (diary digest counts).
