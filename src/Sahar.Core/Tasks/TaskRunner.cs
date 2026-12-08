@@ -22,6 +22,9 @@ public sealed class TaskRunner(TaskStore store, Func<DateTimeOffset> now, Action
         public readonly CancellationTokenSource Cts = cts;
         public readonly Action? OnStop = onStop;
         public bool Cancelled;
+        /// <summary>Replaced by a new task in its lane: it leaves the lane at once (today the new turn takes the slot while
+        /// the old one winds down). A plain cancel or stop keeps its place until the work ends, as today.</summary>
+        public bool Replaced;
     }
 
     // ponytail: one lock for every lane; per-lane locks if a lane ever gets busy.
@@ -37,11 +40,15 @@ public sealed class TaskRunner(TaskStore store, Func<DateTimeOffset> now, Action
         Entry entry;
         lock (_gate)
         {
-            var running = _live.Values.Where(e => e.Lane == lane && !e.Cancelled).ToList();
+            var running = _live.Values.Where(e => e.Lane == lane && !e.Replaced).ToList();
             if (running.Count >= lane.Capacity)
             {
                 if (replaces is null || !running.All(e => replaces(e.Task))) return null;
-                foreach (var e in running) CancelLocked(e);
+                foreach (var e in running)
+                {
+                    e.Replaced = true;
+                    CancelLocked(e);
+                }
             }
             var task = new SaharTask(id ?? Guid.NewGuid().ToString("n"), parentId, role, TaskState.Running, brain, now(), due, source);
             var cts = CancellationTokenSource.CreateLinkedTokenSource(outer);
@@ -49,7 +56,7 @@ public sealed class TaskRunner(TaskStore store, Func<DateTimeOffset> now, Action
             entry = new Entry(task, lane, cts, onStop);
             _live[task.Id] = entry;
         }
-        store.Save(entry.Task);
+        Save(entry.Task);
         log($"task: start {entry.Task.Id} {lane.Name} {role.ToString().ToLowerInvariant()}");
         _ = System.Threading.Tasks.Task.Run(() => RunAsync(entry, work));
         return entry.Task;
@@ -74,7 +81,7 @@ public sealed class TaskRunner(TaskStore store, Func<DateTimeOffset> now, Action
             done = e.Task = e.Task with { State = end, Error = error ?? e.Task.Error };
         }
         e.Cts.Dispose();
-        store.Save(done);
+        Save(done);
         log($"task: end {done.Id} {end.ToString().ToLowerInvariant()}{(error is null ? "" : " " + error)} {sw.ElapsedMilliseconds}ms");
     }
 
@@ -126,7 +133,7 @@ public sealed class TaskRunner(TaskStore store, Func<DateTimeOffset> now, Action
 
     public IReadOnlyList<SaharTask> Running(Lane lane)
     {
-        lock (_gate) return [.. _live.Values.Where(e => e.Lane == lane && !e.Cancelled).Select(e => e.Task)];
+        lock (_gate) return [.. _live.Values.Where(e => e.Lane == lane && !e.Replaced).Select(e => e.Task)];
     }
 
     /// <summary>A worker reports its own state (research: waiting for quota, verifying…).</summary>
@@ -138,7 +145,14 @@ public sealed class TaskRunner(TaskStore store, Func<DateTimeOffset> now, Action
             if (_live.TryGetValue(id, out var e)) t = e.Task = e.Task with { State = state, Error = error ?? e.Task.Error };
             else t = store.Get(id) is { } kept ? kept with { State = state, Error = error ?? kept.Error } : null;
         }
-        if (t is not null) store.Save(t);
+        if (t is not null) Save(t);
+    }
+
+    /// <summary>A box that is busy or locked never stops the work: the record waits for the next change.</summary>
+    private void Save(SaharTask t)
+    {
+        try { store.Save(t); }
+        catch (Exception e) when (e is Mind.Memory.MindStoreException or IOException or UnauthorizedAccessException) { log($"task: {t.Id} not written ({e.GetType().Name})"); }
     }
 }
 

@@ -61,6 +61,29 @@ public sealed class TaskStoreTests
         Assert.Equal(0, store.FromJobs(jobs));
     }
 
+    [Fact]
+    public void FromJobs_FollowUpInTheParentsFreshSession_Track_Family()
+    {
+        var box = new NamedBox();
+        var jobs = new JobLedger(box, () => _now);
+        // JobRunner.Start: a follow-up runs in the parent's session, or "sahar-" + its id when the parent has none yet
+        var parent = jobs.Add("research", "سؤال", 10).Id;
+        _now = _now.AddMinutes(1);
+        var child = jobs.Add("research", "أعمق", 10, "sahar-" + parent).Id;
+        var store = new TaskStore(box);
+        store.FromJobs(jobs);
+        Assert.Equal(parent, store.Get(child)!.ParentId);
+        Assert.Equal([parent, child], store.Family(parent));
+        Assert.Equal([child], store.Family(child));
+
+        _now = _now.AddMinutes(1);
+        var third = jobs.Add("research", "تالت", 10).Id;
+        store.Track(jobs.Get(third)!, jobs);
+        Assert.Equal(TaskState.Waiting, store.Get(third)!.State);
+        store.Track(jobs.Move(parent, JobState.Running), jobs);
+        Assert.Equal(TaskState.Running, store.Get(parent)!.State);
+    }
+
     [Theory]
     [InlineData(JobState.Queued, TaskState.Waiting)]
     [InlineData(JobState.PausedQuota, TaskState.Waiting)]

@@ -12,6 +12,7 @@ using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Runtime;
 using Sahar.Core.Mind.Turn;
 using Sahar.Core.Settings;
+using Sahar.Core.Tasks;
 
 namespace Sahar.Mind;
 
@@ -30,9 +31,10 @@ internal sealed class MindHost : ITurnIO
     private readonly ConcurrentDictionary<(string, int), TaskCompletionSource<MindMsg>> _replies = new();
     private readonly CancellationTokenSource _quit = new();
     private MindMsg _hello = new() { T = "hello" };
-    private (string Id, string Source, CancellationTokenSource Cts)? _turn;
-    /// <summary>Review I6: «ادخلي أعمق» digs in its own slot, beside his chat turns (FindGateRules.Beside).</summary>
-    private (string Id, CancellationTokenSource Cts)? _dig;
+    /// <summary>2أ: her chat, diary, study and digs run through one runner: the turn lane, and review I6's own lane for
+    /// «ادخلي أعمق», beside his chat turns (FindGateRules.Beside). Task records live in her personal box (research only).</summary>
+    private readonly TaskStore _taskStore = new(MindParts.SecretBox(MindPaths.Personal));
+    private readonly TaskRunner _tasks;
     private Sahar.Core.Mind.Turn.TurnTiming? _timing;
     private CancellationTokenSource? _download;
     private DateTimeOffset _lastUse = DateTimeOffset.UtcNow;
@@ -57,8 +59,10 @@ internal sealed class MindHost : ITurnIO
         _pipe = pipe;
         _out = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
         _runtime = script is null ? new RuntimeHost(_registry, Settings) { FellBack = () => _runner = null } : new ScriptRuntime(script);
+        _tasks = new TaskRunner(_taskStore, () => DateTimeOffset.UtcNow, MindLog.Write);
         _research = new Hermes.ResearchHost(Settings, Send, _runtime, _registry, () => _lastUse = DateTimeOffset.UtcNow, testMode)
         {
+            Tasks = _taskStore,   // 2أ: each job is a task; «وقّف» reaches its follow-ups
             Voice = () => (_hello.Address ?? new MindAddress(Gender.Unknown, null), _hello.Lang == "en"),   // her line above the card
             Outside = OutsideAsync,   // 0.30
         };
@@ -67,7 +71,7 @@ internal sealed class MindHost : ITurnIO
         _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m) => _research.Start(q, m), () => _research.QuotaShort);   // 0.27: research.start
         _voice = new Voice.VoiceHost(() => _online.GroqKey, Send, testMode);
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
-        _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => _turn is not null, () => _hello, testMode);
+        _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => TurnBusy, () => _hello, testMode);
         if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
         _study = new Learn.StudyHost(Send, () => new LazyLlm(_runtime), Life, _eyes.ReadAsync, testMode);
         _teach = new Sahar.Core.Mind.Learn.Teach(_study.Skills, () => DateTimeOffset.Now, MindLog.Write);
@@ -170,8 +174,7 @@ internal sealed class MindHost : ITurnIO
             case "tool-result" or "answer" when m.Id is { } id && m.Call is { } call:
                 _replies.GetOrAdd((id, call), _ => new TaskCompletionSource<MindMsg>(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult(m);
                 break;
-            case "cancel" when _dig is { } dig && m.Id == dig.Id: dig.Cts.Cancel(); break;
-            case "cancel" when _turn is { } t && (m.Id is null || m.Id == t.Id): t.Cts.Cancel(); break;
+            case "cancel" when CancelTurn(m.Id): break;
             case "warm": _ = Warm(); break;
             case "unload": _ = Unload(); break;
             case "quit": _quit.Cancel(); break;
@@ -228,7 +231,7 @@ internal sealed class MindHost : ITurnIO
             _outside.TryRemove(id, out _);
             if (end != "said")
             {
-                if (_turn is { } t && t.Id == id) t.Cts.Cancel();
+                if (_tasks.Running(TaskRunner.Turn).Any(t => t.Id == id)) _tasks.Cancel(id);
                 Send(new MindMsg { T = "outside", Op = "gone", Id = id });
             }
             MindLog.Write($"outside: {end} {sw.ElapsedMilliseconds}ms");
@@ -242,29 +245,20 @@ internal sealed class MindHost : ITurnIO
         // 0.21 review I2: a line of «تجربة Claude 🔗» is never a draft (a draft is his style, his samples, his name).
         if (source == "draft" && !Sahar.Core.Link.LinkTurns.MayDraft(turn.Link == true, draftAsk: true)) source = "chat";
         bool dig = turn is { Op: "find", Kind: "deeper" };   // review I6: beside his chat, in its own slot (FindGateRules.Beside)
-        if (dig) _dig?.Cts.Cancel();
-        else if (_turn is { } running)
-        {
-            // 0.32.1: a find comes after the engine cancelled his running turn; it does not wait for that turn to end.
-            if (source is "chat" or "voice" or "draft" && (running.Source is not ("chat" or "voice" or "draft") || turn.Op == "find")) running.Cts.Cancel();
-            else { Send(new MindMsg { T = "error", Id = id, Error = "busy" }); return; }
-        }
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(_quit.Token);
+        // 2أ: a new dig replaces the running dig; in the turn lane (0.32.1: a find comes after the engine cancelled his
+        // running turn; it does not wait for that turn to end) the replace rule is TurnLane.Replaces, else "busy".
         // A last-resort net only: the runner keeps its own 20 s budget for the model, and an Ask may wait up to 150 s for
         // his «إي»/«لا» (review X1: a 25 s net cut the confirmation after his yes).
         // 0.18: plus the model's load deadline (a cold big brain may take minutes to load inside the turn).
-        cts.CancelAfter(source == "reflect" || dig ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(3) + EvalBudget().GetValueOrDefault() + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0));
+        var timeout = source == "reflect" || dig ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(3) + EvalBudget().GetValueOrDefault() + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0);
         bool outside = turn.Outside == true;
-        if (dig) _dig = (id, cts);
-        else _turn = (id, outside ? "outside" : source, cts);   // 0.30: his line on the laptop cancels it
-        _lastUse = DateTimeOffset.UtcNow;
-        _ = Task.Run(async () =>
+        var started = _tasks.Start(dig ? TaskRunner.Dig : TaskRunner.Turn, dig ? TaskRole.Dig : TaskRole.Chat, TaskBrain.Local, async ct =>
         {
             var sw = Stopwatch.StartNew();
             try
             {
                 // 0.32.1: a find is never a plain model turn (FindHost: her window, the pages, one answer, the card).
-                if (turn.Op == "find") { await _find.RunAsync(turn with { Id = id }, _hello, cts.Token); return; }
+                if (turn.Op == "find") { await _find.RunAsync(turn with { Id = id }, _hello, ct); return; }
                 // 0.27: plain research and a time/prayer question need no model: no «no pictures» line («…كاميرا للصور»), no load.
                 bool direct = source is "chat" or "voice" && DirectCalls.Is(turn.Text, Sahar.Core.Mind.Reach.OutsideDoor.Only([.. _hello.Tools ?? [], .. _tools.Announced], outside));
                 // 0.30: a picture or a clip is made on the laptop, with him there.
@@ -292,7 +286,7 @@ internal sealed class MindHost : ITurnIO
                         Send(new MindMsg { T = "say", Id = id, Text = _study.Add(link), Final = true, Brain = "local" });
                         return;
                     }
-                    var taught = await _teach.HandleAsync(asked, new WarmLlm(_runtime, Send), _hello.Lang == "en", cts.Token);
+                    var taught = await _teach.HandleAsync(asked, new WarmLlm(_runtime, Send), _hello.Lang == "en", ct);
                     if (taught is { Try: null } reply)
                     {
                         Send(new MindMsg { T = "say", Id = id, Text = reply.Say, Final = true, Brain = "local" });
@@ -301,7 +295,7 @@ internal sealed class MindHost : ITurnIO
                     skill = taught?.Try ?? Sahar.Core.Mind.Learn.Teach.For(asked, _study.Skills);
                     if (skill is null) known = Sahar.Core.Mind.Learn.Teach.Known(asked, _study.Skills);
                     if (skill is null) Send(new MindMsg { T = "state", Id = id, Phase = "thinking" });   // her search may take its 4 seconds
-                    if (skill is null) lib = await _study.ForAsync(asked, cts.Token);
+                    if (skill is null) lib = await _study.ForAsync(asked, ct);
                     if (skill is not null || lib.Any) MindLog.Write(FormattableString.Invariant($"turn: {(skill is null ? "library" : "skill")} pieces={lib.Found.Count}{(lib.His ? " his" : "")}"));
                 }
                 // 0.17: the chat window's free words may go online (spec §5); everything else stays local, untouched.
@@ -316,7 +310,7 @@ internal sealed class MindHost : ITurnIO
                     MindLog.Write($"turn: route {(brain == BrainChoice.Online ? "online" : "local")} ({reason})");
                     if (brain == BrainChoice.Online)
                     {
-                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow, lib).RunAsync(turn with { Id = id }, _hello, chain, this, cts.Token);
+                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow, lib).RunAsync(turn with { Id = id }, _hello, chain, this, ct);
                         MindLog.Write(o.Answered
                             ? FormattableString.Invariant($"turn: online {o.Provider ?? "fixed"} first={o.FirstMs}ms total={o.TotalMs}ms out={o.OutTokens}")
                             : $"turn: online fell through ({o.LastError ?? "none"}){(o.Note is OnlineTurn.ToldLine or OnlineTurn.BlockedLine or OnlineTurn.QuotaLine ? ", told" : o.Note is not null ? ", offline told" : "")}");
@@ -333,7 +327,7 @@ internal sealed class MindHost : ITurnIO
                 if (!_runtime.Loaded && !direct)
                 {
                     Send(new MindMsg { T = "state", Id = id, Phase = "loading" });
-                    var ready = await _runtime.WarmAsync(cts.Token);
+                    var ready = await _runtime.WarmAsync(ct);
                     Send(new MindMsg { T = "ready", Ready = ready });
                 }
                 Send(new MindMsg { T = "state", Id = id, Phase = "thinking" });
@@ -345,7 +339,7 @@ internal sealed class MindHost : ITurnIO
                 }
                 else if (source == "draft")
                 {
-                    var draft = await MindParts.Drafter(new LazyLlm(_runtime), Store).DraftAsync(new Sahar.Core.Mind.Drafts.DraftRequest(turn.Text ?? ""), cts.Token);
+                    var draft = await MindParts.Drafter(new LazyLlm(_runtime), Store).DraftAsync(new Sahar.Core.Mind.Drafts.DraftRequest(turn.Text ?? ""), ct);
                     if (draft is null) MindLog.Write("turn: dropped draft-empty");
                     Send(draft is null ? new MindMsg { T = "error", Id = id, Error = "bad-output" } : new MindMsg { T = "draft", Id = id, Text = draft.Text, Kind = draft.Label });
                 }
@@ -365,7 +359,7 @@ internal sealed class MindHost : ITurnIO
                         Tried = (used, acted) => Sahar.Core.Mind.Learn.Tries.Record(_study.Skills, used, acted),   // 0.28: what worked and what did not
                     };
                     if (_runner is TurnRunner tr) (tr.Library, tr.Skill, tr.KnownSkill) = (lib, skill, known);
-                    await _runner.RunAsync(turn with { Id = id }, _hello, this, cts.Token);
+                    await _runner.RunAsync(turn with { Id = id }, _hello, this, ct);
                 }
             }
             catch (OperationCanceledException) { Send(new MindMsg { T = "error", Id = id, Error = Sahar.Core.Find.FindGateRules.CancelCode(turn.Op == "find", _quit.IsCancellationRequested, sw.Elapsed) }); }
@@ -376,14 +370,26 @@ internal sealed class MindHost : ITurnIO
                 MindLog.Write($"turn: {source} {sw.ElapsedMilliseconds}ms{(_timing is { } tm ? $" ({tm})" : "")}");
                 if (!dig) CountSlow(source, sw.ElapsedMilliseconds);   // 0.26: her diary counts her slow replies (a dig is meant to be long)
                 _timing = null;
-                if (_turn?.Id == id) _turn = null;
-                if (_dig?.Id == id) _dig = null;
-                if (_turn is null && _dig is null && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }   // 0.19 review: never mid-turn
+                if (TurnsIdle(except: id) && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }   // 0.19 review: never mid-turn
                 _lastUse = DateTimeOffset.UtcNow;
                 Send(new MindMsg { T = "state", Id = id, Phase = "idle" });   // always: the header's «عم فكّر…» ends
             }
-        });
+        }, _quit.Token, timeout, id, source: outside ? "outside" : source,   // 0.30: his line on the laptop cancels it
+            replaces: dig ? _ => true : running => TurnLane.Replaces(source, turn.Op, running.Source));
+        if (started is null) { Send(new MindMsg { T = "error", Id = id, Error = "busy" }); return; }
+        _lastUse = DateTimeOffset.UtcNow;
     }
+
+    /// <summary>A chat or a dig is running (a cancelled one counts until it ends, as before 2أ).</summary>
+    private bool TurnBusy => _tasks.Running(TaskRunner.Turn).Count > 0;
+
+    /// <summary>No turn and no dig runs, but <paramref name="except"/> (the one ending now).</summary>
+    private bool TurnsIdle(string? except = null) => _tasks.Running(TaskRunner.Turn).Concat(_tasks.Running(TaskRunner.Dig)).All(t => t.Id == except);
+
+    /// <summary>«cancel»: the dig with this id, else the running turn (any, when no id comes).</summary>
+    private bool CancelTurn(string? id) =>
+        (id is not null && _tasks.Running(TaskRunner.Dig).Any(t => t.Id == id) ? id
+            : _tasks.Running(TaskRunner.Turn).FirstOrDefault(t => id is null || t.Id == id)?.Id) is { } hit && _tasks.Cancel(hit);
 
     // ---- 0.26 «دفتري»: a life job is a turn of its own kind: any chat, voice or draft turn cancels it ----
 
@@ -426,22 +432,14 @@ internal sealed class MindHost : ITurnIO
     private void StartLife(MindMsg req)
     {
         var id = req.Id ?? Guid.NewGuid().ToString("n");
-        if (_turn is not null)
-        {
-            Send(new MindMsg { T = "life-done", Id = id, Op = req.Op, Ok = false, Error = "busy" });
-            return;
-        }
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(_quit.Token);
         // 0.28: a study he asked for goes on as long as a book needs (each piece is kept as she goes).
-        cts.CancelAfter((req.Op == "study" ? TimeSpan.FromHours(2) : TimeSpan.FromMinutes(10)) + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0));
-        _turn = (id, "life", cts);
-        _lastUse = DateTimeOffset.UtcNow;
-        _ = Task.Run(async () =>
+        var timeout = (req.Op == "study" ? TimeSpan.FromHours(2) : TimeSpan.FromMinutes(10)) + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0);
+        var started = _tasks.Start(TaskRunner.Turn, req.Op == "study" ? TaskRole.Study : TaskRole.Life, TaskBrain.Local, async ct =>
         {
             var sw = Stopwatch.StartNew();
             try
             {
-                Send(req.Op == "study" ? await _study.StudyAsync(req with { Id = id }, WarmAsync, cts.Token) : await LifeRunner().RunAsync(req with { Id = id }, cts.Token));
+                Send(req.Op == "study" ? await _study.StudyAsync(req with { Id = id }, WarmAsync, ct) : await LifeRunner().RunAsync(req with { Id = id }, ct));
             }
             catch (OperationCanceledException) { Send(new MindMsg { T = "life-done", Id = id, Op = req.Op, Ok = false, Error = "cancelled" }); }
             catch (MindRuntimeException e) { MindLog.Write($"life: dropped {e.Code}"); Send(new MindMsg { T = "life-done", Id = id, Op = req.Op, Ok = false, Error = "model" }); }
@@ -449,11 +447,16 @@ internal sealed class MindHost : ITurnIO
             finally
             {
                 MindLog.Write($"life: {sw.ElapsedMilliseconds}ms");
-                if (_turn?.Id == id) _turn = null;
-                if (_turn is null && _dig is null && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }
+                if (TurnsIdle(except: id) && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }
                 _lastUse = DateTimeOffset.UtcNow;
             }
-        });
+        }, _quit.Token, timeout, id, source: "life");   // any chat, voice or draft replaces it; nothing else does
+        if (started is null)
+        {
+            Send(new MindMsg { T = "life-done", Id = id, Op = req.Op, Ok = false, Error = "busy" });
+            return;
+        }
+        _lastUse = DateTimeOffset.UtcNow;
     }
 
     private const int LocalLineMax = 1000;
@@ -463,7 +466,7 @@ internal sealed class MindHost : ITurnIO
     /// running turn ends, never under it.</summary>
     private void Switched()
     {
-        if (_turn is null && _dig is null) { _runner = null; _ = Unload(); }
+        if (TurnsIdle()) { _runner = null; _ = Unload(); }
         else Interlocked.Exchange(ref _switchAfterTurn, 1);
     }
     private readonly SemaphoreSlim _onlineOps = new(1, 1);
@@ -676,7 +679,7 @@ internal sealed class MindHost : ITurnIO
         {
             try { await Task.Delay(TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("SAHAR_MIND_FAST_IDLE") == "1" ? 2 : 15), _quit.Token); }
             catch (OperationCanceledException) { return; }
-            if (_turn is not null || _dig is not null || _download is not null || Volatile.Read(ref _busy) > 0 || _research.Busy) continue;   // 0.27: never unloaded or gone under a job
+            if (!TurnsIdle() || _download is not null || Volatile.Read(ref _busy) > 0 || _research.Busy) continue;   // 0.27: never unloaded or gone under a job
             var s = Settings();
             bool battery = Native.OnBattery();
             var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, battery, s.MindUnloadMinutes);

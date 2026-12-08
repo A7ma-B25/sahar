@@ -80,6 +80,31 @@ public sealed class TaskRunnerTests
     }
 
     [Fact]
+    public void Cancel_KeepsTheLaneUntilTheWorkEnds()
+    {
+        var r = Runner();
+        var release = new TaskCompletionSource();
+        var chat = r.Start(TaskRunner.Turn, TaskRole.Chat, TaskBrain.Local, _ => release.Task, default, source: "chat")!;
+        Assert.True(r.Cancel(chat.Id));
+        Assert.Single(r.Running(TaskRunner.Turn));
+        Assert.Null(r.Start(TaskRunner.Turn, TaskRole.Chat, TaskBrain.Local, Forever, default, source: "chat",
+            replaces: t => TurnLane.Replaces("chat", null, t.Source)));   // today: still busy while it winds down
+        release.SetResult();
+        Until(() => r.Running(TaskRunner.Turn).Count == 0);
+    }
+
+    [Fact]
+    public void LockedBox_TheWorkStillRuns()
+    {
+        var locked = new Sahar.Core.Tests.Mind.Online.MemBox { Locked = true };
+        var r = new TaskRunner(new TaskStore(locked), () => DateTimeOffset.UnixEpoch, l => { lock (_log) _log.Add(l); });
+        bool ran = false;
+        Assert.NotNull(r.Start(TaskRunner.Research, TaskRole.Research, TaskBrain.Hermes, _ => { ran = true; return Task.CompletedTask; }, default));
+        Until(() => ran && r.Running(TaskRunner.Research).Count == 0);
+        lock (_log) Assert.Contains(_log, l => l.Contains("not written (MindStoreException)", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Timeout_CancelsTheWork()
     {
         var r = Runner();

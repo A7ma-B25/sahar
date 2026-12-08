@@ -670,47 +670,37 @@ internal sealed partial class MindEngine
         var id = m.Id ?? "";
         int n = m.Call ?? 0;
         // not ours, a draft (words only), or a find (0.32.1: page text is read with no tools)
-        if (!_turns.TryGetValue(id, out var turn) || turn.Kind is "draft" or "find") { Reply(id, n, false, "refused", ToolTemplates.Failed); return; }
+        if (!_turns.TryGetValue(id, out var turn) || Guard.TurnRefuses(turn.Kind)) { Reply(id, n, false, "refused", ToolTemplates.Failed); return; }
         if (id == _chatTurn) _acting.Add(id);
         ToolCall call;
         try { call = new ToolCall(m.Tool ?? "", JsonDocument.Parse(m.Data ?? "{}").RootElement.Clone(), m.Why); }
         catch (JsonException) { Reply(id, n, false, "invalid", ToolTemplates.BadOutput); return; }
         if (call.Tool is FindTools.Find or FindTools.Open) { FromBrain(id, n, call, turn.Kind); return; }
-        var check = _registry.Validate(call);
-        if (!check.Ok)
+        var source = turn.Source;
+        bool link = _linkTurns.Contains(id);
+        bool tainted = _tainted.Contains(id);
+        var ctx = Context(turn.Kind);
+        // 2أ: the guard's steps live in Core (Guard.Check), same order, same strings; the engine hands in what it reads.
+        var g = Guard.Check(_registry, _policy, call, new GuardInput(
+            turn.Kind, source, tainted, link, turn.Line, ctx, _tools.HisTimerRunning,
+            MusicPauseForCall: ctx.CallStarting && call.Tool == "music.control" && EngineTools.Str(call, "op") == "pause",
+            GateClosedBy: () => _gate.Check(GateInputs()) is { Open: false } closed ? closed.ClosedBy ?? "" : null,
+            LinkFromHim: url => Sahar.Core.Mind.Hands.HandsRules.FromHim(url, _links.GetValueOrDefault(id) ?? [], tainted)));
+        if (g.Error is { } error)
         {
-            Log.Write($"mind: call refused ({check.Error})");
-            Reply(id, n, false, check.Error == ToolRegistry.Invalid ? "invalid" : "unavailable", ToolTemplates.BadOutput);
+            Log.Write($"mind: call refused ({g.Check})");
+            Reply(id, n, false, error, ToolTemplates.BadOutput);
             return;
         }
-        var spec = _registry.Announced.First(t => t.Name == call.Tool);
-        var cls = _registry.ClassOf(call);
-        // 0.23 spec §5: a link opens without asking only when it came from him in this turn (not a page, a file, a tool).
-        if (call.Tool is "web.open" or "watch.add" && !Sahar.Core.Mind.Hands.HandsRules.FromHim(EngineTools.Str(call, "url") ?? "", _links.GetValueOrDefault(id) ?? [], _tainted.Contains(id)))
-            cls = ActionClass.B;
-        var source = turn.Source;
-        var ctx = Context(turn.Kind) with { Tainted = _tainted.Contains(id), Line = _linkTurns.Contains(id) ? null : turn.Line };   // 0.19: untrusted output in this turn → ask again
-        var d = _policy.Decide(spec, call, cls, source, ctx);
+        var spec = g.Spec!;
+        ctx = ctx with { Tainted = tainted, Line = link ? null : turn.Line };
+        var d = new AutonomyDecision(g.Verdict, g.Reason, g.PointTo);
         var why = source == ActSource.User ? turn.Line : Clip(call.Why, 80);
-        bool link = _linkTurns.Contains(id);
-        if (link)
-        {
-            // 0.21 review I1: in a link turn his MCP servers never run, and whatever she would just do she asks him first.
-            _linkTool.Add(id);
-            var v = LinkTurns.Decide(d.Verdict, link: true, spec.Source);
-            if (v != d.Verdict) d = new AutonomyDecision(v, "link");
-        }
+        if (link) _linkTool.Add(id);
         void Rec(ActionOutcome how, string? summary = null)
         {
             if (!link) Append(call.Tool, call, source, why, how, null, summary);   // 0.21 review M3: Claude's are not his
         }
-        if (turn.Kind == "outside" && Sahar.Core.Mind.Reach.OutsideDoor.Guard(call.Tool, d.Verdict) is var v2 && v2 != d.Verdict)
-            d = new AutonomyDecision(v2, "outside", Sahar.Core.Mind.Reach.OutsideDoor.NeedsYou);   // 0.30: from outside nothing asks him, and only the few tools
-        bool callPause = ctx.CallStarting && call.Tool == "music.control" && EngineTools.Str(call, "op") == "pause";
-        if (source == ActSource.Self && d.Verdict != Verdict.Refuse && !callPause && _gate.Check(GateInputs()) is { Open: false } closed)
-            d = new AutonomyDecision(Verdict.Refuse, "gate:" + closed.ClosedBy);   // her own action waits for a calm moment, re-checked now
-        if (d.Verdict == Verdict.Act && AutonomyPolicy.AsksOverHisTimer(call.Tool, source) && _tools.HisTimerRunning)
-            d = new AutonomyDecision(Verdict.Ask, "his-timer");   // his timer: replaced or stopped only by his own line, or his yes
         Log.Write($"mind: call {LogName(call.Tool)} {d.Verdict.ToString().ToLowerInvariant()}{(d.Reason is { } r ? $" ({r})" : "")}");
         if (spec.MindSide && d.Verdict != Verdict.Refuse)
         {

@@ -25,7 +25,7 @@ public static class Guard
     /// <summary>No turn, a draft (words only) or a find (page text is read with no tools): every call is refused.</summary>
     public static bool TurnRefuses(string? turnKind) => turnKind is null or "draft" or "find";
 
-    public static GuardResult Check(ToolRegistry registry, IAutonomyPolicy policy, ToolCall call, GuardInput input)
+    public static GuardResult Check(IToolRegistry registry, IAutonomyPolicy policy, ToolCall call, GuardInput input)
     {
         var check = registry.Validate(call);
         if (!check.Ok)

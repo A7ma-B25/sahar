@@ -128,6 +128,24 @@ internal sealed class ResearchHost : IDisposable
     /// <summary>0.30: her answer to his line from outside (the relay's own route).</summary>
     public Func<Sahar.Core.Mind.Reach.OutsideAsk, CancellationToken, Task<string>>? Outside { get; init; }
 
+    /// <summary>2أ (spec §6.6): each job is also a task (same id); its follow-ups are its children, so «وقّف» reaches them.</summary>
+    public Sahar.Core.Tasks.TaskStore? Tasks { get; init; }
+
+    /// <summary>A task record that cannot be written never stops a job: it follows at the job's next move.</summary>
+    private void Tracked(Action write)
+    {
+        try { write(); }
+        catch (Exception e) when (e is MindStoreException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { MindLog.Write($"task: jobs not indexed ({e.GetType().Name})"); }
+    }
+
+    /// <summary>The job and its follow-ups (the job alone when the tasks cannot be read).</summary>
+    private IReadOnlyList<string> Family(string id)
+    {
+        IReadOnlyList<string> family = [id];
+        Tracked(() => { if (Tasks is { } t) family = t.Family(id); });
+        return family;
+    }
+
     /// <summary>0.30: with «بتوصلني من برا» on, the relay is up and Hermes runs (his line comes through it); asked again every round
     /// of the waiting loop, so a Hermes that went comes back.</summary>
     private async Task ReachAsync()
@@ -193,6 +211,7 @@ internal sealed class ResearchHost : IDisposable
             _begun = true;
         }
         if (_registry.Find(ModelCatalog.BigId) is { Installed: true }) EnsureRelay();
+        Tracked(() => Tasks?.FromJobs(_ledger));   // 2أ: the jobs from before become tasks, never rewritten
         try { _pending.Seed(_ledger.All()); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: pending not read ({e.GetType().Name})"); }
         _ = ReachAsync();
@@ -231,7 +250,7 @@ internal sealed class ResearchHost : IDisposable
             case "start" when m.Text is { Length: > 0 } q:
                 Start(q, int.TryParse(m.Data, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : JobRunner.DefaultMinutes);
                 break;
-            case "stop" when m.Id is { } id: _runner.Stop(id); break;
+            case "stop" when m.Id is { } id: foreach (var x in Family(id)) _runner.Stop(x); break;   // 2أ: its follow-ups stop too
             case "finish" when m.Id is { } id: _runner.Finish(id); break;
             case "decide" when m.Id is { } id && m.Data is { Length: > 0 } option: _runner.Decide(id, option); break;
             case "deeper" when m.Id is { } parent && m.Data is { Length: > 0 } chosen: DeeperAck(parent, chosen); break;
@@ -400,6 +419,7 @@ internal sealed class ResearchHost : IDisposable
 
     private void Changed(Job j)
     {
+        Tracked(() => Tasks?.Track(j, _ledger));
         _pending.Seen(j.Id, j.State);
         // her brain stays up only while a run (or the check of its pages) is live, never for a job waiting on Hermes
         if (j.State == JobState.Verifying || j.State == JobState.Running && j.RunId is not null) _used();

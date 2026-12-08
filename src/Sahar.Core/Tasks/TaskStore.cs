@@ -33,22 +33,48 @@ public sealed class TaskStore(ISecretBox box)
             return [.. box.Names().Where(n => n.StartsWith(Prefix, StringComparison.Ordinal)).Select(Load).OfType<SaharTask>().OrderBy(t => t.Created)];
     }
 
-    /// <summary>Indexes every job that has no task yet (same id, mapped state); a follow-up's parent is the first job of its
+    /// <summary>Indexes every job that has no task yet (same id, mapped state); a follow-up's parent is the job whose session
+    /// it runs in (JobRunner.Start: the parent's session, or <c>sahar-</c> + the parent's id), else the first job of its
     /// session. Returns how many were added. Never writes a job.</summary>
     public int FromJobs(JobLedger jobs)
     {
         var all = jobs.All();   // oldest first
+        var ids = all.Select(j => j.Id).ToHashSet(StringComparer.Ordinal);
         var firstOf = new Dictionary<string, string>(StringComparer.Ordinal);
         int added = 0;
         foreach (var j in all)
         {
             string? parent = null;
-            if (j.SessionId is { } s && !firstOf.TryAdd(s, j.Id)) parent = firstOf[s];
+            if (j.SessionId is { } s)
+            {
+                if (s.StartsWith(SessionPrefix, StringComparison.Ordinal) && s[SessionPrefix.Length..] is var p && p != j.Id && ids.Contains(p)) parent = p;
+                else if (!firstOf.TryAdd(s, j.Id)) parent = firstOf[s];
+            }
             if (Get(j.Id) is not null) continue;
             Save(new SaharTask(j.Id, parent, TaskRole.Research, StateOf(j.State), BrainOf(j.Brain), j.Created, null));
             added++;
         }
         return added;
+    }
+
+    private const string SessionPrefix = "sahar-";
+
+    /// <summary>A job moved: its task follows (state and brain); a job with no task yet is indexed with the others.</summary>
+    public void Track(Job j, JobLedger jobs)
+    {
+        if (Get(j.Id) is { } t) Save(t with { State = StateOf(j.State), Brain = BrainOf(j.Brain) });
+        else FromJobs(jobs);
+    }
+
+    /// <summary>The task and every kept descendant («وقّف» reaches the follow-ups), the task first.</summary>
+    public IReadOnlyList<string> Family(string id)
+    {
+        var all = All();
+        var family = new List<string> { id };
+        for (int i = 0; i < family.Count; i++)
+            foreach (var t in all)
+                if (t.ParentId == family[i] && !family.Contains(t.Id)) family.Add(t.Id);
+        return family;
     }
 
     public static TaskState StateOf(JobState s) => s switch
