@@ -41,7 +41,7 @@ Also `docs/superpowers/specs/2026-12-08-sahar-2j-smart-brain-design.md` §4: 2ج
 - **Old job records.** They are indexed into tasks and never deleted or rewritten (spec §6.6: «سجلات الشغل القديمة بتنتقل للشكل الجديد بلا حذف»).
 - **Logs** carry codes, counts and ms only (`tools/ci/test_log_privacy.py`). The task id may appear; a goal or text may not.
 - **Version.** `Directory.Build.props` `<Version>` and `packaging/mcpb/manifest.json` `"version"` become `0.34.0` in the last task.
-- **`PRODUCT.md` line** (spec §3.3) is changed only after he says «إي» to the exact sentence, asked in Syrian Arabic at that moment.
+- **`PRODUCT.md` line** (spec §3.3): he gave his word on 08/12 («وسحر هي الباب الاساسي»), and the plan was approved («موافق»). It is changed in Task 7.
 
 ## Rulings made while writing this plan
 
@@ -287,8 +287,7 @@ public static class TurnLane
 - [ ] **Step 1:** Set the version to `0.34.0` in both files.
 - [ ] **Step 2:** Run `dotnet test tests/Sahar.Core.Tests -c Release` and `node --test "tests/web/*.test.mjs"`. Expected: all green.
 - [ ] **Step 3:** Push, then run CI: `build.yml`, and `ui-test.yml` with `stages=all`. Every UI stage must pass, because the guard and the runner touch chat, journal, life, jarvis and find. Read every failed stage's log before deciding anything.
-- [ ] **Step 4: Ask him in Syrian Arabic.** Ask whether `PRODUCT.md`'s «سحر هي الواجهة» becomes «سحر هي الباب الأساسي، والمقر هو العالم يلي بيصير فيه الشغل».
-  - Only on «إي»: edit the line and commit with the message `docs(product): Sahar is the main door; the HQ is where the work happens (his word)`.
+- [ ] **Step 4: The identity line (his word already given, 08/12: «وسحر هي الباب الاساسي»).** Change `PRODUCT.md`'s «سحر هي الواجهة» to «سحر هي الباب الأساسي، والمقر هو العالم يلي بيصير فيه الشغل». Commit with the message `docs(product): Sahar is the main door; the HQ is where the work happens (his word)`.
 - [ ] **Step 5:** Commit with the message `chore: 0.34.0 (2أ)`. Offer him the installer download, giving its name, source and size; install only on his «إي».
 - [ ] **Step 6: Full experience on his laptop.** Cover:
   - a chat;
