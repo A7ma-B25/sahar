@@ -126,3 +126,23 @@ Installed on his «إي» (installer from ui-test run 48102999932, SHA-256 check
 - Wording slips (for 2ج / the brain): she sometimes speaks of him in the third person («عم يكتبه»), once of herself as «شكلها», twice «إذا بدك تساعدني» for «أساعدك».
 - He asked if she gets annoyed at the same question three times: her words were calm; the motions he saw (Sigh, Laugh) are her usual life turns.
 - Nothing left the laptop: every look was local, no screenshot kept.
+
+## Bug 8 step 1: her diary, counts only (2026-12-08, on his «إي»)
+
+Read on the laptop by a read-only script (her store, decrypted in memory); only these counts left it. No text was printed, logged or kept.
+
+| Day | Words | Sentences of 6+ words | Repeated from the 7 before | Names a feeling | Gives a reason | Notes |
+|---|---|---|---|---|---|---|
+| 12-01 | 137 | 9 | 0 | yes | no | 5 |
+| 12-02 | 136 | 8 | 0 | yes | no | 7 |
+| 12-03 | 127 | 10 | 0 | yes | no | 1 |
+| 12-04 | 146 | 10 | 0 | yes | no | 24 |
+| 12-05 | 177 | 9 | 0 | yes | no | 4 |
+| 12-06 | 174 | 12 | 0 | yes | no | 11 |
+| 12-07 | 168 | 13 | 0 | yes | no | 5 |
+| 12-08 | (not written yet) | | | | | 4 |
+
+- 12-07 is the first page written by 0.33.0+2d2fe7e, which carries the bug 8 fix (last 7 summaries, repeat check).
+- No exact sentence repeats in any week. Four of seven pages are under the prompt's 150 words.
+- "Feeling" and "reason" are counted by short local word lists (a heuristic for this count only, not a rule in her): every page names a feeling; none uses a reason word (لأنو، عشان، مشان، بسبب، كرمال). The spec wants a feeling **and why**, so the prompt's ask for the reason is not reaching the page, or she gives it in words the count does not catch. Step 6 (a test week he reads) decides.
+- Not run: the same digest on Hermes (it would send her diary online).
