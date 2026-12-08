@@ -1,5 +1,14 @@
-سَحَر · Sahar — نسخة تجريبية 0.33.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.34.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.34.0 — شغّيل واحد وحارس واحد 🧭
+-------------------------------------------------
+- مذكّرتها صارت بلا حد للكلمات: بتكتب صفحتها على أجزاء، الصبح والضهر والمسا (بس إذا صار شي فيهن)، وبعدين عنك وعن بكرا، وكل شعور بتقول ليش حسّت فيه.
+- «وقّف» بنص شغل هيرمز صار يوقّف عن جد، حتى لو إجت «اكتب يلي عندك» بعدها، وبيوقّف كمان البحث الأعمق يلي طالع منو.
+- عدّاد Groq ما عاد يرجع صفر بنص ليلك: صار يمشي على يوم Groq نفسو.
+- من جوّا: شغلها بالخلفية (الحكي، المذكرة، الدراسة، «ادخلي أعمق») صار يمشي من شغّيل واحد، وقرار «بعملها، بسألك، ما بعملها» لكل أداة صار بمكان واحد مفحوص. تصرّفها ما تغيّر.
+- لسا: الكبسات يلي بتعلق ببرامج تانية وسحر شغّالة. عم ندوّر على سببها.
+- لسا ما جرّبناها على لابتوب حقيقي: الحكي وقت المذكرة، و«وقّف» على بحث أعمق.
 
 شو الجديد بـ 0.33.0 — تصليحات المرحلة الأولى 🔧
 -------------------------------------------------
@@ -325,7 +334,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.33.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.34.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -359,7 +368,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  1. ثبّتها من Sahar-Setup-0.33.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  1. ثبّتها من Sahar-Setup-0.34.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   2. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   3. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   4. افتح «النماذج» وكبّس «نزّليه» (≈ 5 غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -515,12 +524,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.33.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.34.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.33.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.34.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -575,8 +584,17 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.33.0 (Windows)
+Sahar — test build 0.34.0 (Windows)
 ==================================
+
+What's new in 0.34.0 — one runner, one guard 🧭
+-------------------------------------------------
+- Her diary has no word limit any more: she writes her page in parts, morning, afternoon and evening (only when something happened in them), then about you and tomorrow, and says why she felt each feeling.
+- “Stop” in the middle of a Hermes job now really stops it, even when “write what you have” comes after it, and it stops the deeper research that came from it too.
+- The Groq count no longer resets at your midnight: it follows Groq's own day.
+- Inside: her background work (chat, diary, study, “dig deeper”) runs through one runner, and the “do it, ask you, refuse” decision for every tool lives in one tested place. What she does has not changed.
+- Not yet: clicks that get stuck in other apps while Sahar runs. We are looking for the cause.
+- Not tested on a real laptop yet: chatting while she writes her diary, and “Stop” on a deeper research.
 
 What's new in 0.33.0 — phase 1 fixes 🔧
 -------------------------------------------------
@@ -907,7 +925,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.33.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.34.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -1067,11 +1085,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.33.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.34.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.33.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.34.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".
