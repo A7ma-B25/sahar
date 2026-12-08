@@ -14,8 +14,8 @@ public sealed record LifeContext(int LimitMinutes, bool LearnChats, bool English
 
 /// <summary>
 /// 0.26 «دفتري»: the Mind's life job (<c>life</c> → <c>life-done</c>), on her LOCAL brain only — the constructor takes
-/// one <see cref="ILlm"/>, the local one; nothing here can reach an online provider. <c>journal</c>: her page (one call)
-/// then the day review (a second call, while the budget allows); <c>note</c>: a short note on a strong moment. The
+/// one <see cref="ILlm"/>, the local one; nothing here can reach an online provider. <c>journal</c>: her page, one call
+/// per part of the day (bug 8), then the day review (a second call, while the budget allows); <c>note</c>: a short note on a strong moment. The
 /// model's wall time is charged to the day the job started, whatever happens (a good page, bad output, a chat that
 /// cancels it). Bad output stores nothing and the raw text is never kept. Logs kinds, counts and ms only.
 /// </summary>
@@ -60,29 +60,26 @@ public sealed class LifeRunner(
         {
             if (op == "note") return await Note(req, data, ctx, chargeDay, budget, Charge, ct);
 
-            var digest = Digest(data, ctx);
-            var raw = await Ask(LifePrompt.Journal(digest, ctx.Who, ctx.English), LifePrompt.JournalSchema, LifePrompt.JournalSampling, ct);
-            int s1 = Charge();
-            if (LifeParse.Journal(raw, ctx.English) is not { } page)
+            // bug 8 (owner 08/12): her page in parts — what she felt and why, through the whole day
+            var (digest, did) = Digest(data, ctx);
+            var past = Past(data.Day, digest.Last7);
+            bool Allows() => budget.Allows(chargeDay, journal.UsedOn(chargeDay));
+            var parts = new List<string>();
+            bool first = true;
+            foreach (var (part, notes) in Parts(digest, did, started.Offset))
             {
-                log(FormattableString.Invariant($"life: journal bad-output {s1}s"));
+                if (!first && !Allows()) { log("life: journal budget, page ends early"); break; }
+                first = false;
+                if (await Part(notes, part, ctx, past, Allows, Charge, ct) is { } text) parts.Add(text);
+            }
+            if (parts.Count == 0)
+            {
+                log(FormattableString.Invariant($"life: journal bad-output used={journal.UsedOn(chargeDay)}s"));
                 return Done(req, op, false, BadOutput, null, chargeDay, budget);
             }
-            if (LifeParse.Repeats(page.Entry, Past(data.Day, digest.Last7)) && budget.Allows(chargeDay, journal.UsedOn(chargeDay)))
-            {
-                // She repeated her last days: one more try, once. Whatever it gives (even a repeat) is kept; a failed retry keeps the first.
-                log("life: journal repeats, retry");
-                try
-                {
-                    var again = await Ask(LifePrompt.Journal(digest, ctx.Who, ctx.English, retry: true), LifePrompt.JournalSchema, LifePrompt.JournalSampling, ct);
-                    if (LifeParse.Journal(again, ctx.English) is { } second) page = second;
-                }
-                catch (MindRuntimeException e) { log($"life: retry {e.Code}"); }
-                catch (OperationCanceledException) { log("life: retry cancelled"); }   // a chat came: her good first page stays
-                finally { Charge(); }
-            }
+            var entry = string.Join("\n\n", parts);
             LifeReview? review = null;
-            if (budget.Allows(chargeDay, journal.UsedOn(chargeDay)))
+            if (Allows())
             {
                 try
                 {
@@ -94,9 +91,9 @@ public sealed class LifeRunner(
                 catch (OperationCanceledException) { log("life: review cancelled"); }   // a chat came: her good page stays
                 finally { Charge(); }
             }
-            var o = new JournalOut(page.Entry, review?.Summary ?? "", review?.Ideas ?? []);
+            var o = new JournalOut(entry, review?.Summary ?? "", review?.Ideas ?? []);
             bool kept = journal.Write(data.Day, o, now(), data.CatchUp);
-            log(FormattableString.Invariant($"life: journal {(kept ? "written" : "not kept")} words={LifeParse.Words(page.Entry)} ideas={o.Ideas.Count} used={journal.UsedOn(chargeDay)}s catchUp={data.CatchUp}"));
+            log(FormattableString.Invariant($"life: journal {(kept ? "written" : "not kept")} words={LifeParse.Words(entry)} parts={parts.Count} ideas={o.Ideas.Count} used={journal.UsedOn(chargeDay)}s catchUp={data.CatchUp}"));
             return kept
                 ? Done(req, op, true, null, JsonSerializer.Serialize(o.Ideas.ToArray(), LifeWireJson.Default.StringArray), chargeDay, budget)
                 : Done(req, op, false, Busy, null, chargeDay, budget);
@@ -135,17 +132,55 @@ public sealed class LifeRunner(
         return Done(req, "note", kept, kept ? null : Busy, null, chargeDay, budget);
     }
 
+    /// <summary>One part of her page: asked once; a broken answer is asked again plainly, a repeat of her last days
+    /// with <see cref="LifePrompt.RetryLine"/> — once, while her minutes allow. A failed retry keeps the first answer if
+    /// it was good; null leaves this part out. A chat (cancel) ends the whole page.</summary>
+    private async Task<string?> Part(LifeDigest notes, DayPart part, LifeContext ctx, IReadOnlyList<string> past, Func<bool> allows, Func<int> charge, CancellationToken ct)
+    {
+        var raw = await Ask(LifePrompt.Part(notes, part, ctx.Who, ctx.English), LifePrompt.JournalSchema, LifePrompt.JournalSampling, ct);
+        charge();
+        var text = LifeParse.Journal(raw, ctx.English)?.Entry;
+        bool repeats = text is not null && LifeParse.Repeats(text, past);
+        if (text is not null && !repeats || !allows()) return text;
+        log(repeats ? "life: part repeats, retry" : "life: part bad-output, retry");
+        try
+        {
+            var again = await Ask(LifePrompt.Part(notes, part, ctx.Who, ctx.English, retry: repeats), LifePrompt.JournalSchema, LifePrompt.JournalSampling, ct);
+            return LifeParse.Journal(again, ctx.English)?.Entry ?? text;
+        }
+        catch (MindRuntimeException e) { log($"life: retry {e.Code}"); return text; }
+        finally { charge(); }
+    }
+
+    /// <summary>The parts of her page, in order, each with its own notes: a time part only when something happened in it
+    /// (a heart mark or something she did) — nothing is invented for an empty afternoon; then the closing, with the whole
+    /// day and his chats.</summary>
+    private static IEnumerable<(DayPart Part, LifeDigest Notes)> Parts(LifeDigest day, IReadOnlyList<ActionEntry> did, TimeSpan offset)
+    {
+        foreach (var part in (DayPart[])[DayPart.Morning, DayPart.Afternoon, DayPart.Evening])
+        {
+            var heart = day.Heart.Where(m => LifePrompt.PartOf(m.At) == part).ToList();
+            var acts = did.Where(a => LifePrompt.PartOf(TimeOnly.FromTimeSpan(a.At.ToOffset(offset).TimeOfDay)) == part).ToList();
+            if (heart.Count == 0 && acts.Count == 0) continue;
+            yield return (part, day with { Heart = heart, ActionKinds = Kinds(acts), ChatGists = [] });
+        }
+        yield return (DayPart.Closing, day);
+    }
+
+    private static Dictionary<string, int> Kinds(IEnumerable<ActionEntry> acts) =>
+        acts.GroupBy(a => a.Tool, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+
     private async Task<string> Ask(IReadOnlyList<ChatMessage> messages, string? schema, Sampling sampling, CancellationToken ct) =>
         (await local.CompleteAsync(new LlmRequest(messages, schema, sampling), null, ct)).Text;
 
-    private LifeDigest Digest(Data d, LifeContext ctx)
+    private (LifeDigest Day, IReadOnlyList<ActionEntry> Did) Digest(Data d, LifeContext ctx)
     {
         var day = actions(d.Day);
         // her own words and pages (own.*) are not what she did for him
-        var kinds = day.Where(a => !OwnDecisions.Is(a)).GroupBy(a => a.Tool, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        var did = day.Where(a => !OwnDecisions.Is(a)).ToList();
         // «تعلّمي من حكينا» off: his chats are not even read.
         IReadOnlyList<string> gists = ctx.LearnChats ? LifeDigest.ForPrompt(true, chatGists(d.Day)) : [];
-        return new LifeDigest(d.Day, d.CatchUp, d.Heart, kinds, gists, PerfDigest.From(day, slowTurns()), journal.Summary(d.Day.AddDays(-1)), Last7(d.Day));
+        return (new LifeDigest(d.Day, d.CatchUp, d.Heart, Kinds(did), gists, PerfDigest.From(day, slowTurns()), journal.Summary(d.Day.AddDays(-1)), Last7(d.Day)), did);
     }
 
     /// <summary>The summaries of the 7 days before <paramref name="day"/>, newest first (those she has). Never logged.</summary>

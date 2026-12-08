@@ -10,22 +10,22 @@ public sealed record JournalOut(string Entry, string Summary, IReadOnlyList<stri
 public sealed record LifeReview(string Summary, IReadOnlyList<string> Ideas);
 
 /// <summary>
-/// 0.26 (Review Focus 2): what she keeps of a life reply. Anything wrong — not JSON, too short (&lt; 80 words) or too
-/// long (&gt; 600), the wrong script for her language (more than half the letters Latin when she speaks Arabic, or not
+/// 0.26 (Review Focus 2): what she keeps of a life reply. Anything wrong — not JSON, empty, the wrong script for her
+/// language (more than half the letters Latin when she speaks Arabic, or not
 /// when she speaks English) — is refused whole (null), so nothing half-made is ever stored. Ideas: at most 3, each at
 /// most 120 characters, cut at a word boundary. Pure; never logs.
 /// </summary>
 public static class LifeParse
 {
-    public const int EntryMinWords = 80, EntryMaxWords = 600, SummaryMax = 400, IdeasMax = 3, IdeaMax = 120, NoteMax = 400;
+    public const int SummaryMax = 400, IdeasMax = 3, IdeaMax = 120, NoteMax = 400;
 
     public static JournalOut? Journal(string raw, bool english)
     {
         if (Object(raw) is not { } r) return null;
         if (Str(r, "entry") is not { } entry) return null;
         entry = Clean(entry, keepLines: true);
-        int words = Words(entry);
-        if (words < EntryMinWords || words > EntryMaxWords || !Script(entry, english)) return null;
+        // bug 8 (owner 08/12): no word limits on her page, short or long
+        if (entry.Length == 0 || !Script(entry, english)) return null;
         return new JournalOut(entry, "", []);
     }
 

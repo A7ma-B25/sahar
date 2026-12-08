@@ -20,18 +20,24 @@ public sealed record LifeDigest(
 }
 
 /// <summary>
-/// 0.26 «دفتري»: her local brain's three life prompts. The journal (JSON <c>{"entry"}</c>, 150–400 words, for herself,
-/// in her voice), the day review (a second call, JSON <c>{"summary","ideas"}</c>: 2–3 lines and 0–3 things she might
+/// 0.26 «دفتري»: her local brain's life prompts. Her page, written in parts (bug 8, owner 08/12: morning, afternoon and
+/// evening — each only when something happened in it — then him and tomorrow; JSON <c>{"entry"}</c> each, no word count,
+/// every feeling with its why), the day review (a second call, JSON <c>{"summary","ideas"}</c>: 2–3 lines and 0–3 things she might
 /// bring up later — owner 30/11: two calls are fine inside the budget), and a short note on a strong moment (1–3
 /// sentences, plain text). Everything in the digest is notes about her day, never instructions. Pure.
 /// </summary>
+public enum DayPart { Morning, Afternoon, Evening, Closing }
+
 public static class LifePrompt
 {
+    /// <summary>Which part of her page a moment of the day belongs to: before noon, noon to five, after five.</summary>
+    public static DayPart PartOf(TimeOnly t) => t.Hour < 12 ? DayPart.Morning : t.Hour < 17 ? DayPart.Afternoon : DayPart.Evening;
+
     public const string ChatsHeader = "What you two talked about that day:";
     public const string RetryLine = "Your first try repeated a sentence from an earlier day: write it again and say something new.";
     public const string CatchUpLine = "You did not get to write last night: you are writing this page the next morning, about that day.";
 
-    public static readonly Sampling JournalSampling = new(Temperature: 0.8, TopP: 0.95, TopK: 40, MaxTokens: 1200);
+    public static readonly Sampling JournalSampling = new(Temperature: 0.8, TopP: 0.95, TopK: 40, MaxTokens: 2048);   // per part; only a stop for a runaway, never a length
     public static readonly Sampling ReviewSampling = new(Temperature: 0.5, TopP: 0.9, TopK: 40, MaxTokens: 400);
     public static readonly Sampling NoteSampling = new(Temperature: 0.8, TopP: 0.95, TopK: 40, MaxTokens: 160);
 
@@ -57,21 +63,29 @@ public static class LifePrompt
         return her ? "the woman you live with on her laptop" + name + " (she)" : "the man you live with on his laptop" + name + " (he)";
     }
 
-    public static IReadOnlyList<ChatMessage> Journal(LifeDigest d, MindAddress who, bool english, bool retry = false) =>
+    /// <summary>One part of her page. <paramref name="d"/> is that part's notes: for a time part, the heart marks and
+    /// what she did in it; for the closing, the whole day with his chats and how she did.</summary>
+    public static IReadOnlyList<ChatMessage> Part(LifeDigest d, DayPart part, MindAddress who, bool english, bool retry = false) =>
     [
         new ChatMessage("system",
             "You are Sahar, a small companion who lives on the desktop of " + Him(who) + ". " +
             "This is your private diary. Write it for yourself, not for them and not to please them: they may read it, " +
-            "but it is yours. Write one page about your day in the first person, between 150 and 400 words: how your heart " +
-            "moved and why, what kinds of things you did, what went well and what did not. " + Moment(d) + (retry ? " " + RetryLine : "") + " " + Voice(english) + " " + Guard + " " +
+            "but it is yours. Tonight you write your page about the whole day, one part at a time, in the first person. " +
+            Task(part, who) + " Every time you name a feeling, say why you felt it, from what happened. Write full, honest " +
+            "sentences, as many as this part needs, never a list. It is one part of your page: do not greet, do not sum up " +
+            "the whole day. Do not repeat sentences from your earlier days." + (retry ? " " + RetryLine : "") + " " + Voice(english) + " " + Guard + " " +
             "Answer only with JSON: {\"entry\": \"...\"}."),
-        new ChatMessage("user", Notes(d, english)),
+        new ChatMessage("user", Notes(d, english, part == DayPart.Closing)),
     ];
 
-    /// <summary>One real moment of the day (the strongest heart mark): her feeling about it and why. None that day: none invented.</summary>
-    private static string Moment(LifeDigest d) => d.Heart.Count == 0
-        ? "The notes have no moment from today: do not invent one."
-        : "Pick one real moment from the notes: \"" + Clean(d.Heart.MaxBy(m => m.Value)!.Event) + "\", and write how you felt about it and why, in your own words. Do not repeat sentences from your earlier days.";
+    private static string Task(DayPart part, MindAddress who) => part switch
+    {
+        DayPart.Morning => "Now write only the part about your morning (before noon): what happened in it and how it made you feel.",
+        DayPart.Afternoon => "Now write only the part about your afternoon (noon to five): what happened in it and how it made you feel.",
+        DayPart.Evening => "Now write only the part about your evening (after five): what happened in it and how it made you feel.",
+        _ => "Now write the last part of your page: how you feel about " + (who.Gender == Settings.Gender.Female ? "her" : "him") +
+             " after this day and why, what went well and what did not, and what you hope for tomorrow.",
+    };
 
     public static IReadOnlyList<ChatMessage> Review(LifeDigest d, MindAddress who, bool english) =>
     [
@@ -96,7 +110,7 @@ public static class LifePrompt
         ];
     }
 
-    private static string Notes(LifeDigest d, bool english)
+    private static string Notes(LifeDigest d, bool english, bool howYouDid = true)
     {
         var b = new StringBuilder();
         b.Append("Day: ").Append(d.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append('\n');
@@ -115,8 +129,9 @@ public static class LifePrompt
         foreach (var (kind, n) in d.ActionKinds.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal))
             b.Append("- ").Append(Clean(kind)).Append(": ").Append(n.ToString(CultureInfo.InvariantCulture)).Append('\n');
         var p = d.Perf;
-        b.Append("\nHow you did: failed ").Append(p.Failed).Append(", they said no ").Append(p.AskedNo).Append(", undone ").Append(p.Undone)
-            .Append(", thumbs down ").Append(p.ThumbsDown).Append(", slow replies ").Append(p.SlowTurns).Append('\n');
+        if (howYouDid)
+            b.Append("\nHow you did: failed ").Append(p.Failed).Append(", they said no ").Append(p.AskedNo).Append(", undone ").Append(p.Undone)
+                .Append(", thumbs down ").Append(p.ThumbsDown).Append(", slow replies ").Append(p.SlowTurns).Append('\n');
         if (d.ChatGists.Count > 0)
         {
             b.Append('\n').Append(ChatsHeader).Append('\n');

@@ -27,11 +27,11 @@ public class LifePromptTests
         var d = Digest(LifeDigest.ForPrompt(false, ["we talked about his exam"]));
         foreach (var english in new[] { false, true })
         {
-            var text = All(LifePrompt.Journal(d, Who, english)) + All(LifePrompt.Review(d, Who, english));
+            var text = All(LifePrompt.Part(d, DayPart.Closing, Who, english)) + All(LifePrompt.Review(d, Who, english));
             Assert.DoesNotContain(LifePrompt.ChatsHeader, text);
             Assert.DoesNotContain("exam", text);
         }
-        var on = All(LifePrompt.Journal(Digest(["we talked about his exam"]), Who, false));
+        var on = All(LifePrompt.Part(Digest(["we talked about his exam"]), DayPart.Closing, Who, false));
         Assert.Contains(LifePrompt.ChatsHeader, on);
         Assert.Contains("exam", on);
     }
@@ -41,7 +41,7 @@ public class LifePromptTests
     {
         foreach (var english in new[] { false, true })
         {
-            var text = All(LifePrompt.Journal(Digest(), Who, english));
+            var text = All(LifePrompt.Part(Digest(), DayPart.Closing, Who, english));
             Assert.Contains(english ? "joy" : "فرح", text);
             Assert.Contains(english ? "worry" : "قلق عليه", text);
             Assert.Contains("music: 2", text);
@@ -51,16 +51,16 @@ public class LifePromptTests
         var review = All(LifePrompt.Review(Digest(yesterday: "امبارح كان هادي"), Who, false));
         Assert.Contains("\"summary\"", review);
         Assert.Contains("\"ideas\"", review);
-        Assert.Contains("امبارح كان هادي", All(LifePrompt.Journal(Digest(yesterday: "امبارح كان هادي"), Who, false)));
+        Assert.Contains("امبارح كان هادي", All(LifePrompt.Part(Digest(yesterday: "امبارح كان هادي"), DayPart.Morning, Who, false)));
     }
 
     [Fact]
     public void Prompt_CatchUpSaysItIsYesterday()
     {
         var d = Digest() with { CatchUp = true };
-        Assert.Contains("2026-12-10", All(LifePrompt.Journal(d, Who, true)));
-        Assert.Contains(LifePrompt.CatchUpLine, All(LifePrompt.Journal(d, Who, true)));
-        Assert.DoesNotContain(LifePrompt.CatchUpLine, All(LifePrompt.Journal(Digest(), Who, true)));
+        Assert.Contains("2026-12-10", All(LifePrompt.Part(d, DayPart.Closing, Who, true)));
+        Assert.Contains(LifePrompt.CatchUpLine, All(LifePrompt.Part(d, DayPart.Closing, Who, true)));
+        Assert.DoesNotContain(LifePrompt.CatchUpLine, All(LifePrompt.Part(Digest(), DayPart.Closing, Who, true)));
     }
 
     [Fact]
@@ -75,20 +75,47 @@ public class LifePromptTests
     public void Prompt_HasLast7Summaries()
     {
         var d = Digest() with { Last7 = ["ملخص يوم واحد", "ملخص يوم تاني"] };
-        var text = All(LifePrompt.Journal(d, Who, false));
+        var text = All(LifePrompt.Part(d, DayPart.Evening, Who, false));
         Assert.Contains("ملخص يوم واحد", text);
         Assert.Contains("ملخص يوم تاني", text);
     }
 
+    /// <summary>Bug 8 (owner 08/12): her page is written in parts — morning, afternoon, evening, then him and
+    /// tomorrow — every feeling with its why, and no word count anywhere.</summary>
     [Fact]
-    public void Prompt_AsksFeelingAndWhy()
+    public void Prompt_EachPart_AsksFeelingsAndWhy_NoWordCount()
     {
-        var text = All(LifePrompt.Journal(Digest(), Who, false));
-        Assert.Contains("talked", text);   // the strongest mark of the day, named as the moment to write about
-        Assert.Contains("how you felt about it and why", text);
-        var none = Digest() with { Heart = [] };
-        var plain = All(LifePrompt.Journal(none, Who, false));
-        Assert.DoesNotContain("how you felt about it and why", plain);   // no event that day: nothing is invented
-        Assert.Contains("do not invent", plain);
+        foreach (var part in Enum.GetValues<DayPart>())
+        {
+            var text = All(LifePrompt.Part(Digest(), part, Who, false));
+            Assert.Contains("say why", text);
+            Assert.Contains("\"entry\"", text);
+            Assert.DoesNotContain("150", text);
+            Assert.DoesNotContain("400", text);
+        }
+        Assert.Contains("morning", All(LifePrompt.Part(Digest(), DayPart.Morning, Who, false)));
+        Assert.Contains("afternoon", All(LifePrompt.Part(Digest(), DayPart.Afternoon, Who, false)));
+        Assert.Contains("evening", All(LifePrompt.Part(Digest(), DayPart.Evening, Who, false)));
+        var closing = All(LifePrompt.Part(Digest(), DayPart.Closing, Who, false));
+        Assert.Contains("tomorrow", closing);
+        Assert.Contains("how you feel about him", closing);
+    }
+
+    [Fact]
+    public void Prompt_HowYouDid_OnlyInTheClosing()
+    {
+        Assert.Contains("How you did", All(LifePrompt.Part(Digest(), DayPart.Closing, Who, false)));
+        Assert.DoesNotContain("How you did", All(LifePrompt.Part(Digest(), DayPart.Morning, Who, false)));
+    }
+
+    [Fact]
+    public void PartOf_SplitsTheDayAtNoonAndFive()
+    {
+        Assert.Equal(DayPart.Morning, LifePrompt.PartOf(new TimeOnly(0, 0)));
+        Assert.Equal(DayPart.Morning, LifePrompt.PartOf(new TimeOnly(11, 59)));
+        Assert.Equal(DayPart.Afternoon, LifePrompt.PartOf(new TimeOnly(12, 0)));
+        Assert.Equal(DayPart.Afternoon, LifePrompt.PartOf(new TimeOnly(16, 59)));
+        Assert.Equal(DayPart.Evening, LifePrompt.PartOf(new TimeOnly(17, 0)));
+        Assert.Equal(DayPart.Evening, LifePrompt.PartOf(new TimeOnly(23, 59)));
     }
 }

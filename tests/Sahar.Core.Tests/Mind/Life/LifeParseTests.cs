@@ -24,13 +24,20 @@ public class LifeParseTests
         Assert.NotNull(en);
     }
 
+    /// <summary>Bug 8 (owner 08/12, «الغي الحد تبع الاحرف والكلمات»): no word limits on her page, short or long.</summary>
+    [Fact]
+    public void Parse_NoWordLimits()
+    {
+        Assert.NotNull(LifeParse.Journal(J(new { entry = Words(5, "اليوم") }), false));
+        Assert.NotNull(LifeParse.Journal(J(new { entry = Words(2000, "اليوم") }), false));
+    }
+
     [Fact]
     public void Parse_RejectsBrokenOrOversized()
     {
         Assert.Null(LifeParse.Journal("not json at all", false));
         Assert.Null(LifeParse.Journal("{\"entry\":", false));
-        Assert.Null(LifeParse.Journal(J(new { entry = Words(79, "اليوم") }), false));
-        Assert.Null(LifeParse.Journal(J(new { entry = Words(601, "اليوم") }), false));
+        Assert.Null(LifeParse.Journal(J(new { entry = "   " }), false));
         Assert.Null(LifeParse.Journal(J(new { entry = Words(200, "today") }), english: false));
         Assert.Null(LifeParse.Journal(J(new { entry = Words(200, "اليوم") }), english: true));
         Assert.Null(LifeParse.Journal(J(new { other = Words(200, "اليوم") }), false));

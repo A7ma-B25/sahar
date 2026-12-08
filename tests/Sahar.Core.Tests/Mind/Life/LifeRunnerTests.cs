@@ -76,26 +76,32 @@ public sealed class LifeJobTests : IDisposable
         return (d.RootElement.GetProperty("usedSeconds").GetInt32(), d.RootElement.GetProperty("limit").GetInt32());
     }
 
+    /// <summary>Bug 8 (owner 08/12): her page is written in parts. <see cref="Req"/> has a heart mark at 09:00 and
+    /// the action at 21:30: morning, evening and the closing (no afternoon: nothing happened then), then the review.</summary>
+    private static readonly string Joined = string.Join("\n\n", Entry, Entry, Entry);
+    private static string?[] Parts(params string?[] after) => [JournalJson(Entry), JournalJson(Entry), JournalJson(Entry), .. after];
+    private static string Prompt(LlmRequest r) => string.Join('\n', r.Messages.Select(m => m.Content));
+
     /// <summary>0.31 review I7: her own words are not «what you did» when she writes her diary.</summary>
     [Fact]
     public async Task HerOwnDecisions_AreNotInTheDiarysDay()
     {
-        var llm = new Fake(this, TimeSpan.FromSeconds(1), JournalJson(Entry), ReviewJson);
+        var llm = new Fake(this, TimeSpan.FromSeconds(1), Parts(ReviewJson));
         await Runner(llm, actions:
         [
             new("1", T, "timer.start", "مؤقت", ActSource.Self, null, ActionOutcome.Done),
             new("2", T, "own.line", "حكيتلك", ActSource.Self, "x", ActionOutcome.Done),
             new("3", T, "own.diary", "كتبت", ActSource.Self, "x", ActionOutcome.Done),
         ]).RunAsync(Req(), CancellationToken.None);
-        var prompt = string.Join('\n', llm.Asked.SelectMany(a => a.Messages).Select(m => m.Content));
+        var prompt = string.Join('\n', llm.Asked.Select(Prompt));
         Assert.Contains("timer.start", prompt);
         Assert.DoesNotContain("own.", prompt);
     }
 
     [Fact]
-    public async Task LifeJob_Writes()
+    public async Task LifeJob_Writes_ThePageInParts()
     {
-        var llm = new Fake(this, TimeSpan.FromSeconds(40), JournalJson(Entry), ReviewJson);
+        var llm = new Fake(this, TimeSpan.FromSeconds(40), Parts(ReviewJson));
         var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
         Assert.Equal("life-done", r.T);
         Assert.Equal("life-1", r.Id);
@@ -103,36 +109,42 @@ public sealed class LifeJobTests : IDisposable
         Assert.True(r.Ok);
         Assert.Null(r.Error);
         Assert.Equal(["اسألو عن الغنية الجديدة", "ذكّرو يشرب مي"], JsonSerializer.Deserialize<string[]>(r.Text!)!);
-        Assert.Equal((80, 20), Usage(r));
+        Assert.Equal((160, 20), Usage(r));
         var day = Journal().Day(Day)!;
-        Assert.Equal(Entry, day.Entry);
+        Assert.Equal(Joined, day.Entry);
         Assert.False(day.CatchUp);
         Assert.Equal("نهار هادي ومليان موسيقا", Journal().Summary(Day));
-        Assert.Equal(80, Journal().UsedOn(Day));
-        Assert.Equal(2, llm.Calls);
-        Assert.NotNull(llm.Asked[0].JsonSchema);
-        var prompt = string.Join('\n', llm.Asked[0].Messages.Select(m => m.Content));
-        Assert.Contains("music.play: 1", prompt);
-        Assert.Contains("فرح", prompt);
-        Assert.Contains("امتحان الرياضيات", prompt);
+        Assert.Equal(4, llm.Calls);
+        Assert.All(llm.Asked.Take(3), a => Assert.NotNull(a.JsonSchema));
+        // morning: the 09:00 mark, not the 21:30 action; evening: the action; closing: the whole day and his chats
+        Assert.Contains("morning", Prompt(llm.Asked[0]));
+        Assert.Contains("فرح", Prompt(llm.Asked[0]));
+        Assert.DoesNotContain("music.play", Prompt(llm.Asked[0]));
+        Assert.Contains("evening", Prompt(llm.Asked[1]));
+        Assert.Contains("music.play: 1", Prompt(llm.Asked[1]));
+        Assert.DoesNotContain("امتحان", Prompt(llm.Asked[1]));
+        Assert.Contains("tomorrow", Prompt(llm.Asked[2]));
+        Assert.Contains("music.play: 1", Prompt(llm.Asked[2]));
+        Assert.Contains("امتحان الرياضيات", Prompt(llm.Asked[2]));
+        Assert.DoesNotContain(llm.Asked, a => Prompt(a).Contains("afternoon"));   // nothing happened then: no part invented
     }
 
     [Fact]
     public async Task LifeJob_CatchUp_DatedItsDay_ChargedToday()
     {
         _now = new DateTimeOffset(2026, 12, 11, 10, 0, 0, TimeSpan.FromHours(3));
-        var llm = new Fake(this, TimeSpan.FromSeconds(30), JournalJson(Entry), ReviewJson);
+        var llm = new Fake(this, TimeSpan.FromSeconds(30), Parts(ReviewJson));
         var r = await Runner(llm).RunAsync(Req(catchUp: true), CancellationToken.None);
         Assert.True(r.Ok);
         Assert.True(Journal().Day(Day)!.CatchUp);
-        Assert.Equal(60, Journal().UsedOn(new DateOnly(2026, 12, 11)));
+        Assert.Equal(120, Journal().UsedOn(new DateOnly(2026, 12, 11)));
     }
 
     [Fact]
     public async Task LifeJob_BudgetRefuses()
     {
         Journal().AddUsed(Day, 1200);
-        var llm = new Fake(this, TimeSpan.FromSeconds(1), JournalJson(Entry), ReviewJson);
+        var llm = new Fake(this, TimeSpan.FromSeconds(1), Parts(ReviewJson));
         var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
         Assert.False(r.Ok);
         Assert.Equal("budget", r.Error);
@@ -144,27 +156,59 @@ public sealed class LifeJobTests : IDisposable
     }
 
     [Fact]
+    public async Task Runner_BudgetEndsMidPage_KeepsWhatSheWrote()
+    {
+        Journal().AddUsed(Day, 1150);
+        var llm = new Fake(this, TimeSpan.FromSeconds(40), Parts(ReviewJson));
+        var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
+        Assert.True(r.Ok);
+        Assert.Equal(2, llm.Calls);   // morning, evening; no closing and no review past her minutes
+        Assert.Equal(Entry + "\n\n" + Entry, Journal().Day(Day)!.Entry);
+    }
+
+    [Fact]
     public async Task LifeJob_BadOutput_StoresNothingCountsTime()
     {
-        var llm = new Fake(this, TimeSpan.FromSeconds(50), "{\"entry\": \"broken", ReviewJson);
+        var bad = "{\"entry\": \"broken";
+        var llm = new Fake(this, TimeSpan.FromSeconds(50), bad, bad, bad, bad, bad, bad, ReviewJson);
         var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
         Assert.False(r.Ok);
         Assert.Equal("bad-output", r.Error);
         Assert.Null(Journal().Day(Day));
-        Assert.Equal(50, Journal().UsedOn(Day));
-        Assert.Equal(1, llm.Calls);   // no review for a page that was not kept
+        Assert.Equal(300, Journal().UsedOn(Day));
+        Assert.Equal(6, llm.Calls);   // each part tried twice; no review for a page that was not kept
+    }
+
+    [Fact]
+    public async Task Runner_APartFailsTwice_ThePageKeepsTheOthers()
+    {
+        var bad = "not json";
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Entry), bad, bad, JournalJson(Entry), ReviewJson);
+        var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
+        Assert.True(r.Ok);
+        Assert.Equal(5, llm.Calls);
+        Assert.Equal(Entry + "\n\n" + Entry, Journal().Day(Day)!.Entry);
+        Assert.DoesNotContain(LifePrompt.RetryLine, Prompt(llm.Asked[2]));   // a broken answer is asked again plainly
+    }
+
+    [Fact]
+    public async Task Runner_APartFailsOnce_TheRetryIsKept()
+    {
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), "", JournalJson("الصبح كنت مبسوطة لأنو سلّم عليي بكير"), JournalJson(Entry), JournalJson(Entry), ReviewJson);
+        await Runner(llm).RunAsync(Req(), CancellationToken.None);
+        Assert.StartsWith("الصبح كنت مبسوطة", Journal().Day(Day)!.Entry);
     }
 
     [Fact]
     public async Task LifeJob_BadReview_KeepsThePage()
     {
-        var llm = new Fake(this, TimeSpan.FromSeconds(10), JournalJson(Entry), "not json");
+        var llm = new Fake(this, TimeSpan.FromSeconds(10), Parts("not json"));
         var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
         Assert.True(r.Ok);
         Assert.Equal("[]", r.Text);
-        Assert.Equal(Entry, Journal().Day(Day)!.Entry);
+        Assert.Equal(Joined, Journal().Day(Day)!.Entry);
         Assert.Null(Journal().Summary(Day));
-        Assert.Equal(20, Journal().UsedOn(Day));
+        Assert.Equal(40, Journal().UsedOn(Day));
     }
 
     [Fact]
@@ -178,23 +222,23 @@ public sealed class LifeJobTests : IDisposable
     [Fact]
     public async Task LifeJob_LoadTimeIsNotCharged()
     {
-        await Runner(new Fake(this, TimeSpan.FromSeconds(30), JournalJson(Entry), ReviewJson)).RunAsync(Req(), CancellationToken.None);
+        await Runner(new Fake(this, TimeSpan.FromSeconds(30), Parts(ReviewJson))).RunAsync(Req(), CancellationToken.None);
         Assert.Equal(1, _warmed);
-        Assert.Equal(60, Journal().UsedOn(Day));
+        Assert.Equal(120, Journal().UsedOn(Day));
     }
 
     [Fact]
     public async Task LifeJob_CancelledDuringReview_KeepsThePage()
     {
-        var llm = new Fake(this, TimeSpan.FromSeconds(20), [JournalJson(Entry), null]);
+        var llm = new Fake(this, TimeSpan.FromSeconds(20), Parts([null]));
         using var cts = new CancellationTokenSource();
         var run = Runner(llm).RunAsync(Req(), cts.Token);
         cts.Cancel();
         var r = await run;
         Assert.True(r.Ok);              // her good page is not thrown away for a summary
         Assert.Equal("[]", r.Text);
-        Assert.Equal(Entry, Journal().Day(Day)!.Entry);
-        Assert.Equal(40, Journal().UsedOn(Day));
+        Assert.Equal(Joined, Journal().Day(Day)!.Entry);
+        Assert.Equal(80, Journal().UsedOn(Day));
     }
 
     [Fact]
@@ -209,6 +253,20 @@ public sealed class LifeJobTests : IDisposable
         Assert.Equal("cancelled", r.Error);
         Assert.Null(Journal().Day(Day));
         Assert.Equal(25, Journal().UsedOn(Day));
+    }
+
+    /// <summary>A chat mid-page: no half page is kept (the engine asks again later and she writes it whole).</summary>
+    [Fact]
+    public async Task LifeJob_CancelledMidPage_StoresNothing()
+    {
+        var llm = new Fake(this, TimeSpan.FromSeconds(25), [JournalJson(Entry), null]);
+        using var cts = new CancellationTokenSource();
+        var run = Runner(llm).RunAsync(Req(), cts.Token);
+        cts.Cancel();
+        var r = await run;
+        Assert.Equal("cancelled", r.Error);
+        Assert.Null(Journal().Day(Day));
+        Assert.Equal(50, Journal().UsedOn(Day));
     }
 
     [Fact]
@@ -232,9 +290,9 @@ public sealed class LifeJobTests : IDisposable
     public async Task LifeJob_NoChatsWhenLearningOff()
     {
         _learn = false;
-        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Entry), ReviewJson);
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), Parts(ReviewJson));
         await Runner(llm).RunAsync(Req(), CancellationToken.None);
-        var all = string.Join('\n', llm.Asked.SelectMany(a => a.Messages).Select(m => m.Content));
+        var all = string.Join('\n', llm.Asked.Select(Prompt));
         Assert.DoesNotContain("امتحان", all);
         Assert.DoesNotContain(LifePrompt.ChatsHeader, all);
         Assert.Empty(_gistsAsked);   // his chats are never even read
@@ -255,9 +313,9 @@ public sealed class LifeJobTests : IDisposable
     [Fact]
     public async Task LifeJob_LogsNoText()
     {
-        await Runner(new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Entry), ReviewJson)).RunAsync(Req(), CancellationToken.None);
+        await Runner(new Fake(this, TimeSpan.FromSeconds(5), Parts(ReviewJson))).RunAsync(Req(), CancellationToken.None);
         await Runner(new Fake(this, TimeSpan.FromSeconds(5), "فخورة فيني لأنو خلّصنا الشغل سوا.")).RunAsync(Req("note"), CancellationToken.None);
-        await Runner(new Fake(this, TimeSpan.FromSeconds(5), "{bad")).RunAsync(Req(day: "2026-12-09"), CancellationToken.None);
+        await Runner(new Fake(this, TimeSpan.FromSeconds(5), "{bad", "{bad", "{bad", "{bad", "{bad", "{bad")).RunAsync(Req(day: "2026-12-09"), CancellationToken.None);
         Assert.NotEmpty(_log);
         var all = string.Join('\n', _log);
         foreach (var word in new[] { "نهاري", "هادي", "الغنية", "مي", "فخورة", "الشغل", "Sami", "امتحان", "فيروز", "talked", "task.done" })
@@ -265,32 +323,35 @@ public sealed class LifeJobTests : IDisposable
     }
 
     private static readonly string Repeated = "اليوم كنت مبسوطة كتير لأنو حكينا سوا عن الموسيقا";
-    private static string Page(string sentence) => sentence + ". " + Entry;
+    private static readonly string Evening = JournalJson("بالمسا شغّلتلو فيروز وحسّيت إنو ارتاح شوي من الشغل");
+    private static readonly string Closing = JournalJson("بكرا بتمنى نحكي أكتر لأني بحب لما يضحك معي");
 
     private void Yesterday() =>
         Journal().Write(Day.AddDays(-1), new JournalOut(Entry, Repeated + ".", []), T.AddDays(-1), false);
 
     [Fact]
-    public async Task Runner_Repeat_RetriesOnce_ThenStores()
+    public async Task Runner_Repeat_RetriesThePartOnce_ThenStores()
     {
         Yesterday();
-        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Page(Repeated)), JournalJson(Page("اليوم تعبت شوي بس خلصنا الشغل بنجاح")), ReviewJson);
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Repeated), JournalJson("اليوم تعبت شوي بس خلصنا الشغل بنجاح سوا"), Evening, Closing, ReviewJson);
         var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
         Assert.True(r.Ok);
-        Assert.Equal(3, llm.Calls);   // page, retry, review
+        Assert.Equal(5, llm.Calls);   // morning, its retry, evening, closing, review
         Assert.StartsWith("اليوم تعبت", Journal().Day(Day)!.Entry);
-        Assert.Contains(Repeated, string.Join('\n', llm.Asked[0].Messages.Select(m => m.Content)));   // she sees her last week
+        Assert.Contains(Repeated, Prompt(llm.Asked[0]));   // she sees her last week
+        Assert.Contains(LifePrompt.RetryLine, Prompt(llm.Asked[1]));
+        Assert.DoesNotContain(LifePrompt.RetryLine, Prompt(llm.Asked[0]));
     }
 
     [Fact]
     public async Task Runner_Repeat_RetryAlsoRepeats_StoresTheSecond_NeverLoops()
     {
         Yesterday();
-        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Page(Repeated)), JournalJson(Page(Repeated) + " تاني"), ReviewJson);
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Repeated), JournalJson(Repeated + " تاني"), Evening, Closing, ReviewJson);
         var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
         Assert.True(r.Ok);
-        Assert.Equal(3, llm.Calls);
-        Assert.EndsWith("تاني", Journal().Day(Day)!.Entry);
+        Assert.Equal(5, llm.Calls);
+        Assert.StartsWith(Repeated + " تاني\n\n", Journal().Day(Day)!.Entry);
         Assert.DoesNotContain(Repeated, string.Join('\n', _log));   // counts only, never text
     }
 
@@ -298,23 +359,10 @@ public sealed class LifeJobTests : IDisposable
     public async Task Runner_RetryThrows_StoresTheFirst()
     {
         Yesterday();
-        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Page(Repeated)), "THROW", ReviewJson);
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Repeated), "THROW", Evening, Closing, ReviewJson);
         var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
         Assert.True(r.Ok);
-        Assert.StartsWith(Repeated, Journal().Day(Day)!.Entry);
-    }
-
-    [Fact]
-    public async Task Runner_RetryCancelled_StoresTheFirst()
-    {
-        Yesterday();
-        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Page(Repeated)), null, ReviewJson);
-        using var cts = new CancellationTokenSource();
-        var run = Runner(llm).RunAsync(Req(), cts.Token);
-        cts.Cancel();
-        var r = await run;
-        Assert.True(r.Ok);   // like the review block: her good page is not thrown away
-        Assert.StartsWith(Repeated, Journal().Day(Day)!.Entry);
+        Assert.StartsWith(Repeated + "\n\n", Journal().Day(Day)!.Entry);
     }
 
     [Fact]
@@ -322,10 +370,9 @@ public sealed class LifeJobTests : IDisposable
     {
         const string old = "كتبت اليوم عن شي مختلف تماما وما بقي بالملخص";
         Journal().Write(Day.AddDays(-2), new JournalOut(old + ". " + Entry, "ملخص تاني", []), T.AddDays(-2), false);
-        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Page(old)), JournalJson(Page("شي جديد كلياً هالمرة والله")), ReviewJson);
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(old), JournalJson("شي جديد كلياً هالمرة والله يا ريت"), Evening, Closing, ReviewJson);
         await Runner(llm).RunAsync(Req(), CancellationToken.None);
-        Assert.Equal(3, llm.Calls);
-        Assert.Contains(LifePrompt.RetryLine, string.Join(" ", llm.Asked[1].Messages.Select(m => m.Content)));
-        Assert.DoesNotContain(LifePrompt.RetryLine, string.Join(" ", llm.Asked[0].Messages.Select(m => m.Content)));
+        Assert.Equal(5, llm.Calls);
+        Assert.Contains(LifePrompt.RetryLine, Prompt(llm.Asked[1]));
     }
 }
