@@ -17,6 +17,8 @@ The owner of the laptop, working on it all day, alone. Later possibly other peop
 ## Positioning
 Not a widget bar or a productivity dashboard: a character with moods (calm, happy, focus, excited, sleepy, mystic) that lives on the screen. Every surface belongs to her world.
 
+سحر هي الباب الأساسي، والمقر هو العالم يلي بيصير فيه الشغل. (His word, 08/12: «وسحر هي الباب الاساسي».)
+
 ## Operating Context
 Used beside real work (browsers, code editors, Claude Code), in daylight and at night equally, so both light and dark appearances are first-class. The menu opens on double-click/right-click next to her and must close fast (Esc, click outside). The settings app opens on demand and closes completely.
 
