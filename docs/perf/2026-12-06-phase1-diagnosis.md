@@ -112,3 +112,17 @@ Still with him: bug 1 (normal use, the panel's clasp and the bubble's tail), bug
 | «شو هل الصفحة» | `Unknown` → online chat | 3948 ms | **missed**: the rule knows «هالصفحة», not «هل الصفحة»; she answered with questions. His call: no more phrases in rules; the online brain gets her tools and reads context (notebook 07/12, 2ج). |
 | «شو هالصفحة؟» | `Find` page → `chrome-read ok` (0.4 s) → local | 6484 ms | **works**: he says she spoke about what is really on the page. Bug 14 confirmed on his laptop. |
 | «شو شايفة؟» | `ScreenLook` → deep look (local) | 9669 ms | **looks now** (bug 6 route confirmed, no «hidden» refusal this time), but the description is general («a lot of text about a topic»): the local eyes see, the detail is weak. For 2ج with the brain change. |
+
+## Bug 6 step 5 on his laptop (0.33.0 + d68ec68, 2026-12-08 20:15–20:40)
+
+Installed on his «إي» (installer from ui-test run 48102999932, SHA-256 checked, silent upgrade). He typed «شو على الشاشة؟» in her own chat with Chrome open: `ScreenLook` → deep look (local) answered in 9.9 s, no «ما في شباك» (the target fell back to his top window under her chat).
+
+**Measurement (10 screens × 3, each typed by him in her chat):** YouTube, a Wikipedia article, an HTML editor, an anime video playing, File Explorer, Windows Settings, a Microsoft games menu, Telegram, Calculator, a full-screen Avengers picture.
+
+`screen right=28/30 asked=0/30 saw=30/30`
+
+- Right: he judged the video (scenes change while it plays) right 3/3. Telegram was named WhatsApp twice, Telegram once (1/3). All others 3/3, with specific details (Wikipedia, the folder's name, Avengers Endgame).
+- Time: the first look on a screen ~9.5–10 s; asked again on the same picture 1.2–2 s.
+- Wording slips (for 2ج / the brain): she sometimes speaks of him in the third person («عم يكتبه»), once of herself as «شكلها», twice «إذا بدك تساعدني» for «أساعدك».
+- He asked if she gets annoyed at the same question three times: her words were calm; the motions he saw (Sigh, Laugh) are her usual life turns.
+- Nothing left the laptop: every look was local, no screenshot kept.
