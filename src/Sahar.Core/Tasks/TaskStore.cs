@@ -66,6 +66,14 @@ public sealed class TaskStore(ISecretBox box)
         else FromJobs(jobs);
     }
 
+    /// <summary>The job and every follow-up, the job first. The jobs are indexed first, so a follow-up still queued (no
+    /// move yet, so no task record) is reached too (final review I1).</summary>
+    public IReadOnlyList<string> Family(string id, JobLedger jobs)
+    {
+        FromJobs(jobs);
+        return Family(id);
+    }
+
     /// <summary>The task and every kept descendant («وقّف» reaches the follow-ups), the task first.</summary>
     public IReadOnlyList<string> Family(string id)
     {
@@ -84,7 +92,7 @@ public sealed class TaskStore(ISecretBox box)
         JobState.Ready or JobState.Decided => TaskState.Done,
         JobState.Failed => TaskState.Failed,
         JobState.Stopped => TaskState.Stopped,
-        _ => throw new ArgumentOutOfRangeException(nameof(s)),
+        _ => TaskState.Waiting,   // final review I2: a state a newer build wrote (stored as a number) never breaks a start
     };
 
     /// <summary>Hermes online or on the relay → Hermes; her own local brain (0.32 Inside) → Local; not chosen yet → None.</summary>

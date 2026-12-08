@@ -135,14 +135,14 @@ internal sealed class ResearchHost : IDisposable
     private void Tracked(Action write)
     {
         try { write(); }
-        catch (Exception e) when (e is MindStoreException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { MindLog.Write($"task: jobs not indexed ({e.GetType().Name})"); }
+        catch (Exception e) { MindLog.Write($"task: jobs not indexed ({e.GetType().Name})"); }   // final review I2: never her Mind's start, never a job card
     }
 
     /// <summary>The job and its follow-ups (the job alone when the tasks cannot be read).</summary>
     private IReadOnlyList<string> Family(string id)
     {
         IReadOnlyList<string> family = [id];
-        Tracked(() => { if (Tasks is { } t) family = t.Family(id); });
+        Tracked(() => { if (Tasks is { } t) family = t.Family(id, _ledger); });
         return family;
     }
 

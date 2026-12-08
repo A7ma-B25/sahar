@@ -84,6 +84,22 @@ public sealed class TaskStoreTests
         Assert.Equal(TaskState.Running, store.Get(parent)!.State);
     }
 
+    [Fact]
+    public void Family_WithJobs_ReachesAQueuedFollowUpNeverTracked()
+    {
+        var box = new NamedBox();
+        var jobs = new JobLedger(box, () => _now);
+        var parent = jobs.Add("research", "سؤال", 10).Id;
+        var store = new TaskStore(box);
+        store.FromJobs(jobs);                                            // the parent is a task; the follow-up comes later
+        _now = _now.AddMinutes(1);
+        var child = jobs.Add("research", "أعمق", 10, "sahar-" + parent).Id;   // queued, no move yet: no task record
+        Assert.Equal([parent, child], store.Family(parent, jobs));
+    }
+
+    [Fact]
+    public void StateOf_AnUnknownState_IsWaiting() => Assert.Equal(TaskState.Waiting, TaskStore.StateOf((JobState)99));
+
     [Theory]
     [InlineData(JobState.Queued, TaskState.Waiting)]
     [InlineData(JobState.PausedQuota, TaskState.Waiting)]
@@ -94,10 +110,6 @@ public sealed class TaskStoreTests
     [InlineData(JobState.Failed, TaskState.Failed)]
     [InlineData(JobState.Stopped, TaskState.Stopped)]
     public void StateOf_EveryJobState(JobState job, TaskState task) => Assert.Equal(task, TaskStore.StateOf(job));
-
-    [Fact]
-    public void StateOf_CoversEveryJobState() =>
-        Assert.All(Enum.GetValues<JobState>(), s => TaskStore.StateOf(s));
 
     [Theory]
     [InlineData(null, TaskBrain.None)]
