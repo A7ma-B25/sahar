@@ -107,10 +107,10 @@ public sealed class ReviewFixTests
     {
         _now = new DateTimeOffset(2026, 11, 28, 2, 0, 0, TimeSpan.FromHours(3));   // 23:00 UTC the 27th
         State.SetRemote("openrouter", 50, 50);
-        State.SetRemote("groq", 1000, 1000);
+        State.SetRemote("custom", 1000, 1000);
         _now = _now.AddHours(1.5);   // 00:30 UTC the 28th: OpenRouter's day turned, the local day did not
         Assert.False(State.Exhausted("openrouter"));
-        Assert.True(State.Exhausted("groq"));
+        Assert.True(State.Exhausted("custom"));
     }
 
     // ---- I1: only online pairs go online, and «حكي جديد» clears them ----

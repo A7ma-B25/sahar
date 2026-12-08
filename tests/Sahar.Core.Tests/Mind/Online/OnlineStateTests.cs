@@ -24,7 +24,7 @@ public sealed class OnlineStateTests
     }
 
     /// <summary>Bug 4: Groq counts its day by UTC; 23:30 and 01:00 at +03:00 are the same UTC day, so the count stays.</summary>
-    [Fact(Skip = "phase 2أ: bug 4")]
+    [Fact]
     public void Groq_UsageKeptAcrossLocalMidnight_SameUtcDay()
     {
         _now = new(2026, 12, 6, 23, 30, 0, TimeSpan.FromHours(3));

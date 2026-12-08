@@ -32,8 +32,8 @@ public sealed class OnlineState(ISecretBox box, Func<DateTimeOffset> now)
     private sealed class Entry { public string Day = ""; public int Used; public int? Limit; public bool Out; }
 
     private string LocalDay => now().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    /// <summary>OpenRouter's free counter resets at midnight UTC; the others follow his day.</summary>
-    private string DayOf(string provider) => provider == ProviderProfiles.OpenRouterId
+    /// <summary>OpenRouter's and Groq's daily counters reset at midnight UTC; the others follow his day.</summary>
+    private string DayOf(string provider) => provider == ProviderProfiles.OpenRouterId || provider == ProviderProfiles.GroqId
         ? now().UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : LocalDay;
 
     public void Count(string provider) => Change(provider, e => e.Used++);

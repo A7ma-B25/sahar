@@ -54,7 +54,7 @@ public sealed class OnlineStoreTests
         s.Exhaust("groq");
         Assert.True(s.TellOnce());
         Assert.False(s.TellOnce());
-        _now = _now.AddMinutes(20);   // 00:10 the next day
+        _now = _now.AddHours(3).AddMinutes(20);   // 03:10 the next day = 00:10 UTC: Groq's day turned (bug 4)
         Assert.False(s.Exhausted("groq"));
         Assert.Equal(0, s.Usage("groq").Used);
         Assert.True(s.TellOnce());
