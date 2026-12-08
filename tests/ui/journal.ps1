@@ -51,7 +51,7 @@ function Stage-Journal {
             if ($r -ne 'life=journal') { throw "life-now: $r" }
             Wait-Until { (Kv 'debug-diary').last -eq $today } 60000 "the page was not kept: $((Kv 'debug-diary').GetEnumerator() -join ' ') / $(([regex]::Matches((Jr-MindLog), 'life: [^\r\n]*') | ForEach-Object Value) -join '; ')"
             if ((Kv 'debug-diary').ideas -ne 'true') { throw 'the review''s idea did not reach her queue' }
-            if ((Jr-MindLog) -notmatch 'life: journal written words=\d+ ideas=1 used=\d+s') { throw "mind.log: $(([regex]::Matches((Jr-MindLog), 'life: [^\r\n]*') | ForEach-Object Value) -join '; ')" }
+            if ((Jr-MindLog) -notmatch 'life: journal written words=\d+ parts=\d+ ideas=1 used=\d+s') { throw "mind.log: $(([regex]::Matches((Jr-MindLog), 'life: [^\r\n]*') | ForEach-Object Value) -join '; ')" }
             $files = @(Get-ChildItem (Join-Path $jrHome 'life\journal') -Filter 'day-*.enc' -ErrorAction SilentlyContinue)
             if ($files.Count -ne 1) { throw "diary files: $($files.Count)" }
             if (-not (Test-Path (Join-Path $jrHome 'life\journal\key.dpapi'))) { throw 'the diary has no key of its own' }
