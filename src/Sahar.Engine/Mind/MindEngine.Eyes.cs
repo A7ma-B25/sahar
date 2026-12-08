@@ -277,7 +277,15 @@ internal sealed partial class MindEngine
     {
         if (_deepId is not null) { reply(Address.ToYou(EyesWords.Busy)); return; }
         nint fg = Native.GetForegroundWindow();
-        nint target = fg != 0 && !Hers(fg, Native.WindowProcessPath(fg)) ? fg : _front.Hwnd;
+        // Bug 6 step 5: the window he was on may have gone (a closed Start menu, minimised): then his top window still shown.
+        nint target = EyeTarget.Pick(fg, fg == 0 || Hers(fg, Native.WindowProcessPath(fg)), _front.Hwnd,
+            h => EyeFacts.Read(h, false).Visible, His());
+        // read only when the remembered window is gone
+        static IEnumerable<nint> His()
+        {
+            foreach (var a in Sahar.Engine.Hands.Apps.Running())
+                if (!Hers(a.Hwnd, Native.WindowProcessPath(a.Hwnd))) yield return a.Hwnd;
+        }
         if (target == 0 || Native.IsWindow(target) == 0) { reply(Address.ToYou(EyesWords.NoWindow)); return; }
         var v = EyesVerdict(target);
         if (!v.Look)
