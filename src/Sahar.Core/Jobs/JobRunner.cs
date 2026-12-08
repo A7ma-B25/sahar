@@ -212,7 +212,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     public void Finish(string id)
     {
         lock (_gate)
-            if (_active == id) _ask = (id, Kind.Finish);
+            if (_active == id && _ask != (id, Kind.Stop)) _ask = (id, Kind.Finish);   // bug 3: a stop asked first wins
     }
 
     /// <summary>«اختار هاد» (spec §5.5): a ready job becomes <c>Decided</c> with an option it really has; anything else is ignored.</summary>

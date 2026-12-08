@@ -461,7 +461,7 @@ public sealed class JobRunnerTests : IDisposable
     }
 
     /// <summary>Bug 3: his stop, then «اكتب يلي عندك» in the same moment: the stop stays (Finish must not overwrite a pending Stop).</summary>
-    [Fact(Timeout = 30_000, Skip = "phase 2أ: bug 3")]
+    [Fact(Timeout = 30_000)]
     public async Task Stop_ThenFinish_StillStops()
     {
         var id = _runner.Start("q", 10);
