@@ -1,0 +1,100 @@
+using System.Text.Json;
+using Sahar.Core.Mind.Autonomy;
+using Sahar.Core.Mind.Reach;
+using Sahar.Core.Mind.Tools;
+
+namespace Sahar.Core.Tests.Mind.Autonomy;
+
+/// <summary>2أ: the guard's composition, moved out of the engine's HandleCall, one row per path.</summary>
+public sealed class GuardTests
+{
+    private sealed class FixedPolicy(AutonomyDecision d) : IAutonomyPolicy
+    {
+        public ActionClass? Class;
+        public AutonomyContext? Ctx;
+        public AutonomyDecision Decide(ToolSpec spec, ToolCall call, ActionClass cls, ActSource source, AutonomyContext ctx)
+        {
+            Class = cls;
+            Ctx = ctx;
+            return d;
+        }
+    }
+
+    private static readonly ToolSpec McpTool = new("mcp.files.read_file", "x", [], ActionClass.B, Source: ToolSource.Mcp, ServerId: "s1");
+    private static readonly ToolRegistry Registry = new([.. ToolCatalog.All, McpTool]);
+    private static readonly FixedPolicy ActAll = new(new(Verdict.Act));
+
+    private static ToolCall Call(string tool, string args = "{}") => new(tool, JsonDocument.Parse(args).RootElement.Clone());
+    private static readonly ToolCall Timer = Call("timer.start", "{\"minutes\":5}");
+    private static readonly ToolCall Pause = Call("music.control", "{\"op\":\"pause\"}");
+
+    private static GuardInput In(ActSource source = ActSource.User, string kind = "chat", bool link = false, string? gate = null,
+        bool hisTimer = false, bool callPause = false, bool fromHim = true, Action? gateAsked = null) =>
+        new(kind, source, Tainted: false, LinkTurn: link, Line: "شغلة", new AutonomyContext(), hisTimer, callPause,
+            () => { gateAsked?.Invoke(); return gate; }, _ => fromHim);
+
+    private static (Verdict, string?, string?) Row(GuardResult r) => (r.Verdict, r.Reason, r.Error);
+
+    [Fact]
+    public void Check_Table()
+    {
+        Assert.Equal((Verdict.Refuse, null, "invalid"), Row(Guard.Check(Registry, ActAll, Call("timer.start", "{\"nope\":1}"), In())));
+        Assert.Equal((Verdict.Refuse, null, "unavailable"), Row(Guard.Check(Registry, ActAll, Call("no.such"), In())));
+        Assert.Equal((Verdict.Refuse, null, "unavailable"), Row(Guard.Check(new ToolRegistry(ToolCatalog.Core), ActAll, Call("web.open", "{\"url\":\"https://a.com\"}"), In())));
+
+        var asks = new FixedPolicy(new(Verdict.Ask, "b-class"));
+        Assert.Equal((Verdict.Ask, "b-class", null), Row(Guard.Check(Registry, asks, Call("web.open", "{\"url\":\"https://a.com\"}"), In(fromHim: false))));
+        Assert.Equal(ActionClass.B, asks.Class);
+
+        Assert.Equal((Verdict.Refuse, "link", null), Row(Guard.Check(Registry, ActAll, Call(McpTool.Name), In(link: true))));
+        Assert.Equal((Verdict.Ask, "link", null), Row(Guard.Check(Registry, ActAll, Timer, In(link: true))));
+
+        var outside = Guard.Check(Registry, ActAll, Pause, In(kind: "outside"));
+        Assert.Equal((Verdict.Refuse, "outside", null), Row(outside));
+        Assert.Equal(OutsideDoor.NeedsYou, outside.PointTo);
+
+        Assert.Equal((Verdict.Refuse, "gate:prayer", null), Row(Guard.Check(Registry, ActAll, Timer, In(ActSource.Self, gate: "prayer"))));
+        Assert.Equal((Verdict.Act, null, null), Row(Guard.Check(Registry, ActAll, Pause, In(ActSource.Self, gate: "prayer", callPause: true))));
+        Assert.Equal((Verdict.Ask, "his-timer", null), Row(Guard.Check(Registry, ActAll, Timer, In(ActSource.Self, hisTimer: true))));
+        Assert.Equal((Verdict.Act, null, null), Row(Guard.Check(Registry, ActAll, Timer, In(hisTimer: true))));
+    }
+
+    [Fact]
+    public void LinkAndOutside()
+    {
+        Assert.Equal(Verdict.Refuse, Guard.Check(Registry, ActAll, Call(McpTool.Name), In(link: true)).Verdict);
+        Assert.Equal(Verdict.Ask, Guard.Check(Registry, ActAll, Pause, In(link: true)).Verdict);
+        Assert.Equal(Verdict.Act, Guard.Check(Registry, ActAll, Timer, In(kind: "outside")).Verdict);
+        Assert.Equal(Verdict.Refuse, Guard.Check(Registry, new FixedPolicy(new(Verdict.Ask, "b-class")), Timer, In(kind: "outside")).Verdict);
+    }
+
+    [Fact]
+    public void LinkTurn_HidesHisLine_TaintPassesThrough()
+    {
+        var p = new FixedPolicy(new(Verdict.Act));
+        Guard.Check(Registry, p, Timer, In(link: true) with { Tainted = true });
+        Assert.Null(p.Ctx!.Line);
+        Assert.True(p.Ctx.Tainted);
+        Guard.Check(Registry, p, Timer, In());
+        Assert.Equal("شغلة", p.Ctx!.Line);
+    }
+
+    [Fact]
+    public void GateAskedOnlyWhenNeeded()
+    {
+        int asked = 0;
+        Guard.Check(Registry, ActAll, Timer, In(ActSource.User, gate: "prayer", gateAsked: () => asked++));
+        Guard.Check(Registry, new FixedPolicy(new(Verdict.Refuse, "away")), Timer, In(ActSource.Self, gate: "prayer", gateAsked: () => asked++));
+        Guard.Check(Registry, ActAll, Pause, In(ActSource.Self, gate: "prayer", callPause: true, gateAsked: () => asked++));
+        Assert.Equal(0, asked);
+        Guard.Check(Registry, ActAll, Timer, In(ActSource.Self, gateAsked: () => asked++));
+        Assert.Equal(1, asked);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("draft", true)]
+    [InlineData("find", true)]
+    [InlineData("chat", false)]
+    public void TurnRefuses(string? kind, bool refused) => Assert.Equal(refused, Guard.TurnRefuses(kind));
+}
