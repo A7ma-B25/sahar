@@ -146,3 +146,23 @@ Read on the laptop by a read-only script (her store, decrypted in memory); only 
 - No exact sentence repeats in any week. Four of seven pages are under the prompt's 150 words.
 - "Feeling" and "reason" are counted by short local word lists (a heuristic for this count only, not a rule in her): every page names a feeling; none uses a reason word (لأنو، عشان، مشان، بسبب، كرمال). The spec wants a feeling **and why**, so the prompt's ask for the reason is not reaching the page, or she gives it in words the count does not catch. Step 6 (a test week he reads) decides.
 - Not run: the same digest on Hermes (it would send her diary online).
+
+## Bug 8 step 6: the test week he read, and the fix (2026-12-08)
+
+Her local brain (gemma-4-E4B Q4, CPU) wrote 12-01..12-07 again into a test folder (`diag/life-diag`, test data only; her real diary untouched), from the real action log, with no heart marks (they are kept in memory only, so past days have none). He read the pages:
+«بدي تكتب مشاعر كاملة معبرة عن نفسها هدول كتير قصير بالنسبة ل يوم كامل عرفت».
+
+Fix dda3447 (his «صلح والغي الحد تبع الاحرف والكلمات»): her page in parts — morning, afternoon, evening (each only when something happened in it), then him and tomorrow — every feeling with its why; no word limits. The same test week again, counts only:
+
+| Day | Words | Parts | Names a feeling | Gives a reason | Actions |
+|---|---|---|---|---|---|
+| 12-01 | 83 | 1 | no | no | 0 |
+| 12-02 | 148 | 2 | yes | no | 5 |
+| 12-03 | 196 | 3 | yes | yes | 2 |
+| 12-04 | 265 | 4 | yes | yes | 49 |
+| 12-05 | 294 | 4 | yes | yes | 21 |
+| 12-06 | 283 | 4 | yes | yes | 36 |
+| 12-07 | 78 | 1 | yes | yes | 14 (most likely her own words, not counted as her day) |
+
+- Busy days about doubled; each part is still about 70 words (the local model's way). A day with nothing logged is only the closing.
+- He: «ما بدي ترجع تعيد صياغة الايام يلي مرت بدي بس يصير بلا حد هي تكتب في وتشرح كلشي عم تعيشو». Past pages are never rewritten; from 08/12 on she writes with no limit. Installed on his laptop 08/12 23:10 (0.33.0+dda3447). Next: he reads the real page of 08/12 or 09/12; if still short, each part goes deeper (only on his «صلّح»).
