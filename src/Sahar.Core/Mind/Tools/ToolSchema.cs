@@ -6,12 +6,23 @@ namespace Sahar.Core.Mind.Tools;
 /// parameters' JSON schema built from the same <see cref="ArgSpec"/> the registry re-validates against.</summary>
 public static class ToolSchema
 {
+    /// <summary>Her tool's name as providers take it (<c>^[A-Za-z0-9_-]{1,64}$</c>): «.» becomes «__», anything else
+    /// outside the set «_». A call coming back is matched against the offered tools' wire names.</summary>
+    public static string Wire(string name)
+    {
+        var s = new System.Text.StringBuilder(name.Length + 4);
+        foreach (var c in name)
+            if (c == '.') s.Append("__");
+            else s.Append(char.IsAsciiLetterOrDigit(c) || c is '_' or '-' ? c : '_');
+        return s.Length > 64 ? s.ToString(0, 64) : s.ToString();
+    }
+
     public static void Write(Utf8JsonWriter w, ToolSpec spec)
     {
         w.WriteStartObject();
         w.WriteString("type", "function");
         w.WriteStartObject("function");
-        w.WriteString("name", spec.Name);
+        w.WriteString("name", Wire(spec.Name));
         w.WriteString("description", spec.DescriptionAr);
         w.WriteStartObject("parameters");
         w.WriteString("type", "object");

@@ -236,15 +236,17 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                 JsonElement args = default;
                 try { using var doc = JsonDocument.Parse(tc.ArgsJson); args = doc.RootElement.Clone(); }
                 catch (JsonException) { }
-                if (c.Registry.Announced.All(t => t.Name != tc.Name)) content = NoSuchTool;
-                else if (args.ValueKind != JsonValueKind.Object || c.Start(new Tools.ToolCall(tc.Name, args)) is not { } task) content = BadArgs;
+                // the provider sends the wire name (timer__start); her registry knows timer.start
+                var spec = c.Registry.Announced.FirstOrDefault(t => t.Name == tc.Name || Tools.ToolSchema.Wire(t.Name) == tc.Name);
+                if (spec is null) content = NoSuchTool;
+                else if (args.ValueKind != JsonValueKind.Object || c.Start(new Tools.ToolCall(spec.Name, args)) is not { } task) content = BadArgs;
                 else
                 {
                     var o = await task;
                     outcomes.Add(o);
-                    if (o.Ok && c.Registry.Announced.First(t => t.Name == tc.Name).HisContent)
+                    if (o.Ok && spec.HisContent)
                     {
-                        his = new HisContent(tc.Name, o.Output ?? o.Data ?? o.Summary, null);   // the screen: the host takes the picture
+                        his = new HisContent(spec.Name, o.Output ?? o.Data ?? o.Summary, null);   // the screen: the host takes the picture
                         break;   // the rest of this round does not run: the local brain answers his line from this
                     }
                     content = o.Ok ? o.Output ?? o.Data ?? o.Summary : NotDone + " " + o.Summary;

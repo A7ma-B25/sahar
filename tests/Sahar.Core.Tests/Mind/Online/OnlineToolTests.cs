@@ -114,6 +114,16 @@ public sealed class OnlineToolTests
     }
 
     [Fact]
+    public async Task WireName_FromTheProvider_ResolvesToHerTool()
+    {
+        Calls("groq", ("timer__start", "{\"minutes\":5}"));
+        Say("groq", "تمام");
+        var io = new FakeIO();
+        await Run(io);
+        Assert.Equal("timer.start", Assert.Single(io.Of("call")).Tool);
+    }
+
+    [Fact]
     public async Task FourRoundsThenAnswer()
     {
         for (int i = 0; i < 4; i++) Calls("groq", ("timer.cancel", "{}"));

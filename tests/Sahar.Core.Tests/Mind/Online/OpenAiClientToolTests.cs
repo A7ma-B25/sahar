@@ -21,7 +21,7 @@ public sealed class OpenAiClientToolTests
         Assert.Equal(2, tools.GetArrayLength());
         var fn = tools[0].GetProperty("function");
         Assert.Equal("function", tools[0].GetProperty("type").GetString());
-        Assert.Equal("timer.start", fn.GetProperty("name").GetString());
+        Assert.Equal("timer__start", fn.GetProperty("name").GetString());   // providers take [A-Za-z0-9_-] only
         Assert.Equal(Spec("timer.start").DescriptionAr, fn.GetProperty("description").GetString());
         var minutes = fn.GetProperty("parameters").GetProperty("properties").GetProperty("minutes");
         Assert.Equal("integer", minutes.GetProperty("type").GetString());
@@ -95,5 +95,15 @@ public sealed class OpenAiClientToolTests
         await new OpenAiClient(b, ProviderProfiles.Groq(), "k").CompleteAsync(new LlmRequest(msgs, null, Sampling.Online, Tools: []), null, default);
         Assert.False(Body(a).TryGetProperty("tools", out _));
         Assert.Equal(a.Seen[0].Body, b.Seen[0].Body);   // an empty list sends no tools either
+    }
+
+    [Fact]
+    public void WireNames_AreProviderSafe_AndUnique()
+    {
+        var all = ToolCatalog.All.Select(t => t.Name).Append("mcp.files.read_file").Append("dept.ask").ToList();
+        var wire = all.Select(ToolSchema.Wire).ToList();
+        Assert.All(wire, w => Assert.Matches("^[A-Za-z0-9_-]{1,64}$", w));
+        Assert.Equal(wire.Count, wire.Distinct().Count());
+        Assert.Equal("mcp__files__read_file", ToolSchema.Wire("mcp.files.read_file"));
     }
 }
