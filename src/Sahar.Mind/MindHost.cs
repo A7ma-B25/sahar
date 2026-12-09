@@ -87,6 +87,20 @@ internal sealed class MindHost : ITurnIO
 
     /// <summary>mind-eval.yml only: the real model on a CPU runner needs more than her 20 s chat budget
     /// (<c>SAHAR_MIND_CHAT_BUDGET_S</c>, 20–900 s); unset everywhere else.</summary>
+    /// <summary>Review X2: one runner per session, so she remembers the last lines (a new store starts a new one).
+    /// 0.14.1: every reason a reply does not reach him is logged as a kind.</summary>
+    private TurnRunner NewRunner() => new(new LazyLlm(_runtime), MindParts.PromptParts(Store), Store)
+    {
+        History = _online.History,   // 0.17: she remembers the last turns after a restart
+        ChatBudget = EvalBudget() ?? ServerArgs.ChatBudget(_registry.Active?.Bytes ?? 0),   // 0.18: 45 s for the big brain
+        Dropped = kind => MindLog.Write($"turn: dropped {kind}"),
+        Timed = t => _timing = t,   // 0.15.0: where the time went, on the turn's own line
+        MindTools = _tools,         // 0.19: MCP servers he added, image.make, voice.make
+        ToolEvents = _events,       // 0.20: shared with the online brain
+        Eyes = EyesNow,             // 0.24: «شو بقدر هلق» says her eyes
+        Tried = (used, acted) => Sahar.Core.Mind.Learn.Tries.Record(_study.Skills, used, acted),   // 0.28: what worked and what did not
+    };
+
     private static TimeSpan? EvalBudget() =>
         int.TryParse(Environment.GetEnvironmentVariable("SAHAR_MIND_CHAT_BUDGET_S"), out var s) && s is >= 20 and <= 900 ? TimeSpan.FromSeconds(s) : null;
 
@@ -310,7 +324,9 @@ internal sealed class MindHost : ITurnIO
                     MindLog.Write($"turn: route {(brain == BrainChoice.Online ? "online" : "local")} ({reason})");
                     if (brain == BrainChoice.Online)
                     {
-                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow, lib).RunAsync(turn with { Id = id }, _hello, chain, this, ct);
+                        // 2ج: her tools for the online brain, through the same caller (the engine's one guard) as her local brain.
+                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow, lib).RunAsync(turn with { Id = id }, _hello, chain, this, ct,
+                            reg => ((TurnRunner)(_runner ??= NewRunner())).Caller(this, id, reg, link: turn.Link == true, chatLearn: _hello.Caps?.Learn != false && turn.Link != true, ct));
                         MindLog.Write(o.Answered
                             ? FormattableString.Invariant($"turn: online {o.Provider ?? "fixed"} first={o.FirstMs}ms total={o.TotalMs}ms out={o.OutTokens}")
                             : $"turn: online fell through ({o.LastError ?? "none"}){(o.Note is OnlineTurn.ToldLine or OnlineTurn.BlockedLine or OnlineTurn.QuotaLine ? ", told" : o.Note is not null ? ", offline told" : "")}");
@@ -345,19 +361,7 @@ internal sealed class MindHost : ITurnIO
                 }
                 else
                 {
-                    // Review X2: one runner per session, so she remembers the last lines (a new store starts a new one).
-                    // 0.14.1: every reason a reply does not reach him is logged as a kind.
-                    _runner ??= new TurnRunner(new LazyLlm(_runtime), MindParts.PromptParts(Store), Store)
-                    {
-                        History = _online.History,   // 0.17: she remembers the last turns after a restart
-                        ChatBudget = EvalBudget() ?? ServerArgs.ChatBudget(_registry.Active?.Bytes ?? 0),   // 0.18: 45 s for the big brain
-                        Dropped = kind => MindLog.Write($"turn: dropped {kind}"),
-                        Timed = t => _timing = t,   // 0.15.0: where the time went, on the turn's own line
-                        MindTools = _tools,         // 0.19: MCP servers he added, image.make, voice.make
-                        ToolEvents = _events,       // 0.20: shared with the online brain
-                        Eyes = EyesNow,             // 0.24: «شو بقدر هلق» says her eyes
-                        Tried = (used, acted) => Sahar.Core.Mind.Learn.Tries.Record(_study.Skills, used, acted),   // 0.28: what worked and what did not
-                    };
+                    _runner ??= NewRunner();
                     if (_runner is TurnRunner tr) (tr.Library, tr.Skill, tr.KnownSkill) = (lib, skill, known);
                     await _runner.RunAsync(turn with { Id = id }, _hello, this, ct);
                 }

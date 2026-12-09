@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Runtime;
@@ -53,8 +54,15 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
     public TimeSpan PartialEvery { get; init; } = TimeSpan.Zero;
     /// <summary>No first word from any provider within this: the online try ends and her local brain answers.</summary>
     public TimeSpan FirstWordCap { get; init; } = TimeSpan.FromSeconds(45);
+    /// <summary>2ج spec §5.1.5: at most this many tool rounds per question; the next request offers no tools.</summary>
+    public const int MaxRounds = 4;
+    /// <summary>2ج: what the model is told (inside the untrusted block) when a call did not run.</summary>
+    public const string NoSuchTool = "ما في هيك أداة.", BadArgs = "المعطيات مش مزبوطة، ما صار شي.", NotDone = "ما صار شي:";
 
-    public async Task<OnlineOutcome> RunAsync(MindMsg turn, MindMsg hello, IReadOnlyList<(ProviderProfile P, string Key)> chain, ITurnIO io, CancellationToken ct)
+    /// <param name="callerFor">2ج: builds the turn's <see cref="ToolCaller"/> for the offered tools (the engine's one guard
+    /// sees every call); null = no tools, the 0.27 handoff rules.</param>
+    public async Task<OnlineOutcome> RunAsync(MindMsg turn, MindMsg hello, IReadOnlyList<(ProviderProfile P, string Key)> chain, ITurnIO io, CancellationToken ct,
+        Func<Tools.IToolRegistry, ToolCaller>? callerFor = null)
     {
         var id = turn.Id ?? "";
         var line = turn.Text ?? "";
@@ -80,6 +88,13 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         var can = Sahar.Core.Link.LinkTurns.Tools([.. engineTools, .. mine], link);
         string PersonaFor(ProviderProfile p) => prompts.Persona(hello.Caps?.Voice ?? MindVoice.Complementary, Sahar.Core.Link.LinkTurns.Address(hello.Address, link),
             new Persona.Abilities(can, p.Name) { EyesReady = Eyes?.Invoke().Ready ?? false, EyesOn = Eyes?.Invoke().On ?? false });
+        // 2ج: the same tools her local brain gets for this line (from outside: only the few that neither ask nor show).
+        IReadOnlyList<Tools.ToolSpec> offered = callerFor is null || turn.Source is not ("chat" or "voice") ? []
+            : Reach.OutsideDoor.Only([.. can, .. Tools.FindTools.ToolsFor(turn, lib.Any)], turn.Outside == true);
+        var caller = offered.Count > 0 ? callerFor!(MindParts.ToolRegistry(offered)) : null;
+        var exchange = new List<ChatMessage>();   // the rounds so far: the next provider gets them too (nothing runs twice)
+        var outcomes = new List<CallOutcome>();
+        int rounds = 0;
         var personal = link ? "" : OnlinePolicy.Personal(store, line, PromptBuilder.PersonalTokens);
         var onlinePairs = link ? [] : history.Recent().Where(t => t.Brain == "online").ToList();
         using var cap = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -93,11 +108,12 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         foreach (var (p, key) in usable)
         {
             tried++;
-            var messages = OnlinePrompt.Build(PersonaFor(p), onlinePairs, personal, turn.Situation is { } sit ? sit with { Seen = null } : null, line, p.PromptCap, link ? null : ToolEvents?.Note(), lib.Block());
+            var basis = OnlinePrompt.Build(PersonaFor(p), onlinePairs, personal, turn.Situation is { } sit ? sit with { Seen = null } : null, line, p.PromptCap, link ? null : ToolEvents?.Note(), lib.Block(),
+                tools: caller is not null);
             string? model = null;
             for (int attempt = 1; attempt <= 2; attempt++)
             {
-                var request = new LlmRequest(messages, null, Sampling.Online, model);
+                var request = new LlmRequest([.. basis, .. exchange], null, Sampling.Online, model, caller is not null && rounds < MaxRounds ? offered : null);
                 ct.ThrowIfCancellationRequested();
                 state.Count(p.Id);
                 var words = new StringBuilder();
@@ -118,6 +134,14 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                 {
                     var reply = await client(p, key).CompleteAsync(request, Partial, cap.Token);
                     if (p.Quota == QuotaKind.Headers) state.Seen(p.Id, reply.Rate);
+                    if (reply.ToolCalls.Count > 0 && caller is not null && rounds < MaxRounds)
+                    {
+                        rounds++;
+                        Wipe();   // words written before the calls are not her answer
+                        await CallAsync(reply, caller);
+                        attempt--;   // a tool round is not a retry
+                        continue;
+                    }
                     var said = reply.Text.Trim();
                     if (said.Length == 0) { last = OnlineErrors.BadOutput; Log?.Invoke($"{p.Id} {last}"); break; }
                     if (said.Contains(OnlinePrompt.Handoff, StringComparison.OrdinalIgnoreCase))
@@ -138,6 +162,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                     Log?.Invoke($"{p.Id} no first word in {FirstWordCap.TotalSeconds:0}s");
                     Wipe();
                     state.Cool(p.Id, OnlineState.ProviderCooldown);   // 0.17.2: slow is not offline
+                    if (Ran() is { } ran) return ran;
                     return new(false, null, OnlineErrors.Timeout, null, 0, (int)sw.ElapsedMilliseconds, 0);
                 }
                 catch (Exception x) when (x is HttpRequestException or IOException)
@@ -185,7 +210,45 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         }
         bool offline = tried > 0 && unreachable == tried && everyoneTried;
         string? note = offline ? Rest() : FailLine(chain, restReason);
+        if (Ran(note) is { } done) return done;
         return new(false, null, last, note, 0, (int)sw.ElapsedMilliseconds, 0);
+
+        // 2ج: the calls one round asked for, each through the turn's caller; each result goes back as untrusted data.
+        async Task CallAsync(LlmReply reply, ToolCaller c)
+        {
+            var callSw = Stopwatch.StartNew();
+            exchange.Add(new ChatMessage("assistant", reply.Text) { ToolCalls = reply.ToolCalls });
+            cap.CancelAfter(Timeout.InfiniteTimeSpan);   // a card waiting for him is not a slow provider
+            foreach (var tc in reply.ToolCalls)
+            {
+                string content;
+                JsonElement args = default;
+                try { using var doc = JsonDocument.Parse(tc.ArgsJson); args = doc.RootElement.Clone(); }
+                catch (JsonException) { }
+                if (c.Registry.Announced.All(t => t.Name != tc.Name)) content = NoSuchTool;
+                else if (args.ValueKind != JsonValueKind.Object || c.Start(new Tools.ToolCall(tc.Name, args)) is not { } task) content = BadArgs;
+                else
+                {
+                    var o = await task;
+                    outcomes.Add(o);
+                    content = o.Ok ? o.Output ?? o.Data ?? o.Summary : NotDone + " " + o.Summary;
+                }
+                exchange.Add(new ChatMessage("tool", Tools.ToolOutput.Block(tc.Name, content)) { ToolCallId = tc.Id });
+            }
+            if (!firstWord) cap.CancelAfter(FirstWordCap);
+            Log?.Invoke(FormattableString.Invariant($"tools round {rounds} calls {reply.ToolCalls.Count} {callSw.ElapsedMilliseconds}ms"));
+        }
+
+        // 2ج: a tool already reached the engine and no provider could finish: she says what really happened (Core
+        // templates), and the local brain never takes the line again (it would run it twice).
+        OnlineOutcome? Ran(string? first = null)
+        {
+            if (outcomes.Count == 0) return null;
+            Wipe();
+            if (first is not null) io.Send(new MindMsg { T = "say", Id = id, Text = first, Final = false, Kind = "note", Brain = "local" });
+            io.Send(new MindMsg { T = "say", Id = id, Text = TurnRunner.Final("", outcomes, false), Final = true, Brain = "local" });
+            return new(true, null, last, null, 0, (int)sw.ElapsedMilliseconds, 0);
+        }
 
         void Wipe()
         {
