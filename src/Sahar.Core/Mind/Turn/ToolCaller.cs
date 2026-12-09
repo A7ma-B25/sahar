@@ -1,0 +1,90 @@
+using System.Text.Json;
+using Sahar.Core.Mind.Memory;
+using Sahar.Core.Mind.Protocol;
+using Sahar.Core.Mind.Tools;
+
+namespace Sahar.Core.Mind.Turn;
+
+/// <summary>What one call came to. <see cref="Output"/>: a Mind-side tool's sanitized text, read once in a tool-less step;
+/// <see cref="Stop"/>: a Mind-side run failed — the turn ends here (spec §7).</summary>
+public sealed record CallOutcome(string Tool, bool Ok, string Summary, string? Data, bool Read, string? Output = null, bool Stop = false, bool Fixed = false);
+
+/// <summary>
+/// 2ج (moved from <see cref="TurnRunner"/>, no behavior change): one turn's calls. Each is re-validated against the announced
+/// tools, then memory.remember / goal.add are proposals here; every other one goes to the engine as a <c>call</c>, which
+/// decides (the one guard) and runs it, answering with a <c>tool-result</c> or an <c>answer</c>; a Mind-side tool runs here
+/// after the engine's yes. The local and the online brain both call through this. Never logs text.
+/// </summary>
+public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IMindStore store, IPromptParts prompts, IMindTools? mindTools,
+    ToolEvents? events, TimeSpan replyWait, Func<DateTimeOffset> now, Action<string>? dropped, bool link, bool chatLearn, CancellationToken ct)
+{
+    private int _calls, _mindRuns;
+
+    public IToolRegistry Registry => registry;
+
+    /// <summary>Null = not a valid call for the announced tools (nothing is sent).</summary>
+    public Task<CallOutcome>? Start(ToolCall call)
+    {
+        if (!registry.Validate(call).Ok) return null;
+        var spec = registry.Announced.First(t => t.Name == call.Tool);
+        if (ToolCatalog.MindLocal.Contains(call.Tool)) return Task.FromResult(Local(call));
+        int n = ++_calls;
+        io.Send(new MindMsg { T = "call", Id = id, Call = n, Tool = call.Tool, Data = call.Args.GetRawText(), Why = call.Why });
+        return spec.MindSide ? MindReply(n, call, spec) : Reply(n, call, spec.ReadOnly);
+    }
+
+    /// <summary>0.19: a Mind-side call — the engine's yes (answer yes) runs it here; its output goes to him as the tool's
+    /// (tool-out); a failed run stops the turn.</summary>
+    private async Task<CallOutcome> MindReply(int n, ToolCall call, ToolSpec spec)
+    {
+        MindMsg r;
+        using (var wait = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            wait.CancelAfter(replyWait);
+            try { r = await io.ReplyAsync(id, n, wait.Token); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new(call.Tool, false, ToolTemplates.NoAnswer, null, false); }
+        }
+        if (r.T == "answer" && r.Yes != true) return new(call.Tool, false, ToolTemplates.AskedNo, null, false);
+        if (r.T != "answer")
+            return new(call.Tool, false, r.Text is { Length: > 0 } t ? t : r.Error == "asked-no" ? ToolTemplates.AskedNo : ToolTemplates.Failed, null, false);
+        if (mindTools is not { } tools || ++_mindRuns > TurnRunner.MaxMindRuns) { dropped?.Invoke("tool-limit"); return new(call.Tool, false, ToolTemplates.Failed, null, false, Stop: true); }
+        var res = await tools.RunAsync(call, line => io.Send(new MindMsg { T = "say", Id = id, Text = line, Final = false, Kind = "note", Brain = "local" }), ct);
+        io.Send(new MindMsg { T = "tool-out", Id = id, Call = n, Tool = call.Tool, Ok = res.Ok, Kind = res.Kind, Text = res.Text, Data = res.File, Error = res.Ok ? null : res.Error ?? "failed" });
+        if (!link) events?.Add(call.Tool, res.Ok, res.Ok ? null : res.Error ?? "failed");   // 0.21 review M2: Claude's are not his events
+        bool media = res.Ok && res.Kind is "image" or "voice";
+        // 0.27 spec §10: research's line is her fixed words («بعتتها لهيرمز…»), never the model's «تم» before anything was found.
+        bool research = call.Tool == ResearchTool.Name;
+        // 0.20: after a picture or a clip her line is the past-tense template, never the model's words from before it ran.
+        var summary = media ? ToolTemplates.MindDone(spec) : res.Say.Length > 0 ? res.Say : res.Ok ? ToolTemplates.MindDone(spec) : ToolTemplates.ToolFailed;
+        return new(call.Tool, res.Ok, summary, null, false, res.Ok && res.Kind == "text" && res.Text is { Length: > 0 } ? res.Text : null, Stop: !res.Ok, Fixed: media || research);
+    }
+
+    private async Task<CallOutcome> Reply(int n, ToolCall call, bool read)
+    {
+        MindMsg r;
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(replyWait);
+        try { r = await io.ReplyAsync(id, n, wait.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new(call.Tool, false, ToolTemplates.NoAnswer, null, read); }
+        if (r.T == "answer") return new(call.Tool, false, ToolTemplates.AskedNo, null, read);   // a yes comes as the tool-result of the run
+        bool ok = r.Ok == true;
+        var summary = r.Text is { Length: > 0 } t ? t
+            : ok ? ToolTemplates.Done(call, r.Data)
+            : r.Error switch { "asked-no" => ToolTemplates.AskedNo, "unavailable" => ToolTemplates.Unavailable, _ => ToolTemplates.Failed };
+        return new(call.Tool, ok, summary, r.Data, read);
+    }
+
+    /// <summary>memory.remember / goal.add: proposals into the store, for his review on «عنك»; never the engine's.</summary>
+    private CallOutcome Local(ToolCall call)
+    {
+        string S(string k) => call.Args.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+        if (!chatLearn) return new(call.Tool, false, ToolTemplates.Failed, null, false);
+        var goal = call.Tool == "goal.add";
+        var text = S("text");
+        var item = store.Propose(text, goal ? ProfileCategory.Goals : TurnRunner.Category(S("kind")), new ItemSource(LearnSource.Chats, now()),
+            prompts.Sensitive(text, Sensitivity.None));
+        if (item is null) return new(call.Tool, false, ToolTemplates.Failed, null, false);
+        io.Send(new MindMsg { T = "propose", Id = id, Kind = goal ? "goal" : "profile", Item = item });
+        return new(call.Tool, true, ToolTemplates.Done(call), null, false);
+    }
+}

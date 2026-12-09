@@ -26,7 +26,7 @@ public static class DirectCalls
         else if (Intents.Clock(line).Prayer) yield return Call(PrayerNext, "{}");
     }
 
-    internal static string Say(string line, string time, IReadOnlyList<TurnRunner.Outcome> ran)
+    internal static string Say(string line, string time, IReadOnlyList<CallOutcome> ran)
     {
         var clock = Intents.Clock(line).Time ? "الساعة " + time : "";
         if (ran is not [var o, ..]) return clock.Length > 0 ? clock : ToolTemplates.Failed;
