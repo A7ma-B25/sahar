@@ -43,7 +43,7 @@ function Stage-MindOnline {
             Fake '/_marker?w=good-' 'POST' | Out-Null   # a key in a body would be a bug (it goes in the header only)
         }
         Step 'online: «العقل أونلاين» asks consent first; the key is sealed by the Mind and tested («يشتغل ✓»)' {
-            Write-Settings '{ "helloDone": true, "mindEnabled": true }'
+            Write-Settings '{ "helloDone": true, "mindEnabled": true, "mindOnlineChain": ["groq", "openrouter", "custom"] }'   # this stage counts Groq first, then OpenRouter (the default is OpenRouter first since 2ج)
             Start-Engine
             Start-SettingsApp | Out-Null
             SNav 'online'

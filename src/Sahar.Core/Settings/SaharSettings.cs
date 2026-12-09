@@ -143,7 +143,8 @@ public sealed record SaharSettings
     /// <summary>0.17: the online providers in the order they are tried; her local brain is always last.</summary>
     public IReadOnlyList<string> MindOnlineChain { get; set; } = DefaultChain;
     /// <summary>One shared instance: two default settings stay equal (records compare lists by reference).</summary>
-    public static readonly IReadOnlyList<string> DefaultChain = ["groq", "openrouter", "custom"];
+    // 2ج spec §5.6: Nemotron 3.5 Super on OpenRouter is the main brain, Qwen3.8 on Groq behind it.
+    public static readonly IReadOnlyList<string> DefaultChain = ["openrouter", "groq", "custom"];
     public string? MindGroqModel { get; set; }
     public string? MindOpenRouterModel { get; set; }
     /// <summary>0.17 «مخصّص»: any OpenAI-compatible endpoint (https, or his own loopback server) and its model id.</summary>

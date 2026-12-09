@@ -35,6 +35,18 @@ public sealed class LinkReviewTests
 
     private static readonly ToolSpec Mcp = new("mcp.files.read", "x", [], ActionClass.B, Source: ToolSource.Mcp, ServerId: "s1", Grant: ToolGrant.Always);
 
+    // Final review I4 (2ج spec §2: his page, screen, files, clipboard and day never reach an online model, even with his
+    // yes): Claude is online, so a link turn never gets a tool that brings back his content.
+    [Fact]
+    public void LinkTurn_NoHisContentTools()
+    {
+        var his = ToolCatalog.All.Where(t => t.HisContent).ToList();
+        Assert.Contains(his, t => t.Name == "page.read");
+        Assert.Contains(his, t => t.Name == "clipboard.read");
+        Assert.DoesNotContain(LinkTurns.Tools(ToolCatalog.All, link: true), t => t.HisContent);
+        Assert.Equal(ToolCatalog.All.Count, LinkTurns.Tools(ToolCatalog.All, link: false).Count);
+    }
+
     [Fact]
     public void LinkTurn_NoMcp_MediaAlwaysAsks()
     {

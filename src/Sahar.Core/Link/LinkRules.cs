@@ -74,9 +74,10 @@ public static class LinkTurns
     public static MindAddress Address(MindAddress? his, bool link) =>
         link ? new MindAddress(Settings.Gender.Unknown, "Claude") : his ?? new MindAddress(Settings.Gender.Unknown, null);
 
-    /// <summary>The tools a link turn may see: no MCP tool at all; the picture and voice always ask him.</summary>
+    /// <summary>The tools a link turn may see: no MCP tool at all, nothing that brings back his content (Claude is online:
+    /// 2ج spec §2, not even with his yes); the picture and voice always ask him.</summary>
     public static IReadOnlyList<ToolSpec> Tools(IReadOnlyList<ToolSpec> tools, bool link) =>
-        !link ? tools : tools.Where(t => t.Source != ToolSource.Mcp).Select(t => t.Source == ToolSource.Media ? t with { Grant = ToolGrant.Ask } : t).ToList();
+        !link ? tools : tools.Where(t => t.Source != ToolSource.Mcp && !t.HisContent).Select(t => t.Source == ToolSource.Media ? t with { Grant = ToolGrant.Ask } : t).ToList();
 
     /// <summary>Claude may start a line only when his window is not on another conversation and nothing is running (his
     /// turn is never cancelled by Claude's).</summary>

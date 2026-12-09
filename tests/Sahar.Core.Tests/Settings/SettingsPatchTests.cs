@@ -106,7 +106,7 @@ public class SettingsPatchTests
     public void Online_Defaults_AndChainDropsDuplicates()
     {
         var d = new SaharSettings();
-        Assert.Equal(["groq", "openrouter", "custom"], d.MindOnlineChain);
+        Assert.Equal(["openrouter", "groq", "custom"], d.MindOnlineChain);   // 2ج spec §5.6: Nemotron (OpenRouter) first
         Assert.False(d.MindLocalOnly);
         Assert.False(d.MindOnlineConsent);
         Assert.Equal("online", d.MindChatBrain);

@@ -47,6 +47,9 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
     public Action<string>? Log { get; init; }
     /// <summary>0.28: what her library gives this turn (public links only: the router keeps his own files local).</summary>
     public Learn.LibraryContext Library { get; init; } = Learn.LibraryContext.None;
+
+    // Final review I2: provider|model pairs that refused a request with tools; asked without them from then on (this run).
+    private readonly HashSet<string> _noTools = [];
     /// <summary>0.20: her tool events in this conversation (Core templates), for the online brain.</summary>
     public Tools.ToolEvents? ToolEvents { get; init; }
     /// <summary>0.22: the Mind's MCP and media tools, for «شو بقدر هلق» (online replies never run them: the router sends
@@ -96,6 +99,9 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         IReadOnlyList<Tools.ToolSpec> offered = callerFor is null || turn.Source is not ("chat" or "voice") ? []
             : Reach.OutsideDoor.Only([.. can, .. Tools.FindTools.ToolsFor(turn, lib.Any)], turn.Outside == true);
         var caller = offered.Count > 0 ? callerFor!(MindParts.ToolRegistry(offered)) : null;
+        // Final review C1: a page she studied is in the prompt: the engine asks him before anything she does in this turn
+        // (the same signal her local runner sends), so words inside it never run a tool by themselves.
+        if (caller is not null && lib.Any) io.Send(new MindMsg { T = "tainted", Id = id });
         var exchange = new List<ChatMessage>();   // the rounds so far: the next provider gets them too (nothing runs twice)
         var outcomes = new List<CallOutcome>();
         HisContent? his = null;
@@ -113,12 +119,15 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         foreach (var (p, key) in usable)
         {
             tried++;
-            var basis = OnlinePrompt.Build(PersonaFor(p), onlinePairs, personal, turn.Situation is { } sit ? sit with { Seen = null } : null, line, p.PromptCap, link ? null : ToolEvents?.Note(), lib.Block(),
-                tools: caller is not null);
             string? model = null;
+            string NoToolsKey() => p.Id + "|" + (model ?? p.Model);
+            List<ChatMessage> Basis(bool tools) => OnlinePrompt.Build(PersonaFor(p), onlinePairs, personal, turn.Situation is { } sit ? sit with { Seen = null } : null, line, p.PromptCap, link ? null : ToolEvents?.Note(), lib.Block(),
+                tools: tools);
+            bool withTools = caller is not null && !_noTools.Contains(NoToolsKey());
+            var basis = Basis(withTools);
             for (int attempt = 1; attempt <= 2; attempt++)
             {
-                var request = new LlmRequest([.. basis, .. exchange], null, Sampling.Online, model, caller is not null && rounds < MaxRounds ? offered : null);
+                var request = new LlmRequest([.. basis, .. exchange], null, Sampling.Online, model, withTools && rounds < MaxRounds ? offered : null);
                 ct.ThrowIfCancellationRequested();
                 state.Count(p.Id);
                 var words = new StringBuilder();
@@ -193,6 +202,17 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                     if (p.Quota == QuotaKind.Headers) state.Seen(p.Id, rate);
                     Log?.Invoke($"{p.Id} {e.Code}{(e.Detail is { } d ? " " + d : "")} (attempt {attempt})");
                     Wipe();
+                    if (e.Code is OnlineErrors.ModelBad or OnlineErrors.BadOutput && withTools && rounds == 0)
+                    {
+                        // Final review I2: this model does not take tools: the same line again without them (her old rules,
+                        // the hand-over to her local brain for actions), and the next lines too.
+                        _noTools.Add(NoToolsKey());
+                        withTools = false;
+                        basis = Basis(false);
+                        Log?.Invoke($"{p.Id} no tools, again without");
+                        attempt--;
+                        continue;
+                    }
                     if (e.Code is OnlineErrors.Offline or OnlineErrors.Timeout)
                     {
                         // 0.17.2: this provider alone cools a minute; the next is tried. Only "could not reach" counts
