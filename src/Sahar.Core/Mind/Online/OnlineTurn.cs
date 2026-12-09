@@ -11,7 +11,11 @@ namespace Sahar.Core.Mind.Online;
 /// <summary>How an online turn ended: answered (by whom), or not (then the local brain answers). <see cref="Note"/>: a
 /// line she says first (once a day «out for today», or once per rest «no internet»), else null. Timings and tokens are
 /// numbers for the log.</summary>
-public sealed record OnlineOutcome(bool Answered, string? Provider, string? LastError, string? Note, int FirstMs, int TotalMs, int OutTokens);
+public sealed record OnlineOutcome(bool Answered, string? Provider, string? LastError, string? Note, int FirstMs, int TotalMs, int OutTokens)
+{
+    /// <summary>2ج: the online brain asked for something of his; her local brain answers from it (it never went online).</summary>
+    public HisContent? Local { get; init; }
+}
 
 /// <summary>
 /// One online turn (spec 0.17 §4, §6, §7): ONE plain-text streamed chat-completions request per usable provider of the
@@ -94,6 +98,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         var caller = offered.Count > 0 ? callerFor!(MindParts.ToolRegistry(offered)) : null;
         var exchange = new List<ChatMessage>();   // the rounds so far: the next provider gets them too (nothing runs twice)
         var outcomes = new List<CallOutcome>();
+        HisContent? his = null;
         int rounds = 0;
         var personal = link ? "" : OnlinePolicy.Personal(store, line, PromptBuilder.PersonalTokens);
         var onlinePairs = link ? [] : history.Recent().Where(t => t.Brain == "online").ToList();
@@ -139,6 +144,12 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                         rounds++;
                         Wipe();   // words written before the calls are not her answer
                         await CallAsync(reply, caller);
+                        if (his is not null)
+                        {
+                            // 2ج spec §5.2: his page, screen, clipboard, files or day: the online brain never sees it.
+                            Log?.Invoke($"{p.Id} his content: local answers");
+                            return new(false, p.Id, "his-content", TakeRestLine(restReason), 0, (int)sw.ElapsedMilliseconds, 0) { Local = his };
+                        }
                         attempt--;   // a tool round is not a retry
                         continue;
                     }
@@ -231,6 +242,11 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                 {
                     var o = await task;
                     outcomes.Add(o);
+                    if (o.Ok && c.Registry.Announced.First(t => t.Name == tc.Name).HisContent)
+                    {
+                        his = new HisContent(tc.Name, o.Output ?? o.Data ?? o.Summary, Png(o.Data));
+                        break;   // the rest of this round does not run: the local brain answers his line from this
+                    }
                     content = o.Ok ? o.Output ?? o.Data ?? o.Summary : NotDone + " " + o.Summary;
                 }
                 exchange.Add(new ChatMessage("tool", Tools.ToolOutput.Block(tc.Name, content)) { ToolCallId = tc.Id });
@@ -256,6 +272,18 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
             io.Send(new MindMsg { T = "partial", Id = id, Text = "", Brain = "online" });   // a half answer never stays
             spoke = false;
         }
+    }
+
+    /// <summary>2ج: a look at his screen comes back as <c>{"png64": …}</c>.</summary>
+    private static byte[]? Png(string? data)
+    {
+        if (data is null || !data.StartsWith('{')) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(data);
+            return doc.RootElement.TryGetProperty("png64", out var p) && p.ValueKind == JsonValueKind.String ? Convert.FromBase64String(p.GetString()!) : null;
+        }
+        catch (Exception e) when (e is JsonException or FormatException) { return null; }
     }
 
     /// <summary>Do her words so far hold the handoff marker, or end in what may become it?</summary>

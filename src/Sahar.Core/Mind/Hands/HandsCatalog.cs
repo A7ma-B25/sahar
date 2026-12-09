@@ -51,15 +51,15 @@ public static class HandsCatalog
         // ---- Read ----
         new("app.list", "شو البرامج المفتوحة هلق (أسماء البرامج بس)", [], ActionClass.Read, ReadOnly: true),
         new("file.find", "دوري على ملف بالاسم بسطح المكتب والمستندات والتنزيلات والصور (أسماء ومجلدات بس، أول 10)",
-            [Str("name", NameMax)], ActionClass.Read, ReadOnly: true),
-        new("clipboard.read", "شو منسوخ هلق عنده", [], ActionClass.Read, ReadOnly: true),
+            [Str("name", NameMax)], ActionClass.Read, ReadOnly: true, HisContent: true),
+        new("clipboard.read", "شو منسوخ هلق عنده", [], ActionClass.Read, ReadOnly: true, HisContent: true),
         new("system.battery", "قديش البطارية وإذا عم تشحن", [], ActionClass.Read, ReadOnly: true),
         new("system.network", "إذا النت شغّال", [], ActionClass.Read, ReadOnly: true),
         // ---- A: she does it and tells him ----
         new("app.open", "افتحي برنامج بالاسم (من برامج قائمة ابدأ بس)", [Str("name", NameMax)], ActionClass.A),
         new("web.search", "ابحثي بالمتصفح عن شي (رابط بحث بس)", [Str("query", QueryMax)], ActionClass.A),
         new("web.open", "افتحي رابط https بالمتصفح", [Str("url", UrlMax)], ActionClass.A),
-        new("file.open", "افتحي ملف لقيتيه بـ file.find (id = رقمه متل f1)", [Str("id", 3)], ActionClass.A),
+        new("file.open", "افتحي ملف لقيتيه بـ file.find (id = رقمه متل f1)", [Str("id", 3)], ActionClass.A, HisContent: true),
         new("system.volume", "الصوت: up=علّي، down=وطّي، mute=اكتمي، unmute=رجّعيه، set=حطّيه على level (0–100)",
             [En("op", true, "up", "down", "mute", "unmute", "set"), Int("level", 0, 100, false)], ActionClass.A),
         new("system.brightness", "السطوع: up=علّي، down=وطّي، set=حطّيه على level (0–100)",

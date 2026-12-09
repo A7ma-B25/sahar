@@ -15,11 +15,13 @@ public sealed record ArgSpec(string Name, ArgType Type, bool Required = true, in
     int? MaxLength = null, IReadOnlyList<string>? Values = null);
 
 /// <summary>A tool she may propose (spec §3.4): <c>{name, description_ar, args, class, readOnly, undo}</c>.
-/// <see cref="Class"/> can depend on the arguments (settings.set: A or B by key): see <see cref="IToolRegistry.ClassOf"/>.</summary>
+/// <see cref="Class"/> can depend on the arguments (settings.set: A or B by key): see <see cref="IToolRegistry.ClassOf"/>.
+/// 2ج <see cref="HisContent"/> (spec §6ب.3): its output is his (page, screen, clipboard, his files, his day): it never goes to
+/// an online brain; her local brain answers from it.</summary>
 public sealed record ToolSpec(string Name, string DescriptionAr, IReadOnlyList<ArgSpec> Args, ActionClass Class,
     bool ReadOnly = false, bool Undoable = false,
     ToolSource Source = ToolSource.Builtin, string? ServerId = null, string? DescriptorHash = null, bool Sensitive = false,
-    ToolGrant Grant = ToolGrant.Ask)
+    ToolGrant Grant = ToolGrant.Ask, bool HisContent = false)
 {
     /// <summary>0.19: an MCP or media tool runs in the Mind after the engine's yes (the engine only validates, decides, shows).</summary>
     [JsonIgnore] public bool MindSide => Source != ToolSource.Builtin;

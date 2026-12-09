@@ -61,3 +61,7 @@ public sealed record TurnTiming(int ModelMs, int WaitMs, int FirstWordMs, int St
     public override string ToString() => System.FormattableString.Invariant(
         $"model {ModelMs}ms, wait {WaitMs}ms, first word {FirstWordMs}ms, steps {Steps}, tokens {PromptTokens}/{OutTokens}");
 }
+
+/// <summary>2ج spec §5.2: what a <see cref="Tools.ToolSpec.HisContent"/> tool returned for the online brain's call: his, so it
+/// goes only to her local brain (<see cref="TurnRunner.AnswerFromAsync"/>). <see cref="Png"/>: a look at his screen.</summary>
+public sealed record HisContent(string Tool, string? Text, byte[]? Png);

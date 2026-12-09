@@ -334,6 +334,18 @@ internal sealed class MindHost : ITurnIO
                         if (_online.State.Offline) _online.Probe(_quit.Token);   // 0.26: offline until a probe reaches one
                         if (o.Provider == ProviderProfiles.OpenRouterId) _ = _online.RefreshOpenRouterAsync(_quit.Token).ContinueWith(_ => _online.SendStatus(), TaskScheduler.Default);
                         if (o.Answered) return;   // 0.26.1: a rest's line was already sent by the turn, before the answer
+                        if (o.Local is { } his)
+                        {
+                            // 2ج spec §5.2: his page, screen, clipboard, files or day: only her local brain reads it, with no tools.
+                            if (o.Note is { } told) Send(new MindMsg { T = "say", Id = id, Text = told, Final = false, Kind = "note", Brain = "local" });
+                            if (!_runtime.Loaded)
+                            {
+                                Send(new MindMsg { T = "state", Id = id, Phase = "loading" });
+                                Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(ct) });   // not ready: she says she can't now
+                            }
+                            await ((TurnRunner)(_runner ??= NewRunner())).AnswerFromAsync(turn with { Id = id }, _hello, his, this, ct);
+                            return;
+                        }
                         // Out for today, blocked (403), or no internet: she says so once, then her local brain answers.
                         if (o.Note is { } note) Send(new MindMsg { T = "say", Id = id, Text = note, Final = false, Kind = "note", Brain = "local" });
                     }
