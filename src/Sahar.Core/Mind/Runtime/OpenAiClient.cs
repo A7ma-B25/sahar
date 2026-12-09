@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Sahar.Core.Mind.Online;
+using Sahar.Core.Mind.Tools;
 
 namespace Sahar.Core.Mind.Runtime;
 
@@ -96,6 +97,7 @@ public sealed class OpenAiClient : ILlm, IDisposable
                 throw e;
             }
             var text = new StringBuilder();
+            var calls = new List<(string? Id, string? Name, StringBuilder Args)>();   // 2ج: tool_calls deltas, by index
             bool thought = false;
             int prompt = 0, output = 0;
             TimeSpan firstTok = TimeSpan.Zero;
@@ -134,6 +136,8 @@ public sealed class OpenAiClient : ILlm, IDisposable
                                     partial?.Invoke(chunk);
                                 }
                             }
+                            if (delta.TryGetProperty("tool_calls", out var tcs) && tcs.ValueKind == JsonValueKind.Array)
+                                foreach (var tc in tcs.EnumerateArray()) ToolDelta(tc, calls);
                         }
                         if (c0.TryGetProperty("finish_reason", out var fr) && fr.ValueKind == JsonValueKind.String && fr.GetString() == "error")
                             throw new MindRuntimeException(online ? OnlineErrors.StreamError : "bad-output", "finish-error");
@@ -147,13 +151,32 @@ public sealed class OpenAiClient : ILlm, IDisposable
             catch (JsonException) { throw new MindRuntimeException(online ? OnlineErrors.StreamError : "bad-output", "json"); }
             catch (IOException e) { throw new MindRuntimeException(online ? OnlineErrors.StreamError : "load-failed", e.GetType().Name); }
             catch (HttpRequestException e) when (online) { throw new MindRuntimeException(OnlineErrors.StreamError, e.HttpRequestError.ToString()); }
-            if (text.Length == 0)
+            var toolCalls = calls.Where(c => !string.IsNullOrEmpty(c.Name))
+                .Select((c, i) => new LlmToolCall(c.Id ?? "call" + i.ToString(CultureInfo.InvariantCulture), c.Name!, c.Args.Length == 0 ? "{}" : c.Args.ToString())).ToList();
+            if (text.Length == 0 && toolCalls.Count == 0)
             {
                 if (!online && thought) throw new MindRuntimeException("thinking");
                 if (online) throw new MindRuntimeException(OnlineErrors.BadOutput, thought ? "only-reasoning" : "empty");
             }
-            return new LlmReply(text.ToString(), prompt, output, firstTok, sw.Elapsed) { Rate = rate };
+            return new LlmReply(text.ToString(), prompt, output, firstTok, sw.Elapsed) { Rate = rate, ToolCalls = toolCalls };
         }
+    }
+
+    /// <summary>2ج: one streamed tool_calls piece: the id and name come once, the arguments in fragments, by index.</summary>
+    private static void ToolDelta(JsonElement tc, List<(string? Id, string? Name, StringBuilder Args)> calls)
+    {
+        if (tc.ValueKind != JsonValueKind.Object) return;
+        int i = tc.TryGetProperty("index", out var ix) && ix.ValueKind == JsonValueKind.Number ? ix.GetInt32() : calls.Count;
+        if (i < 0 || i > 31) return;   // a sane bound: no request offers that many
+        while (calls.Count <= i) calls.Add((null, null, new StringBuilder()));
+        var (id, name, args) = calls[i];
+        if (tc.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String) id = idEl.GetString();
+        if (tc.TryGetProperty("function", out var fn) && fn.ValueKind == JsonValueKind.Object)
+        {
+            if (fn.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() is { Length: > 0 } nm) name = nm;
+            if (fn.TryGetProperty("arguments", out var a) && a.ValueKind == JsonValueKind.String) args.Append(a.GetString());
+        }
+        calls[i] = (id, name, args);
     }
 
     private static void Usage(JsonElement u, ref int prompt, ref int output)
@@ -203,6 +226,23 @@ public sealed class OpenAiClient : ILlm, IDisposable
                     w.WriteEndArray();
                 }
                 else w.WriteString("content", ChatMarkers.Strip(m.Content));   // 0.32: pages, files, tools and chat all pass here
+                if (m.ToolCalls is { Count: > 0 } tcs)
+                {
+                    w.WriteStartArray("tool_calls");
+                    foreach (var c in tcs)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("id", c.Id);
+                        w.WriteString("type", "function");
+                        w.WriteStartObject("function");
+                        w.WriteString("name", c.Name);
+                        w.WriteString("arguments", c.ArgsJson);
+                        w.WriteEndObject();
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+                }
+                if (m.ToolCallId is { } tid) w.WriteString("tool_call_id", tid);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -216,6 +256,12 @@ public sealed class OpenAiClient : ILlm, IDisposable
                 w.WriteStartObject("chat_template_kwargs");
                 w.WriteBoolean("enable_thinking", false);
                 w.WriteEndObject();
+            }
+            if (r.Tools is { Count: > 0 } tools)
+            {
+                w.WriteStartArray("tools");
+                foreach (var t in tools) ToolSchema.Write(w, t);
+                w.WriteEndArray();
             }
             w.WriteStartObject("stream_options");
             w.WriteBoolean("include_usage", true);

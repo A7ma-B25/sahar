@@ -1,10 +1,20 @@
+using Sahar.Core.Mind.Tools;
+
 namespace Sahar.Core.Mind.Runtime;
+
+/// <summary>2ج: one function call the online model asked for (OpenAI <c>tool_calls</c>); <see cref="ArgsJson"/> is its
+/// arguments object as JSON text ("{}" when it sent none). Never logged.</summary>
+public sealed record LlmToolCall(string Id, string Name, string ArgsJson);
 
 /// <summary>One chat message for the model. <see cref="Role"/>: system | user | assistant. 0.24 (Mark I-b): <see cref="Png"/>
 /// is a picture of his front window for her eyes (in memory only; the client sends it as an image part, never logs it).</summary>
 public sealed record ChatMessage(string Role, string Content)
 {
     public byte[]? Png { get; init; }
+    /// <summary>2ج: an assistant turn that asked for these calls.</summary>
+    public IReadOnlyList<LlmToolCall>? ToolCalls { get; init; }
+    /// <summary>2ج: role "tool": the call this result answers.</summary>
+    public string? ToolCallId { get; init; }
 }
 
 /// <summary>Sampling (spec §3.5): chat 0.7 / 0.9 / 40, ≤ 256 tokens (0.14.1: 160 cut a decision with an Arabic say and a
@@ -21,14 +31,18 @@ public sealed record RateInfo(int? Remaining, int? Limit, double? RetryAfterS);
 
 /// <summary>A completion request. <see cref="JsonSchema"/> non-null = the reply is grammar-constrained to it
 /// (llama-server <c>response_format: json_schema</c>). <see cref="Model"/>: 0.17.2, another model id of the same
-/// provider for this one request (OpenRouter's alternate free model after a 429); null = the profile's.</summary>
-public sealed record LlmRequest(IReadOnlyList<ChatMessage> Messages, string? JsonSchema = null, Sampling? Sampling = null, string? Model = null);
+/// provider for this one request (OpenRouter's alternate free model after a 429); null = the profile's.
+/// 2ج: <see cref="Tools"/> are offered as OpenAI functions (null or empty: none).</summary>
+public sealed record LlmRequest(IReadOnlyList<ChatMessage> Messages, string? JsonSchema = null, Sampling? Sampling = null, string? Model = null,
+    IReadOnlyList<ToolSpec>? Tools = null);
 
 /// <summary>The model's whole reply plus timings (numbers only reach logs).</summary>
 public sealed record LlmReply(string Text, int PromptTokens, int OutputTokens, TimeSpan FirstToken, TimeSpan Total)
 {
     /// <summary>0.17: the provider's rate headers, when it sent any.</summary>
     public RateInfo? Rate { get; init; }
+    /// <summary>2ج: the calls the model asked for instead of (or before) words.</summary>
+    public IReadOnlyList<LlmToolCall> ToolCalls { get; init; } = [];
 }
 
 /// <summary>Stream A: the running model (llama-server over 127.0.0.1 with a per-launch key). Loads on demand; throws
