@@ -271,7 +271,8 @@ internal sealed partial class MindEngine
         if (EngineTools.Str(call, "question") is not { Length: > 0 and <= HandsCatalog.QueryMax } question) { Reply(id, n, false, "invalid", ToolTemplates.Failed); return; }
         bool chrome = call.Args.TryGetProperty("chrome", out var c) && c.ValueKind == System.Text.Json.JsonValueKind.True;
         var code = FindNow(new FindRequest(chrome ? FindKind.Chrome : FindKind.Hers, question), FromWindow(id), kind == "voice", link: false);
-        if (code != FindCode.Ok) Reply(id, n, false, code, ToolTemplates.Failed);   // her brain says it; FindWords (lane B5) once merged
+        // 2ج: the fast path's own line («محلي فقط» names «اسمحيلي افتح صفحات الويب»); a failed call's reply is her final line.
+        if (code != FindCode.Ok) Reply(id, n, false, code, FindWords.For(code));
     }
 
     private static string OpName(string op) => op is "search" or "render" or "chrome-search" or "chrome-read" or "stop" ? op : "other";
