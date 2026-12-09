@@ -166,3 +166,23 @@ Fix dda3447 (his «صلح والغي الحد تبع الاحرف والكلما
 
 - Busy days about doubled; each part is still about 70 words (the local model's way). A day with nothing logged is only the closing.
 - He: «ما بدي ترجع تعيد صياغة الايام يلي مرت بدي بس يصير بلا حد هي تكتب في وتشرح كلشي عم تعيشو». Past pages are never rewritten; from 08/12 on she writes with no limit. Installed on his laptop 08/12 23:10 (0.33.0+dda3447). Next: he reads the real page of 08/12 or 09/12; if still short, each part goes deeper (only on his «صلّح»).
+
+## 2ج: the 13 check questions on the real main brain (09/12, his key, run by him)
+
+`tools/mind/online_tools_eval.py`, OpenRouter `nvidia/nemotron-3.5-super-vl:free`, her shipped tool list (`tests/mind/golden/online-tools-offer.json`), tools offered only (nothing ran):
+
+| Row | Expected | Chosen |
+|---|---|---|
+| 1, 12, 13 | none | none |
+| 2, 3 | page.read | page.read |
+| 4 | screen.look | screen.look |
+| 5 | day.summary | day.summary |
+| 6 | music.now | music.now |
+| 7 | clock.now | clock.now |
+| 8 | timer.start | **none** (miss) |
+| 9 | weather.now | weather.now |
+| 10 | prayer.next | prayer.next |
+| 11 | clipboard.read | clipboard.read |
+
+- **12/13** — the spec's bar (≥ 12/13 on the main brain) is met. The one miss is the plain timer ask (row 8): the brain answered with words, no call.
+- Groq's Qwen3.8 (the fallback) was not run.
