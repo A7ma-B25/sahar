@@ -219,13 +219,13 @@ public sealed class DirectCallsTests
     }
 
     [Theory]
-    [InlineData("بدي بحث موثّق بهيرمز عن أحسن مايك", true, "research")]
-    [InlineData("ممكن تبحثيلي عن أحسن مايك", true, "research")]
-    [InlineData("اسألي هيرمز عن أحسن مايك", true, "research")]
-    [InlineData("قديش الساعة؟", false, "clock")]
-    [InlineData("بدي ابحث عن شغل", true, "chat")]
-    public void Router_KnowsThem(string line, bool offered, string reason) =>
-        Assert.Equal(reason, BrainRouter.Decide(new RouteInput("chat", true, "online", false, true, line, true) { ResearchOffered = offered }).Reason);
+    [InlineData("بدي بحث موثّق بهيرمز عن أحسن مايك")]
+    [InlineData("ممكن تبحثيلي عن أحسن مايك")]
+    [InlineData("اسألي هيرمز عن أحسن مايك")]
+    [InlineData("قديش الساعة؟")]
+    [InlineData("بدي ابحث عن شغل")]
+    public void Router_AllGoOnline(string line) =>
+        Assert.Equal("chat", BrainRouter.Decide(new RouteInput("chat", true, "online", false, true, line, true)).Reason);   // 2ج: the online brain decides (spec §5.5)
 
     [Fact]
     public void OnlineRules_NeverPromiseWhatTheyCannotDo()

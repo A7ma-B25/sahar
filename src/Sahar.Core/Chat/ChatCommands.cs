@@ -37,6 +37,11 @@ public sealed record ChatCommand(ChatKind Kind, int? Minutes = null, string? Tex
 /// </summary>
 public static class ChatCommands
 {
+    /// <summary>2ج spec §5.3/§5.5: the fast path runs a clean command only when no brain can take the line (stopping a
+    /// running find is a button, so it always runs). Free words, greetings and an out-of-range timer always go to a brain.</summary>
+    public static bool FastPath(ChatKind kind, bool outOfRange, bool brain) =>
+        kind == ChatKind.FindStop || !brain && kind is not (ChatKind.Unknown or ChatKind.Greeting) && !(kind == ChatKind.Timer && outOfRange);
+
     public const int DefaultTimerMinutes = 25;
 
     private static readonly HashSet<string> Polite = ["حطيلي", "حطلي", "شغليلي", "شغلي", "اعمليلي", "اعملي", "بدي", "سجلي", "سجليلي", "اكتبيلي", "ضيفي"];

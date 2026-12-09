@@ -32,7 +32,7 @@ public sealed class RouterPolicyPromptTests
         Assert.Equal((BrainChoice.Local, "no-consent"), BrainRouter.Decide(In(consent: false)));
         Assert.Equal((BrainChoice.Local, "card"), BrainRouter.Decide(In(window: false)));
         Assert.Equal((BrainChoice.Local, "toggle"), BrainRouter.Decide(In(toggle: "local")));
-        Assert.Equal((BrainChoice.Local, "action"), BrainRouter.Decide(In("حطيلي مؤقت عشر دقايق بعد ما خلص")));
+        Assert.Equal((BrainChoice.Online, "chat"), BrainRouter.Decide(In("حطيلي مؤقت عشر دقايق بعد ما خلص")));   // 2ج: the online brain decides (spec §5.5)
         Assert.Equal((BrainChoice.Local, "no-provider"), BrainRouter.Decide(In(any: false)));
         Assert.Equal((BrainChoice.Online, "chat"), BrainRouter.Decide(In(toggle: null)));
     }
@@ -41,10 +41,10 @@ public sealed class RouterPolicyPromptTests
     [InlineData("اكتبلي ملاحظة إنو بكرا عندي اجتماع")]
     [InlineData("حطيلي مؤقت واشرحلي ليش")]
     [InlineData("شغليلي موسيقى واكتبيلي قصيدة")]
-    public void BrainRouter_ActionBeatsWriting(string line)
+    public void BrainRouter_ActionAndWriting_GoOnline(string line)
     {
         Assert.True(Intents.Writing(line));
-        Assert.Equal(BrainChoice.Local, BrainRouter.Decide(In(line)).Brain);
+        Assert.Equal(BrainChoice.Online, BrainRouter.Decide(In(line)).Brain);   // 2ج: the online brain decides (spec §5.5)
     }
 
     [Theory]
@@ -167,10 +167,10 @@ public sealed class RouterPolicyPromptTests
     [InlineData("شو عم تشوفي عالشاشة")]
     [InlineData("شو على شاشتك؟")]
     [InlineData("شو بتشوفي بشاشتي؟")]
-    public void Screen_Questions_RouteLocal(string line)
+    public void Screen_Questions_GoOnline_ItHasTheScreenTool(string line)
     {
         Assert.True(Intents.Screen(line));
-        Assert.Equal((BrainChoice.Local, "screen"), BrainRouter.Decide(In(line)));
+        Assert.Equal((BrainChoice.Online, "chat"), BrainRouter.Decide(In(line)));   // 2ج: the online brain decides (spec §5.5)
     }
 
     [Theory]

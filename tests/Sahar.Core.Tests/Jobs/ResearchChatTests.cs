@@ -378,10 +378,10 @@ public sealed class ResearchChatTests
     [InlineData("ابحثيلي عن أحسن 3 مايكات USB تحت 100 دولار")]
     [InlineData("دوريلي على أحسن لابتوب للبرمجة")]
     [InlineData("research the best USB microphones under 100 dollars")]
-    public void Router_ResearchLine_StaysLocal(string line)
+    public void Router_ResearchLine_GoesOnline(string line)
     {
-        var r = BrainRouter.Decide(new RouteInput("chat", Window: true, Toggle: null, LocalOnly: false, Consent: true, line, AnyOnline: true) { ResearchOffered = true });
-        Assert.Equal((BrainChoice.Local, "research"), r);
+        var r = BrainRouter.Decide(new RouteInput("chat", Window: true, Toggle: null, LocalOnly: false, Consent: true, line, AnyOnline: true));
+        Assert.Equal((BrainChoice.Online, "chat"), r);   // 2ج: the online brain decides (spec §5.5)
     }
 
     [Fact]

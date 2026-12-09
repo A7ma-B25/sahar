@@ -332,15 +332,16 @@ internal sealed partial class MindEngine
         if (!link && !_voiceNext) MaybeCorrection(text);   // 0.23: a typed line that sets her last hearing right teaches her ear
         if (_awaitingAnswerSince is not null && !_linkNext) { _awaitingAnswerSince = null; _dismissed = 0; }   // he answered her
         bool draft = LinkTurns.MayDraft(link, MindReady() && IsDraftAsk?.Invoke(text) == true);   // 0.21 review I2
-        bool free = draft || c.Kind is ChatKind.Unknown or ChatKind.Greeting || (c.Kind == ChatKind.Timer && c.OutOfRange);
+        var s0 = Settings();
+        bool online = OnlineChain.Usable(s0);
+        // 2ج spec §5.3: a brain that can take the line decides; the fast path is only for when neither can.
+        bool free = draft || !ChatCommands.FastPath(c.Kind, c.OutOfRange, MindReady() || (_fromWindowNext && online));
         if (!free)
         {
             bool hushBefore = Dnd.On;
             if (!link) Ui.TryEnqueue(() => Safe(() => LogFastPath(c, text, hushBefore)));   // 0.21 review M3: not his
             return false;
         }
-        var s0 = Settings();
-        bool online = OnlineChain.Usable(s0);
         // 0.17 (ruling R2): writing or explaining from the card → the chat window (never online from the card itself).
         if (!_fromWindowNext && !draft && online && s0.MindChatBrain != "local" && MoveToChat is { } move && Intents.Writing(text) && !Intents.Action(text))
         {

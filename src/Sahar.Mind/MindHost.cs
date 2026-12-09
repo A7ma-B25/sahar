@@ -111,6 +111,7 @@ internal sealed class MindHost : ITurnIO
         MindTools = _tools,         // 0.19: MCP servers he added, image.make, voice.make
         ToolEvents = _events,       // 0.20: shared with the online brain
         Eyes = EyesNow,             // 0.24: «شو بقدر هلق» says her eyes
+        Shot = ScreenShot,          // 2ج: screen.look's picture is taken here, like every look
         Tried = (used, acted) => Sahar.Core.Mind.Learn.Tries.Record(_study.Skills, used, acted),   // 0.28: what worked and what did not
     };
 
@@ -333,7 +334,7 @@ internal sealed class MindHost : ITurnIO
                     // Review I2: a distress cue goes to the local runner (the fixed reply, and her quiet day after).
                     bool distressCue = MindParts.PromptParts(Store).Distress(turn.Text ?? "") is not null;
                     var (brain, reason) = BrainRouter.Decide(new RouteInput(source, true, turn.Brain, s.MindLocalOnly, s.MindOnlineConsent, turn.Text ?? "", _online.AnyUsable(chain), distressCue)
-                        { ToolWords = _tools.Words, ResearchOffered = _tools.ResearchOffered, HisFile = lib.His });   // 0.19 review: a line naming one of his tools runs locally; 0.27: «ابحثيلي…» only when offered
+                        { HisFile = lib.His });   // 0.28: a piece of his own file never leaves the laptop
                     MindLog.Write($"turn: route {(brain == BrainChoice.Online ? "online" : "local")} ({reason})");
                     if (brain == BrainChoice.Online)
                     {
@@ -355,12 +356,6 @@ internal sealed class MindHost : ITurnIO
                             {
                                 Send(new MindMsg { T = "state", Id = id, Phase = "loading" });
                                 Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(ct) });   // not ready: she says she can't now
-                            }
-                            if (his.Tool == "screen.look")
-                            {
-                                // the engine said which window (its eye rules passed); the picture is taken here, like every look
-                                if (ScreenShot(his.Text) is not { } png) { Send(new MindMsg { T = "say", Id = id, Text = Sahar.Core.Mind.Eyes.EyesWords.NoWindow, Final = true, Brain = "local" }); return; }
-                                his = his with { Text = null, Png = png };
                             }
                             await ((TurnRunner)(_runner ??= NewRunner())).AnswerFromAsync(turn with { Id = id }, _hello, his, this, ct);
                             return;

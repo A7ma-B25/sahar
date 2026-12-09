@@ -73,12 +73,10 @@ public sealed class ResearchFixR2Tests : IDisposable
         Assert.False(w.Active);
     }
 
-    [Theory]
-    [InlineData(true, "research")]
-    [InlineData(false, "chat")]
-    public void Router_Research_OnlyWhenOffered(bool offered, string reason)
+    [Fact]
+    public void Router_Research_GoesOnline()
     {
-        var r = BrainRouter.Decide(new RouteInput("chat", true, null, false, true, "ابحثيلي عن أحسن مايك", true) { ResearchOffered = offered });
-        Assert.Equal(reason, r.Reason);
+        var r = BrainRouter.Decide(new RouteInput("chat", true, null, false, true, "ابحثيلي عن أحسن مايك", true));
+        Assert.Equal("chat", r.Reason);   // 2ج: the online brain decides (spec §5.5)
     }
 }

@@ -46,6 +46,29 @@ public sealed class AnswerFromTests
     }
 
     [Fact]
+    public async Task Screen_FromTheWindowTheEngineNamed_TakesThePicture()
+    {
+        var llm = new FakeLlm();
+        var png = new byte[] { 4 };
+        await new TurnRunner(llm, new FakePrompts(), new FakeStore()) { Eyes = () => (true, true), Shot = d => d == "{\"hwnd\":5}" ? png : null }
+            .AnswerFromAsync(Line, Hello, new HisContent("screen.look", "{\"hwnd\":5}", null), new FakeIO(), default);
+        var user = llm.Requests.Single().Messages[^1];
+        Assert.Same(png, user.Png);
+        Assert.DoesNotContain("hwnd", user.Content);
+    }
+
+    [Fact]
+    public async Task Screen_WindowGone_SaysNoWindow()
+    {
+        var llm = new FakeLlm();
+        var io = new FakeIO();
+        await new TurnRunner(llm, new FakePrompts(), new FakeStore()) { Eyes = () => (true, true), Shot = _ => null }
+            .AnswerFromAsync(Line, Hello, new HisContent("screen.look", "{\"hwnd\":5}", null), io, default);
+        Assert.Empty(llm.Requests);
+        Assert.Equal(Sahar.Core.Mind.Eyes.EyesWords.NoWindow, io.Final.Text);
+    }
+
+    [Fact]
     public async Task Screen_WithoutEyes_SaysCannotNow_NoModel()
     {
         var llm = new FakeLlm();

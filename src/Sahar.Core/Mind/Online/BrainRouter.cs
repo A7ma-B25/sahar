@@ -9,18 +9,14 @@ public enum BrainChoice { Local, Online }
 /// null = online). <see cref="AnyOnline"/>: a provider in the chain has a key and is not out for today.</summary>
 public sealed record RouteInput(string Source, bool Window, string? Toggle, bool LocalOnly, bool Consent, string Line, bool AnyOnline, bool Distress = false)
 {
-    /// <summary>0.19: the names of his announced MCP tools and their servers (a line naming one runs it locally).</summary>
-    public IReadOnlyList<string> ToolWords { get; init; } = [];
-    /// <summary>0.27 (fix round 2 ruling 5): research.start is offered now; otherwise «ابحثيلي…» routes as before 0.27.</summary>
-    public bool ResearchOffered { get; init; }
     /// <summary>0.28: the answer needs a piece of one of his own files: it never leaves the laptop.</summary>
     public bool HisFile { get; init; }
 }
 
 /// <summary>
-/// The deterministic router (spec 0.17 §5; research lesson 2: route before you think; no LLM routing). Everything
-/// that does something, every background turn and every draft stays with the local decision-JSON brain; only the chat
-/// window's free words may go online, and only with his consent, a key, and «محلي فقط» off. Pure.
+/// The deterministic router (spec 0.17 §5; 2ج §5.5): his settings and safety choose the brain — every background turn
+/// and every draft stays with the local brain; the chat window's lines go online only with his consent, a key, and
+/// «محلي فقط» off. Which tool, if any, is the brain's call. Pure.
 /// </summary>
 public static class BrainRouter
 {
@@ -34,15 +30,7 @@ public static class BrainRouter
         if (!r.Consent) return (BrainChoice.Local, "no-consent");
         if (!r.Window) return (BrainChoice.Local, "card");
         if (r.Toggle == "local") return (BrainChoice.Local, "toggle");
-        // 0.27 live bug 3: the time and the next prayer are answered by code (DirectCalls), never by a page or a guess.
-        if (Intents.Clock(r.Line) != default) return (BrainChoice.Local, "clock");
-        if (Intents.Action(r.Line)) return (BrainChoice.Local, "action");
-        // 0.27 Jarvis (spec §5.1): «ابحثيلي…» is research.start, a decision only her local brain can make.
-        if (r.ResearchOffered && Intents.Research(r.Line)) return (BrainChoice.Local, "research");
-        // 0.19 review: a picture, a voice clip or one of his tools is a tool call: online replies never run tools.
-        if (Intents.Media(r.Line) || Intents.Names(r.Line, r.ToolWords)) return (BrainChoice.Local, "tool");
-        // 0.26.1 (#10): «شو شايفة على شاشة الجهاز؟» is her local eyes (the projector lives there), never the online brain.
-        if (Intents.Screen(r.Line)) return (BrainChoice.Local, "screen");
+        // 2ج spec §5.5: no word list chooses the brain any more; the online brain has her tools and decides from the context.
         if (r.HisFile) return (BrainChoice.Local, "his-file");
         if (!r.AnyOnline) return (BrainChoice.Local, "no-provider");
         return (BrainChoice.Online, "chat");

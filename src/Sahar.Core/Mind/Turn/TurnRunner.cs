@@ -82,8 +82,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     private IReadOnlyList<ToolSpec> AllTools(MindMsg hello, string source, bool link)
     {
         if (source == "draft") return [];
-        // 2ج: the screen is a picture; her local brain reads text (its «شو عالشاشة؟» look is its own path).
-        var tools = (hello.Tools ?? []).Where(t => t.Name != "screen.look").ToList();
+        var tools = hello.Tools ?? [];
         if (source is not ("chat" or "voice") || MindTools is not { } mt) return Sahar.Core.Link.LinkTurns.Tools(tools, link);
         var extra = mt.Announced.Where(t => t.MindSide && tools.All(x => x.Name != t.Name)).ToList();
         // 0.21 review I1: a link turn sees no MCP tool at all (his or announced by the engine), and the picture/voice ask him.
@@ -279,12 +278,20 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 // 0.19 spec §7: a tool's text is read once, in one more step with no tools at all, as untrusted data in the
                 // user turn (never the system prompt); its remember items are not kept (output never enters her memory).
                 var outputs = outcomes.Where(o => o.Output is not null).ToList();
+                // 2ج: a look at his screen is read the same way, the picture attached (only when her eyes are ready).
+                byte[]? png = null;
+                if (outcomes.LastOrDefault(o => o.Tool == "screen.look" && o.Ok) is { } look)
+                {
+                    if (Eyes?.Invoke().Ready != true) { say = Sahar.Core.Mind.Eyes.EyesWords.NoEyes; break; }
+                    if ((png = Shot?.Invoke(look.Data)) is null) { say = Sahar.Core.Mind.Eyes.EyesWords.NoWindow; break; }
+                    outputs.Add(look with { Output = ScreenNote });
+                }
                 if (outputs.Count > 0)
                 {
                     keepInstead = ToolTemplates.Join(outputs.Select(o => o.Summary));
                     var noTools = MindParts.ToolRegistry([]).DecisionSchema();
                     messages.Add(new ChatMessage("assistant", reply.Text));
-                    messages.Add(new ChatMessage("user", string.Join("\n", outputs.Select(o => ToolOutput.Block(o.Tool, o.Output!))) + "\n" + ReadOutputLine));
+                    messages.Add(new ChatMessage("user", string.Join("\n", outputs.Select(o => ToolOutput.Block(o.Tool, o.Output!))) + "\n" + ReadOutputLine) { Png = png });
                     var leftRead = budget - clock.Elapsed;
                     if (leftRead > TimeSpan.Zero)
                     {
@@ -334,6 +341,12 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         }
     }
 
+    /// <summary>2ج screen.look: the picture of the window the engine named (its <c>{"hwnd":…}</c>); null when it is gone.
+    /// The Mind host sets it (the capture lives there).</summary>
+    public Func<string?, byte[]?>? Shot { get; init; }
+
+    private const string ScreenNote = "صورة شاشته هلق (مرفقة).";
+
     /// <summary>2ج spec §5.2: his content, and her local brain cannot read it now.</summary>
     public const string CannotNow = "هالشي بقراه بس بعقلي يلي عالجهاز، وهو مش جاهز هلق.";
 
@@ -349,10 +362,13 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         try
         {
             string say;
-            if (content.Png is not null && Eyes?.Invoke().Ready != true) say = CannotNow;
+            bool screen = content.Tool == "screen.look";
+            if (screen && content.Png is null && Eyes?.Invoke().Ready == true) content = content with { Text = null, Png = Shot?.Invoke(content.Text) };
+            if (screen && Eyes?.Invoke().Ready != true) say = CannotNow;
+            else if (screen && content.Png is null) say = Sahar.Core.Mind.Eyes.EyesWords.NoWindow;
             else
             {
-                var block = content.Png is not null ? ToolOutput.Block(content.Tool, "صورة شاشته هلق (مرفقة).") : ToolOutput.Block(content.Tool, content.Text ?? "");
+                var block = ToolOutput.Block(content.Tool, screen ? ScreenNote : content.Text ?? "");
                 var messages = new List<ChatMessage>
                 {
                     new("system", Prefix(hello, "chat", [])),

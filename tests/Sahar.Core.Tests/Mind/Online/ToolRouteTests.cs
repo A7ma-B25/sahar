@@ -7,7 +7,7 @@ namespace Sahar.Core.Tests.Mind.Online;
 public sealed class ToolRouteTests
 {
     private static (BrainChoice, string) D(string line, IReadOnlyList<string>? tools = null) =>
-        BrainRouter.Decide(new RouteInput("chat", true, "online", false, true, line, true) { ToolWords = tools ?? [] });
+        BrainRouter.Decide(new RouteInput("chat", true, "online", false, true, line, true));   // tools: no longer read
 
     [Theory]
     [InlineData("ارسميلي قمر فوق البحر")]
@@ -17,13 +17,14 @@ public sealed class ToolRouteTests
     [InlineData("سجليلي مقطع صوتي بيقول صباح الخير")]
     [InlineData("draw me a cat")]
     [InlineData("make a voice clip saying hello")]
-    public void Media_GoesLocal(string line) => Assert.Equal(BrainChoice.Local, D(line).Item1);   // "tool" (or "action" when a 0.17 verb comes first)
+    public void Media_GoesOnline(string line) => Assert.Equal((BrainChoice.Online, "chat"), D(line));   // 2ج: the online brain decides (spec §5.5)
 
     [Fact]
-    public void NamingAnAnnouncedToolOrServer_GoesLocal()
+    public void NamingAnAnnouncedToolOrServer_GoesOnline()
     {
-        Assert.Equal((BrainChoice.Local, "tool"), D("دوّري بـ lookup عن القمر", ["lookup", "web"]));
-        Assert.Equal((BrainChoice.Local, "tool"), D("شو في جديد بالـ Web؟", ["lookup", "web"]));
+        // 2ج: the online brain decides (spec §5.5)
+        Assert.Equal((BrainChoice.Online, "chat"), D("دوّري بـ lookup عن القمر", ["lookup", "web"]));
+        Assert.Equal((BrainChoice.Online, "chat"), D("شو في جديد بالـ Web؟", ["lookup", "web"]));
         Assert.Equal((BrainChoice.Online, "chat"), D("احكيلي عن القمر", ["lookup", "web"]));
     }
 
@@ -51,7 +52,7 @@ public sealed class ToolRouteTests
     [InlineData("سجليلي بصوتك أهلين")]
     [InlineData("ابعتيلي رسالة صوتية")]
     [InlineData("send me a voice clip")]
-    public void Media020_GoesLocal(string line) => Assert.Equal(BrainChoice.Local, D(line).Item1);
+    public void Media020_GoesOnline(string line) => Assert.Equal((BrainChoice.Online, "chat"), D(line));   // 2ج: the online brain decides (spec §5.5)
 
     [Theory]
     [InlineData("شفت صورة حلوة اليوم")]

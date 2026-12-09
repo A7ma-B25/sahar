@@ -76,14 +76,36 @@ public sealed class NewToolsTests
     public void WebPageScreenClipboard_TaintTheTurn(string name) => Assert.True(HandsCatalog.ReadsUntrusted(name));
 
     [Fact]
-    public async Task LocalBrain_NeverOffered_TheScreenAsATool()
+    public async Task LocalBrain_LooksThroughTheTool_PictureInOneToolLessStep()
     {
-        // her local brain reads text: a picture would reach it as letters. «شو عالشاشة؟» keeps its own look.
+        // 2ج: with the fast path only for when no brain is there, «شو عالشاشة؟» is her local brain's call too.
         var llm = new FakeLlm();
+        llm.Reply(Decision(actions: "[{\"tool\":\"screen.look\",\"args\":{}}]", next: "need-results"));
+        llm.Reply(Decision(say: "شايفة محرر كود"));
         var hello = new MindMsg { T = "hello", Address = new MindAddress(Gender.Male, null), Tools = ToolCatalog.All, Caps = new MindCaps(true, true, Sahar.Core.Mind.Memory.MindVoice.Complementary) };
-        await new TurnRunner(llm, new FakePrompts(), new FakeStore()).RunAsync(new MindMsg { T = "turn", Id = "t1", Source = "chat", Text = "شو في عالشاشة" }, hello, new FakeIO(), default);
-        var schema = llm.Requests[0].JsonSchema!;
-        Assert.DoesNotContain("screen.look", schema);
-        Assert.Contains("page.read", schema);   // the control: the other new tools are there
+        var io = new FakeIO { Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = "شفت الشاشة", Data = "{\"hwnd\":7}" } };
+        var png = new byte[] { 9, 9 };
+        string? asked = null;
+        await new TurnRunner(llm, new FakePrompts(), new FakeStore()) { Eyes = () => (true, true), Shot = d => { asked = d; return png; } }
+            .RunAsync(new MindMsg { T = "turn", Id = "t1", Source = "chat", Text = "شو في عالشاشة" }, hello, io, default);
+        Assert.Contains("screen.look", llm.Requests[0].JsonSchema!);
+        Assert.Equal("{\"hwnd\":7}", asked);
+        var read = llm.Requests[1];
+        Assert.Same(png, read.Messages[^1].Png);
+        Assert.DoesNotContain("screen.look", read.JsonSchema!);   // the reading step runs nothing
+        Assert.Equal("شايفة محرر كود", io.Final.Text);
+    }
+
+    [Fact]
+    public async Task LocalBrain_ScreenWithoutEyes_SaysSo_NoGuess()
+    {
+        var llm = new FakeLlm();
+        llm.Reply(Decision(actions: "[{\"tool\":\"screen.look\",\"args\":{}}]", next: "need-results", say: "شايفة فيلم"));
+        var hello = new MindMsg { T = "hello", Address = new MindAddress(Gender.Male, null), Tools = ToolCatalog.All, Caps = new MindCaps(true, true, Sahar.Core.Mind.Memory.MindVoice.Complementary) };
+        var io = new FakeIO { Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = "شفت الشاشة", Data = "{\"hwnd\":7}" } };
+        await new TurnRunner(llm, new FakePrompts(), new FakeStore()) { Eyes = () => (false, true), Shot = _ => [1] }
+            .RunAsync(new MindMsg { T = "turn", Id = "t1", Source = "chat", Text = "شو في عالشاشة" }, hello, io, default);
+        Assert.Single(llm.Requests);
+        Assert.Equal(Sahar.Core.Mind.Eyes.EyesWords.NoEyes, io.Final.Text);
     }
 }
