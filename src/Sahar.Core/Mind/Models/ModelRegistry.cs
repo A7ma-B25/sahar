@@ -105,6 +105,17 @@ public sealed class ModelRegistry
     }
 
     /// <summary>Removes an added model from the list (recommended ones stay listed; delete their file instead).</summary>
+    /// <summary>0.34.1: her models folder moved; entries whose file was in it now point at the same file in the new one
+    /// (his own files elsewhere are left alone).</summary>
+    public void Relocate(string oldFolder, string newFolder) => Locked(() =>
+    {
+        for (int i = 0; i < _models.Count; i++)
+            if (_models[i].LocalPath is { } p && BigFolder.Under(p, oldFolder))
+                _models[i] = _models[i] with { LocalPath = Path.Combine(newFolder, Path.GetRelativePath(oldFolder, p)) };
+        Save();
+        return true;
+    });
+
     public bool Remove(string id) => Locked(() =>
     {
         var m = _models.FirstOrDefault(x => x.Id == id);

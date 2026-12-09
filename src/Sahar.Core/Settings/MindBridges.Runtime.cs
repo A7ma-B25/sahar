@@ -55,6 +55,16 @@ public static partial class MindBridges
             var r = await ctx.Engine.CommandAsync("mind-bench", Str(req, "quick") == "true" ? new() { ["quick"] = "true" } : null);
             return r is null ? MindBridgeReply.Fail(EngineOff) : new MindBridgeReply(true, _ => { });
         };
+        // 0.34.1 (his «إي», 09/12): her big files (models, her ear) move to a folder he names; her brain quits first
+        // (its servers hold the files) and starts again on her next line.
+        t["mind-big-folder"] = async req =>
+        {
+            if (Str(req, "path") is not { Length: > 0 } target) return MindBridgeReply.Fail("bad-path");
+            if (ctx.Engine.Running) await ctx.Engine.CommandAsync("mind-quit", null);
+            await MemoryBridge.WaitMindGone(TimeSpan.FromSeconds(10));
+            var code = await Task.Run(() => BigFolder.Move(target, MindPaths.Models, MindPaths.Ear, MindPaths.Pointer));
+            return code == "ok" ? new MindBridgeReply(true, w => Models(w)) : MindBridgeReply.Fail(code);
+        };
         t["mind-pick"] = async _ =>
         {
             if (PickGguf is null || await PickGguf() is not { } path) return MindBridgeReply.Fail("cancelled");
@@ -97,6 +107,7 @@ public static partial class MindBridges
         var cuda = RuntimePins.Load();
         w.WriteNumber("cudaBytes", (cuda.Asset("cuda")?.Bytes ?? 0) + (cuda.Asset("cudart")?.Bytes ?? 0));
         w.WriteBoolean("cudaInstalled", File.Exists(Path.Combine(MindPaths.Runtime, "cuda", "llama-server.exe")));
+        w.WriteString("bigFolder", MindPaths.BigFrom(MindPaths.Pointer));   // his own pick, shown back to him on his page
     }
 
     /// <summary>«زيدي نموذج»: a local .gguf (hashed here, kept where it is) or a Hugging Face link/name (pinned now).</summary>

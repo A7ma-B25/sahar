@@ -62,6 +62,13 @@ internal sealed partial class MindEngine
             EnsureAndSend(new MindMsg { T = "model", Op = op, Model = id });
             return new PipeReply(true, "ok=true");
         });
+        // 0.34.1: her big files are moving; her brain quits (nothing else stops) and starts again on her next line.
+        Pipe.Register("mind-quit", _ =>
+        {
+            bool sent = SendIfRunning(new MindMsg { T = "quit" });
+            Log.Write($"mind: quit for a move ({(sent ? "was running" : "not running")})");
+            return new PipeReply(true, "ok=true");
+        });
         Pipe.Register("mind-reload", _ => { EnsureAndSend(new MindMsg { T = "store-changed" }); return new PipeReply(true, "ok=true"); });
         // 0.17 «العقل أونلاين»: the key goes once to the Mind, which seals it (never logged, never kept here).
         Pipe.Register("mind-online", r =>

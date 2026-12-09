@@ -57,6 +57,11 @@ class Release027Tests(unittest.TestCase):
         for needle in ("ggml-large-v3-turbo-q5_0.bin", "574", "Groq"):
             self.assertIn(needle, ar)
             self.assertIn(needle, en)
+        # his folder for the big files (09/12: «كلشي بدي يكون بالقرص d»); nothing moves when it cannot all move
+        for needle in ("D:\Sahar", "النماذج", "ما بتنقل شي"):
+            self.assertIn(needle, ar)
+        for needle in ("D:\Sahar", "Models", "nothing moves"):
+            self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_34_0_honestly(self):
         text = read("packaging", "README-test-build.txt")

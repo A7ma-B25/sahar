@@ -125,6 +125,27 @@ export async function render({ tx, ask, render: rerender }) {
     h('div', { class: 'row' }, h('span', { class: 'label-col' }, h('span', { class: 'label', text: tx('addLocalLabel') }), h('span', { class: 'desc', text: tx('addLocalHint') })),
       ghost(tx('addPick'), () => add('mind-pick'), { id: 'add-pick' })));
 
+  // ---- 0.34.1 where her big files live (his «إي», 09/12) ----
+  const bigField = input({ id: 'big-path', placeholder: 'D:\Sahar', label: tx('bigLabel') });
+  bigField.dir = 'ltr';
+  bigField.value = st.bigFolder ?? '';
+  const bigReason = h('p', { class: 'mr-reason', id: 'big-reason', 'aria-live': 'polite' });
+  async function moveBig() {
+    const path = bigField.value.trim();
+    if (!path) return;
+    bigReason.className = 'mr-reason';
+    bigReason.textContent = tx('bigMoving');
+    const r = await ask('mind-big-folder', { path });
+    if (r.ok) { bigReason.textContent = tx('bigMoved'); await refresh(); return; }
+    bigReason.className = 'mr-reason bad';
+    bigReason.textContent = tx({ 'bad-path': 'bigBadPath', 'no-space': 'bigNoSpace', 'in-use': 'bigInUse' }[r.error] ?? 'bigFailed');
+  }
+  const bigGroup = group(
+    h('div', { class: 'mr-add' }, h('label', { class: 'mr-add-label', for: 'big-path', text: tx('bigLabel') }), bigField,
+      pri(tx('bigMove'), moveBig, { id: 'big-move' })),
+    note(tx('bigHint')),
+    bigReason);
+
   // ---- his models ----
   const mine = h('section', { class: 'mr-mine', id: 'mine-list' });
   let benching = null;
@@ -180,6 +201,8 @@ export async function render({ tx, ask, render: rerender }) {
     recGroup,
     section(tx('groupAdd')),
     addGroup,
+    section(tx('groupBig')),
+    bigGroup,
     section(tx('groupMine')),
     mine,
     note(tx('keepMemoryNote')),

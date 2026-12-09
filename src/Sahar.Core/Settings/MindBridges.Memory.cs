@@ -244,7 +244,7 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
 
     private static bool Gone(string folder) => !Directory.Exists(folder) || !Directory.EnumerateFileSystemEntries(folder).Any();
 
-    private static async Task WaitMindGone(TimeSpan limit)
+    internal static async Task WaitMindGone(TimeSpan limit)
     {
         var deadline = DateTime.UtcNow + limit;
         foreach (var p in System.Diagnostics.Process.GetProcessesByName("Sahar.Mind"))

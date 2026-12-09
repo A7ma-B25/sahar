@@ -10,7 +10,24 @@ public static class MindPaths
     public static string Personal => Home is { } h ? Path.Combine(h, "mind")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sahar", "mind");
     public static string Models => Home is { } h ? Path.Combine(h, "models")
+        : BigFrom(Pointer) is { } big ? Path.Combine(big, "models")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sahar", "models");
+
+    /// <summary>0.34.1 (his «إي», 09/12): the note naming the folder he picked for her big files (models and her ear), or
+    /// nothing for the default. Not personal.</summary>
+    public static string Pointer => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sahar", "big-folder.txt");
+
+    /// <summary>The folder a pointer note names, when it is a full local path that exists; otherwise null.</summary>
+    public static string? BigFrom(string pointer)
+    {
+        try
+        {
+            if (!File.Exists(pointer)) return null;
+            var p = File.ReadAllText(pointer).Trim();
+            return Path.IsPathFullyQualified(p) && !p.StartsWith(@"\\", StringComparison.Ordinal) && Directory.Exists(p) ? Path.GetFullPath(p) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+    }
     public static string Runtime => Home is { } h ? Path.Combine(h, "runtime")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sahar", "runtime");
     /// <summary>0.23 his voice (personal, encrypted, never online): the kept recordings and the learning file, in their own
@@ -34,5 +51,6 @@ public static class MindPaths
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sahar", "relay");
     /// <summary>0.23 her ear's model files (not personal; downloaded on first use): %LocalAppData%\Sahar\ear.</summary>
     public static string Ear => Home is { } h ? Path.Combine(h, "ear")
+        : BigFrom(Pointer) is { } big ? Path.Combine(big, "ear")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sahar", "ear");
 }
