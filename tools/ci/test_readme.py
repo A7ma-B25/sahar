@@ -58,9 +58,9 @@ class Release027Tests(unittest.TestCase):
             self.assertIn(needle, ar)
             self.assertIn(needle, en)
         # his folder for the big files (09/12: «كلشي بدي يكون بالقرص d»); nothing moves when it cannot all move
-        for needle in ("D:\Sahar", "النماذج", "ما بتنقل شي"):
+        for needle in (r"D:\Sahar", "النماذج", "ما بتنقل شي"):
             self.assertIn(needle, ar)
-        for needle in ("D:\Sahar", "Models", "nothing moves"):
+        for needle in (r"D:\Sahar", "Models", "nothing moves"):
             self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_34_0_honestly(self):
