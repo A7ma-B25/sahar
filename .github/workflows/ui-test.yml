@@ -19,10 +19,10 @@ on:
         type: string
         default: origin/main
       mind_eval:
-        description: Her real brain (mind-eval.yml) alongside — auto (when her brain's files changed since `base`), yes, or no
+        description: Her real brain (mind-eval.yml) alongside — no (default; it downloads the model), yes, or auto (when her brain's files changed since `base`)
         type: choice
-        options: [auto, 'yes', 'no']
-        default: auto
+        options: ['no', 'yes', auto]
+        default: 'no'
       eval_model:
         description: For mind-eval — the pinned model (gemma-4-e4b-q4km or jais-3-7b-q4km)
         type: string
@@ -73,16 +73,16 @@ jobs:
         run: |
           if [ -z "$STAGES" ]; then echo 'groups=[]' | tee -a "$GITHUB_OUTPUT"
           else python3 -I tools/ci/ui_groups.py "$STAGES" | tee -a "$GITHUB_OUTPUT"; fi
-      # 0.14.1 opt-in, now also automatic: her real brain (~25 min of Windows, in parallel) when stages=mindeval or
-      # mind_eval=yes; on auto when her brain's files changed (since `base`; on a push, since the commit before it)
-      # and no mind-eval has passed on this commit yet.
+      # Her real brain (~25 min of Windows, in parallel, plus the model's download) only when asked: stages=mindeval or
+      # mind_eval=yes; on auto when her brain's files changed (since `base`) and no mind-eval has passed on this commit.
+      # Never on a push (his call, 10/12: the download alone took 27 min); he checks her real brain on his laptop.
       - name: Mind-eval?
         id: mindeval
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           STAGES: ${{ inputs.stages || 'all' }}
-          ASKED: ${{ inputs.mind_eval || 'auto' }}
+          ASKED: ${{ inputs.mind_eval || 'no' }}
           BASE: ${{ github.event_name == 'push' && github.event.before || inputs.base || 'origin/main' }}
         run: |
           if [ "$STAGES" = mindeval ] || [ "$ASKED" = yes ]; then on=true
