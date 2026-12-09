@@ -264,7 +264,8 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                 {
                     var o = await task;
                     outcomes.Add(o);
-                    if (o.Ok && spec.HisContent)
+                    // His call (09/12, final review I1): a program tool he added (his files, notes, mail) is his content too.
+                    if (o.Ok && (spec.HisContent || spec.Source == Tools.ToolSource.Mcp))
                     {
                         his = new HisContent(spec.Name, o.Output ?? o.Data ?? o.Summary, null);   // the screen: the host takes the picture
                         break;   // the rest of this round does not run: the local brain answers his line from this

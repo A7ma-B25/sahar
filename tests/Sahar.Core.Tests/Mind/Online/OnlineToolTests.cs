@@ -239,6 +239,31 @@ public sealed class OnlineToolTests
         Assert.Empty(io.Of("say"));
     }
 
+    // His call (09/12, final review I1, «المحلي بس»): what a program tool he added brings back (his files, notes, mail)
+    // is his content: only her local brain reads it.
+    [Fact]
+    public async Task McpToolReply_IsHisContent_OnlyTheLocalBrainReadsIt()
+    {
+        var mcp = new ToolSpec("mcp.files.read_file", "x", [], ActionClass.A, Source: ToolSource.Mcp, ServerId: "s1");
+        Calls("groq", ("mcp__files__read_file", "{}"));
+        var io = new FakeIO { Engine = c => new MindMsg { T = "answer", Id = c.Id, Call = c.Call, Yes = true } };   // his yes; it runs in the Mind
+        var runner = new TurnRunner(new FakeLlm(), new FakePrompts(), new FakeStore()) { MindTools = new Program(mcp) };
+        var r = await Turn().RunAsync(Line("شو بملفاتي؟"), Hello with { Tools = [Spec("timer.start"), mcp] }, Chain("groq", "openrouter"), io, default,
+            reg => runner.Caller(io, "c1", reg, link: false, chatLearn: true, default));
+        Assert.False(r.Answered);
+        Assert.Equal("mcp.files.read_file", r.Local!.Tool);
+        Assert.Contains(Planted, r.Local.Text);
+        Assert.Single(_asked);
+        Assert.False(Leaked());
+    }
+
+    private sealed class Program(ToolSpec spec) : IMindTools
+    {
+        public IReadOnlyList<ToolSpec> Announced => [spec];
+        public Task<MindToolResult> RunAsync(ToolCall call, Action<string> progress, CancellationToken ct) =>
+            Task.FromResult(new MindToolResult(true, "text", "قريت", Text: Planted));
+    }
+
     [Fact]
     public async Task Leaked_PositiveControl_SeesAnOrdinaryResult()
     {
