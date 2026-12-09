@@ -39,7 +39,7 @@ public sealed class SmartRouteTests
     [Theory]
     [InlineData(ChatKind.Timer, false, true, false)]      // a brain is there: it decides
     [InlineData(ChatKind.Hush, false, true, false)]
-    [InlineData(ChatKind.ScreenLook, false, true, false)]
+    [InlineData(ChatKind.ScreenLook, false, true, true)]  // his call (09/12): the sure ask «شو عالشاشة؟» always looks
     [InlineData(ChatKind.Open, false, true, false)]
     [InlineData(ChatKind.Timer, false, false, true)]      // no brain at all: the small commands still work
     [InlineData(ChatKind.Hush, false, false, true)]
@@ -49,4 +49,13 @@ public sealed class SmartRouteTests
     [InlineData(ChatKind.FindStop, false, true, true)]    // stopping a running find is a button, not a choice
     public void FastPath_OnlyWithoutABrain(ChatKind kind, bool outOfRange, bool brain, bool fast) =>
         Assert.Equal(fast, ChatCommands.FastPath(kind, outOfRange, brain));
+
+    // His call (09/12, «القواعد بتضل اختصار للأكيد بس»): only the sure screen asks are the shortcut; a question that
+    // merely names a screen is the brain's.
+    [Theory]
+    [InlineData("شو عالشاشة؟", true)]
+    [InlineData("شو شايفة؟", true)]
+    [InlineData("شو الشاشة الأحسن للألعاب؟", false)]
+    public void ScreenShortcut_SureAsksOnly(string line, bool look) =>
+        Assert.Equal(look, ChatCommands.Parse(line).Kind == ChatKind.ScreenLook && ChatCommands.FastPath(ChatKind.ScreenLook, false, brain: true));
 }

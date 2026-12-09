@@ -38,9 +38,11 @@ public sealed record ChatCommand(ChatKind Kind, int? Minutes = null, string? Tex
 public static class ChatCommands
 {
     /// <summary>2ج spec §5.3/§5.5: the fast path runs a clean command only when no brain can take the line (stopping a
-    /// running find is a button, so it always runs). Free words, greetings and an out-of-range timer always go to a brain.</summary>
+    /// running find is a button, so it always runs). Free words, greetings and an out-of-range timer always go to a brain.
+    /// His call (09/12, «القواعد بتضل اختصار للأكيد بس»): the sure screen ask («شو عالشاشة؟») always looks, so a small
+    /// local brain never answers it without looking.</summary>
     public static bool FastPath(ChatKind kind, bool outOfRange, bool brain) =>
-        kind == ChatKind.FindStop || !brain && kind is not (ChatKind.Unknown or ChatKind.Greeting) && !(kind == ChatKind.Timer && outOfRange);
+        kind is ChatKind.FindStop or ChatKind.ScreenLook || !brain && kind is not (ChatKind.Unknown or ChatKind.Greeting) && !(kind == ChatKind.Timer && outOfRange);
 
     public const int DefaultTimerMinutes = 25;
 
