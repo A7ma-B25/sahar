@@ -186,3 +186,4 @@ Fix dda3447 (his «صلح والغي الحد تبع الاحرف والكلما
 
 - **12/13** — the spec's bar (≥ 12/13 on the main brain) is met. The one miss is the plain timer ask (row 8): the brain answered with words, no call.
 - Groq's Qwen3.8 (the fallback) was not run.
+- Row 8 again, alone, five times (09/12, his key): **5/5** timer.start with minutes=5. The first run's miss was a one-off. One of the five wrote words beside its call; OnlineTurn wipes words written before the calls (her answer comes after the tool's result), so no claim reaches him before the timer ran.
