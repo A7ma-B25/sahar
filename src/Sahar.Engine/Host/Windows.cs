@@ -146,6 +146,12 @@ internal static unsafe class Win
         "NotifyIconOverflowWindow", "#32768" /* a menu */,
     };
 
+    private static unsafe string Title(nint h)
+    {
+        char* buf = stackalloc char[64];
+        return new string(buf, 0, Math.Max(0, Native.GetWindowText(h, buf, 64)));
+    }
+
     private static unsafe bool Transient(nint h)
     {
         char* buf = stackalloc char[64];
@@ -185,7 +191,9 @@ internal static unsafe class Win
             if (a != Native.WDA_NONE) hidden++;
         }
         int wanting = Capture.Wanting.Count(h => Native.IsWindow(h) != 0);
-        return $"allowed={(Capture.Allowed ? "true" : "false")} windows={windows} hidden={hidden} wanting={wanting} registered={Capture.Count}";
+        // 0.34.1: her catchers (menu, game) must never have asked: the call alone froze other apps' popups (bug 1).
+        int catchers = Own.Count(h => Capture.Has(h) && Title(h) is "Sahar menu" or "Sahar game");
+        return $"allowed={(Capture.Allowed ? "true" : "false")} windows={windows} hidden={hidden} wanting={wanting} registered={Capture.Count} catchers={catchers}";
     }
 
     private static void Affinity(nint hwnd, bool excluded)

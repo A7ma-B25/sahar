@@ -70,6 +70,17 @@ public class CaptureTests
     }
 
     [Fact]
+    public void Registry_Has_OnlyAWindowThatAsked()
+    {
+        var r = new CaptureRegistry();
+        r.Add(1, false);   // asking for "not left out" is still asking (the call itself froze popups: 0.34.1 bug 1)
+        Assert.True(r.Has(1));
+        Assert.False(r.Has(2));
+        r.Remove(1);
+        Assert.False(r.Has(1));
+    }
+
+    [Fact]
     public void HerLine_IsShort_AndAboutHerself()
     {
         Assert.Equal("تمام، هلق بطلع بالتصوير.", CaptureRegistry.Said(true));

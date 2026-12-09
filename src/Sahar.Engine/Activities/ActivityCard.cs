@@ -52,7 +52,7 @@ internal sealed class ActivityCard : IDisposable
     public ActivityCard(Host.CompositionHost host, bool capturable)
     {
         _visual = new CardVisual(host) { Clasp = false };
-        _catcher = new MenuCatcher(capturable)
+        _catcher = new MenuCatcher()
         {
             Clicked = p => Safe(() => Click(p)),
             Moved = p => Safe(() => { Hover(p); Drag(p); }),

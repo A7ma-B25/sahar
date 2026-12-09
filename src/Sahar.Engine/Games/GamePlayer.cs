@@ -50,7 +50,7 @@ internal sealed class GamePlayer : IDisposable
         _watch.Interval = TimeSpan.FromMilliseconds(500);
         _watch.Tick += (_, _) => Safe(() => { if (Running && _motion.Current != MotionKind.Game) { Log.Write("game: interrupted"); Stop(sayScore: false); } });
         _watch.Start();
-        _catcher = new GameCatcher(capturable)
+        _catcher = new GameCatcher()
         {
             Down = p => Safe(() => Down(p)),
             Moved = p => Safe(() => { _pointer = p; if (_ballHeld) _drag.Add((_clock, p)); }),

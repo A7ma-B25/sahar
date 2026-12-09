@@ -83,7 +83,7 @@ internal sealed class QuranBar : IDisposable
         _thread.IsVisible = false;
         host.Root.Children.InsertAtTop(_thread);
         host.Root.Children.InsertAtTop(_root);
-        _catcher = new MenuCatcher(capturable)
+        _catcher = new MenuCatcher()
         {
             Clicked = p => Safe(() => Click(p)),
             Down = p => Safe(() => Down(p)),

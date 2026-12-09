@@ -30,12 +30,14 @@ internal sealed class MenuCatcher : IWindowHandler
     /// <summary>Windows that may take the focus without closing the menu (the chat field's popup and edit).</summary>
     public HashSet<nint> AllowedFocus { get; } = [];
 
-    public MenuCatcher(bool capturable)
+    public MenuCatcher()
     {
         _bounds = Win.CatcherArea(Vector2.Zero);
         Hwnd = Win.Create(this, Native.WS_EX_NOREDIRECTIONBITMAP | Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW,
             Native.WS_POPUP, _bounds, "Sahar menu");
-        Win.SetCaptureExcluded(Hwnd, !capturable);
+        // Never asked to be left out of capture (0.34.1, bug 1): the call itself on this monitor-sized window, even with
+        // capture allowed, stopped every Windows 11 (WinUI 3) popup on the PC from showing (File Explorer's menus, Proton VPN).
+        // It draws nothing, so there is nothing to hide.
     }
 
     public bool Visible { get; private set; }

@@ -18,6 +18,9 @@ public sealed class CaptureRegistry
 
     public int Count => _wanted.Count;
 
+    /// <summary>Whether the window ever asked (0.34.1: her catchers never do).</summary>
+    public bool Has(nint hwnd) => _wanted.ContainsKey(hwnd);
+
     /// <summary>The windows that want to be left out of capture (whatever he allows).</summary>
     public IReadOnlyList<nint> Wanting => [.. _wanted.Where(w => w.Value).Select(w => w.Key)];
 

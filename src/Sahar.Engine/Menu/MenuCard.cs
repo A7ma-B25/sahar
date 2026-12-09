@@ -72,7 +72,7 @@ internal sealed partial class MenuCard : IDisposable
         _visual = new CardVisual(host);
         _body = body;
         _sahar = sahar;
-        _catcher = new MenuCatcher(capturable)
+        _catcher = new MenuCatcher()
         {
             Clicked = p => Safe(() => Click(p)),
             Moved = p => Safe(() => Hover(p)),

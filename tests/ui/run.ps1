@@ -4937,6 +4937,8 @@ function Stage-Diag {
         if ($c.allowed -ne 'false') { throw 'capture allowed by default' }
         if ([int]$c.hidden -lt 3) { throw "only $($c.hidden) of her windows are hidden from capture (overlay, spare, input at least)" }
         if ($c.hidden -ne $c.wanting) { throw "$($c.hidden) of $($c.wanting) windows hidden" }
+        # 0.34.1 bug 1: a catcher (menu, game) asking at all froze every WinUI 3 popup on the PC (File Explorer's menus).
+        if ($c.catchers -ne '0') { throw "$($c.catchers) catcher windows asked to be left out of capture" }
         $script:hiddenShot = Screenshot 'capture-hidden.png'
         $script:bodyAt = $st
     }
