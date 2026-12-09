@@ -368,7 +368,8 @@ public static class FdText {
             Fd-ChatOpen
             if (($code = Fd-Find $fdQuestion 15000) -ne 'local-only') { throw "with «محلي فقط»: $code" }
             if ((Fd-Count 'engine') -ne 0) { throw 'the engine was asked' }
-            if ((@(Chat-Her)[-1]) -notmatch 'اسمحيلي افتح صفحات الويب') { throw 'she did not name the setting' }
+            # 2ج: her line is her brain's final line after the refused call, a moment after the refusal is logged.
+            Wait-Until { (@(Chat-Her)[-1]) -match 'اسمحيلي افتح صفحات الويب' } 5000 "she did not name the setting: $(@(Chat-Her)[-1])"
             Write-Settings '{ "helloDone": true, "mindEnabled": true, "mindChatBrain": "local", "mindInitiative": "Off", "mindLocalOnly": true, "mindWebUnderLocalOnly": true }'
             Reload-Settings | Out-Null
             if (($code = Fd-Find $fdQuestion) -ne 'ok') { throw "with the web allowed: $code" }
