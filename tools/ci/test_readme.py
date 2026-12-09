@@ -37,14 +37,26 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_34_1_everywhere(self):
-        self.assertIn("<Version>0.34.1</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.34.1"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.34.1"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_35_0_everywhere(self):
+        self.assertIn("<Version>0.35.0</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.35.0"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.35.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_35_0_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.35.0", "What's new in 0.35.0", "test build 0.35.0", "Sahar-Setup-0.35.0.exe"):
+            self.assertIn(needle, text)
+        ar = text.split("شو الجديد بـ 0.35.0", 1)[1].split("شو الجديد بـ 0.34.1", 1)[0]
+        en = text.split("What's new in 0.35.0", 1)[1].split("What's new in 0.34.1", 1)[0]
+        # 2ج: the online brain has her tools, the same guard, his content never online, and what is not checked yet
+        for needle in ("أدواتها", "نفس الحارس", "ما بيطلعوا عالنت", "لابتوب حقيقي"):
+            self.assertIn(needle, ar)
+        for needle in ("her tools", "same guard", "never go online", "real laptop"):
+            self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_34_1_honestly(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.34.1", "What's new in 0.34.1", "test build 0.34.1", "Sahar-Setup-0.34.1.exe"):
+        for needle in ("شو الجديد بـ 0.34.1", "What's new in 0.34.1"):
             self.assertIn(needle, text)
         ar = text.split("شو الجديد بـ 0.34.1", 1)[1].split("شو الجديد بـ 0.34.0", 1)[0]
         en = text.split("What's new in 0.34.1", 1)[1].split("What's new in 0.34.0", 1)[0]
