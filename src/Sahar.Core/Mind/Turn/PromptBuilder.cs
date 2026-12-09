@@ -63,6 +63,8 @@ public static class PromptBuilder
         {
             b.AppendLine("«حطيلي مؤقت 10 دقايق» → " + Example("""[{"tool":"timer.start","args":{"minutes":10},"why":"طلب مؤقت"}]""", "تكرم، عشر دقايق من هلق ⏳", null));
             b.AppendLine("«شغلي المؤقت 5 ثواني» → " + Example("""[{"tool":"timer.start","args":{"seconds":5},"why":"ثواني مو دقايق"}]""", "تكرم، خمس ثواني من هلق ⏳", null));
+            // mind-eval 48378437837 e03 (2ج: the timer turn is now in her history): a greeting while it runs touches nothing.
+            b.AppendLine("«صباح الخير» (timerMinutesLeft: 5) → " + Example("[]", "صباح النور! ☀️ شو أخبارك اليوم؟", "happy"));
         }
         if (tools.Any(t => t.Name == "music.control"))
             b.AppendLine("«شغليلي غنية» → " + Example("""[{"tool":"music.control","args":{"op":"toggle"},"why":"بدو موسيقى"}]""", "يلا، هي الموسيقى 🎶", "happy"));

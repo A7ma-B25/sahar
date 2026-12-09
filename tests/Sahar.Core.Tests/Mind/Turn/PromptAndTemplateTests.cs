@@ -124,6 +124,20 @@ public sealed class SyrianExamplesTests
     }
 
     [Fact]
+    public void Prefix_GreetingWhileTimerRuns_TouchesNothing()
+    {
+        // mind-eval 48378437837 e03: right after her own «حطيلي مؤقت» turn, «صباح الخير يا سحر» made gemma call timer.cancel.
+        // Since 2ج the timer line is in her history too; the example beside the timer ones shows a greeting leaving it alone.
+        var lines = PromptBuilder.Prefix("P", ToolCatalog.Core).Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        int seconds = lines.FindIndex(l => l.StartsWith("«شغلي المؤقت 5 ثواني»"));
+        var greeting = lines[seconds + 1];
+        Assert.StartsWith("«صباح الخير»", greeting);
+        Assert.Contains("timerMinutesLeft", greeting);
+        using var d = System.Text.Json.JsonDocument.Parse(greeting[(greeting.IndexOf('→') + 2)..]);
+        Assert.Equal(0, d.RootElement.GetProperty("actions").GetArrayLength());
+    }
+
+    [Fact]
     public void Prefix_WithoutTools_HasNoToolExample() =>
         Assert.DoesNotContain("timer.start", PromptBuilder.Prefix("P", []));
 }
