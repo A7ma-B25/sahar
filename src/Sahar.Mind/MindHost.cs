@@ -87,6 +87,19 @@ internal sealed class MindHost : ITurnIO
 
     /// <summary>mind-eval.yml only: the real model on a CPU runner needs more than her 20 s chat budget
     /// (<c>SAHAR_MIND_CHAT_BUDGET_S</c>, 20–900 s); unset everywhere else.</summary>
+    /// <summary>2ج screen.look: the picture of the window the engine named (<c>{"hwnd":…}</c>), at the deep look's size.</summary>
+    private static byte[]? ScreenShot(string? data)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(data ?? "");
+            if (!doc.RootElement.TryGetProperty("hwnd", out var h) || !h.TryGetInt64(out var hwnd)) return null;
+            return Sahar.Mind.Eyes.WindowShot.Take((nint)hwnd, Sahar.Core.Imaging.Thumb.DeepSide, front: false, out _) is { } pic
+                ? Sahar.Core.Imaging.Png.FromBgra(pic.Width, pic.Height, pic.Bgra, premultiplied: false) : null;
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
     /// <summary>Review X2: one runner per session, so she remembers the last lines (a new store starts a new one).
     /// 0.14.1: every reason a reply does not reach him is logged as a kind.</summary>
     private TurnRunner NewRunner() => new(new LazyLlm(_runtime), MindParts.PromptParts(Store), Store)
@@ -342,6 +355,12 @@ internal sealed class MindHost : ITurnIO
                             {
                                 Send(new MindMsg { T = "state", Id = id, Phase = "loading" });
                                 Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(ct) });   // not ready: she says she can't now
+                            }
+                            if (his.Tool == "screen.look")
+                            {
+                                // the engine said which window (its eye rules passed); the picture is taken here, like every look
+                                if (ScreenShot(his.Text) is not { } png) { Send(new MindMsg { T = "say", Id = id, Text = Sahar.Core.Mind.Eyes.EyesWords.NoWindow, Final = true, Brain = "local" }); return; }
+                                his = his with { Text = null, Png = png };
                             }
                             await ((TurnRunner)(_runner ??= NewRunner())).AnswerFromAsync(turn with { Id = id }, _hello, his, this, ct);
                             return;

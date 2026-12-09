@@ -82,7 +82,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     private IReadOnlyList<ToolSpec> AllTools(MindMsg hello, string source, bool link)
     {
         if (source == "draft") return [];
-        var tools = hello.Tools ?? [];
+        // 2ج: the screen is a picture; her local brain reads text (its «شو عالشاشة؟» look is its own path).
+        var tools = (hello.Tools ?? []).Where(t => t.Name != "screen.look").ToList();
         if (source is not ("chat" or "voice") || MindTools is not { } mt) return Sahar.Core.Link.LinkTurns.Tools(tools, link);
         var extra = mt.Announced.Where(t => t.MindSide && tools.All(x => x.Name != t.Name)).ToList();
         // 0.21 review I1: a link turn sees no MCP tool at all (his or announced by the engine), and the picture/voice ask him.

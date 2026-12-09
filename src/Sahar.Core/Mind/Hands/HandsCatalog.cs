@@ -102,7 +102,7 @@ public static class HandsCatalog
 
     /// <summary>The hand that reads text someone else may have written (his clipboard): untrusted for what follows (a
     /// later call in the same turn asks). File names from file.find are shown, not obeyed, and only open through their ids.</summary>
-    public static bool ReadsUntrusted(string tool) => tool is "clipboard.read";
+    public static bool ReadsUntrusted(string tool) => tool is "clipboard.read" or "page.read" or "screen.look";   // 2ج: a web page, his screen
 
     /// <summary>The work face a hand shows while it runs (spec §7): searching for the web, reading for his files.</summary>
     public static Sahar.Core.Expressions.WorkState Face(string tool) => tool switch

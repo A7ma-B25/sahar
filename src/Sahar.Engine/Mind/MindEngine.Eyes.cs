@@ -276,16 +276,7 @@ internal sealed partial class MindEngine
     public void ScreenLook(bool online, Action<string> reply)
     {
         if (_deepId is not null) { reply(Address.ToYou(EyesWords.Busy)); return; }
-        nint fg = Native.GetForegroundWindow();
-        // Bug 6 step 5: the window he was on may have gone (a closed Start menu, minimised): then his top window still shown.
-        nint target = EyeTarget.Pick(fg, fg == 0 || Hers(fg, Native.WindowProcessPath(fg)), _front.Hwnd,
-            h => EyeFacts.Read(h, false).Visible, His());
-        // read only when the remembered window is gone
-        static IEnumerable<nint> His()
-        {
-            foreach (var a in Sahar.Engine.Hands.Apps.Running())
-                if (!Hers(a.Hwnd, Native.WindowProcessPath(a.Hwnd))) yield return a.Hwnd;
-        }
+        nint target = LookTarget();
         if (target == 0 || Native.IsWindow(target) == 0) { reply(Address.ToYou(EyesWords.NoWindow)); return; }
         var v = EyesVerdict(target);
         if (!v.Look)
@@ -308,6 +299,50 @@ internal sealed partial class MindEngine
                 _consent.AllDay(DateTimeOffset.Now);
                 DeepLook(target, true, reply);
             })));
+    }
+
+    /// <summary>The window he is on (or was on before her chat took the front).</summary>
+    private nint LookTarget()
+    {
+        nint fg = Native.GetForegroundWindow();
+        // Bug 6 step 5: the window he was on may have gone (a closed Start menu, minimised): then his top window still shown.
+        return EyeTarget.Pick(fg, fg == 0 || Hers(fg, Native.WindowProcessPath(fg)), _front.Hwnd,
+            h => EyeFacts.Read(h, false).Visible, His());
+        // read only when the remembered window is gone
+        static IEnumerable<nint> His()
+        {
+            foreach (var a in Sahar.Engine.Hands.Apps.Running())
+                if (!Hers(a.Hwnd, Native.WindowProcessPath(a.Hwnd))) yield return a.Hwnd;
+        }
+    }
+
+    /// <summary>2ج screen.look: which window of his to look at, under the same eye rules as «شو عالشاشة؟» (blocked apps,
+    /// private windows, a locked screen). His content: the Mind gives it only to her local brain. Logs no window name.</summary>
+    internal Sahar.Core.Mind.Tools.ToolOutcome ScreenTool()
+    {
+        nint target = LookTarget();
+        if (target == 0 || Native.IsWindow(target) == 0) return Sahar.Core.Mind.Tools.ToolOutcome.Fail("unavailable", EyesWords.NoWindow);
+        var v = EyesVerdict(target);
+        if (!v.Look)
+        {
+            _refused[v.Reason] = _refused.GetValueOrDefault(v.Reason) + 1;
+            Log.Write($"eyes: tool look refused ({v.Reason})");
+            return Sahar.Core.Mind.Tools.ToolOutcome.Fail("refused", EyesWords.Refused(v.Reason));
+        }
+        // the picture is taken by the Mind, like every look (a PNG does not fit a pipe line)
+        return new(true, "شفت الشاشة", "{\"hwnd\":" + ((long)target).ToString(CultureInfo.InvariantCulture) + "}");
+    }
+
+    /// <summary>2ج page.read: the Chrome page in front of him, read like a screen reader (12 s at most). His content.</summary>
+    internal async Task<Sahar.Core.Mind.Tools.ToolOutcome> PageToolAsync()
+    {
+        try
+        {
+            var p = await Task.Run(() => Sahar.Engine.Glances.UiaPage.Read(Sahar.Engine.Glances.UiaPage.TopChrome(), TimeSpan.FromSeconds(12), Blocked(Settings())).Page);
+            if (p.Code != Sahar.Core.Find.FindCode.Ok || p.Text.Length == 0) return Sahar.Core.Mind.Tools.ToolOutcome.Fail("unavailable", "ما لقيت صفحة مفتوحة بكروم.");
+            return new(true, "قريت الصفحة", (p.Title.Length > 0 ? p.Title + "\n" : "") + p.Text);
+        }
+        catch (Exception e) { Log.Write($"eyes: page read failed {e.GetType().Name}"); return Sahar.Core.Mind.Tools.ToolOutcome.Fail("failed", "ما قدرت اقرا الصفحة هلق."); }
     }
 
     private void DeepLook(nint target, bool online, Action<string> reply)

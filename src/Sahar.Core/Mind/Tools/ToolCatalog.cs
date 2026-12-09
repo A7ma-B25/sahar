@@ -79,6 +79,11 @@ public static class ToolCatalog
     [
         new("weather.now", "كيف الطقس هلق", [], ActionClass.Read, ReadOnly: true),
         new("claude.status", "Claude Code: كم جلسة شغّالة أو ناطرة (بلا محتوى)", [], ActionClass.Read, ReadOnly: true),
+        // 2ج spec §6ب.2: his page, his screen, his day are his (HisContent: never to an online brain); the clock is not.
+        new("page.read", "اقري الصفحة يلي فاتحها هلق بكروم", [], ActionClass.Read, ReadOnly: true, HisContent: true),
+        new("screen.look", "شوفي الشباك يلي قدامه هلق", [], ActionClass.Read, ReadOnly: true, HisContent: true),
+        new("day.summary", "شو عملتي اليوم (من سجلّك)", [], ActionClass.Read, ReadOnly: true, HisContent: true),
+        new("clock.now", "قديش الساعة وشو اليوم", [], ActionClass.Read, ReadOnly: true),
         new("shelf.open", "افتحي رفّي", [], ActionClass.A),
         new("shelf.tidy", "رتّبي رفّي", [], ActionClass.A),
         new("shelf.clear", "فضّي رفّي", [], ActionClass.B),

@@ -244,7 +244,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                     outcomes.Add(o);
                     if (o.Ok && c.Registry.Announced.First(t => t.Name == tc.Name).HisContent)
                     {
-                        his = new HisContent(tc.Name, o.Output ?? o.Data ?? o.Summary, Png(o.Data));
+                        his = new HisContent(tc.Name, o.Output ?? o.Data ?? o.Summary, null);   // the screen: the host takes the picture
                         break;   // the rest of this round does not run: the local brain answers his line from this
                     }
                     content = o.Ok ? o.Output ?? o.Data ?? o.Summary : NotDone + " " + o.Summary;
@@ -272,18 +272,6 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
             io.Send(new MindMsg { T = "partial", Id = id, Text = "", Brain = "online" });   // a half answer never stays
             spoke = false;
         }
-    }
-
-    /// <summary>2ج: a look at his screen comes back as <c>{"png64": …}</c>.</summary>
-    private static byte[]? Png(string? data)
-    {
-        if (data is null || !data.StartsWith('{')) return null;
-        try
-        {
-            using var doc = JsonDocument.Parse(data);
-            return doc.RootElement.TryGetProperty("png64", out var p) && p.ValueKind == JsonValueKind.String ? Convert.FromBase64String(p.GetString()!) : null;
-        }
-        catch (Exception e) when (e is JsonException or FormatException) { return null; }
     }
 
     /// <summary>Do her words so far hold the handoff marker, or end in what may become it?</summary>

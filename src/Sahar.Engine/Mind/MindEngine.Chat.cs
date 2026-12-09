@@ -68,6 +68,8 @@ internal sealed partial class MindEngine
     private readonly IAutonomyPolicy _policy = MindParts.Policy();
     private readonly IInitiativeGate _gate = MindParts.Gate();
     private IActionLog _log = null!;
+    /// <summary>2ج day.summary reads what she did today.</summary>
+    internal IActionLog ActionLog => _log;
     private AskDrill _ask = null!;
     private DispatcherQueueTimer _initiative = null!;
 
