@@ -40,7 +40,7 @@ def wanted_call(body):
             TOOL_RESULTS[0] += 1
         return None
     users = [m.get("content") or "" for m in msgs if m.get("role") == "user"]
-    m = TOOL.search(users[-1]) if users else None
+    m = TOOL.search(users[-1]) if users and isinstance(users[-1], str) else None   # a picture's content is a list
     return (m.group(1), m.group(2)) if m else None
 
 

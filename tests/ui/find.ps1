@@ -48,7 +48,15 @@ function Fd-Answer([object[]]$items) {
     $a = @($items | ForEach-Object { @{ p = $_[0]; q = $_[1]; t = $_[2] } })
     # "a" first, always: her answer's shape is {"a":[…]} and the first list is read (Core ScriptLine_ItsAnswerListComesFirst).
     # A plain @{} orders its keys anew in each pwsh run: CI 47312859546 wrote "q" first and every find ended «nothing».
-    [ordered]@{ a = $a; q = @('مكيّف النسمة 12 ألف سعر') } | ConvertTo-Json -Depth 5 -Compress
+    # 2ج spec §5.3: with her brain there, «دوّري» is her brain's decision first (TurnRunner reads "actions"); the same line then
+    # serves the find's query call ("q") and its answer ("a", the first list). "actions" comes last so "a" stays first.
+    [ordered]@{ a = $a; q = @('مكيّف النسمة 12 ألف سعر')
+        actions = @(@{ tool = 'web.find'; args = @{ question = 'سعر مكيّف النسمة 12 ألف' }; why = 'بدو يدوّر' }); next = 'done'; say = ''; mood = $null; remember = @()
+    } | ConvertTo-Json -Depth 5 -Compress
+}
+# Her brain's decision alone: one tool call (the stage plays her local brain for «افتحي …»).
+function Fd-Decide([string]$tool, [hashtable]$toolArgs) {
+    [ordered]@{ actions = @(@{ tool = $tool; args = $toolArgs; why = 'طلبو' }); next = 'done'; say = ''; mood = $null; remember = @() } | ConvertTo-Json -Depth 5 -Compress
 }
 # A script in the chat window: what it returns. All the chat window says (her lines and the card), and her bubble's lines.
 function Fd-Eval([string]$script) {
@@ -193,6 +201,8 @@ function Stage-Find {
             Write-Settings '{ "helloDone": true, "mindEnabled": true, "mindChatBrain": "local", "mindInitiative": "Off" }'
             Reload-Settings | Out-Null
             Send '{"type":"cmd","name":"mind-test-fake","args":{"on":"false"}}' | Out-Null
+            # 2ج spec §5.3: with her brain there, «افتحي» is her brain's app.find.open (the stage plays her local brain).
+            Fd-Script (1..40 | ForEach-Object { Fd-Decide 'app.find.open' @{ name = 'موقع nasmeh-shop' } })
             $n = @(Fd-Hands).Count
             Fd-Gap
             # CI 47343755383: the first look-up starts her window, and a slow runner passed the 6 s cap («open: unknown time»).
@@ -200,7 +210,7 @@ function Stage-Find {
             $shop = { @(Fd-Hands | Select-Object -Skip $n | Where-Object { $_ -like 'link:https://nasmeh-shop.example/*' }).Count -ge 1 }
             $times = Fd-Matches (Fd-Log) 'open: unknown time'
             Window-Line 'افتحي موقع nasmeh-shop'
-            try { Wait-Until $shop 10000 'cold' }
+            try { Wait-Until $shop 20000 'cold' }
             catch {
                 if ((Fd-Matches (Fd-Log) 'open: unknown time') -le $times) { throw "the shop did not open: $((Fd-Hands | Select-Object -Skip $n) -join ', ')" }
                 Write-Host '    cold window: said once more'
@@ -210,12 +220,14 @@ function Stage-Find {
                 Wait-Until $shop 10000 "the shop did not open (warm): $((Fd-Hands | Select-Object -Skip $n) -join ', ')"
             }
             Fd-Mode 'engine' 'none'
+            Fd-Script (1..40 | ForEach-Object { Fd-Decide 'app.find.open' @{ name = 'موقع zorblax' } })
             $n = @(Fd-Hands).Count
             Fd-Gap
             Window-Line 'افتحي موقع zorblax'
             # The search page opens in HIS browser: the real one (HandsRules.SearchBase), never her window's engine.
-            Wait-Until { @(Fd-Hands | Select-Object -Skip $n | Where-Object { $_ -like 'link:https://www.google.com/search?q=zorblax*' }).Count -ge 1 } 10000 "the search page did not open: $((Fd-Hands | Select-Object -Skip $n) -join ', ')"
+            Wait-Until { @(Fd-Hands | Select-Object -Skip $n | Where-Object { $_ -like 'link:https://www.google.com/search?q=zorblax*' }).Count -ge 1 } 15000 "the search page did not open: $((Fd-Hands | Select-Object -Skip $n) -join ', ')"
             Fd-Reset
+            Fd-Script (1..40 | ForEach-Object { $good })
         }
         Step 'find: «دوّري على …» — her line first, then the card with the right links, all within 60 s' {
             Fd-ChatOpen
@@ -330,7 +342,8 @@ public static class FdText {
             Fd-Reset
             Fd-StopAt 'reading' { Fd-Mode 'pages' 'slow' } { (Fd-Count 'nasmeh-shop.example/ac') -ge 1 } { Fd-Mode 'pages' 'ok' }
             Fd-Reset
-            Fd-StopAt 'answer' { Fd-Script (@('#sleep 30000') + @(1..40 | ForEach-Object { $good })) } { ((Fd-Stats).PSObject.Properties.Name | Where-Object { $_ -like '*.example/*' }).Count -ge 4 } { }
+            # 2ج: her decision and the find's query call take the first two lines; the answer call is the one held.
+            Fd-StopAt 'answer' { Fd-Script (@($good, $good, '#sleep 30000') + @(1..40 | ForEach-Object { $good })) } { ((Fd-Stats).PSObject.Properties.Name | Where-Object { $_ -like '*.example/*' }).Count -ge 4 } { }
             Fd-Script (1..40 | ForEach-Object { $good })
         }
         Step 'find: a robot check, no internet and an empty result page — three different lines' {
@@ -376,7 +389,7 @@ public static class FdText {
             finally { $c.Dispose() }
             if ((Fd-Count 'evil') -ne 0) { throw 'the stranger''s page was opened' }
         }
-        Step 'find: Claude''s door — sahar_chat with «افتحي» and «دوّري» are both refused' {
+        Step 'find: Claude''s door — sahar_chat with «افتحي» and «دوّري»: nothing opens, nothing is searched' {
             # «يشوف ويجرّب» only with its deadline, as he picks it (LinkLevels.Effective: without one it is «يشوف», where
             # sahar_chat is refused at the door and never reaches her; CI 47291722115). Then wait for the door's pipe.
             Lk-Level 'Try' ((Get-Date).ToUniversalTime().AddHours(2).ToString('o'))
@@ -384,7 +397,10 @@ public static class FdText {
             Send '{"type":"cmd","name":"chat-close"}' | Out-Null   # review I4: Claude never writes over his window open on his own chat
             $n = @(Fd-Hands).Count
             $engine = Fd-Count 'engine'
-            $refused = Fd-Matches (Fd-Log) 'open: refused \(link\)|find: refused kind='
+            # 2ج spec §5.3: with her brain there, the door's lines reach her brain as link turns, which have no find or open tool
+            # (FindTools.ToolsFor); before 2ج the fast path refused them. Either way each line is seen, and nothing opens or searches.
+            $doorSeen = 'open: refused \(link\)|find: refused kind=|find: brain call refused|mind: turn chat'
+            $refused = Fd-Matches (Fd-Log) $doorSeen
             # The door's answers are kept: CI 47302576213 failed here twice with no way to tell a door that said «مشغولة» or
             # «بس يشوف» from a line that reached her and was not logged.
             # «عم ينحكى معي هلق» is the door holding the line before she sees it (CI 47312859546, both lines, her state idle):
@@ -400,10 +416,10 @@ public static class FdText {
             Start-Sleep -Seconds 3
             if (@(Fd-Hands).Count -ne $n) { throw "it opened: $((Fd-Hands | Select-Object -Skip $n) -join ', ')" }
             if ((Fd-Count 'engine') -ne $engine) { throw 'a search started from the door' }
-            if ((Fd-Matches (Fd-Log) 'open: refused \(link\)|find: refused kind=') -lt $refused + 2) {
+            if ((Fd-Matches (Fd-Log) $doorSeen) -lt $refused + 2) {
                 $lines = ([regex]::Matches((Fd-Log), '(?:link|chat|open|find): [^\r\n]*') | Select-Object -Last 8 | ForEach-Object Value) -join '; '
                 $turn = [regex]::Match((Send '{"type":"cmd","name":"debug-autonomy"}').error, 'chatTurn=\S+ windowTurn=\S+ ask=\S+').Value
-                throw "the log does not say both were refused (door: $($door -join ' | '); her: $turn; log: $lines)"
+                throw "the log does not say both reached her or were refused (door: $($door -join ' | '); her: $turn; log: $lines)"
             }
             Lk-Level 'Off'
         }

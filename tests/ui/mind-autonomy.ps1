@@ -242,7 +242,12 @@ function Stage-MindAutonomy {
 
     Step 'mind (autonomy): his own line replaces his timer at once; undo gives it back' {
         Chat-Line 'مؤقت ٥'
+        # 2ج spec §5.3: with a brain there, «مؤقت ٥» is her brain's to run (the stage plays it): his line, her timer.start.
+        $id0 = Last-Turn
+        Mind-Line ('{"v":1,"t":"call","id":"' + $id0 + '","call":1,"tool":"timer.start","data":"{\"minutes\":5}","why":"x"}')
+        Start-Sleep -Milliseconds 300
         if ((Kv 'debug-timer').running -ne 'true') { throw 'no timer of his' }
+        Mind-Line ('{"v":1,"t":"say","id":"' + $id0 + '","text":"","final":true}')
         Chat-Line 'خلّيه ربع ساعة'
         $id = Last-Turn
         Mind-Line ('{"v":1,"t":"call","id":"' + $id + '","call":1,"tool":"timer.start","data":"{\"minutes\":15}","why":"x"}')

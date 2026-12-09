@@ -161,10 +161,12 @@ function Stage-MindOnline {
             Fake '/_mode?p=groq&mode=429' 'POST' | Out-Null
             Fake '/_mode?p=orkey&mode=full' 'POST' | Out-Null   # OpenRouter's counter reads 50 of 50 after its next answer
             $g = Fake-Count '/groq/chat/completions'
+            # Only this step's lines count: an earlier hand-off to the local brain (his clipboard) logs «fell through» too.
+            $fell = [regex]::Matches((MindLog), 'fell through').Count
             Window-Line 'احكيلي عن حلب'
             Wait-Until { (MindLog) -match 'turn: online openrouter' } 30000 "no openrouter answer: $((Routes) -join ', ')"
             if ((Fake-Count '/groq/chat/completions') -ne $g + 2) { throw "groq asked $((Fake-Count '/groq/chat/completions') - $g) times (want 2: one try + one retry)" }
-            Wait-Until { (MindLog) -notmatch 'fell through' } 1000 'a plain 429 must not end the turn online'
+            Wait-Until { [regex]::Matches((MindLog), 'fell through').Count -eq $fell } 1000 'a plain 429 must not end the turn online'
             Start-Sleep -Seconds 2   # the groq cooldown (Retry-After 1 s) passes; OpenRouter's counter was read after its answer
             Fake '/_mode?p=groq&mode=429day' 'POST' | Out-Null
             Wait-Until { $k = Kv 'debug-chat'; $k.typing -eq 'false' } 15000 'the turn did not end'

@@ -73,7 +73,11 @@ function Stage-MindRuntime {
             # owner, 2026-12-03: 3 → 3.5 MB and 55 → 56 MB (measured 3.039 and 55.29; the autonomy stage has had 3.5 since 0.27)
             if ($loaded - $rest -gt 3.5MB) { throw "the Mind client costs the engine $((($loaded - $rest) / 1MB)) MB" }
         }
-        Step 'mind: the fast path never reaches her brain («مؤقت ٥»)' {
+        # 2ج spec §5.3: a brain that can take the line decides; the fast path runs only when none can, so her brain is
+        # off for this step (mindEnabled false) and back on after it.
+        Step 'mind: with her brain off the fast path runs «مؤقت ٥» and never reaches her Mind' {
+            Write-Settings '{ "helloDone": true, "mindEnabled": false, "mindUnloadMinutes": 1 }'
+            Reload-Settings | Out-Null
             $starts = (Mind-Kv).starts
             $turns = ([regex]::Matches((Get-Content (Join-Path $home0 'mind.log') -Raw), 'turn: ')).Count
             Send '{"type":"cmd","name":"menu-open"}' | Out-Null
@@ -84,6 +88,8 @@ function Stage-MindRuntime {
             if (([regex]::Matches((Get-Content (Join-Path $home0 'mind.log') -Raw), 'turn: ')).Count -ne $turns) { throw 'a fast-path command reached the Mind' }
             if ((Kv 'debug-timer').running -ne 'true') { throw 'the timer did not start' }
             Send '{"type":"cmd","name":"menu-close"}' | Out-Null
+            Write-Settings '{ "helloDone": true, "mindEnabled": true, "mindUnloadMinutes": 1 }'
+            Reload-Settings | Out-Null
         }
         Step 'mind: the tiny model loads on the CPU runtime (warm) and answers a quick bench' {
             $sw = [Diagnostics.Stopwatch]::StartNew()
