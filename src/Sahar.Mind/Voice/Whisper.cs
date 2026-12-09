@@ -18,16 +18,17 @@ namespace Sahar.Mind.Voice;
 /// hears «سحر» before anything may leave the PC, and is her fallback understanding offline. Its output is never read or
 /// logged; transcripts never reach the log.
 /// </summary>
-internal sealed class WhisperHost : IAsyncDisposable
+internal sealed class WhisperHost(bool big = false) : IAsyncDisposable
 {
     private readonly WhisperPins _pins = WhisperPins.Load();
+    private string? _bigPath;   // 0.34.1: the larger model, once found and checked
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly HttpClient _http = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
     private Process? _server;
     private int _port;
     private CancellationTokenSource? _download;
 
-    public string ModelPath => Path.Combine(MindPaths.Ear, _pins.Model.File);
+    public string ModelPath => big ? _bigPath ?? "" : Path.Combine(MindPaths.Ear, _pins.Model.File);
     public string VadPath => Path.Combine(MindPaths.Ear, _pins.Vad.File);
     public static string Exe => Path.Combine(AppContext.BaseDirectory, "runtime", "whisper", "whisper-server.exe");
 
@@ -97,7 +98,14 @@ internal sealed class WhisperHost : IAsyncDisposable
     private async Task<bool> EnsureAsync(CancellationToken ct)
     {
         if (_server is { HasExited: false }) return true;
-        if (!RuntimeReady || !ModelReady) return false;
+        if (big && _bigPath is null)
+        {
+            if (_pins.Large is not { } pin) return false;
+            _bigPath = await Task.Run(() => EarFinder.Resolve([Native.Downloads()], MindPaths.Ear, pin, Sha256), ct);
+            if (_bigPath is null) return false;
+            MindLog.Write("ear: larger model found");
+        }
+        if (!RuntimeReady || !(big ? Ready(VadPath, _pins.Vad.Bytes) : ModelReady)) return false;
         await _gate.WaitAsync(ct);
         try
         {
@@ -179,6 +187,16 @@ internal sealed class WhisperHost : IAsyncDisposable
             return doc.RootElement.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()!.Trim() : null;
         }
         catch (JsonException) { return null; }
+    }
+
+    private static string? Sha256(string path)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan);
+            return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(fs));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private static int FreePort()

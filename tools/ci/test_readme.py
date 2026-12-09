@@ -53,6 +53,10 @@ class Release027Tests(unittest.TestCase):
             self.assertIn(needle, ar)
         for needle in ("stuck clicks", "screen capture"):
             self.assertIn(needle, en)
+        # the larger ear (his own download) is for when Groq cannot be reached; her name stays on the small one
+        for needle in ("ggml-large-v3-turbo-q5_0.bin", "574", "Groq"):
+            self.assertIn(needle, ar)
+            self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_34_0_honestly(self):
         text = read("packaging", "README-test-build.txt")

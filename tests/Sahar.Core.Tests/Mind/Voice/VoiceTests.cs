@@ -281,6 +281,78 @@ public sealed class VoiceTests
         Assert.False(p.Keeps("SDL2.dll"));
     }
 
+    [Fact]
+    public void Pins_TheLargerEar_IsPinned_AndNeverTheDefault()
+    {
+        var p = WhisperPins.Load();
+        var large = p.Large;
+        Assert.NotNull(large);
+        Assert.Equal((574_041_195L, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"), (large!.Bytes, large.Sha256));
+        Assert.Equal("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
+            WhisperPins.Url(large).AbsoluteUri);
+        Assert.Equal("whisper-small-q5_1", p.Model.Id);   // he downloads the larger one himself; the small one stays the default
+    }
+
+    [Theory]
+    [InlineData("ggml-large-v3-turbo-q5_0.bin", 574_041_195L, true)]
+    [InlineData("ggml-large-v3-turbo-q5_0 (1).bin", 574_041_195L, true)]       // the browser's second copy
+    [InlineData("GGML-LARGE-V3-TURBO-Q5_0.BIN", 574_041_195L, true)]
+    [InlineData("ggml-large-v3-turbo-q5_0.bin", 574_041_194L, false)]          // unfinished or another file
+    [InlineData("ggml-large-v3-turbo-q5_0.bin.crdownload", 574_041_195L, false)]
+    [InlineData("ggml-large-v3-turbo-q5_0.bin.part", 574_041_195L, false)]
+    [InlineData("ggml-large-v3-turbo.bin", 574_041_195L, false)]
+    [InlineData("ggml-small-q5_1.bin", 574_041_195L, false)]
+    public void TheLargerEar_IsFound_ByItsNameAndExactSize(string name, long size, bool found) =>
+        Assert.Equal(found, EarFinder.Match(name, size, WhisperPins.Load().Large!));
+
+    private static readonly WhisperModelPin Fake = new("whisper-large-v3-turbo-q5_0", "r", new string('0', 40), "ggml-large-v3-turbo-q5_0.bin", 5,
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("hello"u8)));
+
+    private static (string downloads, string ear) TwoDirs()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "sahar-ear-" + Guid.NewGuid().ToString("N"));
+        var d = Directory.CreateDirectory(Path.Combine(root, "dl")).FullName;
+        return (d, Path.Combine(root, "ear"));
+    }
+
+    private static string? Sha(string f, ref int calls) { calls++; return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(f))); }
+
+    [Fact]
+    public void TheLargerEar_HisGoodDownload_IsMovedIn_AndCheckedOnce()
+    {
+        var (dl, ear) = TwoDirs();
+        File.WriteAllText(Path.Combine(dl, "ggml-large-v3-turbo-q5_0 (1).bin"), "hello");
+        int calls = 0;
+        var path = EarFinder.Resolve([dl], ear, Fake, f => Sha(f, ref calls));
+        Assert.Equal(Path.Combine(ear, "ggml-large-v3-turbo-q5_0.bin"), path);
+        Assert.False(File.Exists(Path.Combine(dl, "ggml-large-v3-turbo-q5_0 (1).bin")));
+        Assert.Equal(path, EarFinder.Resolve([dl], ear, Fake, f => Sha(f, ref calls)));
+        Assert.Equal(1, calls);   // the checked copy is not hashed again
+    }
+
+    [Fact]
+    public void TheLargerEar_ABadFile_IsKept_NotUsed_AndNotHashedAgain()
+    {
+        var (dl, ear) = TwoDirs();
+        File.WriteAllText(Path.Combine(dl, "ggml-large-v3-turbo-q5_0.bin"), "HELLO");
+        int calls = 0;
+        Assert.Null(EarFinder.Resolve([dl], ear, Fake, f => Sha(f, ref calls)));
+        Assert.Null(EarFinder.Resolve([dl], ear, Fake, f => Sha(f, ref calls)));
+        Assert.Equal(1, calls);
+        Assert.True(File.Exists(Path.Combine(dl, "ggml-large-v3-turbo-q5_0.bin")));   // his file, never deleted
+    }
+
+    [Fact]
+    public void TheLargerEar_NoneThere_OrStillOpen_IsNull()
+    {
+        var (dl, ear) = TwoDirs();
+        int calls = 0;
+        Assert.Null(EarFinder.Resolve([dl, Path.Combine(dl, "missing")], ear, Fake, f => Sha(f, ref calls)));
+        File.WriteAllText(Path.Combine(dl, "ggml-large-v3-turbo-q5_0.bin"), "hello");
+        Assert.Null(EarFinder.Resolve([dl], ear, Fake, _ => null));   // unreadable now: tried again later
+        Assert.NotNull(EarFinder.Resolve([dl], ear, Fake, f => Sha(f, ref calls)));
+    }
+
     // ---- her visible mind ----
 
     [Fact]

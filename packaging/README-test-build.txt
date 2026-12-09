@@ -4,6 +4,7 @@
 شو الجديد بـ 0.34.1 — القوائم رجعت تفتح 🖱️
 -------------------------------------------------
 - انحلّت علقة الكبسات: وسحر شغّالة، قوائم ويندوز الجديدة ما كانت تطلع (قوائم مدير الملفات، والكبسة يمين فيه، وبرنامج Proton VPN). السبب كان شبّاكين مخفيين إلها، تبع القائمة وتبع الألعاب، كانت تطلب من ويندوز شي عن التصوير. هلق ما بيطلبو. شبابيكها يلي بتنشاف ما تغيّرت، وبتضل مخبّاية عن التصوير إذا اخترت هيك.
+- سماع أكبر لما ما في نت: إذا نزّلت ملف ggml-large-v3-turbo-q5_0.bin (حوالي 574 ميغا) وحطّيتو بالتنزيلات، سحر بتلاقيه وبتتأكد إنو هو نفسو، وبتستعملو لتفهم حكيك لما Groq ما بيرد. اسمها «سحر» بيضل على النموذج الصغير لأنو أسرع.
 
 شو الجديد بـ 0.34.0 — شغّيل واحد وحارس واحد 🧭
 -------------------------------------------------
@@ -594,6 +595,7 @@ Sahar — test build 0.34.1 (Windows)
 What's new in 0.34.1 — menus open again 🖱️
 -------------------------------------------------
 - The stuck clicks are fixed: while Sahar ran, Windows' new menus did not show (File Explorer's menus and right-click, Proton VPN). The cause was two hidden windows of hers, the menu's and the games', asking Windows about screen capture. They no longer ask. Her visible windows have not changed, and they stay out of screen capture when you choose that.
+- Bigger offline hearing: download ggml-large-v3-turbo-q5_0.bin (about 574 MB) into Downloads; Sahar finds it, checks it is the exact file, and uses it to understand you when Groq cannot be reached. Her name «سحر» stays on the small model, which is faster.
 
 What's new in 0.34.0 — one runner, one guard 🧭
 -------------------------------------------------

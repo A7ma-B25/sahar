@@ -15,9 +15,12 @@ public sealed record WhisperModelPin(string Id, string Repo, string Commit, stri
 public sealed record WhisperPins(WhisperRuntimePin WhisperCpp, IReadOnlyList<WhisperModelPin> WhisperModels)
 {
     public const string ModelId = "whisper-small-q5_1", VadId = "whisper-vad";
+    /// <summary>0.34.1 (his «إي»): the larger ear he downloads himself; used instead of the small one once found and checked.</summary>
+    public const string LargeId = "whisper-large-v3-turbo-q5_0";
 
     public WhisperModelPin Model => WhisperModels.First(m => m.Id == ModelId);
     public WhisperModelPin Vad => WhisperModels.First(m => m.Id == VadId);
+    public WhisperModelPin? Large => WhisperModels.FirstOrDefault(m => m.Id == LargeId);
 
     public static Uri Url(WhisperModelPin m) => new($"https://huggingface.co/{m.Repo}/resolve/{m.Commit}/{Uri.EscapeDataString(m.File)}");
 

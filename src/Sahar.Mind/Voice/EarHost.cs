@@ -30,6 +30,8 @@ internal sealed class EarHost : IAsyncDisposable
     private readonly bool _testMode;
     private readonly Mic _mic = new();
     private readonly WhisperHost _whisper = new();
+    // 0.34.1: the larger model he downloads himself, for his words when Groq cannot be reached (her name stays on the small one: fast)
+    private readonly WhisperHost _whisperBig = new(big: true);
     private readonly GroqEar _groq = new();
     private readonly WakeEar _waiting = new();
     private readonly EnergyVad _listenVad = new();
@@ -323,7 +325,7 @@ internal sealed class EarHost : IAsyncDisposable
             string kind = "groq";
             if (string.IsNullOrWhiteSpace(text) && code != "ok")
             {
-                text = await _whisper.TranscribeAsync(wav, prompt, null, _quit.Token);
+                text = await _whisperBig.TranscribeAsync(wav, prompt, null, _quit.Token) ?? await _whisper.TranscribeAsync(wav, prompt, null, _quit.Token);
                 kind = "local";
             }
             if (string.IsNullOrWhiteSpace(text) || TalkOn.Noise(text, follow))
@@ -424,5 +426,6 @@ internal sealed class EarHost : IAsyncDisposable
         _quit.Cancel();
         _mic.Dispose();
         await _whisper.DisposeAsync();
+        await _whisperBig.DisposeAsync();
     }
 }

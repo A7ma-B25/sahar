@@ -150,7 +150,8 @@ if ($Whisper) {
 if ($WhisperModels) {
     $dir = Join-Path $Out 'ear'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    foreach ($m in @($pins.whisperModels)) {
+    # 0.34.1: never the larger ear (574 MB, his own download; the stage uses the small one).
+    foreach ($m in @($pins.whisperModels | Where-Object { $_.id -ne 'whisper-large-v3-turbo-q5_0' })) {
         $final = Join-Path $dir $m.file
         if ((Test-Path $final) -and (Sha256 $final) -eq $m.sha256) { Write-Host "  ear/$($m.file) (cached, verified)"; continue }
         $path = Fetch "https://huggingface.co/$($m.repo)/resolve/$($m.commit)/$($m.file)" $m.file $m.bytes $m.sha256
