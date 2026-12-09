@@ -6,11 +6,15 @@ Routes (each provider under its own prefix, as SAHAR_MIND_ONLINE_BASE=http://127
   GET  /openrouter/key         the free daily counter (used 3 of 50)
   POST /_mode?p=<p>&mode=ok|429|429day|500|401|midstream   what <p> does next (sticky); p=orkey mode=full: the
                                OpenRouter free counter says 50 of 50
-  GET  /_stats                 JSON: requests per route, and whether any body held a marker word (/_marker?w=...)
+  GET  /_stats                 JSON: requests per route, whether any body held a marker word (/_marker?w=...), and
+                               "toolResults": how many requests carried a tool result back (2ج)
+2ج: a line holding [[tool:NAME {json args}]] gets a streamed tool call (name, then the arguments in pieces) as long as no
+tool result is in the request yet; once one is, the usual words.
 Bodies are never written to disk; only counts and the marker check leave this process.
 """
 import argparse
 import json
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -21,6 +25,23 @@ COUNTS = {}
 MARKERS = []
 HITS = {}
 WORDS = ["أهلين! ", "هاد ", "جواب ", "أونلاين ", "**طويل** ", "شوي 🌙"]
+TOOL = re.compile(r"\[\[tool:([a-z_.]+) (\{.*?\})\]\]")
+TOOL_RESULTS = [0]
+
+
+def wanted_call(body):
+    """The tool the line asks for, unless a tool result already came back (then she answers)."""
+    try:
+        msgs = json.loads(body).get("messages", [])
+    except ValueError:
+        return None
+    if any(m.get("role") == "tool" for m in msgs):
+        with LOCK:
+            TOOL_RESULTS[0] += 1
+        return None
+    users = [m.get("content") or "" for m in msgs if m.get("role") == "user"]
+    m = TOOL.search(users[-1]) if users else None
+    return (m.group(1), m.group(2)) if m else None
 
 
 def count(route):
@@ -50,7 +71,7 @@ class H(BaseHTTPRequestHandler):
         parts = u.path.strip("/").split("/")
         if u.path == "/_stats":
             with LOCK:
-                return self._json(200, {"counts": COUNTS, "hits": HITS})
+                return self._json(200, {"counts": COUNTS, "hits": HITS, "toolResults": TOOL_RESULTS[0]})
         p = parts[0]
         count(u.path)
         if not self._key_ok(p):
@@ -60,7 +81,8 @@ class H(BaseHTTPRequestHandler):
                 used = 50 if MODE.get("orkey") == "full" else 3
             return self._json(200, {"data": {"label": "t", "is_free_tier": True, "free_model_daily_requests": {"used": used, "limit": 50, "remaining": 50 - used}}})
         if parts[-1] == "models":
-            return self._json(200, {"data": [{"id": "openai/gpt-oss-120b"}, {"id": "google/gemma-4-26b-a4b-it:free"}, {"id": "google/gemma-4-31b-it:free"}, {"id": "fake"}]})
+            return self._json(200, {"data": [{"id": "qwen/qwen3.8-27b"}, {"id": "nvidia/nemotron-3.5-super-vl:free"}, {"id": "openai/gpt-oss-120b"},
+                                             {"id": "google/gemma-4-26b-a4b-it:free"}, {"id": "google/gemma-4-31b-it:free"}, {"id": "fake"}]})
         self._json(404, {})
 
     def do_POST(self):
@@ -105,6 +127,15 @@ class H(BaseHTTPRequestHandler):
             self.wfile.flush()
 
         self.wfile.write(b": PROCESSING\n\n")
+        call = wanted_call(body)
+        if call is not None:
+            name, args = call
+            ev({"choices": [{"index": 0, "delta": {"tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {"name": name, "arguments": ""}}]}}]})
+            for i in range(0, len(args), 5):  # the arguments in pieces, as real providers stream them
+                ev({"choices": [{"index": 0, "delta": {"tool_calls": [{"index": 0, "function": {"arguments": args[i:i + 5]}}]}}]})
+            ev({"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 100, "completion_tokens": 5}})
+            self.wfile.write(b"data: [DONE]\n\n")
+            return
         for i, w in enumerate(WORDS):
             if mode == "midstream" and i == 2:
                 ev({"error": {"code": 502, "message": "upstream"}, "choices": [{"delta": {}, "finish_reason": "error"}]})

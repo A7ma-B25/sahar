@@ -193,12 +193,9 @@ function Stage-MindTools {
             Wait-Until { @(Chat-Her)[-1] -match 'لقت شي' } 20000 "her line: $(@(Chat-Her)[-1])"
             if ([int](Chat-Eval "document.querySelectorAll('.toolcard').length") -lt 3) { throw 'the lookup cards are missing' }
         }
-        Step 'tools: a picture — with the chat on «أونلاين» it still goes to her local brain; the ask names Pollinations and shows the prompt' {
-            $s = (Settings-Json | ConvertFrom-Json)
-            $s | Add-Member -NotePropertyName mindChatBrain -NotePropertyValue 'online' -Force
-            Write-Settings ($s | ConvertTo-Json -Depth 5)
-            Reload-Settings | Out-Null
-            Start-Sleep -Milliseconds 500
+        # 2ج (spec §5.5): with the chat on «أونلاين» every window line goes online and the online brain picks the tool (the
+        # mind-online stage proves that path); this stage keeps the chat on «محلي» so her scripted local brain drives the tools.
+        Step 'tools: a picture — the ask names Pollinations and shows the prompt' {
             $script:tlRoutes = ([regex]::Matches((Tl-MindLog), 'turn: route ')).Count
             Tl-Line 'ارسميلي قمر فوق البحر'
             Wait-Until { (Asks-Open) -ge 1 } 20000 'no ask'
@@ -208,7 +205,7 @@ function Stage-MindTools {
             if (-not $askText.Contains($isoEn)) { throw "the ask does not show what is sent (isolated): $askText" }
             Start-Sleep -Milliseconds 300
             Look-Shot 'chat-tool-ask-en' 'chat' | Out-Null
-            if ((Tl-MindLog) -notmatch 'turn: route local \(tool\)') { throw 'a picture line was not routed to her local brain' }
+            if ((Tl-MindLog) -notmatch 'turn: route local \(toggle\)') { throw 'a picture line did not stay on «محلي»' }
             Answer-Yes
             Wait-Until { [int](Chat-Eval "(() => { const i = [...document.querySelectorAll('.mediacard .pic')].pop(); return i && i.complete ? i.naturalWidth : 0; })()") -gt 0 } 30000 'the picture does not show'
             $new = @(Get-ChildItem $pictures -Filter 'sahar-image-*' | Where-Object { $before -notcontains $_.Name })
@@ -304,10 +301,10 @@ function Stage-MindTools {
             Write-Host "    slow ended after $($sw.ElapsedMilliseconds) ms"
             Wait-Until { @(Chat-Her)[-1] -match 'ما ردّت بالوقت' } 10000 "her line: $(@(Chat-Her)[-1])"
         }
-        Step 'tools: every tool line since the chat went «أونلاين» was routed to her local brain' {
+        Step 'tools: with the chat on «محلي», every tool line stayed with her local brain' {
             $routes = @([regex]::Matches((Tl-MindLog), 'turn: route (\w+) \(([\w-]+)\)') | Select-Object -Skip $script:tlRoutes | ForEach-Object { "$($_.Groups[1].Value):$($_.Groups[2].Value)" })
             Write-Host "    routes: $($routes -join ', ')"
-            if ($routes.Count -lt 6 -or @($routes | Where-Object { $_ -notmatch '^local:(tool|action)$' }).Count) { throw "routes: $($routes -join ', ')" }
+            if ($routes.Count -lt 6 -or @($routes | Where-Object { $_ -ne 'local:toggle' }).Count) { throw "routes: $($routes -join ', ')" }
         }
         Step 'tools: a link that never answers its goodbye does not hold her (removed at once, the next op answers)' {
             Tl-Fake '/_mode?p=delete&mode=hang' 'POST' | Out-Null
