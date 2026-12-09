@@ -87,7 +87,9 @@ function Fd-ChatOpen {
 }
 # Spec §12.1: 2 s between two searches (a find's start, or «افتحي موقع …»'s search). His next one waits that out, or it is «busy».
 function Fd-Gap {
-    if ($script:fdLast) { $left = 2200 - $script:fdLast.ElapsedMilliseconds; if ($left -gt 0) { Start-Sleep -Milliseconds $left } }
+    # FindLimits.Gap (2 s) counts from a search's start; under 2ج her brain decides first, so the start comes up to a second or
+    # two after his line (CI 48364316282: «down» right after «robot» ended «busy»). 4 s from line to line keeps the margin.
+    if ($script:fdLast) { $left = 4000 - $script:fdLast.ElapsedMilliseconds; if ($left -gt 0) { Start-Sleep -Milliseconds $left } }
     $script:fdLast = [Diagnostics.Stopwatch]::StartNew()
 }
 # A find from his typed line, run to its end: the end code.
