@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Sahar.Core.Mind.Online;
 using Sahar.Core.Settings;
 
 namespace Sahar.Core.Tests.Settings;
@@ -57,7 +58,7 @@ public sealed class MindOnlineBridgeTests : IDisposable
         var r = await Ask("""{"id":1,"type":"mind-online-status","refresh":"true"}""");
         Assert.True(r.GetProperty("engine").GetBoolean());
         Assert.Equal(12, r.GetProperty("info").GetProperty("providers")[0].GetProperty("used").GetInt32());
-        Assert.Equal("openai/gpt-oss-120b", r.GetProperty("models").GetProperty("groq")[0].GetString());
+        Assert.Equal(ProviderProfiles.GroqDefault, r.GetProperty("models").GetProperty("groq")[0].GetString());   // 2ج spec §5.6: new defaults
         Assert.Equal(["mind-online", "mind-online-status"], _engine.Calls.Select(c => c.Name));
     }
 

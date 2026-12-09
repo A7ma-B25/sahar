@@ -135,7 +135,7 @@ public sealed class OnlineStoreTests
         Assert.Equal("quota", (await KeyCheck.RunAsync(f, ProviderProfiles.OpenRouter(), "k", default)).Code);
     }
 
-    private static FakeProvider.Answer Models() => new(HttpStatusCode.OK, """{"data":[{"id":"google/gemma-4-26b-a4b-it:free"},{"id":"google/gemma-4-31b-it:free"},{"id":"openai/gpt-oss-120b"}]}""");
+    private static FakeProvider.Answer Models() => new(HttpStatusCode.OK, """{"data":[{"id":"nvidia/nemotron-3.5-super-vl:free"},{"id":"google/gemma-4-26b-a4b-it:free"},{"id":"google/gemma-4-31b-it:free"},{"id":"openai/gpt-oss-120b"}]}""");
 
     [Theory]
     [InlineData(200, "ok")]
@@ -144,7 +144,7 @@ public sealed class OnlineStoreTests
     [InlineData(429, "quota")]
     public async Task KeyCheck_Groq_ModelsEndpoint(int status, string code)
     {
-        var f = new FakeProvider(new FakeProvider.Answer((HttpStatusCode)status, """{"data":[{"id":"openai/gpt-oss-120b"}]}"""));
+        var f = new FakeProvider(new FakeProvider.Answer((HttpStatusCode)status, """{"data":[{"id":"openai/gpt-oss-120b"},{"id":"qwen/qwen3.8-27b"}]}"""));
         Assert.Equal(code, (await KeyCheck.RunAsync(f, ProviderProfiles.Groq(), "k", default)).Code);
         Assert.EndsWith("/openai/v1/models", f.Seen[0].Url);
         Assert.Equal("Bearer k", f.Seen[0].Req.Headers.Authorization!.ToString());

@@ -186,12 +186,12 @@ public sealed class Fix0172Tests
     [Fact]
     public void OpenRouter_Default_And_Alternates()
     {
-        Assert.Equal("google/gemma-4-26b-a4b-it:free", ProviderProfiles.OpenRouterDefault);
+        Assert.Equal("nvidia/nemotron-3.5-super-vl:free", ProviderProfiles.OpenRouterDefault);   // 2ج spec §5.6: new defaults
         Assert.Equal(ProviderProfiles.OpenRouterDefault, ProviderProfiles.OpenRouterModels[0]);
         Assert.Contains("google/gemma-4-31b-it:free", ProviderProfiles.OpenRouterModels);
         Assert.Contains("nvidia/nemotron-3.5-super-vl:free", ProviderProfiles.OpenRouterModels);
         Assert.Contains("baidu/ernie-5.5-flash-preview:free", ProviderProfiles.OpenRouterModels);
-        Assert.Equal("google/gemma-4-31b-it:free", ProviderProfiles.OpenRouter().Alternate);
+        Assert.Equal("google/gemma-4-26b-a4b-it:free", ProviderProfiles.OpenRouter().Alternate);   // 2ج spec §5.6: new defaults
         Assert.Equal(ProviderProfiles.OpenRouterDefault, ProviderProfiles.OpenRouter("google/gemma-4-31b-it:free").Alternate);
         Assert.Null(ProviderProfiles.OpenRouter("openrouter/free").Alternate);   // not a :free model id: no alternate
         Assert.Null(ProviderProfiles.OpenRouter("anthropic/claude-x").Alternate);   // a paid model: never swapped
@@ -209,7 +209,7 @@ public sealed class Fix0172Tests
         Assert.Equal("openrouter", r.Provider);
         Assert.Equal(2, _asked.Count);
         Assert.Null(_asked[0].Req.Model);
-        Assert.Equal("google/gemma-4-31b-it:free", _asked[1].Req.Model);
+        Assert.Equal("google/gemma-4-26b-a4b-it:free", _asked[1].Req.Model);   // 2ج spec §5.6: new defaults
         Assert.Empty(waits);   // another model: no Retry-After wait
         Assert.Equal(2, State.Usage("openrouter").Used);   // each counts (OpenRouter counts failed ones too)
     }

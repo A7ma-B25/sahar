@@ -34,13 +34,15 @@ public static class ProviderProfiles
     public const string LocalId = "local", GroqId = "groq", OpenRouterId = "openrouter", CustomId = "custom";
     public static readonly IReadOnlyList<string> OnlineIds = [GroqId, OpenRouterId, CustomId];
 
-    public const string GroqDefault = "openai/gpt-oss-120b";
-    public const string OpenRouterDefault = "google/gemma-4-26b-a4b-it:free";
+    // 2ج spec §5.6: Nemotron 3.5 Super (free, picks the right tool 13/13 in the 07/12 trial, sees pictures) first; Qwen3.8
+    // on Groq behind it. Ids checked on OpenRouter's public model list 2026-12-09; the Groq id was already a suggestion here.
+    public const string GroqDefault = "qwen/qwen3.8-27b";
+    public const string OpenRouterDefault = "nvidia/nemotron-3.5-super-vl:free";
 
     /// <summary>Suggestions on the page (any id the provider has works too).</summary>
-    public static readonly IReadOnlyList<string> GroqModels = [GroqDefault, "llama-3.3-70b-versatile", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"];
+    public static readonly IReadOnlyList<string> GroqModels = [GroqDefault, "openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"];
     public static readonly IReadOnlyList<string> OpenRouterModels =
-        [OpenRouterDefault, "google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free", "baidu/ernie-5.5-flash-preview:free", "openrouter/free"];
+        [OpenRouterDefault, "google/gemma-4-26b-a4b-it:free", "google/gemma-4-31b-it:free", "baidu/ernie-5.5-flash-preview:free", "openrouter/free"];
 
     /// <summary>The free model tried after a 429 on <paramref name="model"/>: the first other <c>:free</c> id of the list
     /// (a paid model or the router is never swapped).</summary>
@@ -57,7 +59,9 @@ public static class ProviderProfiles
     {
         var m = Model(model, GroqDefault);
         // gpt-oss on Groq thinks by default: low effort, and the reasoning kept out of the reply (Groq reasoning docs).
-        string? extra = m.StartsWith("openai/gpt-oss", StringComparison.Ordinal) ? "\"include_reasoning\":false,\"reasoning_effort\":\"low\"" : null;
+        // 2ج: Qwen3.8 thinks too: its reasoning is kept out of the reply the same way.
+        string? extra = m.StartsWith("openai/gpt-oss", StringComparison.Ordinal) ? "\"include_reasoning\":false,\"reasoning_effort\":\"low\""
+            : m.StartsWith("qwen/", StringComparison.Ordinal) ? "\"include_reasoning\":false" : null;
         return new(GroqId, "Groq", Base("https://api.groq.com/openai/v1/", "groq"), m, false, true, QuotaKind.Headers, 1000, [], extra) { PromptCap = 2500 };
     }
 

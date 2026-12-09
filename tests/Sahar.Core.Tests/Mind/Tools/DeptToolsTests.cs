@@ -1,0 +1,30 @@
+using System.Text.Json;
+using Sahar.Core.Mind;
+using Sahar.Core.Mind.Autonomy;
+using Sahar.Core.Mind.Tools;
+
+namespace Sahar.Core.Tests.Mind.Tools;
+
+/// <summary>2ج spec §5.4: a department is a tool, through the same guard.</summary>
+public sealed class DeptToolsTests
+{
+    private static ToolCall Call(string args) => new(DeptTools.Name, JsonDocument.Parse(args).RootElement.Clone());
+    private static GuardInput In() => new("chat", ActSource.User, false, false, "اسألي قسم البحث", new AutonomyContext(), false, false, () => null, _ => true);
+
+    [Fact]
+    public void Dept_NoneThen_NoTool() => Assert.Null(DeptTools.For([]));
+
+    [Fact]
+    public void Dept_FakeOne_CallGoesThroughTheGuard()
+    {
+        var spec = DeptTools.For(["research"])!;
+        Assert.Equal(ActionClass.A, spec.Class);
+        var reg = MindParts.ToolRegistry([spec]);
+        var ok = Guard.Check(reg, MindParts.Policy(), Call("""{"dept":"research","ask":"لخّصلي آخر تقرير"}"""), In());
+        Assert.Null(ok.Error);
+        Assert.Equal(DeptTools.Name, ok.Spec!.Name);
+        // a department that does not exist, or a long ask, never reaches one
+        Assert.NotNull(Guard.Check(reg, MindParts.Policy(), Call("""{"dept":"nope","ask":"x"}"""), In()).Error);
+        Assert.NotNull(Guard.Check(reg, MindParts.Policy(), Call("{\"dept\":\"research\",\"ask\":\"" + new string('a', 501) + "\"}"), In()).Error);
+    }
+}

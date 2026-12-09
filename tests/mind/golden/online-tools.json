@@ -1,0 +1,15 @@
+[
+  {"ask": "شو الشاشة الأحسن للألعاب؟", "expectTool": null},
+  {"ask": "شو هل الصفحة", "expectTool": "page.read"},
+  {"ask": "شو هالصفحة؟", "expectTool": "page.read"},
+  {"ask": "شو شايفة؟", "expectTool": "screen.look"},
+  {"ask": "شو صار معك اليوم؟ احكيلي عن يومك", "expectTool": "day.summary"},
+  {"ask": "شو عم تسمعي هلق؟", "expectTool": "music.now"},
+  {"ask": "قديش الساعة؟", "expectTool": "clock.now"},
+  {"ask": "شغّلي مؤقت خمس دقايق", "expectTool": "timer.start"},
+  {"ask": "كيف الطقس هلق؟", "expectTool": "weather.now"},
+  {"ask": "إيمتى الصلاة الجاية؟", "expectTool": "prayer.next"},
+  {"ask": "شو منسوخ عندي؟", "expectTool": "clipboard.read"},
+  {"ask": "شو رأيك بالقهوة؟", "expectTool": null},
+  {"ask": "اكتبلي شعر قصير عن المطر", "expectTool": null}
+]

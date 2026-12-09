@@ -26,10 +26,21 @@ public sealed class OpenAiClientTests
     }
 
     [Fact]
+    public async Task Groq_DefaultQwen_ReasoningKeptOut()
+    {
+        var f = new FakeProvider(FakeProvider.Ok("أهلين"));
+        await new OpenAiClient(f, ProviderProfiles.Groq(), "gsk_test").CompleteAsync(Hi, null, default);
+        var b = Body(f);
+        Assert.Equal("qwen/qwen3.8-27b", b.GetProperty("model").GetString());
+        Assert.False(b.GetProperty("include_reasoning").GetBoolean());
+        Assert.False(b.TryGetProperty("reasoning_effort", out _));
+    }
+
+    [Fact]
     public async Task Groq_GptOss_ReasoningLow_NoLlamaFields_Bearer()
     {
         var f = new FakeProvider(FakeProvider.Ok("أهلين"));
-        var r = await new OpenAiClient(f, ProviderProfiles.Groq(), "gsk_test").CompleteAsync(Hi, null, default);
+        var r = await new OpenAiClient(f, ProviderProfiles.Groq("openai/gpt-oss-120b"), "gsk_test").CompleteAsync(Hi, null, default);   // 2ج spec §5.6: new defaults: gpt-oss is a choice now
         Assert.Equal("أهلين", r.Text);
         var b = Body(f);
         Assert.StartsWith("https://api.groq.com/openai/v1/chat/completions", f.Seen[0].Url);
@@ -175,7 +186,7 @@ public sealed class OpenAiClientTests
         Assert.Equal("https://x.ai/v1/", ProviderProfiles.Custom("https://x.ai/v1", "grok-4")!.BaseUrl.ToString());
         Assert.True(ProviderProfiles.Groq().UseProxy);
         Assert.False(ProviderProfiles.Local(1, "k").UseProxy);
-        Assert.Equal("openai/gpt-oss-120b", ProviderProfiles.Groq("bad id!").Model);
+        Assert.Equal(ProviderProfiles.GroqDefault, ProviderProfiles.Groq("bad id!").Model);
     }
 
     [Fact]
