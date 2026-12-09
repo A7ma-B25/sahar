@@ -190,10 +190,10 @@
 - Layout (spec §8.5 sketch): «ناطرين (n)» with each request's icon (`iconFor` from `today.js`), question, «من …» and «بيخلص بعد …», «إي» and «لأ»; a quiet line «أسئلة الموظفين — بتجي لما يجو الموظفين»; «السجل (آخر 30 يوم)» with state words: انوافق، انرفض، خلص وقتو، انلغى، ما عاد إلو معنى. Same controls and look as `today.js` (`h`, `item`, `meta`, `chip`).
 - A click sends `{id, yes, token}`; on `ok:false` the row shows the reason in her words (`answered` → «انجاوب من قبل», `front` → «افتح الصفحة وكبّس من هون», `stale` → «ما عاد إلو معنى»), then the page re-renders.
 
-- [ ] **Step 1: Write the failing test** — `tests/web/approvals-page.test.mjs`, shaped like `tests/web/mind-today.test.mjs`: from a fixed bridge reply, `approvals renders pending with yes/no and history without buttons`, and `a refused answer shows its reason`.
+- [ ] **Step 1: Write the failing test** — `tests/web/approvals-page.test.mjs`, shaped like `tests/web/mind-today.test.mjs`: on the page's pure functions (the tests there have no DOM): `stateWord(tx, e)` gives انوافق / انرفض / خلص وقتو / انلغى / ما عاد إلو معنى for each state and reason, `whyWord(tx, why)` gives the three refusal lines, and `leftText(tx, expiresAt, now)` gives «بيخلص بعد 22 ساعة».
 - [ ] **Step 2:** Run it. Expected: FAIL.
 - [ ] **Step 3: Implement** the page, strings, registry row and sidebar count.
-- [ ] **Step 4:** Run `node --test tests/web` and `python -I -m pytest tools/ci -q`. Expected: green (same one known failure).
+- [ ] **Step 4:** Run `node --test "tests/web/*.test.mjs"` and `python -I -m pytest tools/ci -q`. Expected: green (same one known failure).
 - [ ] **Step 5: Commit** `feat(2ب): «الصندوق» page in settings`.
 
 ### Task 6: The UI stage, then 0.36.0
