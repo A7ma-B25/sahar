@@ -37,14 +37,27 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_36_0_everywhere(self):
-        self.assertIn("<Version>0.36.0</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.36.0"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.36.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_37_0_everywhere(self):
+        self.assertIn("<Version>0.37.0</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.37.0"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.37.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_37_0_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.37.0", "What's new in 0.37.0", "test build 0.37.0", "Sahar-Setup-0.37.0.exe"):
+            self.assertIn(needle, text)
+        ar = text.split("شو الجديد بـ 0.37.0", 1)[1].split("شو الجديد بـ 0.36.0", 1)[0]
+        en = text.split("What's new in 0.37.0", 1)[1].split("What's new in 0.36.0", 1)[0]
+        # 2د: the research department and his report with checked sources, the exam only when he asks (his laptop), the
+        # leaders' weekly meeting on her local brain whose questions run nothing, and what is not checked yet
+        for needle in ("قسم البحث", "امتحان", "اجتماع", "ما بيشغّل شي", "لابتوب حقيقي"):
+            self.assertIn(needle, ar)
+        for needle in ("research department", "exam", "meeting", "runs nothing", "real laptop"):
+            self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_36_0_honestly(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.36.0", "What's new in 0.36.0", "test build 0.36.0", "Sahar-Setup-0.36.0.exe"):
+        for needle in ("شو الجديد بـ 0.36.0", "What's new in 0.36.0"):
             self.assertIn(needle, text)
         ar = text.split("شو الجديد بـ 0.36.0", 1)[1].split("شو الجديد بـ 0.35.0", 1)[0]
         en = text.split("What's new in 0.36.0", 1)[1].split("What's new in 0.35.0", 1)[0]
