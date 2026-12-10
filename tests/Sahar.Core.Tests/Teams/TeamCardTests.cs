@@ -30,5 +30,14 @@ public sealed class TeamCardTests
         Assert.DoesNotContain("2026-12-11", t.ToString());   // the file name stays in the engine
         var w = JsonDocument.Parse(TeamCardView.Write(new JModel(), Card() with { Wrong = true }, "m3").ToString()).RootElement.GetProperty("team");
         Assert.True(w.GetProperty("wrong").GetBoolean());
+        Assert.False(t.TryGetProperty("nofile", out _));
+    }
+
+    [Fact]
+    public void TeamCard_NoFile_SaysSo_SoThePageHasNoOpen()   // final fix wave F5: the report could not be written, the summary stays
+    {
+        var t = JsonDocument.Parse(TeamCardView.Write(new JModel(), Card() with { File = "" }, "m3").ToString()).RootElement.GetProperty("team");
+        Assert.True(t.GetProperty("nofile").GetBoolean());
+        Assert.Equal(2, t.GetProperty("summary").GetArrayLength());
     }
 }

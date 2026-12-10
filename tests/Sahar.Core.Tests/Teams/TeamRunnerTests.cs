@@ -40,7 +40,7 @@ public sealed class TeamRunnerTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+        try { Directory.Delete(_root, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     private TeamBook Book() => new(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()), () => Now);
@@ -351,6 +351,85 @@ public sealed class TeamRunnerTests : IDisposable
         Assert.Equal(TeamRunState.Stopped, Run(run).State);
     }
 
+    /// <summary>A leader that answers only when his call is cancelled; the token he saw goes to <see cref="Cancelled"/>.</summary>
+    private sealed class Waits : ILlm
+    {
+        public readonly TaskCompletionSource<CancellationToken> Asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Cancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public async Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
+        {
+            Asked.TrySetResult(ct);
+            try { await Task.Delay(Timeout.Infinite, ct); }
+            finally { if (ct.IsCancellationRequested) Cancelled.TrySetResult(); }
+            return new LlmReply("", 0, 0, default, default);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task Stop_CancelsTheLeadersCall_HerBrainIsFreeAtOnce(bool compose)   // final fix wave F2
+    {
+        var leader = new Waits();
+        TeamRunner r;
+        string run;
+        Task working;
+        if (compose)
+        {
+            string[] parts;
+            (r, run, parts) = await PlannedAsync();
+            r = Runner(leader: _ => Task.FromResult<ILlm?>(leader));
+            foreach (var p in parts) Ready(p);
+            working = r.JobChangedAsync(_jobs[parts[0]], CancellationToken.None);
+        }
+        else
+        {
+            r = Runner(leader: _ => Task.FromResult<ILlm?>(leader));
+            run = r.Start(StaffRegistry.Research, Question).RunId!;
+            working = r.PlanAsync(run, CancellationToken.None);
+        }
+        await leader.Asked.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        r.Stop(run);
+        await leader.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await working.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal(TeamRunState.Stopped, Run(run).State);
+        Assert.Empty(Files());
+        Assert.DoesNotContain("team: leader late", _logs);   // his stop, not a late leader
+    }
+
+    [Fact]
+    public async Task Stop_FinishedRun_SaysNothing()   // final fix wave F3: no false «وقّفت» line
+    {
+        var (r, run, parts) = await PlannedAsync();
+        foreach (var p in parts) Ready(p);
+        await SettleAsync(r, parts);
+        Assert.Equal(TeamRunState.Done, Run(run).State);
+        var stopped = _stopped.Count;
+        var told = _told.Count;
+        r.Stop(run);
+        r.Stop(parts[0]);
+        Assert.Equal(stopped, _stopped.Count);
+        Assert.Equal(told, _told.Count);
+        Assert.DoesNotContain("team: stopped", _logs);
+        Assert.Equal(TeamRunState.Done, Run(run).State);
+    }
+
+    // ---- the report could not be written (final fix wave F5) ----
+
+    [Fact]
+    public async Task Compose_FileNotWritten_FailedFileKeepsTheSummary()
+    {
+        var r = new TeamRunner(Book(), StartJob, StopJob, id => _jobs.GetValueOrDefault(id), _ => Task.FromResult<ILlm?>(new Leader(this)),
+            (_, _) => null, e => { lock (_told) _told.Add(e); }, () => Now) { Delay = (_, ct) => Task.Delay(Timeout.Infinite, ct) };
+        var (_, run, parts) = await PlannedAsync(r);
+        foreach (var p in parts) Ready(p);
+        await SettleAsync(r, parts);
+        var e = Assert.Single(_told);
+        Assert.Equal(("failed", run, "file"), (e.Op, e.RunId, e.Code));
+        Assert.Equal("السطر الأول من الملخص\nالسطر التاني من الملخص", e.Text);   // the research is not lost: its summary goes to his chat
+        Assert.Null(e.Data);
+        Assert.Equal((TeamRunState.Failed, "file"), (Run(run).State, Run(run).Code));
+    }
+
     // ---- the exam ----
 
     [Fact]
@@ -520,4 +599,67 @@ public sealed class TeamRunnerTests : IDisposable
         var list = host[host.IndexOf("private void List()", StringComparison.Ordinal)..];
         Assert.Contains("j.Type != JobRunner.TeamType", list[..list.IndexOf("_send(", StringComparison.Ordinal)]);
     }
+
+    private static string Src(params string[] path)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
+        return File.ReadAllText(Path.Combine([dir!.FullName, .. path]));
+    }
+
+    /// <summary>Final fix wave F1: his «وقّف» reaches a run — each open run is one «شغلي» row (on «list» and the moment it opens or
+    /// ends), and the page's «وقّف» (job-op stop) reaches <see cref="TeamRunner.Stop"/>.</summary>
+    [Fact]
+    public void MindWiring_OpenRunsAreRowsOnTheJobsPage_AndItsStopReachesTheRun()
+    {
+        var host = Src("src", "Sahar.Mind", "Hermes", "ResearchHost.cs");
+        var list = host[host.IndexOf("private void List()", StringComparison.Ordinal)..];
+        list = list[..list.IndexOf("_send(new MindMsg { T = \"job\", Op = \"list\" })", StringComparison.Ordinal)];   // before the end marker
+        Assert.Contains("TeamRow.Msg(", list);
+        var team = host[host.IndexOf("_team = new TeamRunner(", StringComparison.Ordinal)..];
+        Assert.Contains("TeamRow.Msg(", team[..team.IndexOf("};", StringComparison.Ordinal)]);   // Pending: a run opened / ended
+        var stop = host[host.IndexOf("case \"stop\" when m.Id is { } id:", StringComparison.Ordinal)..];
+        Assert.Contains("_team.Stop(id)", stop[..stop.IndexOf("break;", StringComparison.Ordinal)]);
+    }
+
+    [Fact]
+    public void Row_RunIdPassesTheJobsPageShape_LabelNeverHisQuestion()
+    {
+        var r = Runner();
+        var run = r.Start(StaffRegistry.Research, Question).RunId!;
+        Assert.Matches("^[0-9a-f]{12}$", run);   // MindEngine.JobIdShape: «شغلي»'s stop takes it
+        foreach (var (exam, label) in new[] { (false, TeamRow.Working), (true, TeamRow.Exam) })
+        {
+            var m = TeamRow.Msg(run, exam, open: true);
+            Assert.Equal(("job", run, run, "running", 1, label), (m.T, m.Id, m.JobInfo!.Id, m.JobInfo.State, m.JobInfo.Team, m.Text));
+            Assert.DoesNotContain(Marker, m.Text);
+            foreach (var staff in StaffRegistry.All) Assert.DoesNotContain(staff.Name, m.Text);
+        }
+        Assert.Equal(["قسم البحث — عم يشتغل", "امتحان القسم"], new[] { TeamRow.Working, TeamRow.Exam });
+        var ended = TeamRow.Msg(run, exam: false, open: false);
+        Assert.Equal(("stopped", null, 1), (ended.JobInfo!.State, ended.Text, ended.JobInfo.Team));
+    }
+
+    /// <summary>Final fix wave F4: the meeting asks only while «شغلي» shows — the same predicate as the sidebar's.</summary>
+    [Fact]
+    public void EngineWiring_MeetingOnlyWhenHermesIsSetUp_TheSidebarsOwnRule()
+    {
+        var tick = Src("src", "Sahar.Engine", "Mind", "MindEngine.Team.cs");
+        tick = tick[tick.IndexOf("private bool MeetingTick(", StringComparison.Ordinal)..];
+        tick = tick[..tick.IndexOf("Send(new MindMsg", StringComparison.Ordinal)];
+        Assert.Contains("HermesProfiles.SetUpOnDisk()", tick);
+        var bridge = Src("src", "Sahar.Core", "Settings", "SettingsBridge.cs");
+        Assert.Contains("HermesSetUp { get; init; } = Sahar.Core.Jobs.Hermes.HermesProfiles.SetUpOnDisk;", bridge);
+    }
+
+    /// <summary>Final fix wave F5: each failure code says its own reason.</summary>
+    [Theory]
+    [InlineData("local-only", ToolTemplates.DeptLocalOnly)]
+    [InlineData("hermes-off", ToolTemplates.DeptHermesOff)]
+    [InlineData("not-set-up", ToolTemplates.DeptHermesOff)]
+    [InlineData("file", ToolTemplates.TeamFileFailed)]
+    [InlineData("all-failed", ToolTemplates.TeamFailed)]
+    [InlineData("queue", ToolTemplates.TeamFailed)]
+    [InlineData(null, ToolTemplates.TeamFailed)]
+    public void FailedLine_SaysWhy(string? code, string line) => Assert.Equal(line, ToolTemplates.TeamFailedLine(code));
 }

@@ -90,7 +90,7 @@ public sealed class PromptAndTemplateTests
     public void ToolTemplates_TeamLines_AreSyrian()
     {
         string[] lines = [ToolTemplates.DeptStarted(ToolTemplates.Span(40)), ToolTemplates.DeptStarted(ToolTemplates.Span(160)), ToolTemplates.DeptLocalOnly,
-            ToolTemplates.DeptHermesOff, ToolTemplates.TeamReady, ToolTemplates.TeamFailed, ToolTemplates.TeamStopped, ToolTemplates.ExamStarted,
+            ToolTemplates.DeptHermesOff, ToolTemplates.TeamReady, ToolTemplates.TeamFailed, ToolTemplates.TeamFileFailed, ToolTemplates.TeamStopped, ToolTemplates.ExamStarted,
             ToolTemplates.ExamBusy, ToolTemplates.ExamDone(7), ToolTemplates.WrongNoted, ToolTemplates.NothingFound, ToolTemplates.MissingLine,
             ToolTemplates.Question(Call("dept.exam", "{}")), ToolTemplates.Done(Call("dept.ask", """{"dept":"research","ask":"x"}"""))];
         Assert.All(lines, l => Assert.True(Sahar.Core.Mind.Bench.DialectScore.Pass(l), l));

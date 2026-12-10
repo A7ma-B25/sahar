@@ -23,8 +23,19 @@ public sealed class JobBoard
     /// before that it is «not told yet».</summary>
     public bool Listed => _listed;
 
-    /// <summary>A «list» was asked: the answer is awaited. What the board knows stays.</summary>
-    public void ListRequested() => _listed = false;
+    /// <summary>A «list» was asked: the answer is awaited. What the board knows stays, but the department's runs (final fix wave
+    /// F1): the answer names the open ones again, so a run that ended unheard never keeps a «وقّف».</summary>
+    public void ListRequested()
+    {
+        _listed = false;
+        lock (_gate) foreach (var id in _jobs.Where(x => x.Value.Info.Team == 1).Select(x => x.Key).ToList()) Remove(id);
+    }
+
+    private void Remove(string id)
+    {
+        _jobs.Remove(id);
+        _order.Remove(id);
+    }
 
     /// <summary>A <c>job</c> or <c>job-result</c> message. The question rides on a job's first message, on a «list», on the
     /// deeper ack and on a resent result; a plain result's text is her line above the card, never the question.</summary>
@@ -35,6 +46,8 @@ public sealed class JobBoard
         bool carriesQuestion = m.T == "job" || m.Op == "resend";
         lock (_gate)
         {
+            // final fix wave F1: a department run is a row only while it is open (TeamRow): its end takes the row away
+            if (info.Team == 1 && info.State != "running") { Remove(info.Id); return; }
             bool known = _jobs.TryGetValue(info.Id, out var old);
             string? question = known ? old.Question : null;
             if (carriesQuestion && m.Text is { Length: > 0 } q) question = q;
@@ -80,6 +93,7 @@ public sealed class JobBoard
                     w.WriteNumber("options", j.Options);
                     w.WriteString("error", j.Error);
                     w.WriteString("question", q);
+                    w.WriteNumber("team", j.Team);   // 1: a department run (its label, «وقّف» only)
                     w.WriteEndObject();
                 }
             w.WriteEndArray();

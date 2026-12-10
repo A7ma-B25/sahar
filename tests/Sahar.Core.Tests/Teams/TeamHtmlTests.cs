@@ -13,7 +13,7 @@ public sealed class TeamHtmlTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+        try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     private static TeamReport Report(string title = "عنوان القسم", string quote = "اقتباس حرفي طويل من الصفحة نفسها تماماً",

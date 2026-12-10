@@ -28,7 +28,13 @@ internal sealed partial class MindEngine
                 Log.Write("team: card shown");
                 JobSay(ToolTemplates.TeamReady, chat: false);   // the card's head is already in the chat
                 break;
-            case "failed": JobSay(ToolTemplates.TeamFailed); break;
+            case "failed" when m.Error == "file" && m.Id is { } kept:
+                // final fix wave F5: the research came back but its file could not be written — the summary stays, no «افتح التقرير»
+                Chat?.TeamCard(ToolTemplates.TeamFileFailed, new TeamCardData(kept, (m.Text ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries), ""));
+                Log.Write("team: card shown nofile");
+                JobSay(ToolTemplates.TeamFileFailed, chat: false);
+                break;
+            case "failed": JobSay(ToolTemplates.TeamFailedLine(m.Error)); break;
             case "stopped": JobSay(ToolTemplates.TeamStopped); break;
             case "exam":
                 JobSay(m.Error switch
@@ -75,12 +81,13 @@ internal sealed partial class MindEngine
         if (TestMode) Pipe.Register("team-meet-now", _ => new PipeReply(true, "ok=" + (MeetingTick(now: true) ? "true" : "false")));
     }
 
-    /// <summary>Due, her brain ready and nothing asked this hour: ask the Mind for the meeting (<paramref name="now"/>: the test
-    /// command, due regardless). Never starts a job, a tool or a setting change. True when asked.</summary>
+    /// <summary>Due, her brain ready, Hermes set up (final fix wave F4: the rule that shows «شغلي» and its switch) and nothing asked
+    /// this hour: ask the Mind for the meeting (<paramref name="now"/>: the test command, due regardless of the day). Never starts a
+    /// job, a tool or a setting change. True when asked.</summary>
     private bool MeetingTick(bool now = false)
     {
         var at = DateTimeOffset.Now;
-        if (!now && at - _meetAsked < MeetRetry || !MindReady()) return false;
+        if (!now && at - _meetAsked < MeetRetry || !MindReady() || !Sahar.Core.Jobs.Hermes.HermesProfiles.SetUpOnDisk()) return false;
         var s = Settings();
         var last = MeetingLast();
         if (!now && !MeetingClock.Due(at.LocalDateTime, s.MeetingOn, (DayOfWeek)s.MeetingDay, last is { } l ? DateOnly.FromDateTime(l.LocalDateTime) : null, Idle.Away, OnBattery())) return false;

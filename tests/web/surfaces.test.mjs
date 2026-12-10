@@ -289,6 +289,14 @@ test('team card: the summary is plain text; «افتح التقرير» and «ف
   assert.equal(find(t, (n) => n.tag === 'input'), null);   // the field comes after «في غلط»
 });
 
+test('team card: no report file (it could not be written) — the summary shows, «افتح التقرير» does not, «في غلط» stays', () => {
+  const t = chatView(toolThread([teamMsg({ nofile: true })]), {}, noop);
+  const card = find(t, (n) => has(n, 'team'));
+  assert.match(text(card), /الشحن/);
+  assert.equal(find(t, (n) => n.attrs['data-id'] === 'open-m3'), null);
+  assert.ok(find(t, (n) => n.attrs['data-id'] === 'wrong-m3'));
+});
+
 test('team card: after «في غلط» the «شو الغلط؟» field is capped at 300 and «ابعت» sends his words; then it says so', () => {
   const events = [];
   const t = chatView(toolThread([teamMsg({ wrong: true })]), {}, (k, v) => events.push([k, v]));

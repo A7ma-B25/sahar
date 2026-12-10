@@ -47,10 +47,11 @@ export async function render({ S, tx, ask, set }) {
     const id = j.id;
     const buttons = [];
     if (STOPPABLE.has(j.state)) buttons.push(ghost(tx('jbStop'), act('stop', id), { id: `jb-stop-${id}` }));
-    if (j.state === 'running') buttons.push(ghost(tx('jbFinish'), act('finish', id), { id: `jb-finish-${id}` }));
+    if (j.state === 'running' && !j.team) buttons.push(ghost(tx('jbFinish'), act('finish', id), { id: `jb-finish-${id}` }));
     if (OPENABLE.has(j.state)) buttons.push(ghost(tx('jbOpen'), act('open', id), { id: `jb-open-${id}` }));
     const stateKey = `jbState_${j.state}`;
-    const facts = h('div', { class: 'jb-facts' },
+    // final fix wave F1: a department run (team) is its label and «وقّف» only — its parts and numbers stay hidden
+    const facts = j.team ? null : h('div', { class: 'jb-facts' },
       meta(tx('jbSteps', { n: num(j.steps ?? 0) }), { id: `jb-steps-${id}` }),
       meta(tx('jbReq', { n: num(j.used ?? 0) }), { id: `jb-req-${id}` }),
       meta(tx('jbTime', { n: num(j.minutes ?? 0) }), { id: `jb-time-${id}` }));

@@ -18,7 +18,7 @@ public sealed class MeetingTests : IDisposable
     private readonly List<string> _html = [];
     private LlmRequest? _request;
 
-    public void Dispose() { try { Directory.Delete(_root, recursive: true); } catch (IOException) { } }
+    public void Dispose() { try { Directory.Delete(_root, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
 
     private TeamBook Book(TeamFile? f = null)
     {

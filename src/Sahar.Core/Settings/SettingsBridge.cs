@@ -60,8 +60,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
 
     /// <summary>Final fix wave S1: whether Hermes is set up — a profile key in her mind's box, read from its file names alone (the
     /// rule that gates research.start, <see cref="Sahar.Core.Jobs.Hermes.HermesProfiles.KeyPresence"/>). A seam for the tests.</summary>
-    public Func<bool> HermesSetUp { get; init; } = () =>
-        Sahar.Core.Jobs.Hermes.HermesProfiles.KeyPresence(Sahar.Core.Mind.MindPaths.Personal) is { } k && (k.Online || k.Local);
+    public Func<bool> HermesSetUp { get; init; } = Sahar.Core.Jobs.Hermes.HermesProfiles.SetUpOnDisk;
 
     /// <summary>Final fix wave S1: «شغلي» shows in the sidebar only once Hermes is set up (like the other pages hidden until they
     /// work); before that the sidebar is as it was. «هيرمز»'s settings (the keys) live on «العقل أونلاين», always reachable.</summary>

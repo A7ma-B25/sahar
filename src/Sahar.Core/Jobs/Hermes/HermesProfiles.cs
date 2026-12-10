@@ -21,6 +21,11 @@ public static class HermesProfiles
         return names.Contains(KeyName(JobBrain.Online)) || names.Contains(KeyName(JobBrain.Local));
     }
 
+    /// <summary>Final fix wave S1: Hermes is set up — a profile key in her mind's box, read from its file names alone. The one rule
+    /// that shows «شغلي» in the sidebar (<see cref="Sahar.Core.Settings.SettingsBridge.PagesShown"/>) and lets the leaders' weekly
+    /// meeting ask (2د final fix wave F4). Unreadable = no.</summary>
+    public static bool SetUpOnDisk() => KeyPresence(Sahar.Core.Mind.MindPaths.Personal) is { } k && (k.Online || k.Local);
+
     /// <summary>Task 19 (fix round 2): which profiles have a key, read from the box folder's file names alone (no decryption, no
     /// Mind). Unlike <c>ISecretBox.Names()</c> it tells «read fine, none saved» (a folder that does not exist yet is that) from
     /// «could not read» (null): the page shows the second as unknown, never as «no key».</summary>

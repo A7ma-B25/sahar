@@ -27,6 +27,20 @@ public static class TeamWire
 [JsonSerializable(typeof(TeamCardData))]
 internal sealed partial class TeamWireJson : JsonSerializerContext;
 
+/// <summary>2د final fix wave F1: an open run as one «شغلي» row, so his «وقّف» reaches it (<c>jobs-op stop</c> with the run's id).
+/// The row is the run's id and a fixed label — never his question, a title or a staff name; <c>Team = 1</c> keeps it off her face
+/// and lines (the engine's board only). An ended run's message (<paramref name="open"/> false) takes the row off the board.</summary>
+public static class TeamRow
+{
+    public const string Working = "قسم البحث — عم يشتغل", Exam = "امتحان القسم";
+
+    public static Sahar.Core.Mind.Protocol.MindMsg Msg(string runId, bool exam, bool open) => new()
+    {
+        T = "job", Id = runId, Text = open ? (exam ? Exam : Working) : null,
+        JobInfo = new Sahar.Core.Jobs.JobInfo(runId, open ? "running" : "stopped", null, 0, 0, 0, 0, 0, 0, null, Team: 1),
+    };
+}
+
 /// <summary>The card in the chat window: <c>team: {…}</c> into the message. Summary lines are plain text on the page. Pure.</summary>
 public static class TeamCardView
 {
@@ -35,7 +49,8 @@ public static class TeamCardView
 
     public static JModel Write(JModel j, TeamCardData c, string msgId)
     {
-        j.O("team").S("run", c.RunId).S("msg", msgId).T("wrong", c.Wrong).T("whySent", c.WhySent).N("whyMax", WhyMax);
+        // final fix wave F5: «nofile» — the report could not be written, so the page has no «افتح التقرير» (the summary stays)
+        j.O("team").S("run", c.RunId).S("msg", msgId).T("wrong", c.Wrong).T("whySent", c.WhySent).T("nofile", c.File.Length == 0).N("whyMax", WhyMax);
         j.O("labels").S("label", Label).S("open", Open).S("wrong", Wrong).S("why", Why).S("send", Send).S("sent", Sent)
             .S("noted", Sahar.Core.Mind.Tools.ToolTemplates.WrongNoted).End();
         j.A("summary");

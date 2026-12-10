@@ -10,7 +10,7 @@ public class TeamBookTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("teambook").FullName;
     private readonly DateTimeOffset _now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
-    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
 
     private SecretBox Box() => new(_dir, new TestKeyWrap());
     private TeamBook Book() => new(Box(), () => _now);

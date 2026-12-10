@@ -102,7 +102,8 @@ internal sealed class ResearchHost : IDisposable
             NotWorking = NotWorking,
             LocalFirst = () => _settings().ResearchLocalFirst,
             Log = MindLog.Write,
-            Pending = _pending.Seen,   // ruling P6: a run counts in the marker, so she resumes it at boot
+            // ruling P6: a run counts in the marker, so she resumes it at boot; final fix wave F1: and it is one «شغلي» row while open
+            Pending = (run, open) => { _pending.Seen(run, open); _send(TeamRow.Msg(run, open && IsExam(run), open)); },
         };
     }
 
@@ -423,6 +424,8 @@ internal sealed class ResearchHost : IDisposable
         {
             // Op «list»: for the «شغلي» page's board only — the engine skips its live-job reactions (face, lines, JobWatch) for these
             foreach (var j in _ledger.All().Where(j => j.Type != JobRunner.TeamType)) _send(JobMsg(j, withQuestion: true) with { Op = "list" });   // 2د: team sections are hidden
+            // final fix wave F1: each open run (or the exam's) is one row — its id and a fixed label, so «شغلي»'s «وقّف» reaches it
+            foreach (var r in _book.Read()?.Runs.Where(TeamRunner.Open) ?? []) _send(TeamRow.Msg(r.Id, r.Exam is not null, open: true) with { Op = "list" });
             _send(new MindMsg { T = "job", Op = "list" });   // the end marker: an empty board is «no jobs» only after this
             ResendReady();
         }
@@ -587,6 +590,8 @@ internal sealed class ResearchHost : IDisposable
         catch (OperationCanceledException) { }
         catch (Exception e) { MindLog.Write($"team: failed {e.GetType().Name.ToLowerInvariant()}"); }   // the kind only
     }
+
+    private bool IsExam(string runId) => _book.Read()?.Runs.FirstOrDefault(r => r.Id == runId)?.Exam is not null;
 
     private void TeamTold(TeamEvent e) =>
         _send(new MindMsg { T = "team", Op = e.Op, Id = e.RunId.Length > 0 ? e.RunId : null, Text = e.Text, Data = e.Data, Error = e.Code });

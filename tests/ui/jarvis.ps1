@@ -534,7 +534,8 @@ function Stage-Jarvis {
                 '{"part":2,"intro":"وبعدين شفنا البودكاست","sentences":[{"text":"التاني نضيف","from":["2-2"]}]}],' +
                 '"conclusion":{"text":"الأول بيناسبك أكتر","from":["1-1"]},"missing":[]}'
             $meet = '{"summary":"هالأسبوع خلص تقرير واحد وقلتلنا في غلط","suggestions":["بدك نشوف أسعار الشاشات؟","بدك نقارن الكراسي المريحة؟"]}'
-            @($turn, $split, $compose, $meet) | Set-Content -Path $script_ -Encoding UTF8   # in this order: one line per request
+            # in this order: one line per request — the first run is stopped mid-way from «شغلي» (no compose), the second runs whole
+            @($turn, $split, $turn, $split, $compose, $meet) | Set-Content -Path $script_ -Encoding UTF8
             Dp-Setting 'mindOnlineConsent' $true
             Jv-Scenario 'section'
             $starts = Jv-Count (Jv-MindLog) 'jobs: test hosts 1'
@@ -545,14 +546,49 @@ function Stage-Jarvis {
             Wait-Until { (Dp-LlmTotal) -gt 0 } 15000 'the online key was never checked at the fake provider (so the meeting check would prove nothing)'
             Write-Host "    hermes: $(Text64 (Kva 'hermes-status' '{"refresh":"false"}').json64)"
         }
+        Step 'jarvis 2د final fix wave F1: «شغلي» has one row for the open run (its label, never his question); its «وقّف» stops every section — no .html, «تمام، وقّفت شغل قسم البحث.»' {
+            $reports = Dp-Files 'بحث'
+            $runs = @(Dp-TeamRuns).Count
+            $said = Jv-HerCount 'بعتت طلبك لقسم البحث'
+            Jv-Hold $true   # the sections stay running at the fake: the run is mid-way when he stops it
+            try {
+                Jv-ChatOpen
+                Window-Line $dpQuestion
+                Wait-Until { (Jv-HerCount 'بعتت طلبك لقسم البحث') -gt $said } 10000 "no «بعتت طلبك لقسم البحث» line: $((Jv-Her) -join ' | ') — $(Dp-Team)"
+                # one job at a time: the first section runs (held), the second waits its turn
+                Wait-Until { Start-Sleep -Milliseconds 500; @(Dp-TeamRuns).Count -ge $runs + 1 } 90000 "no section reached Hermes: $(Dp-Team)"
+                if ((Jv-MindLog) -notmatch 'team: split n=2 code=ok') { throw "the split: $(Dp-Team)" }
+                $held = @(Dp-TeamRuns)[-1].key
+                Start-SettingsApp | Out-Null
+                SNav 'jobs'
+                $find = "(() => { const r = [...document.querySelectorAll('.jb-row')].find(x => (x.querySelector('.jb-q') || {}).textContent === 'قسم البحث — عم يشتغل'); return r ? r.id.slice(7) : ''; })()"
+                Wait-Until { "$(Js $find)" -match '^[0-9a-f]{12}$' } 15000 "«شغلي» has no row for the department's run: $(SText '#jb-list')"
+                $run = "$(Js $find)"
+                if ((SText '#jb-list') -match $dpMarker) { throw '«شغلي» shows his question for the run' }
+                if ((Js "!!document.getElementById('jb-finish-$run')") -eq 'true') { throw 'the run''s row has «اكتب يلي عندك»' }
+                Capture 'app-jobs-team-run'
+                SClick "#jb-stop-$run"
+                Wait-Until { (Jv-HerCount 'تمام، وقّفت شغل قسم البحث\.') -ge 1 } 10000 "no «تمام، وقّفت شغل قسم البحث.» line: $((Jv-Her) -join ' | ') — $(Dp-Team)"
+                Wait-Until { (Js "!!document.getElementById('jb-row-$run')") -ne 'true' } 10000 'the stopped run stays on «شغلي»'
+                Wait-Until { @(@((Jv-Stats).runs | Where-Object { $_.key -eq $held })[0].stops).Count -ge 1 } 10000 'the running section was not stopped at Hermes'
+                if ((Jv-MindLog) -notmatch 'team: stopped') { throw "no «team: stopped» in mind.log: $(Dp-Team)" }
+                Stop-SettingsApp
+            }
+            finally { Jv-Hold $false }
+            Start-Sleep -Seconds 3   # past the held streams' end: a stopped run never writes its report
+            if (@(Dp-TeamRuns).Count -ne $runs + 1) { throw "the waiting section still went to Hermes: $(@(Dp-TeamRuns).Count - $runs) runs" }
+            if (@(Dp-Files 'بحث' | Where-Object { $reports -notcontains $_ }).Count) { throw 'a stopped run wrote a report' }
+            if (@(Dp-Cards).Count) { throw 'a stopped run put a card in his chat' }
+        }
         $script:dpCard = $null
         Step 'jarvis 2د: his line → «بعتت طلبك لقسم البحث…» in < 3 s; two sections with the team''s instruction; the card; one RTL .html; index.jsonl without his question' {
             $reports = Dp-Files 'بحث'
             $index = @(Dp-Index).Count
             $runs = @(Dp-TeamRuns).Count
+            $said = Jv-HerCount 'بعتت طلبك لقسم البحث'
             Jv-ChatOpen
             Window-Line $dpQuestion
-            Wait-Until { (Jv-HerCount 'بعتت طلبك لقسم البحث') -ge 1 } 10000 "no «بعتت طلبك لقسم البحث» line: $((Jv-Her) -join ' | ') — $(Dp-Team)"
+            Wait-Until { (Jv-HerCount 'بعتت طلبك لقسم البحث') -gt $said } 10000 "no «بعتت طلبك لقسم البحث» line: $((Jv-Her) -join ' | ') — $(Dp-Team)"
             $m = [regex]::Matches((Jv-MindLog), 'turn: chat (\d+)ms') | Select-Object -Last 1
             if (-not $m) { throw 'no «turn: chat Nms» line in mind.log' }
             Write-Host "    DeptStarted: the turn took $($m.Groups[1].Value) ms"

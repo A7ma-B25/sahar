@@ -83,7 +83,7 @@ function teamCard(x, emit) {
     h('p', { cls: 'rhead' }, x.text),
     h('ul', { cls: 'tsum' }, (t.summary || []).map((s) => h('li', null, s))),
     h('div', { cls: 'row2' },
-      h('button', { cls: 'pri', 'data-id': `open-${x.id}`, on: { click: go('open', '-') } }, icon('note', 15), L.open),
+      t.nofile ? null : h('button', { cls: 'pri', 'data-id': `open-${x.id}`, on: { click: go('open', '-') } }, icon('note', 15), L.open),   // F5: no file, no «افتح»
       t.wrong ? null : h('button', { cls: 'sec', 'data-id': `wrong-${x.id}`, on: { click: go('wrong', '-') } }, L.wrong)),
     t.wrong ? h('span', { cls: 'receipt' }, h('span', { style: 'display:flex' }, icon('check', 15)), L.noted) : null,
     t.wrong && !t.whySent ? h('div', { cls: 'row2' },

@@ -117,6 +117,15 @@ test('jobs page: only the buttons that mean something for the state', async () =
   assert.deepEqual(buttons(7), ['stop', 'open']);         // paused-quota (the «بكرا؟» card)
 });
 
+test('jobs page: an open department run (team=1) is its label and «وقّف» only — no numbers, no brain, no «اكتب يلي عندك» (final fix wave F1)', async () => {
+  const run = { id: 'abcdef012345', state: 'running', brain: null, steps: 0, used: 0, reserved: 0, minutes: 0, confirmed: 0, options: 0, error: null, question: 'قسم البحث — عم يشتغل', team: 1 };
+  const { roots, asks } = await draw({ jobs: [run] });
+  assert.equal(text(byId(roots, 'jb-q-abcdef012345')), 'قسم البحث — عم يشتغل');
+  for (const k of ['finish', 'open', 'steps', 'req', 'time']) assert.equal(byId(roots, `jb-${k}-abcdef012345`), undefined, k);
+  await byId(roots, 'jb-stop-abcdef012345').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.stop'), [['jobs.stop', { job: 'abcdef012345' }]]);
+});
+
 test('jobs page: a failed job names its code in her words, never Hermes text', async () => {
   const { roots } = await draw({ jobs: [job('aaaaaaaaaaaa', 'failed', { error: 'key-bad' })] });
   assert.equal(text(byId(roots, 'jb-why-aaaaaaaaaaaa')), tx('hmCheck_key-bad'));
@@ -144,6 +153,7 @@ test('jobs strings: ar and en mirror each other, no Arabic-Indic digits', async 
   assert.ok(ar.length > 20);
   assert.deepEqual(ar, en);
   for (const k of ar) { assert.doesNotMatch(strings.ar[k], INDIC, k); assert.doesNotMatch(strings.en[k], INDIC, k); }
+  for (const k of ar) assert.doesNotMatch(strings.ar[k], /ينطبق/, k);   // final fix wave F6: his Syrian, not «ينطبق»
 });
 
 test('mind asleep: no list means «unknown», never «no jobs»', async () => {

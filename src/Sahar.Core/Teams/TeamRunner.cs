@@ -8,7 +8,8 @@ namespace Sahar.Core.Teams;
 /// (<c>ok</c> | <c>local-only</c> | <c>hermes-off</c> | <c>not-set-up</c> | <c>running</c> | <c>dept</c> | <c>book</c>) and how long it may take.</summary>
 public sealed record TeamStart(string? RunId, string Code, int Minutes);
 
-/// <summary>To the engine: <c>ready</c> (Text = the summary, Data = the file name) | <c>failed</c> (Code) | <c>stopped</c> |
+/// <summary>To the engine: <c>ready</c> (Text = the summary, Data = the file name) | <c>failed</c> (Code; Text = the summary when
+/// only the file could not be written, <c>file</c>) | <c>stopped</c> |
 /// <c>exam-done</c> (Data = the score, Text = the failed codes) | <c>exam</c> (Code).</summary>
 public sealed record TeamEvent(string Op, string RunId, string? Text = null, string? Data = null, string? Code = null);
 
@@ -42,6 +43,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
     private readonly HashSet<string> _busy = new(StringComparer.Ordinal);   // runs being planned or composed in this process
     // ponytail: never pruned (a dozen ids a run, one process lifetime); prune on run end if the Mind ever stays up for weeks
     private readonly Dictionary<string, IReadOnlyList<string>> _parts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CancellationTokenSource> _asking = new(StringComparer.Ordinal);   // F2: the leader's call now, per run
 
     private int Minutes => TeamPlan.MaxAsks * (LocalFirst() ? JobRunner.LocalMinutes : JobRunner.DefaultMinutes);
 
@@ -88,7 +90,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
             if (Run(runId) is not { State: TeamRunState.Planning } run) return;
             if (NotWorking() is { } why) { next = Finish(run, null, null, why, halt: true); return; }   // Task 4 ruling: no research possible
             var dept = StaffRegistry.Of(run.Dept);
-            var reply = await AskAsync(new LlmRequest(TeamPlan.Prompt(run.Question, dept), TeamPlan.Schema, TeamPlan.Sampling, Tools: null), SplitLimit, ct);
+            var reply = await AskAsync(runId, new LlmRequest(TeamPlan.Prompt(run.Question, dept), TeamPlan.Schema, TeamPlan.Sampling, Tools: null), SplitLimit, ct);
             var (asks, code) = TeamPlan.Parse(reply, run.Question, dept, s => StaffRegistry.Working(s, researchOffered: true));
             Log?.Invoke($"team: split n={asks.Count} code={code}");
             if (Run(runId) is not { State: TeamRunState.Planning }) return;   // stopped while the leader thought
@@ -158,7 +160,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
             if (!parts.Any(p => p.Verified?.Options.Any(o => o.Checks.Contains(SourceCheck.Verified)) == true)) report = TeamCompose.Nothing(parts);
             else
             {
-                var reply = await AskAsync(new LlmRequest(TeamCompose.Prompt(run.Question, parts), TeamCompose.Schema, TeamCompose.Sampling, Tools: null), ComposeLimit, ct);
+                var reply = await AskAsync(runId, new LlmRequest(TeamCompose.Prompt(run.Question, parts), TeamCompose.Schema, TeamCompose.Sampling, Tools: null), ComposeLimit, ct);
                 report = TeamCompose.Parse(reply, parts) ?? TeamCompose.Fallback(parts);
             }
             if (Run(runId) is not { State: TeamRunState.Composing } still) return;   // stopped while the leader wrote: no file, no card
@@ -175,9 +177,10 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
     /// stops the exam (no score).</summary>
     public void Stop(string anyId)
     {
-        // fix I3: the parts stop first (from the book, else what this process last wrote), so his stop never waits on a write
-        (string Id, IReadOnlyList<string> Parts)? hit = book.Read()?.Runs.FirstOrDefault(r => Open(r) && (r.Id == anyId || r.Parts.Any(p => p.JobId == anyId)))
-            is { } found ? (found.Id, [.. found.Parts.Select(p => p.JobId)]) : Known(anyId);
+        // fix I3: the parts stop first (from the book, else — only when the book cannot be read — what this process last wrote), so
+        // his stop never waits on a write. Final fix wave F3: a run that merely ended is not stopped again (no false «وقّفت»).
+        (string Id, IReadOnlyList<string> Parts)? hit = book.Read() is not { } f0 ? Known(anyId)
+            : f0.Runs.FirstOrDefault(r => Open(r) && (r.Id == anyId || r.Parts.Any(p => p.JobId == anyId))) is { } found ? (found.Id, [.. found.Parts.Select(p => p.JobId)]) : null;
         if (hit is not { } h) return;
         foreach (var p in h.Parts) stopJob(p);
         bool exam = false;
@@ -194,6 +197,8 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
                 };
             })) Pending?.Invoke(h.Id, false);
         else Log?.Invoke("team: book failed");
+        // F2: the leader's call ends now and her brain is free — after the book says Stopped, so the cut-short call writes no file
+        lock (_gate) if (_asking.TryGetValue(h.Id, out var asking)) asking.Cancel();
         foreach (var p in late) stopJob(p);
         Log?.Invoke("team: stopped");
         if (exam) Log?.Invoke("exam: stopped");
@@ -281,10 +286,11 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
         if (!ended) return null;
         Pending?.Invoke(run.Id, false);
         Log?.Invoke(ok ? $"team: report ok sources={report!.Sources.Count} composed={(report.Composed ? 1 : 0)}" : $"team: report failed {code}");
-        // ruling P12: an exam run is silent (no card) until its score; Task 8 ruling: the chat summary has no [n] (the file has them)
+        // ruling P12: an exam run is silent (no card) until its score; Task 8 ruling: the chat summary has no [n] (the file has them).
+        // Final fix wave F5: a report that could not be written still brings its summary (spec §4.3: the research is not lost).
+        var summary = report is null ? null : string.Join("\n", report.Summary.Select(s => s.Text));
         if (run.Exam is null || stopped)
-            told(ok ? new TeamEvent("ready", run.Id, Text: string.Join("\n", report!.Summary.Select(s => s.Text)), Data: file)
-                : new TeamEvent("failed", run.Id, Code: code));
+            told(ok ? new TeamEvent("ready", run.Id, Text: summary, Data: file) : new TeamEvent("failed", run.Id, Text: summary, Code: code));
         if (stopped) Log?.Invoke("exam: stopped");
         if (result is not null) Log?.Invoke($"exam: q{run.Exam} {result}");
         if (score is not null)
@@ -298,11 +304,13 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
 
     // ---- helpers ----
 
-    /// <summary>The leader's answer within <paramref name="limit"/> (loading him included); null when he is not there, fails or is
-    /// late. Only her own stop (<paramref name="ct"/>) throws.</summary>
-    private async Task<string?> AskAsync(LlmRequest request, TimeSpan limit, CancellationToken ct)
+    /// <summary>The leader's answer within <paramref name="limit"/> (loading him included); null when he is not there, fails, is
+    /// late or his stop came (<see cref="Stop"/> cancels the call: her local brain is free at once). Only her own stop
+    /// (<paramref name="ct"/>) throws.</summary>
+    private async Task<string?> AskAsync(string runId, LlmRequest request, TimeSpan limit, CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        lock (_gate) _asking[runId] = cts;
         async Task<string?> Work() => await leader(cts.Token) is { } llm ? (await llm.CompleteAsync(request, null, cts.Token)).Text : null;
         var work = Work();
         try
@@ -310,7 +318,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
             if (await Task.WhenAny(work, Delay(limit, cts.Token)) != work)
             {
                 ct.ThrowIfCancellationRequested();
-                Log?.Invoke("team: leader late");
+                if (!cts.IsCancellationRequested) Log?.Invoke("team: leader late");
                 return null;
             }
             return await work;
@@ -318,6 +326,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
         catch (Exception) when (!ct.IsCancellationRequested) { return null; }
         finally
         {
+            lock (_gate) if (_asking.TryGetValue(runId, out var mine) && mine == cts) _asking.Remove(runId);
             cts.Cancel();
             _ = work.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);   // a late answer is dropped, its error observed
         }
@@ -332,7 +341,8 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
         Log?.Invoke("team: start");
     }
 
-    private static bool Open(TeamRun r) => r.State is TeamRunState.Planning or TeamRunState.Working or TeamRunState.Composing;
+    /// <summary>Planning, working or composing: his «وقّف» reaches it (one «شغلي» row).</summary>
+    public static bool Open(TeamRun r) => r.State is TeamRunState.Planning or TeamRunState.Working or TeamRunState.Composing;
 
     private TeamRun? Run(string id) => book.Read()?.Runs.FirstOrDefault(r => r.Id == id);
 

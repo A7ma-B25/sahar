@@ -32,6 +32,26 @@ public sealed class JobBoardTests
         Assert.Equal("أحسن لابتوب؟", j.GetProperty("question").GetString());
     }
 
+    /// <summary>Final fix wave F1: an open department run is one row (its label, never his question; team=1 so the page shows only
+    /// «وقّف»), gone once it ended; a new «list» asks the Mind for the open ones again, so a stale one never stays.</summary>
+    [Fact]
+    public void ATeamRun_IsOneRow_WithItsLabel_GoneWhenItEnds()
+    {
+        var b = new JobBoard();
+        b.Seen(new MindMsg { T = "job", Id = "aaaaaaaaaaaa", JobInfo = Info("aaaaaaaaaaaa", "ready"), Text = "سؤالي" });
+        b.Seen(Sahar.Core.Teams.TeamRow.Msg("abcdef012345", exam: false, open: true));
+        var row = Jobs(b)[0];
+        Assert.Equal(("abcdef012345", "running", 1, "قسم البحث — عم يشتغل"),
+            (row.GetProperty("id").GetString(), row.GetProperty("state").GetString(), row.GetProperty("team").GetInt32(), row.GetProperty("question").GetString()));
+        Assert.Equal(0, Jobs(b)[1].GetProperty("team").GetInt32());
+        b.Seen(Sahar.Core.Teams.TeamRow.Msg("abcdef012345", exam: false, open: false));
+        Assert.Equal(["aaaaaaaaaaaa"], Jobs(b).Select(j => j.GetProperty("id").GetString()));
+        b.Seen(Sahar.Core.Teams.TeamRow.Msg("bbbbbbbbbbbb", exam: true, open: true) with { Op = "list" });
+        Assert.Equal("امتحان القسم", Jobs(b)[0].GetProperty("question").GetString());
+        b.ListRequested();
+        Assert.Equal(["aaaaaaaaaaaa"], Jobs(b).Select(j => j.GetProperty("id").GetString()));   // his research stays
+    }
+
     [Fact]
     public void ALaterStep_KeepsTheQuestion_TheMindSentOnlyOnce()
     {

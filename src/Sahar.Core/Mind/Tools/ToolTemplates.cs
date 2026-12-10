@@ -150,6 +150,17 @@ public static class ToolTemplates
     public const string TeamReady = "خلص تقرير قسم البحث، هاد الملخص:";
     /// <summary>2د: the run ended with nothing back from the department.</summary>
     public const string TeamFailed = "ما زبط البحث، ولا شي رجع من القسم، فما كتبت تقرير.";
+    /// <summary>2د final fix wave F5: the research came back but its report file could not be written — the head of the card that
+    /// still carries the summary (no «افتح التقرير»).</summary>
+    public const string TeamFileFailed = "خلص البحث بس ما قدرت احفظ ملف التقرير، هاد الملخص:";
+    /// <summary>2د final fix wave F5: a run's failure code in her words — the reason it really ended.</summary>
+    public static string TeamFailedLine(string? code) => code switch
+    {
+        "local-only" => DeptLocalOnly,
+        "hermes-off" or "not-set-up" => DeptHermesOff,
+        "file" => TeamFileFailed,
+        _ => TeamFailed,
+    };
     /// <summary>2د: his stop reached the department.</summary>
     public const string TeamStopped = "تمام، وقّفت شغل قسم البحث.";
     /// <summary>2د: the ten questions are over.</summary>
