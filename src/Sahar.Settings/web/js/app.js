@@ -73,7 +73,8 @@ function nav() {
   const item = (p) => h('button', {
     class: 'nav-item hv', type: 'button', id: `nav-${p.id}`, 'data-page': p.id, 'aria-current': S.page === p.id ? 'page' : null,
     onclick: () => go(p.id),
-  }, icon(document, p.icon), h('span', { text: pageTitle(p, t, getLang()) }));
+  }, icon(document, p.icon), h('span', { text: pageTitle(p, t, getLang()) }),
+    p.id === 'approvals' && S.approvals > 0 ? h('span', { class: 'nav-count', id: 'nav-approvals-count', text: String(S.approvals) }) : null);
   return h('nav', { class: 'nav', 'aria-label': t('navLabel') },
     h('div', { class: 'brand' }, brandMark(document), h('span', { class: 'brand-name', text: t('brand') })),
     ...groups.map((g) => h('div', { class: 'nav-group' }, ...g.map(item))),
@@ -123,6 +124,11 @@ export async function render(keepFocus = true, entering = false) {
   // 0.21 review I5: before another page draws, «-» (nothing may be photographed until it says which page it is).
   if (shownPage !== want) { shownPage = null; try { await request('page-shown', { page: '-' }); } catch { /* the bridge clears it first */ } }
   const mod = await pageModule(want);
+  // 2ب: the small count beside «الصندوق» (the page itself sets it while it is open).
+  if (want !== 'approvals' && visiblePages(S.caps).some((p) => p.id === 'approvals')) {
+    const a = await ask('approvals');
+    S.approvals = a.ok && a.engine ? a.count | 0 : 0;
+  }
   if (!draws.current(seq)) return;
   const scroller = document.querySelector('.main');
   const scroll = scroller && !entering ? scroller.scrollTop : 0;
