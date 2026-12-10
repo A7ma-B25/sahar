@@ -1,5 +1,14 @@
-سَحَر · Sahar — نسخة تجريبية 0.35.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.36.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.36.0 — الصندوق 📥
+-------------------------------------------------
+- «الصندوق»: صفحة جديدة بـ«إعداداتي» بتجمع أسئلتها «أكيد؟»: فوق يلي ناطر جوابك مع «إي» و«لأ»، وتحت سجل آخر 30 يوم (انوافق، انرفض، خلص وقتو، ما عاد إلو معنى). جنب اسمها بالقائمة رقم صغير بعدد الناطرين.
+- سؤال بيستنى: إذا سألتك عن شي طلبتو انت وبيضل إلو معنى بعدين (ملاحظة، تذكير، مراقبة صفحة، الرف) وما جاوبت بدقيقتين، أو كتبت شي جديد قبل ما تجاوب، بتحطّو بالصندوق وبتقلك. بيستنى لحد 24 ساعة، حتى لو سكّرت سحر ورجعت فتحتها. لما تقلها «إي» من الصندوق، بتتأكد إنو لسا إلو معنى (مثلاً وقت التذكير ما مضى) وبعدين بتعملو وبتخبّرك بالمحادثة.
+- «إي» وحدة بتنفّذ مرة وحدة بس، حتى لو كبست مرتين.
+- سؤال إلو معنى هلق بس (المؤقت، الموسيقى، فتح برنامج) بيروح مع الحديث يلي سألتو فيه: إذا كتبت شي جديد، «إي» على السؤال القديم ما بيعمل شي.
+- الجواب من الصندوق بينقبل بس من شباك «إعداداتي» وهو قدّامك، وأبداً مش من باب Claude.
+- لسا ما جرّبناها على لابتوب حقيقي: الكبسة من صفحة الصندوق وشباك «إعداداتي» قدّامك (بالتجارب هالفحص بيتسكّر).
 
 شو الجديد بـ 0.35.0 — بتفهم من السياق 🧠
 -------------------------------------------------
@@ -348,7 +357,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.35.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.36.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -382,7 +391,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  1. ثبّتها من Sahar-Setup-0.35.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  1. ثبّتها من Sahar-Setup-0.36.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   2. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   3. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   4. افتح «النماذج» وكبّس «نزّليه» (≈ 5 غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -538,12 +547,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.35.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.36.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.35.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.36.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -598,8 +607,17 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.35.0 (Windows)
+Sahar — test build 0.36.0 (Windows)
 ==================================
+
+What's new in 0.36.0 — the box 📥
+-------------------------------------------------
+- “الصندوق” (the box): a new page in her settings that gathers her “are you sure?” questions: on top, the ones waiting for your answer with yes and no; below, a record of the last 30 days (approved, refused, expired, no longer made sense). A small number beside its name in the list counts the waiting ones.
+- A question that waits: when she asks about something you asked for that still makes sense later (a note, a reminder, watching a page, her shelf) and you do not answer within two minutes, or you write something new first, she puts it in the box and tells you. It waits up to 24 hours, even if you close Sahar and open her again (a restart). When you say yes from the box, she checks it still makes sense (a reminder whose time has not passed) before she does it, and tells you in the chat.
+- One yes runs it only once, even if you click twice.
+- A question that only makes sense now (the timer, the music, opening an app) goes with the conversation it was asked in: if you write something new, a yes on the old question does nothing.
+- An answer from the box is taken only from her settings window in front of you, never from Claude's door.
+- Not tested on a real laptop yet: the click on the box page with her settings window in front of you (the tests switch that check off).
 
 What's new in 0.35.0 — she understands from context 🧠
 -------------------------------------------------
@@ -953,7 +971,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.35.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.36.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -1113,11 +1131,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.35.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.36.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.35.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.36.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".

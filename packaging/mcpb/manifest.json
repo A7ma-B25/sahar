@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "sahar",
   "display_name": "Sahar · سَحَر",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "description": "Lets Claude look at Sahar, the Windows desktop companion, and try her out while her owner watches («باب Claude»).",
   "long_description": "Sahar.Link bridges Claude to Sahar on this PC through her own named pipe. It does nothing until her owner opens the door in Sahar's settings («باب Claude»): «بس يشوف» (look only) or «يشوف ويجرّب» (look and try, for two hours). Keys, servers, grants, memory, deleting, installing and running programs have no tool at all. Her answers are Arabic.",
   "author": {
