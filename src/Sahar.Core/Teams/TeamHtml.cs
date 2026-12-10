@@ -72,6 +72,27 @@ public static partial class TeamHtml
         return Page("تقرير قسم البحث", b.ToString());
     }
 
+    /// <summary>2د spec §4.6: the meeting's page through the same shell: the numbers, the summary, the suggestions. Every text is encoded.</summary>
+    public static string Meeting(MeetingFacts x, string summary, IReadOnlyList<string> suggestions, DateTime local)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        var b = new StringBuilder();
+        b.Append("<h1>تقرير اجتماع القادة</h1>\n<p class=\"d\">").Append(E(local.ToString("yyyy-MM-dd HH:mm", inv))).Append("</p>\n");
+        b.Append("<h2>الأرقام</h2>\n<ul>\n<li>").Append(x.Score is { } s
+            ? "آخر علامة: " + E(s.Score.ToString(inv)) + "/10 بتاريخ " + E(s.At.ToString("yyyy-MM-dd", inv)) + (s.Failed.Count > 0 ? " (فشل: " + E(string.Join(" ", s.Failed)) + ")" : "")
+            : "ما في علامة لسا").Append("</li>\n<li>آخر 7 أيام: خلص ").Append(x.Done.ToString(inv)).Append("، فشل ").Append(x.Failed.ToString(inv));
+        if (x.Codes.Count > 0) b.Append(" (").Append(E(string.Join(" ", x.Codes))).Append(')');
+        b.Append("</li>\n<li>التصحيحات: ").Append(x.Corrections.Count.ToString(inv)).Append("</li>\n</ul>\n");
+        b.Append("<h2>الملخص</h2>\n<p>").Append(E(summary)).Append("</p>\n");
+        if (suggestions.Count > 0)
+        {
+            b.Append("<h2>الاقتراحات</h2>\n<ul>\n");
+            foreach (var q in suggestions) b.Append("<li>").Append(E(q)).Append("</li>\n");
+            b.Append("</ul>\n");
+        }
+        return Page("تقرير اجتماع القادة", b.ToString());
+    }
+
     /// <summary>The one shell every page uses (ruling P11): RTL, UTF-8, a CSP that allows inline style and nothing else.</summary>
     private static string Page(string title, string body) =>
         "<!DOCTYPE html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\">\n" +

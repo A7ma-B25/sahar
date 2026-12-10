@@ -44,6 +44,7 @@ internal sealed class ResearchHost : IDisposable
     // Task 20 ruling 1: jobs\pending (the count only) while a job is unfinished — the engine wakes her at boot to resume it.
     private readonly JobsPending _pending = new(MindPaths.Jobs);
     private readonly JobRunner _runner;
+    private readonly TeamBook _book;
     private readonly TeamRunner _team;   // 2د: the research department — its runs in the same box as the ledger
     private readonly HermesGateway _gateway;   // 0.28 Task 0b: she starts Hermes herself, and stops only what she started
     private DateTimeOffset _busyAt;
@@ -93,7 +94,8 @@ internal sealed class ResearchHost : IDisposable
             NetworkOk = test is null ? NetworkOkAsync : null,   // the UI tests' names are not on the network
         };
         // Task 7 ruling: the team book in the jobs box, so «امسح كل شي عني» takes it with the ledger
-        _team = new TeamRunner(new TeamBook(box, () => DateTimeOffset.UtcNow),
+        _book = new TeamBook(box, () => DateTimeOffset.UtcNow);
+        _team = new TeamRunner(_book,
             (goal, staff) => Queue(() => _runner.Start(goal, JobRunner.DefaultMinutes, type: JobRunner.TeamType, staff: staff), team: true),
             id => _runner.Stop(id), Get, LeaderAsync, WriteReport, TeamTold, () => DateTimeOffset.UtcNow)
         {
@@ -534,7 +536,39 @@ internal sealed class ResearchHost : IDisposable
                 var s = Exam();
                 TeamTold(new TeamEvent("exam", s.RunId ?? "", Code: s.Code));
                 break;
+            case "meet" when Interlocked.CompareExchange(ref _meeting, 1, 0) == 0:   // Data = last week's answers; one meeting at a time
+                _ = TeamAsync(ct => MeetAsync(m.Data ?? "[]", ct));
+                break;
         }
+    }
+
+    private int _meeting;
+
+    /// <summary>2د: the leaders' meeting on her own local runtime — never the online brain, never Hermes. A summary and suggestions
+    /// as text only: nothing here starts a job or changes a setting. <c>meet-done</c> (Data = the suggestions, a JSON array) or <c>meet-failed</c>.</summary>
+    private async Task MeetAsync(string answers, CancellationToken ct)
+    {
+        try
+        {
+            var runner = new MeetingRunner(_book, MeetBrainAsync, WriteMeeting, () => DateTimeOffset.UtcNow) { Log = MindLog.Write };
+            var r = await runner.RunAsync(answers, ct);
+            _send(new MindMsg { T = "team", Op = r.File is null ? "meet-failed" : "meet-done", Data = r.File is null ? null : r.SuggestionsJson(), Error = r.Code });
+        }
+        finally { Interlocked.Exchange(ref _meeting, 0); }
+    }
+
+    private async Task<ILlm?> MeetBrainAsync(CancellationToken ct)
+    {
+        _used();
+        if (!_runtime.Loaded) await _runtime.WarmAsync(ct);
+        return new HerLlm(_runtime);
+    }
+
+    private static string? WriteMeeting(string html)
+    {
+        var at = DateTime.Now;
+        return ReportFiles.Write(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sahar"), TeamHtml.MeetingFolder, at,
+            html, "meeting", StaffRegistry.Research, MindLog.Write);
     }
 
     /// <summary>Why the department cannot work now (null: it can) — the guards of <see cref="Sahar.Core.Mind.Tools.ResearchTool.Offered"/>.</summary>

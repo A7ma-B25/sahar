@@ -1,0 +1,202 @@
+using System.Text.RegularExpressions;
+using Sahar.Core.Mind.Approvals;
+using Sahar.Core.Mind.Autonomy;
+using Sahar.Core.Mind.Memory;
+using Sahar.Core.Mind.Runtime;
+using Sahar.Core.Teams;
+
+namespace Sahar.Core.Tests.Teams;
+
+/// <summary>2د spec §4.6 (Task 11): the meeting's clock, its code-built input, and the runner over a fake local brain.</summary>
+public sealed class MeetingTests : IDisposable
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 11, 8, 30, 0, TimeSpan.Zero);   // a Friday
+    private const string Secret = "سنجابميك";
+
+    private readonly string _root = Directory.CreateTempSubdirectory("sahar-meet-").FullName;
+    private readonly List<string> _logs = [];
+    private readonly List<string> _html = [];
+    private LlmRequest? _request;
+
+    public void Dispose() { try { Directory.Delete(_root, recursive: true); } catch (IOException) { } }
+
+    private TeamBook Book(TeamFile? f = null)
+    {
+        var b = new TeamBook(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()), () => Now);
+        if (f is not null) b.Change(_ => f);
+        return b;
+    }
+
+    private static TeamFile Filled() => new(
+        [new TeamRun("r1", "شو " + Secret + "؟", StaffRegistry.Research, TeamRunState.Done, [], Now)],
+        new TeamScore(7, new DateTimeOffset(2026, 12, 5, 9, 0, 0, TimeSpan.Zero), ["q3:cite", "q5:few"]), null,
+        [new TeamCorrection("r1", Now.AddDays(-1), "الرقم غلط"), new TeamCorrection("r1", Now.AddDays(-2), null)],
+        [new TeamOutcome(Now.AddDays(-1), true, null), new TeamOutcome(Now.AddDays(-2), true, null), new TeamOutcome(Now.AddDays(-3), false, "no-parts"),
+         new TeamOutcome(Now.AddDays(-20), false, "old-code")]);
+
+    private MeetingRunner Runner(Func<CancellationToken, Task<ILlm?>> brain, TeamBook? book = null, Func<string, string?>? write = null) =>
+        new(book ?? Book(Filled()), brain, write ?? (h => { _html.Add(h); return "2026-12-11 1030.html"; }), () => Now) { Log = _logs.Add };
+
+    private sealed class Says(MeetingTests t, string text) : ILlm
+    {
+        public Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
+        {
+            t._request = request;
+            return Task.FromResult(new LlmReply(text, 0, 0, TimeSpan.Zero, TimeSpan.Zero));
+        }
+    }
+
+    private Func<CancellationToken, Task<ILlm?>> Brain(string text) => _ => Task.FromResult<ILlm?>(new Says(this, text));
+
+    // ---- the clock ----
+
+    private static readonly DateTime Fri = new(2026, 12, 11, 10, 0, 0), Sat = new(2026, 12, 12, 10, 0, 0), Mon = new(2026, 12, 14, 10, 0, 0);
+    private static readonly DateOnly PrevFri = new(2026, 12, 4);
+
+    [Fact] public void Clock_FridayIdleOnCharger_Due() => Assert.True(MeetingClock.Due(Fri, true, DayOfWeek.Friday, PrevFri, true, false));
+    [Fact] public void Clock_OnBattery_NotDue() => Assert.False(MeetingClock.Due(Fri, true, DayOfWeek.Friday, PrevFri, true, true));
+    [Fact] public void Clock_NotIdle_NotDue() => Assert.False(MeetingClock.Due(Fri, true, DayOfWeek.Friday, PrevFri, false, false));
+    [Fact] public void Clock_Off_NotDue() => Assert.False(MeetingClock.Due(Fri, false, DayOfWeek.Friday, PrevFri, true, false));
+    [Fact] public void Clock_SaturdayAfterBusyFriday_Due() => Assert.True(MeetingClock.Due(Sat, true, DayOfWeek.Friday, PrevFri, true, false));
+    [Fact] public void Clock_HeldThisWeek_NotDue() => Assert.False(MeetingClock.Due(Sat, true, DayOfWeek.Friday, new DateOnly(2026, 12, 11), true, false));
+
+    [Fact]
+    public void Clock_NeverHeld_OnlyOnTheDay()
+    {
+        Assert.False(MeetingClock.Due(Mon, true, DayOfWeek.Friday, null, true, false));
+        Assert.True(MeetingClock.Due(Fri, true, DayOfWeek.Friday, null, true, false));
+    }
+
+    // ---- the input ----
+
+    [Fact]
+    public void Input_IsCodeBuilt()
+    {
+        var s = MeetingInput.Build(Filled(), "[]", Now);
+        Assert.Contains("7/10", s);
+        Assert.Contains("2026-12-05", s);
+        Assert.Contains("q3:cite", s);
+        Assert.Contains("خلص 2، فشل 1 (no-parts)", s);   // the week only: the old failure is out
+        Assert.DoesNotContain("old-code", s);
+        Assert.Contains("تصحيحاته: 2", s);
+        Assert.Contains("الرقم غلط", s);
+        Assert.DoesNotContain(Secret, s);   // never a run's question
+        Assert.Contains("ما في علامة لسا", MeetingInput.Build(new TeamFile([], null, null, [], []), "[]", Now));
+    }
+
+    [Fact]
+    public void Answers_FromSuggestItemsSinceThen_AndTheInputShowsThem()
+    {
+        var turn = new ApprovalTurn("m1", "meeting", ActSource.Self, false, null, false);
+        Approval A(string text, ApprovalState st, ApprovalKind k, DateTimeOffset at) =>
+            new("id", "p", k, st, ApprovalBook.SuggestTool, "{}", turn, text, at, at.AddDays(7));
+        var json = MeetingInput.Answers(
+        [
+            A("سؤال إي", ApprovalState.Done, ApprovalKind.Question, Now.AddDays(-6)),
+            A("سؤال لا", ApprovalState.Refused, ApprovalKind.Question, Now.AddDays(-5)),
+            A("سؤال لسا", ApprovalState.Pending, ApprovalKind.Question, Now.AddDays(-4)),
+            A("قديم", ApprovalState.Done, ApprovalKind.Question, Now.AddDays(-20)),
+            A("مو سؤال", ApprovalState.Done, ApprovalKind.Moment, Now.AddDays(-3)),
+        ], Now.AddDays(-7));
+        using (var doc = System.Text.Json.JsonDocument.Parse(json))
+            Assert.Equal(["yes", "no", "none"], doc.RootElement.EnumerateArray().Select(e => e.GetProperty("answer").GetString()));
+        var input = MeetingInput.Build(Filled(), json, Now);
+        Assert.Contains("سؤال إي = yes", input);
+        Assert.Contains("سؤال لا = no", input);
+        Assert.Contains("سؤال لسا = none", input);
+    }
+
+    // ---- the runner ----
+
+    [Fact]
+    public async Task Meeting_AtMostThreeSuggestions()
+    {
+        var r = await Runner(Brain("{\"summary\":\"كل شي تمام\",\"suggestions\":[\"سؤال واحد\",\"شوفي https://x\",\"سؤال تاني\",\"سؤال تالت\",\"سؤال رابع\"]}"))
+            .RunAsync("[]", CancellationToken.None);
+        Assert.Equal(["سؤال واحد", "سؤال تاني", "سؤال تالت"], r.Suggestions);
+        Assert.Equal("done", r.Code);
+        Assert.Equal("2026-12-11 1030.html", r.File);
+        Assert.Contains("كل شي تمام", Assert.Single(_html));
+        Assert.Null(_request!.Tools);   // she can call nothing
+        Assert.Equal(MeetingRunner.Schema, _request.JsonSchema);
+    }
+
+    [Fact]
+    public async Task Meeting_CapsAndStripsTheLeadersText()
+    {
+        var long600 = new string('ا', 900);
+        var r = await Runner(Brain("{\"summary\":\"" + long600 + "\",\"suggestions\":[\"سطر\\nتاني [1]\",\"" + new string('ب', 201) + "\",\"\"]}"))
+            .RunAsync("[]", CancellationToken.None);
+        Assert.Equal(["سطر تاني"], r.Suggestions);
+        Assert.Contains(new string('ا', 600), _html[0]);
+        Assert.DoesNotContain(new string('ا', 601), _html[0]);
+    }
+
+    [Fact]
+    public async Task Meeting_HtmlEncodesTheLeadersText()
+    {
+        await Runner(Brain("{\"summary\":\"<script>x</script>\",\"suggestions\":[\"<b>سؤال</b>\"]}")).RunAsync("[]", CancellationToken.None);
+        Assert.DoesNotContain("<script>", _html[0]);
+        Assert.DoesNotContain("<b>", _html[0]);
+        Assert.Contains("&lt;script&gt;", _html[0]);
+    }
+
+    [Theory]
+    [InlineData("nope")]
+    [InlineData("{\"x\":1}")]
+    public async Task Meeting_BrainDown_ReportWithNumbersNoSuggestions(string reply)
+    {
+        foreach (var brain in new Func<CancellationToken, Task<ILlm?>>[] { Brain(reply), _ => Task.FromResult<ILlm?>(null), _ => throw new MindRuntimeException("load-failed") })
+        {
+            _html.Clear();
+            var r = await Runner(brain).RunAsync("[]", CancellationToken.None);
+            Assert.Equal("no-brain", r.Code);
+            Assert.NotNull(r.File);
+            Assert.Empty(r.Suggestions);
+            Assert.Contains(TeamCompose.NoSummary, _html[0]);
+            Assert.Contains("7/10", _html[0]);   // the numbers are there
+        }
+    }
+
+    [Fact]
+    public async Task Meeting_Late_IsNoBrain_AndHerStopStillThrows()
+    {
+        var quick = new MeetingRunner(Book(Filled()), _ => Task.Delay(Timeout.Infinite).ContinueWith(_ => (ILlm?)null, TaskScheduler.Default),
+            h => "f.html", () => Now) { Delay = (_, _) => Task.CompletedTask, Log = _logs.Add };
+        Assert.Equal("no-brain", (await quick.RunAsync("[]", CancellationToken.None)).Code);
+
+        using var cts = new CancellationTokenSource();
+        var stopped = new MeetingRunner(Book(Filled()), ct => Task.Delay(Timeout.Infinite, ct).ContinueWith(_ => (ILlm?)null, TaskScheduler.Default),
+            h => "f.html", () => Now);
+        var run = stopped.RunAsync("[]", cts.Token);
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+    }
+
+    [Fact]
+    public async Task Meeting_FileFailed_NoSuggestions()
+    {
+        var r = await Runner(Brain("{\"summary\":\"تمام\",\"suggestions\":[\"سؤال\"]}"), write: _ => null).RunAsync("[]", CancellationToken.None);
+        Assert.Equal(("file-failed", null), (r.Code, r.File));
+        Assert.Empty(r.Suggestions);
+        Assert.Contains("meet: file-failed", _logs);
+    }
+
+    [Fact]
+    public void Meeting_HasNoWayToStartWorkOrGoOnline()
+    {
+        var ctor = Assert.Single(typeof(MeetingRunner).GetConstructors());
+        Assert.Equal([typeof(TeamBook), typeof(Func<CancellationToken, Task<ILlm?>>), typeof(Func<string, string?>), typeof(Func<DateTimeOffset>)],
+            ctor.GetParameters().Select(p => p.ParameterType));
+    }
+
+    [Fact]
+    public async Task Meeting_LogsCodesOnly()
+    {
+        await Runner(Brain("{\"summary\":\"تمام\",\"suggestions\":[\"سؤال\"]}")).RunAsync("[]", CancellationToken.None);
+        await Runner(Brain("bad")).RunAsync("[]", CancellationToken.None);
+        await Runner(Brain("bad"), write: _ => null).RunAsync("[]", CancellationToken.None);
+        Assert.Equal(["meet: done suggestions=1", "meet: no-brain", "meet: file-failed"], _logs);
+        Assert.All(_logs, l => Assert.Matches(new Regex("^meet: [a-z0-9= -]*$"), l));
+    }
+}
