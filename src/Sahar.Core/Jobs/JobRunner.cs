@@ -1,4 +1,5 @@
 using Sahar.Core.Jobs.Hermes;
+using Sahar.Core.Teams;
 
 namespace Sahar.Core.Jobs;
 
@@ -34,6 +35,9 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     Func<CancellationToken, Task<bool>> loadBigModel, Action<Job> changed, Func<DateTimeOffset> now)
 {
     public const string Type = "research";
+    /// <summary>2د spec §4.3: one staff member's section of a team report — its own instruction (<see cref="TeamSection"/>), checked
+    /// per claim, hidden: never re-sent as a result, never rechecked late, no «ادخلي أعمق», never a task.</summary>
+    public const string TeamType = "team";
     public const int MaxAttempts = 3;
     public const int DefaultMinutes = 10;
     public const int OnlineMaxMinutes = 20;
@@ -103,20 +107,21 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     /// (<see cref="RunAsync"/> / <see cref="ResumeAsync"/>); a short quota ends it <c>PausedQuota</c>, which the caller tells him.
     /// A ledger that cannot write throws (<see cref="IOException"/>).
     /// <para><paramref name="parentId"/> (Task 17 review ruling 10, spec §5.5): the new job runs in the parent's Hermes session (its
-    /// <see cref="Job.SessionId"/>, or the one it would get); an unknown parent is ignored (a fresh session).</para></summary>
-    public string Start(string goal, int minutes, string? parentId = null)
+    /// <see cref="Job.SessionId"/>, or the one it would get); an unknown parent is ignored (a fresh session).</para>
+    /// <para><paramref name="type"/> (2د): <see cref="TeamType"/> for a team section, with its <paramref name="staff"/> member.</para></summary>
+    public string Start(string goal, int minutes, string? parentId = null, string type = Type, int staff = 0)
     {
         string? session = null;
         if (parentId is not null && ledger.Get(parentId) is { } parent) session = parent.SessionId ?? "sahar-" + parent.Id;
-        return ledger.Add(Type, goal, minutes <= 0 ? DefaultMinutes : Math.Min(minutes, OnlineMaxMinutes), session).Id;
+        return ledger.Add(type, goal, minutes <= 0 ? DefaultMinutes : Math.Min(minutes, OnlineMaxMinutes), session, staff).Id;
     }
 
     /// <summary>«ابحثي أعمق بهاد» (spec §5.5): a new job in the same Hermes session whose goal is the chosen option of a ready (or
-    /// decided) job, with his question for context. Null when the parent is unknown or has no such verified option. A ledger
+    /// decided) research job (2د: never a team section), with his question for context. Null when the parent is unknown or has no such verified option. A ledger
     /// that cannot write throws, as <see cref="Start"/>.</summary>
     public string? StartDeeper(string parentId, string optionId, int minutes)
     {
-        if (ledger.Get(parentId) is not { State: JobState.Ready or JobState.Decided, Verified: { } v } parent) return null;
+        if (ledger.Get(parentId) is not { Type: Type, State: JobState.Ready or JobState.Decided, Verified: { } v } parent) return null;
         if (v.Options.FirstOrDefault(o => o.Option.Id == optionId)?.Option is not { } option) return null;
         return Start(DeeperGoal(parent.Goal, option), minutes, parentId);
     }
@@ -391,7 +396,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         if (await GateAsync(job) is { } beforeStart) return beforeStart;   // settles the reservation just made
 
         string run;
-        try { run = await Call(c => h.StartAsync(job.Goal, ResearchReport.Instructions, job.SessionId, job.IdempotencyKey, c), ct); }
+        try { run = await Call(c => h.StartAsync(job.Goal, Instructions(job), job.SessionId, job.IdempotencyKey, c), ct); }
         catch (HermesQuota) { budget.MarkQuotaHit(); return await RetryAsync(await SettleAsync(job), "quota", quota: true); }
         catch (HermesException e) when (e.Code == "down") { return job; }   // maybe started: the same key finds it on resume
         catch (HermesException e) when (e.Code is "key-bad" or "missing-profile") { return await FailAsync(job, e.Code); }
@@ -461,14 +466,14 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     /// <summary>Parses the report; on a bad one asks one repair run in the same session; then settles and verifies.</summary>
     private async Task<Job> ReportAsync(Job job, IHermes h, string? output, int extraRuns, CancellationToken ct)
     {
-        var report = ResearchReport.Parse(output ?? "");
+        var report = Parse(job, output ?? "");
         if (report is null)
         {
             var (r, repaired, ok) = await FollowUpAsync(job, h, ResearchReport.RepairPrompt, "repair", ct);
             if (!ok) return r;
             job = r;
             extraRuns++;
-            report = ResearchReport.Parse(repaired ?? "");
+            report = Parse(job, repaired ?? "");
             if (report is null)
             {
                 var raw = !string.IsNullOrWhiteSpace(repaired) ? repaired : output;
@@ -479,6 +484,13 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         job = await MoveAsync(job, JobState.Verifying, j => Settled(j, extraRuns, job.Steps) with { Report = report, Raw = null });
         return await VerifyAsync(job, ct);
     }
+
+    /// <summary>2د: a team section gets its member's fixed instruction (the research leader's when the number is unknown).</summary>
+    private static string Instructions(Job job) => job.Type == TeamType
+        ? TeamSection.Instructions(StaffRegistry.Get(job.Staff) ?? StaffRegistry.Leader(StaffRegistry.Research))
+        : ResearchReport.Instructions;
+
+    private static ResearchReport? Parse(Job job, string text) => job.Type == TeamType ? TeamSection.Parse(text) : ResearchReport.Parse(text);
 
     /// <summary>Spec §9: each cited page fetched here, each quote looked for on it; the result is shown, never edits the report.</summary>
     public const int MaxPages = 24;
@@ -539,7 +551,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     public const int MaxRechecks = 2;
     public static readonly TimeSpan RecheckAfter = TimeSpan.FromMinutes(15), RecheckUntil = TimeSpan.FromHours(6);
 
-    private bool MayRecheck(Job j) => j is { State: JobState.Ready, Verified: { } v, CheckedAt: { } at, Rechecks: < MaxRechecks }
+    private bool MayRecheck(Job j) => j is { Type: Type, State: JobState.Ready, Verified: { } v, CheckedAt: { } at, Rechecks: < MaxRechecks }
         && now() - at < RecheckUntil && v.Options.Any(o => o.Checks.Contains(SourceCheck.Unreachable));
 
     /// <summary>A ready job still has pages to ask again (her Mind stays up for it).</summary>
@@ -612,7 +624,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         if (existing is not null) run = existing;
         else
         {
-            try { run = await Call(c => h.StartAsync(prompt, ResearchReport.Instructions, job.SessionId, job.IdempotencyKey + "-" + tag, c), ct); }
+            try { run = await Call(c => h.StartAsync(prompt, Instructions(job), job.SessionId, job.IdempotencyKey + "-" + tag, c), ct); }
             catch (HermesQuota) { budget.MarkQuotaHit(); return (await RetryAsync(await SettleAsync(job), "quota", quota: true), null, false); }
             catch (HermesException e) when (e.Code is "key-bad" or "missing-profile") { return (await FailAsync(job, e.Code), null, false); }
             catch (HermesException) { return (await RetryAsync(await SettleAsync(job), "interrupted"), null, false); }   // down too: settled, never left unwatched

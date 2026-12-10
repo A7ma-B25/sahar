@@ -29,10 +29,10 @@ public sealed class JobLedger(ISecretBox box, Func<DateTimeOffset> now)
 
     /// <summary>A store that cannot write throws <see cref="MindStoreException"/> (retryable), not <see cref="InvalidOperationException"/>.
     /// <paramref name="sessionId"/> (0.27 «ابحثي أعمق بهاد», spec §5.5): a follow-up job runs in its parent's Hermes session.</summary>
-    public Job Add(string type, string goal, int minutes, string? sessionId = null)
+    public Job Add(string type, string goal, int minutes, string? sessionId = null, int staff = 0)
     {
         var job = new Job(Guid.NewGuid().ToString("N")[..12], type, goal, minutes, 1, JobState.Queued, null, null, sessionId,
-            0, 0, 0, now(), null, null, JobProposal.Research, null, null, null);
+            0, 0, 0, now(), null, null, JobProposal.Research, null, null, null, Staff: staff);
         lock (_gate) Save(job);
         return job;
     }

@@ -28,12 +28,13 @@ public sealed record JobProposal(string Intent, string Source, string Touches, s
 /// current attempt, written before it is watched, so a restart asks that run again instead of starting a whole new attempt.
 /// <see cref="Rechecks"/>/<see cref="CheckedAt"/> (0.28): how often its unreachable pages were asked again, and when they last were.
 /// <see cref="NotBefore"/> (0.32): a waiting job is not tried again before this; null: any time.
+/// <see cref="Staff"/> (2د): a <c>team</c> job's staff member (<see cref="Sahar.Core.Teams.StaffRegistry"/>); 0 for research.
 /// </summary>
 public sealed record Job(string Id, string Type, string Goal, int Minutes, int Attempt, JobState State, JobBrain? Brain,
     string? RunId, string? SessionId, int Reserved, int Used, int Steps, DateTimeOffset Created, DateTimeOffset? Started,
     string? Error, JobProposal Proposal, ResearchReport? Report, VerifiedReport? Verified, string? Choice, string? Raw = null, int QuotaRetries = 0,
     bool Shown = false, string? FinishRunId = null, int Rechecks = 0, DateTimeOffset? CheckedAt = null, DateTimeOffset? NotBefore = null,
-    bool QuotaOut = false)
+    bool QuotaOut = false, int Staff = 0)
 {
     /// <summary>Sent as the <c>Idempotency-Key</c> header (lesson 15-16): a new attempt is a new key.</summary>
     public string IdempotencyKey => $"sahar-{Id}-{Attempt}";

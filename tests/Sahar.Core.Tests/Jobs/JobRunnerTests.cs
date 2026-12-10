@@ -3,6 +3,7 @@ using Sahar.Core.Jobs;
 using Sahar.Core.Jobs.Hermes;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Settings;
+using Sahar.Core.Teams;
 
 namespace Sahar.Core.Tests.Jobs;
 
@@ -891,6 +892,88 @@ public sealed class JobRunnerTests : IDisposable
         _now += TimeSpan.FromHours(7);                                               // asked long ago: the card is old news
         Assert.Empty(await _runner.RecheckAsync(CancellationToken.None));
         Assert.Equal(0, _ledger.Get(job.Id)!.Rechecks);
+    }
+
+    // ---- 2د: a team member's section (spec §4.3) ----
+
+    private const string TeamSectionText = """
+        { "title": "البطارية", "paragraphs": [ { "claims": [
+            { "text": "البطارية بتعيش 12 ساعة", "url": "https://a.example/page", "quote": "the battery lasts for twelve hours easily" },
+            { "text": "جملة مو موجودة", "url": "https://b.example/page", "quote": "this sentence is nowhere on that page" } ] } ],
+          "gaps": [] }
+        """;
+
+    private async Task<Job> RunTeam(int staff = 3)
+    {
+        _online.Outputs.Add(TeamSectionText);
+        var id = _runner.Start("أحسن لابتوب للبرمجة؟", 10, type: JobRunner.TeamType, staff: staff);
+        return await _runner.RunAsync(id, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task TeamJob_StartsWithSectionInstructions()
+    {
+        var job = await RunTeam();
+
+        Assert.Equal(JobRunner.TeamType, job.Type);
+        Assert.Equal(3, job.Staff);
+        Assert.Equal(TeamSection.Instructions(StaffRegistry.Get(3)!), Assert.Single(_online.Starts).Instructions);
+    }
+
+    [Fact]
+    public async Task TeamJob_SectionVerifiedPerClaim()
+    {
+        var job = await RunTeam();
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal(["P1C1", "P1C2"], job.Verified!.Options.Select(o => o.Option.Id));
+        Assert.Equal([true, false], job.Verified.Options.Select(o => o.Confirmed));
+    }
+
+    [Fact]
+    public async Task TeamJob_NeverRechecked_NeverResent()
+    {
+        _pages.Remove("https://a.example/page");
+        var job = await RunTeam();
+        Assert.Equal([SourceCheck.Unreachable], job.Verified!.Options[0].Checks);
+
+        Assert.False(_runner.RecheckWaits());
+        _now += TimeSpan.FromMinutes(16);
+        Assert.Empty(await _runner.RecheckAsync(CancellationToken.None));
+        Assert.Equal(0, _ledger.Get(job.Id)!.Rechecks);
+        Assert.Empty(JobResults.Resend(_ledger.All()));
+    }
+
+    [Fact]
+    public async Task TeamJob_NoDeeper()
+    {
+        var job = await RunTeam();
+
+        Assert.Null(_runner.StartDeeper(job.Id, "P1C1", 10));
+    }
+
+    [Fact]
+    public void TeamJob_InfoSaysTeam()
+    {
+        var team = _ledger.Get(_runner.Start("q", 10, type: JobRunner.TeamType, staff: 3))!;
+        var research = _ledger.Get(_runner.Start("q", 10))!;
+
+        Assert.Equal(1, JobInfo.From(team).Team);
+        Assert.Equal(0, JobInfo.From(research).Team);
+        Assert.Equal(0, research.Staff);
+    }
+
+    [Fact]
+    public async Task TeamJob_RepairAndFinishRuns_KeepTheSectionInstructions()
+    {
+        _online.Outputs.Add("مو JSON");
+        _online.Outputs.Add(TeamSectionText);
+        var id = _runner.Start("q", 10, type: JobRunner.TeamType, staff: 3);
+        var job = await _runner.RunAsync(id, CancellationToken.None);
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal(2, _online.Starts.Count);
+        Assert.All(_online.Starts, s => Assert.Equal(TeamSection.Instructions(StaffRegistry.Get(3)!), s.Instructions));
     }
 
     [Fact]

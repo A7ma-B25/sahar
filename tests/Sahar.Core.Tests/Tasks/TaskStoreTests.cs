@@ -37,6 +37,22 @@ public sealed class TaskStoreTests
     }
 
     [Fact]
+    public void TeamJobs_NeverBecomeTasks()   // 2د ruling P14: a section is hidden, never a task of its own
+    {
+        var box = new NamedBox();
+        var jobs = new JobLedger(box, () => _now);
+        var team = jobs.Add(JobRunner.TeamType, "قسم", 10, staff: 3);
+        var research = jobs.Add(JobRunner.Type, "سؤال", 10);
+        var store = new TaskStore(box);
+
+        Assert.Equal(1, store.FromJobs(jobs));
+        store.Track(jobs.Move(team.Id, JobState.Running), jobs);
+
+        Assert.Null(store.Get(team.Id));
+        Assert.NotNull(store.Get(research.Id));
+    }
+
+    [Fact]
     public void FromJobs_IndexesEveryJob_DeletesNothing()
     {
         var box = new NamedBox();
