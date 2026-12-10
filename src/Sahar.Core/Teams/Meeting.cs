@@ -51,7 +51,7 @@ public static class MeetingInput
             {
                 w.WriteStartObject();
                 w.WriteString("text", a.Question);
-                w.WriteString("answer", a.State switch { ApprovalState.Done => "yes", ApprovalState.Refused => "no", _ => "none" });
+                w.WriteString("answer", (a.State, a.Reason) switch { (ApprovalState.Done, "yes") => "yes", (ApprovalState.Refused, "no") => "no", _ => "none" });
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -142,7 +142,7 @@ public sealed class MeetingRunner(TeamBook book, Func<CancellationToken, Task<IL
     public async Task<MeetingResult> RunAsync(string answersJson, CancellationToken ct)
     {
         var at = now();
-        var f = book.Read() ?? new TeamFile([], null, null, [], []);
+        if (book.Read() is not { } f) { Log?.Invoke("meet: book"); return new MeetingResult(null, [], "book"); }   // never numbers made up from an unreadable book
         var (summary, suggestions) = await AskAsync(MeetingInput.Build(f, answersJson, at), ct) ?? (TeamCompose.NoSummary, []);
         var noBrain = summary == TeamCompose.NoSummary && suggestions.Count == 0;
         var file = writeHtml(TeamHtml.Meeting(MeetingInput.Facts(f, at), summary, suggestions, at.LocalDateTime));

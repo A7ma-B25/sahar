@@ -213,7 +213,7 @@ internal sealed class ResearchHost : IDisposable
     /// <summary>A job is being worked on (her brain stays up and loaded under it).</summary>
     public bool Busy
     {
-        get { lock (_gate) return _runner.Busy || !_pump.IsCompleted; }
+        get { lock (_gate) return _runner.Busy || !_pump.IsCompleted || Volatile.Read(ref _meeting) == 1; }
     }
 
     /// <summary>At «hello»: the relay when the big brain is there, the jobs left from before (spec §8), the waiting loop.</summary>
@@ -551,7 +551,7 @@ internal sealed class ResearchHost : IDisposable
         try
         {
             var runner = new MeetingRunner(_book, MeetBrainAsync, WriteMeeting, () => DateTimeOffset.UtcNow) { Log = MindLog.Write };
-            var r = await runner.RunAsync(answers, ct);
+            var r = await runner.RunAsync(answers, ct);   // no file (file-failed, or the book unreadable) = meet-failed
             _send(new MindMsg { T = "team", Op = r.File is null ? "meet-failed" : "meet-done", Data = r.File is null ? null : r.SuggestionsJson(), Error = r.Code });
         }
         finally { Interlocked.Exchange(ref _meeting, 0); }

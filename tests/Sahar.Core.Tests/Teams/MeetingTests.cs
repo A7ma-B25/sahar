@@ -89,7 +89,7 @@ public sealed class MeetingTests : IDisposable
     {
         var turn = new ApprovalTurn("m1", "meeting", ActSource.Self, false, null, false);
         Approval A(string text, ApprovalState st, ApprovalKind k, DateTimeOffset at) =>
-            new("id", "p", k, st, ApprovalBook.SuggestTool, "{}", turn, text, at, at.AddDays(7));
+            new("id", "p", k, st, ApprovalBook.SuggestTool, "{}", turn, text, at, at.AddDays(7), Reason: st == ApprovalState.Done ? "yes" : st == ApprovalState.Refused ? "no" : null);
         var json = MeetingInput.Answers(
         [
             A("سؤال إي", ApprovalState.Done, ApprovalKind.Question, Now.AddDays(-6)),
@@ -97,9 +97,10 @@ public sealed class MeetingTests : IDisposable
             A("سؤال لسا", ApprovalState.Pending, ApprovalKind.Question, Now.AddDays(-4)),
             A("قديم", ApprovalState.Done, ApprovalKind.Question, Now.AddDays(-20)),
             A("مو سؤال", ApprovalState.Done, ApprovalKind.Moment, Now.AddDays(-3)),
+            A("تغيّر", ApprovalState.Refused, ApprovalKind.Question, Now.AddDays(-2)) with { Reason = "changed" },
         ], Now.AddDays(-7));
         using (var doc = System.Text.Json.JsonDocument.Parse(json))
-            Assert.Equal(["yes", "no", "none"], doc.RootElement.EnumerateArray().Select(e => e.GetProperty("answer").GetString()));
+            Assert.Equal(["yes", "no", "none", "none"], doc.RootElement.EnumerateArray().Select(e => e.GetProperty("answer").GetString()));
         var input = MeetingInput.Build(Filled(), json, Now);
         Assert.Contains("سؤال إي = yes", input);
         Assert.Contains("سؤال لا = no", input);
@@ -198,5 +199,36 @@ public sealed class MeetingTests : IDisposable
         await Runner(Brain("bad"), write: _ => null).RunAsync("[]", CancellationToken.None);
         Assert.Equal(["meet: done suggestions=1", "meet: no-brain", "meet: file-failed"], _logs);
         Assert.All(_logs, l => Assert.Matches(new Regex("^meet: [a-z0-9= -]*$"), l));
+    }
+
+    private sealed class DeadBox : ISecretBox
+    {
+        public byte[]? Read(string name) => null;
+        public void Write(string name, ReadOnlySpan<byte> data) => throw new IOException();
+        public void Delete(string name) { }
+        public bool TryRead(string name, out byte[]? data) { data = null; return false; }
+    }
+
+    [Fact]
+    public async Task Meeting_BookUnreadable_NoBrainNoFileNoNumbersInvented()
+    {
+        var asked = false;
+        var r = await Runner(_ => { asked = true; return Task.FromResult<ILlm?>(new Says(this, "{}")); }, new TeamBook(new DeadBox(), () => Now))
+            .RunAsync("[]", CancellationToken.None);
+        Assert.Equal(("book", null), (r.Code, r.File));
+        Assert.Empty(r.Suggestions);
+        Assert.False(asked);
+        Assert.Empty(_html);
+        Assert.Equal(["meet: book"], _logs);
+    }
+
+    [Fact]
+    public void MindWiring_BusyWhileAMeetingRuns_SoTheIdleUnloaderLeavesHerBrain()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
+        var host = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Sahar.Mind", "Hermes", "ResearchHost.cs"));
+        var busy = host[host.IndexOf("public bool Busy", StringComparison.Ordinal)..];
+        Assert.Contains("Volatile.Read(ref _meeting)", busy[..busy.IndexOf('}')]);
     }
 }
