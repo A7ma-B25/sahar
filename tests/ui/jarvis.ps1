@@ -549,10 +549,10 @@ function Stage-Jarvis {
         Step 'jarvis 2د final fix wave F1: «شغلي» has one row for the open run (its label, never his question); its «وقّف» stops every section — no .html, «تمام، وقّفت شغل قسم البحث.»' {
             $reports = Dp-Files 'بحث'
             $runs = @(Dp-TeamRuns).Count
-            $said = Jv-HerCount 'بعتت طلبك لقسم البحث'
             Jv-Hold $true   # the sections stay running at the fake: the run is mid-way when he stops it
             try {
                 Jv-ChatOpen
+                $said = Jv-HerCount 'بعتت طلبك لقسم البحث'   # counted in the fresh chat
                 Window-Line $dpQuestion
                 Wait-Until { (Jv-HerCount 'بعتت طلبك لقسم البحث') -gt $said } 10000 "no «بعتت طلبك لقسم البحث» line: $((Jv-Her) -join ' | ') — $(Dp-Team)"
                 # one job at a time: the first section runs (held), the second waits its turn
@@ -585,8 +585,8 @@ function Stage-Jarvis {
             $reports = Dp-Files 'بحث'
             $index = @(Dp-Index).Count
             $runs = @(Dp-TeamRuns).Count
-            $said = Jv-HerCount 'بعتت طلبك لقسم البحث'
             Jv-ChatOpen
+            $said = Jv-HerCount 'بعتت طلبك لقسم البحث'   # counted in the fresh chat
             Window-Line $dpQuestion
             Wait-Until { (Jv-HerCount 'بعتت طلبك لقسم البحث') -gt $said } 10000 "no «بعتت طلبك لقسم البحث» line: $((Jv-Her) -join ' | ') — $(Dp-Team)"
             $m = [regex]::Matches((Jv-MindLog), 'turn: chat (\d+)ms') | Select-Object -Last 1
