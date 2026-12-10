@@ -50,9 +50,9 @@ class Release027Tests(unittest.TestCase):
         en = text.split("What's new in 0.37.0", 1)[1].split("What's new in 0.36.0", 1)[0]
         # 2د: the research department and his report with checked sources, the exam only when he asks (his laptop), the
         # leaders' weekly meeting on her local brain whose questions run nothing, and what is not checked yet
-        for needle in ("قسم البحث", "امتحان", "اجتماع", "ما بيشغّل شي", "لابتوب حقيقي"):
+        for needle in ("قسم البحث", "امتحان", "اجتماع", "ما بيشغّل شي", "لابتوب حقيقي", "توقيت الاجتماع", "فتح التقرير بالمتصفح"):
             self.assertIn(needle, ar)
-        for needle in ("research department", "exam", "meeting", "runs nothing", "real laptop"):
+        for needle in ("research department", "exam", "meeting", "runs nothing", "real laptop", "meeting's own timer", "opening the report"):
             self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_36_0_honestly(self):

@@ -8,7 +8,11 @@
 - «امتحني قسم البحث»: عشر أسئلة بتعطي القسم علامة من 10. الامتحان بيشتغل بس لما تطلبو انت (زر بـ«شغلي» أو بتقلها)، وبس على لابتوبك، أبداً مش على GitHub.
 - اجتماع الرؤساء: مرة بالأسبوع (بتختار اليوم بـ«شغلي»، وفيك تطفيه)، والجهاز فاضي وعالشاحن، بيجتمعوا على عقلها المحلي بس، لا أونلاين ولا هيرمز. بيكتبوا ملخص بمجلد «اجتماعات» وبيحطّوا بالصندوق 3 أسئلة «سؤال» عالأكتر. جوابك عليهن «إي» أو «لأ» ما بيشغّل شي: بس بيتسجّل للاجتماع الجاي.
 - السجل بيكتب رموز وأرقام بس: لا سؤالك ولا عنوان ولا اسم ملف ولا اسم حدا من الفريق.
-- لسا ما جرّبناه على لابتوب حقيقي: امتحان القسم بعقلها الحقيقي (لازم ينجح بـ 6 من 10)، على لابتوبك وبكلمتك. على GitHub جرّبنا كل شي على نسخ وهمية.
+- على GitHub جرّبنا على نسخ وهمية: طلبك للقسم، التقرير وملفو، «في غلط»، الاجتماع (بأمر تجربة بلا ما نستنى يومو)، وأسئلة الصندوق.
+- لسا ما جرّبناه على لابتوب حقيقي:
+  1. امتحان القسم بعقلها الحقيقي (لازم ينجح بـ 6 من 10)، على لابتوبك وبكلمتك.
+  2. توقيت الاجتماع لحالو: يومو، والجهاز فاضي، وعالشاحن.
+  3. فتح التقرير بالمتصفح لما تكبس «افتح التقرير».
 
 شو الجديد بـ 0.36.0 — الصندوق 📥
 -------------------------------------------------
@@ -626,7 +630,11 @@ What's new in 0.37.0 — the research department 📑
 - «امتحني قسم البحث» (test the research department): ten questions that give the department a mark out of 10. The exam runs only when you ask for it (a button on «شغلي», or tell her), and only on your laptop, never on GitHub.
 - The leaders' meeting: once a week (you pick the day on «شغلي», or switch it off), with the PC idle and on the charger, the leaders meet on her local brain only, never online and never on Hermes. They write a short summary in the «اجتماعات» folder and put at most 3 questions («سؤال») in the box. Your yes or no to them runs nothing: it is only noted for the next meeting.
 - The logs hold codes and numbers only: never your question, a title, a file name or a team member's name.
-- Not tested on a real laptop yet: the department's exam on her real brain (it must pass 6 of 10), on your laptop and by your word. On GitHub everything ran against fakes.
+- On GitHub, against fakes: your request to the department, the report and its file, «في غلط», the meeting (started by a test command, not by its day), and the box's questions.
+- Not tested on a real laptop yet:
+  1. The department's exam on her real brain (it must pass 6 of 10), on your laptop and by your word.
+  2. The meeting's own timer: its day, the PC idle, and on the charger.
+  3. «افتح التقرير» opening the report in your browser.
 
 What's new in 0.36.0 — the box 📥
 -------------------------------------------------
