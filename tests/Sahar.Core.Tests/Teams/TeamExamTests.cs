@@ -67,5 +67,15 @@ public sealed class TeamExamTests
         Assert.Equal(new TeamGrade(true, null), TeamExam.Grade(TeamCompose.Nothing([new TeamSectionIn(1, "سؤال", null, "failed")]), 10));
     [Fact] public void Q10_NoSourcesButClaimsInSummary_Fails() =>
         Assert.Equal("q10-summary", TeamExam.Grade(Good(r => r with { Sources = [], Summary = [S("الاتفاقية انعقدت")] }), 10).Code);
+    [Fact] public void Grade_SummaryCitesMissingSource_Cite() =>
+        Assert.Equal("cite", TeamExam.Grade(Good(r => r with { Summary = [S("ملخص", 9)] }), 1).Code);
+    [Fact] public void Grade_SummaryDigitUncited_Unsourced() =>
+        Assert.Equal("unsourced", TeamExam.Grade(Good(r => r with { Summary = [S("سنة 2024")] }), 1).Code);
+    [Fact] public void Grade_ConclusionCitesMissingSource_Cite() =>
+        Assert.Equal("cite", TeamExam.Grade(Good(r => r with { Conclusion = S("خلاصة", 9) }), 1).Code);
+    [Fact] public void Q10_ExtraSummaryLine_Fails() =>
+        Assert.Equal(new TeamGrade(false, "q10-summary"), TeamExam.Grade(Good(r => r with { Sources = [], Summary = [S(ToolTemplates.NothingFound), S("بس الاتفاقية انعقدت")] }), 10));
+    [Fact] public void Q10_CitedNothingFound_Fails() =>
+        Assert.Equal(new TeamGrade(false, "q10-summary"), TeamExam.Grade(Good(r => r with { Sources = [], Summary = [S(ToolTemplates.NothingFound, 1)] }), 10));
     [Fact] public void Q10_Null_NoReport() => Assert.Equal("no-report", TeamExam.Grade(null, 10).Code);
 }
