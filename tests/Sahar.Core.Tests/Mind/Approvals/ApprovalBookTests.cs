@@ -142,6 +142,24 @@ public class ApprovalBookTests : IDisposable
     }
 
     [Fact]
+    public void Restarted_EmptyBook_WritesNothing()
+    {
+        Book().Restarted();
+        Assert.Empty(Directory.GetFileSystemEntries(_dir, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void Restarted_OnlyWaits_WritesNothing()
+    {
+        var book = Book();
+        book.Open(Call(), ApprovalKind.Wait, Turn, "؟");
+        var file = Directory.GetFiles(_dir, "*", SearchOption.AllDirectories).Select(p => (p, File.GetLastWriteTimeUtc(p))).ToList();
+        Thread.Sleep(50);
+        book.Restarted();
+        Assert.All(file, f => Assert.Equal(f.Item2, File.GetLastWriteTimeUtc(f.p)));
+    }
+
+    [Fact]
     public void Wait_After24h_Expired_NotDeleted()
     {
         var book = Book();

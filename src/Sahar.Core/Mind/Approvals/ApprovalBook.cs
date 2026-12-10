@@ -84,10 +84,15 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
         lock (_gate)
         {
             if (Load() is not { } f) return;
+            bool changed = false;
             for (int i = 0; i < f.Items.Count; i++)
                 if (f.Items[i] is { State: ApprovalState.Pending, Kind: ApprovalKind.Moment } r)
+                {
                     f.Items[i] = r with { State = ApprovalState.Dropped, AnsweredAt = now() };
-            Save(f);
+                    changed = true;
+                }
+            // An empty or unchanged book writes nothing: her mind folder stays empty when she keeps nothing.
+            if (changed) Save(f);
         }
     }
 
