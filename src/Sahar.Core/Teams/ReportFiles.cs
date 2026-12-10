@@ -14,8 +14,9 @@ public static class ReportFiles
     public const string Index = "index.jsonl";
 
     /// <summary>Writes the page under <paramref name="root"/>\<paramref name="folder"/> and appends its index line; the file name
-    /// written, or null when the file could not be written. A failed index append keeps the file (it is never taken back).</summary>
-    public static string? Write(string root, string folder, DateTime local, string html, string type, string dept)
+    /// written, or null when the file could not be written. A failed index append keeps the file (it is never taken back) and
+    /// logs <c>team: index failed</c> through <paramref name="log"/>.</summary>
+    public static string? Write(string root, string folder, DateTime local, string html, string type, string dept, Action<string>? log = null)
     {
         string name;
         try
@@ -38,7 +39,7 @@ public static class ReportFiles
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
 
         try { File.AppendAllText(Path.Combine(root, Index), IndexLine(type, new DateTimeOffset(local), name, dept) + "\n", new UTF8Encoding(false)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log?.Invoke("team: index failed"); }   // a code only: no text, no path
         return name;
     }
 

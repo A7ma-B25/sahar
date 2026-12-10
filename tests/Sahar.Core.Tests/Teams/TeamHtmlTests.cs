@@ -111,6 +111,26 @@ public sealed class TeamHtmlTests : IDisposable
         Assert.Equal(2, File.ReadAllLines(Path.Combine(_root, ReportFiles.Index)).Length);   // appended, never rewritten
     }
 
+    [Fact]
+    public void Index_AppendFails_FileKept_CodeLogged()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, ReportFiles.Index));   // the index cannot be appended to
+        var logs = new List<string>();
+        var name = ReportFiles.Write(_root, TeamHtml.Folder, At, "<p/>", "research", "research", logs.Add);
+        Assert.Equal("2026-12-11 1030.html", name);
+        Assert.True(File.Exists(Path.Combine(_root, TeamHtml.Folder, name!)));
+        Assert.Equal(["team: index failed"], logs);
+        Assert.Matches("^(team|exam|meet|approval|mind|jobs|tool): [a-z0-9=/ :.-]*$", logs[0]);
+    }
+
+    [Fact]
+    public void Index_AppendOk_NothingLogged()
+    {
+        var logs = new List<string>();
+        ReportFiles.Write(_root, TeamHtml.Folder, At, "<p/>", "research", "research", logs.Add);
+        Assert.Empty(logs);
+    }
+
     [Theory]
     [InlineData("2026-12-11 1030.html", true)]
     [InlineData("2026-12-11 1030 (2).html", true)]

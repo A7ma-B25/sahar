@@ -218,5 +218,27 @@ public sealed class TeamComposeTests
     [InlineData("GPU سريع", true)]
     [InlineData("المؤرّخ بيقول", false)]
     [InlineData("", false)]
+    [InlineData("الحاسوب أسرع¹", true)]
+    [InlineData("［3］", true)]
+    [InlineData("Ｇpu", true)]
+    [InlineData("ＧＰＵ", true)]
+    [InlineData("［３］", true)]
+    [InlineData("سرعة ٣ أضعاف", true)]
     public void NeedsCite(string text, bool needs) => Assert.Equal(needs, TeamText.NeedsCite(text));
+
+    [Theory]
+    [InlineData("جملة ［3］ صح", "جملة صح")]
+    [InlineData("جملة ［３］ صح", "جملة صح")]
+    [InlineData("جملة [٣، ٤] صح", "جملة صح")]
+    [InlineData("جملة [⁷] صح", "جملة صح")]
+    public void Plain_StripsTypedCites(string text, string plain) => Assert.Equal(plain, TeamText.Plain(text));
+
+    [Fact]
+    public void Compose_UncitedSuperscriptOrFullwidth_Dropped()
+    {
+        IReadOnlyList<TeamSectionIn> parts = [Part(2, ("ادعاء", UA, QA, SourceCheck.Verified))];
+        var r = TeamCompose.Parse(Reply(S("الحاسوب أسرع¹") + "," + S("Ｇpu سريع") + "," + S("المؤرّخ بيقول ［3］"), Sec(1, "", S("جملة", "1-1"))), parts)!;
+        Assert.Equal(["المؤرّخ بيقول"], r.Summary.Select(s => s.Text));
+        Assert.Empty(r.Summary[0].Cites);
+    }
 }
