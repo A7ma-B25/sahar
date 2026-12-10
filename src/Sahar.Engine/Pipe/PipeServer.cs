@@ -77,12 +77,15 @@ internal sealed class PipeServer : IDisposable
         {
             await using (stream)
             {
+                // 2ب: who is at the other end, read once from the pipe itself (a line cannot claim it).
+                uint pid = Native.GetNamedPipeClientProcessId(stream.SafePipeHandle, out uint p) ? p : 0;
+                string path = Native.ProcessPath(pid);
                 using var reader = new StreamReader(stream, Utf8, detectEncodingFromByteOrderMarks: false);
                 await using var writer = new StreamWriter(stream, Utf8) { NewLine = "\n", AutoFlush = true };
                 while (await reader.ReadLineAsync(_stop.Token) is { } line)
                 {
                     if (line.Length == 0) continue;
-                    var (reply, after) = await Handle(line);
+                    var (reply, after) = await Handle(line, pid, path);
                     await writer.WriteLineAsync(ProtocolJson.Write(reply));
                     if (after != null) _ui.TryEnqueue(() => after());
                 }
@@ -98,12 +101,12 @@ internal sealed class PipeServer : IDisposable
         }
     }
 
-    private async Task<(PipeReply, Action?)> Handle(string line)
+    private async Task<(PipeReply, Action?)> Handle(string line, uint clientPid, string clientPath)
     {
         PipeRequest request;
         try
         {
-            request = ProtocolJson.ParseRequest(line);
+            request = ProtocolJson.ParseRequest(line) with { ClientPid = clientPid, ClientPath = clientPath };
         }
         catch (FormatException e)
         {

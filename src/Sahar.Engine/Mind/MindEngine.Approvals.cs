@@ -40,16 +40,21 @@ internal sealed partial class MindEngine
     /// <summary>One-time tokens of the last <c>approvals-list</c>, by request id (engine memory only).</summary>
     private readonly Dictionary<string, string> _boxTokens = new(StringComparer.Ordinal);
 
-    // ---- «الصندوق» for the settings app (spec §8.4): only his click, with that window in front, answers ----
+    // ---- «الصندوق» for the settings app (spec §8.4): only his click, in her settings app in front, answers (ApprovalGate) ----
 
     private void RegisterApprovalCommands()
     {
-        Pipe.Register("approvals-list", _ =>
+        string settings = Sahar.Engine.Host.SettingsLauncher.ExePath;
+        Pipe.Register("approvals-list", r =>
         {
             var box = ApprovalView.Box(ApprovalsPending());
-            _boxTokens.Clear();
-            foreach (var a in box) _boxTokens[a.Id] = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
-            var json = ApprovalView.Json(box, ApprovalsRecent(), _boxTokens);
+            bool tokens = ApprovalGate.GetsTokens(r.ClientPath, settings, TestMode);   // anyone else: the list, no tokens, his kept
+            if (tokens)
+            {
+                _boxTokens.Clear();
+                foreach (var a in box) _boxTokens[a.Id] = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+            }
+            var json = ApprovalView.Json(box, ApprovalsRecent(), tokens ? _boxTokens : new Dictionary<string, string>());
             return new PipeReply(true, "json64=" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json)));
         });
         // ok=true means his answer was taken: a yes runs later (on Ui), so stale/guard show in the list, not here.
@@ -58,19 +63,13 @@ internal sealed partial class MindEngine
             if (r.Args?.TryGetValue("id", out var id) != true || r.Args.TryGetValue("token", out var token) != true
                 || r.Args.TryGetValue("yes", out var yes) != true || yes is not ("true" or "false"))
                 return new PipeReply(false, "bad approvals-answer");
-            string? why = !TestMode && !SettingsInFront() ? "front"
-                : _linkTurns.Count > 0 ? "link"
-                : !TokenOk(id!, token!) ? "token"
-                : !AnswerFromBox(id!, yes == "true") ? "answered"
-                : null;
+            string? why = ApprovalGate.Why(r.ClientPath, settings, r.ClientPid, Native.WindowProcessId(Native.GetForegroundWindow()), TestMode,
+                    _linkTurns.Count > 0, () => TokenOk(id!, token!))
+                ?? (AnswerFromBox(id!, yes == "true") ? null : "answered");
             Log.Write(why is null ? "approval: box answered" : $"approval: box refused {why}");
             return new PipeReply(true, why is null ? "ok=true" : "ok=false why=" + why);
         });
     }
-
-    /// <summary>The foreground window is her own settings app (its exe, as <see cref="Sahar.Engine.Link.LinkShots.FindOwned"/> checks).</summary>
-    private static bool SettingsInFront() =>
-        string.Equals(Native.WindowProcessPath(Native.GetForegroundWindow()), Sahar.Engine.Host.SettingsLauncher.ExePath, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The token the last list made for this id; used up by any try, right or wrong.</summary>
     private bool TokenOk(string id, string token) =>

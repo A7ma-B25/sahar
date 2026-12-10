@@ -477,10 +477,24 @@ internal static unsafe partial class Native
     public static partial int QueryFullProcessImageName(nint process, uint flags, char* name, uint* size);
 
     /// <summary>The executable path of the process that owns a window ("" if unknown).</summary>
-    public static string WindowProcessPath(nint hwnd)
+    public static string WindowProcessPath(nint hwnd) => ProcessPath(WindowProcessId(hwnd));
+
+    /// <summary>The process that owns a window (0 if unknown).</summary>
+    public static uint WindowProcessId(nint hwnd)
     {
         uint pid = 0;
-        if (hwnd == 0 || GetWindowThreadProcessId(hwnd, &pid) == 0 || pid == 0) return "";
+        return hwnd == 0 || GetWindowThreadProcessId(hwnd, &pid) == 0 ? 0 : pid;
+    }
+
+    /// <summary>2ب: the process at the other end of a named pipe (0 if unknown).</summary>
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetNamedPipeClientProcessId(SafeHandle pipe, out uint processId);
+
+    /// <summary>The executable path of a process ("" if unknown).</summary>
+    public static string ProcessPath(uint pid)
+    {
+        if (pid == 0) return "";
         nint h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if (h == 0) return "";
         try
