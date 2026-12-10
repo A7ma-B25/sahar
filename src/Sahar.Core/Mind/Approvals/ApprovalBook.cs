@@ -20,6 +20,19 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
     // Process-wide: the engine rebuilds its stores, so several books can share one box, and the box locks each read and write apart.
     private static readonly object _gate = new();
 
+    private bool _damaged;
+
+    /// <summary>True once after a box file that did not open was kept aside (the book then started empty).</summary>
+    public bool TakeDamaged()
+    {
+        lock (_gate)
+        {
+            bool was = _damaged;
+            _damaged = false;
+            return was;
+        }
+    }
+
     public Approval? Open(ToolCall call, ApprovalKind kind, ApprovalTurn turn, string question, DateTimeOffset? notAfter = null, string? target = null)
     {
         lock (_gate)
@@ -121,17 +134,23 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
     }
 
     /// <summary>The file with expiry applied and bodies older than <see cref="Keep"/> folded into the used list; null
-    /// when the box cannot be read this moment (busy, locked, forgotten key). A corrupt file starts empty.</summary>
+    /// when the box cannot be read this moment (busy, locked, forgotten key). A file that does not open is kept aside (never
+    /// written over, as the reminders) and the book starts empty; one that cannot be moved is not written either (null).</summary>
     private ApprovalFile? Load()
     {
         byte[]? bytes;
         try { if (!box.TryRead(File, out bytes)) return null; }
         catch (Exception) { return null; }
         ApprovalFile? f = null;
-        if (bytes is { Length: > 0 })
+        if (bytes is not null)
         {
             try { f = JsonSerializer.Deserialize(bytes, ApprovalJson.Default.ApprovalFile); }
             catch (JsonException) { }
+        }
+        if (f is null && (bytes is not null || box.Names().Contains(File)))
+        {
+            if (!box.KeepAside(File)) return null;
+            _damaged = true;
         }
         f = new ApprovalFile(f?.Items?.Where(r => r is not null).ToList() ?? [], f?.Used ?? []);
         var t = now();

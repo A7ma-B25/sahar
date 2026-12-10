@@ -56,6 +56,43 @@ public class ApprovalBookTests : IDisposable
         Assert.Equal(want, ApprovalPrint.Of("t", args, ActSource.User, "turn", "id"));
     }
 
+    /// <summary>Before 2د: a box file that does not open is kept aside as it is, never written over; the book starts empty.</summary>
+    [Fact]
+    public void Damaged_UnopenableFile_KeptAside_NotOverwritten()
+    {
+        Assert.NotNull(Book().Open(Call(), ApprovalKind.Wait, Turn, "أبعت؟"));
+        var path = Path.Combine(_dir, "approvals.enc");
+        var raw = File.ReadAllBytes(path);
+        raw[^1] ^= 1;
+        File.WriteAllBytes(path, raw);
+        var book = Book();
+        Assert.NotNull(book.Open(Call(), ApprovalKind.Wait, Turn, "أبعت؟"));
+        Assert.Equal(raw, File.ReadAllBytes(Assert.Single(Directory.GetFiles(_dir, "approvals-*.bad"))));
+        Assert.Single(book.Pending());
+        Assert.True(book.TakeDamaged());   // said once
+        Assert.False(book.TakeDamaged());
+    }
+
+    [Fact]
+    public void Damaged_BadJson_KeptAside()
+    {
+        Box().Write("approvals", "{not json"u8);
+        var book = Book();
+        Assert.Empty(book.Pending());
+        Assert.Single(Directory.GetFiles(_dir, "approvals-*.bad"));
+        Assert.True(book.TakeDamaged());
+    }
+
+    [Fact]
+    public void FirstStart_NotDamaged()
+    {
+        var book = Book();
+        book.Restarted();
+        Assert.Empty(book.Pending());
+        Assert.False(book.TakeDamaged());
+        Assert.Empty(Directory.GetFiles(_dir, "*.bad"));
+    }
+
     [Fact]
     public void Answer_TwiceYes_RunsOnce()
     {

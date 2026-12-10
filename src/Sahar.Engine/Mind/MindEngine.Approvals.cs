@@ -85,6 +85,7 @@ internal sealed partial class MindEngine
     private void ApprovalsStarted()
     {
         _approvals.Restarted();
+        if (_approvals.TakeDamaged()) Log.Write("approval: damaged book kept aside");
         foreach (var a in _approvals.Pending().Where(r => !r.InBox)) _approvals.ToBox(a.Id);
     }
 
