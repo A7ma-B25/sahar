@@ -1,0 +1,191 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Sahar.Core.Mind.Approvals;
+using Sahar.Core.Mind.Autonomy;
+using Sahar.Core.Mind.Memory;
+using Sahar.Core.Mind.Tools;
+using Xunit;
+
+namespace Sahar.Core.Tests.Mind.Approvals;
+
+public class ApprovalBookTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("approvals").FullName;
+    private DateTimeOffset _now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    private static JsonElement J(string json) => JsonDocument.Parse(json).RootElement.Clone();
+    private SecretBox Box() => new(_dir, new TestKeyWrap());
+    private ApprovalBook Book() => new(Box(), () => _now);
+    private static readonly ApprovalTurn Turn = new("t1", "chat", ActSource.User, false, "ابعت لأحمد", false);
+    private static ToolCall Call(string args = """{"to":"ahmed","text":"hi"}""") => new("send_message", J(args));
+
+    [Fact]
+    public void Print_SameInputs_Equal()
+    {
+        var a = ApprovalPrint.Of("t", J("""{"a":1}"""), ActSource.User, "turn", "id");
+        Assert.Equal(a, ApprovalPrint.Of("t", J("""{"a":1}"""), ActSource.User, "turn", "id"));
+        Assert.Equal(64, a.Length);
+        Assert.Matches("^[0-9a-f]{64}$", a);
+    }
+
+    [Fact]
+    public void Print_ArgsOrderDoesNotMatter() =>
+        Assert.Equal(ApprovalPrint.Of("t", J("""{"a":1,"b":2}"""), ActSource.User, "x", "i"),
+                     ApprovalPrint.Of("t", J("""{"b":2,"a":1}"""), ActSource.User, "x", "i"));
+
+    [Fact]
+    public void Print_AnyFieldChange_Differs()
+    {
+        var a = J("""{"a":1}""");
+        var p = ApprovalPrint.Of("t", a, ActSource.User, "turn", "id");
+        Assert.NotEqual(p, ApprovalPrint.Of("u", a, ActSource.User, "turn", "id"));
+        Assert.NotEqual(p, ApprovalPrint.Of("t", J("""{"a":2}"""), ActSource.User, "turn", "id"));
+        Assert.NotEqual(p, ApprovalPrint.Of("t", a, ActSource.Self, "turn", "id"));
+        Assert.NotEqual(p, ApprovalPrint.Of("t", a, ActSource.User, "turn2", "id"));
+        Assert.NotEqual(p, ApprovalPrint.Of("t", a, ActSource.User, "turn", "id2"));
+    }
+
+    [Fact]
+    public void Print_IsVersioned()
+    {
+        var args = J("""{"b":2,"a":1}""");
+        var want = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("v1\nt\n{\"a\":1,\"b\":2}\nUser\nturn\nid")));
+        Assert.Equal(want, ApprovalPrint.Of("t", args, ActSource.User, "turn", "id"));
+    }
+
+    [Fact]
+    public void Answer_TwiceYes_RunsOnce()
+    {
+        var book = Book();
+        var r = book.Open(Call(), ApprovalKind.Moment, Turn, "أبعت؟")!;
+        var (first, f1) = book.Answer(r.Id, true);
+        Assert.True(f1);
+        Assert.Equal(ApprovalState.Approved, first!.State);
+        var (second, f2) = book.Answer(r.Id, true);
+        Assert.False(f2);
+        Assert.Equal(ApprovalState.Approved, second!.State);
+    }
+
+    [Fact]
+    public void Answer_No_Refused()
+    {
+        var book = Book();
+        var r = book.Open(Call(), ApprovalKind.Moment, Turn, "أبعت؟")!;
+        var (a, first) = book.Answer(r.Id, false);
+        Assert.True(first);
+        Assert.Equal(ApprovalState.Refused, a!.State);
+        Assert.Equal("no", a.Reason);
+    }
+
+    [Fact]
+    public void Answer_TwoThreadsAtOnce_RunsOnce()
+    {
+        var book = Book();
+        var r = book.Open(Call(), ApprovalKind.Moment, Turn, "أبعت؟")!;
+        using var gate = new Barrier(2);
+        var tasks = Enumerable.Range(0, 2).Select(_ => Task.Run(() => { gate.SignalAndWait(); return book.Answer(r.Id, true).First; })).ToArray();
+        Task.WaitAll(tasks);
+        Assert.Equal(1, tasks.Count(t => t.Result));
+    }
+
+    [Fact]
+    public void Answer_Tampered_RefusedChanged()
+    {
+        var box = Box();
+        var book = new ApprovalBook(box, () => _now);
+        var r = book.Open(Call(), ApprovalKind.Moment, Turn, "أبعت؟")!;
+        var root = JsonNode.Parse(box.Read(ApprovalBook.File)!)!;
+        root["items"]![0]!["args"] = """{"text":"hi","to":"mallory"}""";
+        box.Write(ApprovalBook.File, Encoding.UTF8.GetBytes(root.ToJsonString()));
+        var (a, first) = book.Answer(r.Id, true);
+        Assert.False(first);
+        Assert.Equal(ApprovalState.Refused, a!.State);
+        Assert.Equal("changed", a.Reason);
+    }
+
+    [Fact]
+    public void Wait_SurvivesReload_StillPending()
+    {
+        var r = Book().Open(Call(), ApprovalKind.Wait, Turn, "أبعت؟", notAfter: _now.AddHours(3), target: "ahmed")!;
+        var got = Assert.Single(Book().Pending());
+        Assert.Equal(r.Id, got.Id);
+        Assert.Equal("ahmed", got.Target);
+        Assert.Equal(_now.AddHours(3), got.NotAfter);
+    }
+
+    [Fact]
+    public void Restarted_MomentDropped_WaitStaysPending()
+    {
+        var book = Book();
+        var m = book.Open(Call(), ApprovalKind.Moment, Turn, "؟")!;
+        var w = book.Open(Call("""{"to":"x"}"""), ApprovalKind.Wait, Turn, "؟")!;
+        book.Restarted();
+        Assert.Equal(w.Id, Assert.Single(book.Pending()).Id);
+        Assert.Equal(ApprovalState.Dropped, book.Recent().Single(x => x.Id == m.Id).State);
+    }
+
+    [Fact]
+    public void Wait_After24h_Expired_NotDeleted()
+    {
+        var book = Book();
+        var r = book.Open(Call(), ApprovalKind.Wait, Turn, "؟")!;
+        _now += ApprovalBook.Wait + TimeSpan.FromSeconds(1);
+        Assert.Empty(book.Pending());
+        Assert.Equal(ApprovalState.Expired, book.Recent().Single().State);
+        var (_, first) = book.Answer(r.Id, true);
+        Assert.False(first);
+    }
+
+    [Fact]
+    public void Moment_After2Min_Expired()
+    {
+        var book = Book();
+        book.Open(Call(), ApprovalKind.Moment, Turn, "؟");
+        _now += ApprovalBook.Moment + TimeSpan.FromSeconds(1);
+        Assert.Empty(book.Pending());
+        Assert.Equal(ApprovalState.Expired, book.Recent().Single().State);
+    }
+
+    [Fact]
+    public void UsedPrint_KeptAfterBodyPruned()
+    {
+        var book = Book();
+        var r = book.Open(Call(), ApprovalKind.Moment, Turn, "؟")!;
+        book.Answer(r.Id, true);
+        Assert.True(book.Used(r.Print));
+        _now += TimeSpan.FromDays(31);
+        Assert.Empty(book.Recent());
+        Assert.True(book.Used(r.Print));
+        Assert.True(Book().Used(r.Print));
+        Assert.False(book.Used("nope"));
+    }
+
+    private sealed class DeadBox(bool throws) : ISecretBox
+    {
+        public byte[]? Read(string name) => throws ? throw new CryptographicException() : null;
+        public void Write(string name, ReadOnlySpan<byte> data) => throw new IOException();
+        public void Delete(string name) { }
+        public bool TryRead(string name, out byte[]? data)
+        {
+            data = null;
+            return throws ? throw new CryptographicException() : false;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Book_Unreadable_NothingPendingNothingRuns(bool throws)
+    {
+        var book = new ApprovalBook(new DeadBox(throws), () => _now);
+        Assert.Empty(book.Pending());
+        Assert.Null(book.Open(Call(), ApprovalKind.Moment, Turn, "؟"));
+        Assert.Equal((null, false), book.Answer("abc", true));
+        book.Restarted();
+        book.Settle("abc", ApprovalState.Done);
+        book.ToBox("abc");
+    }
+}

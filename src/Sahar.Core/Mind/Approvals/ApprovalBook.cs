@@ -1,0 +1,147 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Sahar.Core.Mind.Memory;
+using Sahar.Core.Mind.Tools;
+
+namespace Sahar.Core.Mind.Approvals;
+
+/// <summary>
+/// The book of asks, in the encrypted box (never a plain file). Same shape as the action log: one lock, each operation
+/// reads the box, changes it, writes it back. A box that cannot be read means nothing is pending and nothing runs;
+/// a box that cannot be written means <see cref="Open"/> gives null. Never throws, never logs.
+/// </summary>
+public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
+{
+    /// <summary>The box name (lower-case letters, digits, - and _ only).</summary>
+    public const string File = "approvals";
+    public static readonly TimeSpan Moment = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan Wait = TimeSpan.FromHours(24);
+    public static readonly TimeSpan Keep = TimeSpan.FromDays(30);
+    private readonly object _gate = new();
+
+    public Approval? Open(ToolCall call, ApprovalKind kind, ApprovalTurn turn, string question, DateTimeOffset? notAfter = null, string? target = null)
+    {
+        lock (_gate)
+        {
+            if (Load() is not { } f) return null;
+            var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+            var at = now();
+            var r = new Approval(id, ApprovalPrint.Of(call.Tool, call.Args, turn.Source, turn.TurnId, id), kind, ApprovalState.Pending,
+                call.Tool, ApprovalPrint.Canonical(call.Args), turn, question, at, at + (kind == ApprovalKind.Moment ? Moment : Wait),
+                NotAfter: notAfter, Target: target);
+            f.Items.Add(r);
+            return Save(f) ? r : null;
+        }
+    }
+
+    /// <summary>Under one lock. Only a still-Pending request whose print still matches its stored fields moves on;
+    /// First is true for exactly the one call that made the move.</summary>
+    public (Approval? Request, bool First) Answer(string id, bool yes)
+    {
+        lock (_gate)
+        {
+            if (Load() is not { } f) return (null, false);
+            int i = f.Items.FindIndex(r => r.Id == id);
+            if (i < 0) return (null, false);
+            var r = f.Items[i];
+            if (r.State != ApprovalState.Pending) return (r, false);
+            ApprovalState state; string? reason = null;
+            if (!Matches(r)) { state = ApprovalState.Refused; reason = "changed"; }
+            else if (yes) state = ApprovalState.Approved;
+            else { state = ApprovalState.Refused; reason = "no"; }
+            r = r with { State = state, Reason = reason, AnsweredAt = now() };
+            f.Items[i] = r;
+            // Could not save: nothing was recorded, so nothing may run on this answer.
+            if (!Save(f)) return (null, false);
+            return (r, reason != "changed");
+        }
+    }
+
+    public void Settle(string id, ApprovalState state, string? reason = null, string? said = null) =>
+        Change(id, r => r with { State = state, Reason = reason, Said = said, AnsweredAt = r.AnsweredAt ?? now() });
+
+    public void ToBox(string id) => Change(id, r => r with { InBox = true });
+
+    public IReadOnlyList<Approval> Pending()
+    {
+        lock (_gate) return Load()?.Items.Where(r => r.State == ApprovalState.Pending).OrderByDescending(r => r.AskedAt).ToList() ?? [];
+    }
+
+    public IReadOnlyList<Approval> Recent()
+    {
+        lock (_gate) return Load()?.Items.OrderByDescending(r => r.AskedAt).ToList() ?? [];
+    }
+
+    /// <summary>A new run of the program: no moment can still be answered; waits stay.</summary>
+    public void Restarted()
+    {
+        lock (_gate)
+        {
+            if (Load() is not { } f) return;
+            for (int i = 0; i < f.Items.Count; i++)
+                if (f.Items[i] is { State: ApprovalState.Pending, Kind: ApprovalKind.Moment } r)
+                    f.Items[i] = r with { State = ApprovalState.Dropped, AnsweredAt = now() };
+            Save(f);
+        }
+    }
+
+    /// <summary>True when this print already belongs to an answered, expired or dropped request (even a pruned one).</summary>
+    public bool Used(string print)
+    {
+        lock (_gate) return Load() is { } f && (f.Used.Contains(print) || f.Items.Any(r => r.Print == print && r.State != ApprovalState.Pending));
+    }
+
+    private void Change(string id, Func<Approval, Approval> edit)
+    {
+        lock (_gate)
+        {
+            if (Load() is not { } f) return;
+            int i = f.Items.FindIndex(r => r.Id == id);
+            if (i < 0) return;
+            f.Items[i] = edit(f.Items[i]);
+            Save(f);
+        }
+    }
+
+    private static bool Matches(Approval r)
+    {
+        try { return ApprovalPrint.Of(r.Tool, JsonDocument.Parse(r.Args).RootElement, r.Turn.Source, r.Turn.TurnId, r.Id) == r.Print; }
+        catch (JsonException) { return false; }
+    }
+
+    /// <summary>The file with expiry applied and bodies older than <see cref="Keep"/> folded into the used list; null
+    /// when the box cannot be read this moment (busy, locked, forgotten key). A corrupt file starts empty.</summary>
+    private ApprovalFile? Load()
+    {
+        byte[]? bytes;
+        try { if (!box.TryRead(File, out bytes)) return null; }
+        catch (Exception) { return null; }
+        ApprovalFile? f = null;
+        if (bytes is { Length: > 0 })
+        {
+            try { f = JsonSerializer.Deserialize(bytes, ApprovalJson.Default.ApprovalFile); }
+            catch (JsonException) { }
+        }
+        f = new ApprovalFile(f?.Items?.Where(r => r is not null).ToList() ?? [], f?.Used ?? []);
+        var t = now();
+        var cut = t - Keep;
+        for (int i = f.Items.Count - 1; i >= 0; i--)
+        {
+            var r = f.Items[i];
+            if (r.State == ApprovalState.Pending && t > r.ExpiresAt) f.Items[i] = r = r with { State = ApprovalState.Expired, AnsweredAt = r.ExpiresAt };
+            if ((r.AnsweredAt ?? r.AskedAt) < cut)
+            {
+                // ponytail: one 64-char print per answered request, forever; move to its own file if it ever passes a few MB.
+                if (!f.Used.Contains(r.Print)) f.Used.Add(r.Print);
+                f.Items.RemoveAt(i);
+            }
+        }
+        return f;
+    }
+
+    private bool Save(ApprovalFile f)
+    {
+        try { box.Write(File, JsonSerializer.SerializeToUtf8Bytes(f, ApprovalJson.Default.ApprovalFile)); return true; }
+        catch (Exception) { return false; }
+    }
+}

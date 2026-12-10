@@ -150,7 +150,7 @@ public static partial class McpSchema
         return Convert.ToHexStringLower(SHA256.HashData(ms.ToArray()));
     }
 
-    private static void Canonical(Utf8JsonWriter w, JsonElement e)
+    internal static void Canonical(Utf8JsonWriter w, JsonElement e)
     {
         switch (e.ValueKind)
         {
