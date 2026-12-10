@@ -4112,7 +4112,11 @@ function Stage-Face {
 $script:SettingsFile = Join-Path $env:APPDATA 'Sahar\settings.json'
 function Write-Settings([string]$json) {
     New-Item -ItemType Directory -Force -Path (Split-Path $script:SettingsFile) | Out-Null
-    Set-Content -Path $script:SettingsFile -Value $json -Encoding UTF8
+    # Her processes read it at any moment (a reload makes the Mind read it, CI run 48643294696): a sharing violation is "not yet".
+    for ($i = 1; ; $i++) {
+        try { Set-Content -Path $script:SettingsFile -Value $json -Encoding UTF8 -ErrorAction Stop; return }
+        catch [System.IO.IOException] { if ($i -ge 30) { throw }; Start-Sleep -Milliseconds 100 }
+    }
 }
 function Settings-Json {
     # Read while the page may be writing it (two quick saves): a sharing violation is "not yet", and the wait goes on.
