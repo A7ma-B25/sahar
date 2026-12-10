@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Sahar.Core.Mind.Autonomy;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Tools;
 
@@ -16,6 +17,9 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
     public const string File = "approvals";
     public static readonly TimeSpan Moment = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan Wait = TimeSpan.FromHours(24);
+    public static readonly TimeSpan Question = TimeSpan.FromDays(7);
+    /// <summary>The name a «سؤال» carries. It is no tool: not in the catalog, never announced, never run.</summary>
+    public const string SuggestTool = "meet.suggest";
     public static readonly TimeSpan Keep = TimeSpan.FromDays(30);
     // Process-wide: the engine rebuilds its stores, so several books can share one box, and the box locks each read and write apart.
     private static readonly object _gate = new();
@@ -48,6 +52,25 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
         }
     }
 
+    /// <summary>2د: a meeting's suggestion, as text only, in the box for seven days. Null when the box cannot be written.</summary>
+    public Approval? Suggest(string text, string meetingId)
+    {
+        lock (_gate)
+        {
+            if (Load() is not { } f) return null;
+            using var ms = new MemoryStream();
+            using (var w = new Utf8JsonWriter(ms)) { w.WriteStartObject(); w.WriteString("text", text); w.WriteEndObject(); }
+            var args = JsonDocument.Parse(ms.ToArray()).RootElement;
+            var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+            var at = now();
+            var turn = new ApprovalTurn(meetingId, "meeting", ActSource.Self, false, null, false);
+            var r = new Approval(id, ApprovalPrint.Of(SuggestTool, args, turn.Source, turn.TurnId, id), ApprovalKind.Question, ApprovalState.Pending,
+                SuggestTool, ApprovalPrint.Canonical(args), turn, text, at, at + Question, InBox: true);
+            f.Items.Add(r);
+            return Save(f) ? r : null;
+        }
+    }
+
     /// <summary>Under one lock. Only a still-Pending request whose print still matches its stored fields moves on;
     /// First is true for exactly the one call that made the move.</summary>
     public (Approval? Request, bool First) Answer(string id, bool yes)
@@ -61,6 +84,11 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
             if (r.State != ApprovalState.Pending) return (r, false);
             ApprovalState state; string? reason = null;
             if (!Matches(r)) { state = ApprovalState.Refused; reason = "changed"; }
+            else if (r.Kind == ApprovalKind.Question)   // his answer is only recorded: never Approved, so nothing can run on it
+            {
+                state = yes ? ApprovalState.Done : ApprovalState.Refused;
+                reason = yes ? "yes" : "no";
+            }
             else if (yes) state = ApprovalState.Approved;
             else { state = ApprovalState.Refused; reason = "no"; }
             r = r with { State = state, Reason = reason, AnsweredAt = now() };

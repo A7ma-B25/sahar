@@ -11,7 +11,7 @@ public static class ApprovalView
     public static IReadOnlyList<Approval> Box(IEnumerable<Approval> pending) =>
         pending.Where(a => a is { State: ApprovalState.Pending, InBox: true }).OrderBy(a => a.AskedAt).ToList();
 
-    /// <summary><c>{pending:[{id, tool, question, askedAt, expiresAt, token}], recent:[{tool, question, state, reason?, at}], count}</c>;
+    /// <summary><c>{pending:[{id, tool, kind?, question, askedAt, expiresAt, token}], recent:[{tool, kind?, question, state, reason?, at}], count}</c>;
     /// recent holds settled requests only, newest first.</summary>
     public static string Json(IReadOnlyList<Approval> pending, IReadOnlyList<Approval> recent, IReadOnlyDictionary<string, string> tokens)
     {
@@ -25,6 +25,7 @@ public static class ApprovalView
                 w.WriteStartObject();
                 w.WriteString("id", a.Id);
                 w.WriteString("tool", a.Tool);
+                Kind(w, a);
                 w.WriteString("question", a.Question);
                 w.WriteString("askedAt", Iso(a.AskedAt));
                 w.WriteString("expiresAt", Iso(a.ExpiresAt));
@@ -37,6 +38,7 @@ public static class ApprovalView
             {
                 w.WriteStartObject();
                 w.WriteString("tool", a.Tool);
+                Kind(w, a);
                 w.WriteString("question", a.Question);
                 w.WriteString("state", a.State.ToString().ToLowerInvariant());
                 if (a.Reason is { Length: > 0 } reason) w.WriteString("reason", reason);
@@ -49,6 +51,8 @@ public static class ApprovalView
         }
         return System.Text.Encoding.UTF8.GetString(ms.ToArray());
     }
+
+    private static void Kind(Utf8JsonWriter w, Approval a) { if (a.Kind == ApprovalKind.Question) w.WriteString("kind", "question"); }
 
     private static DateTimeOffset At(Approval a) => a.AnsweredAt ?? a.AskedAt;
 

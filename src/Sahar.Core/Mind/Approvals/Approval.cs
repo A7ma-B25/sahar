@@ -3,8 +3,9 @@ using Sahar.Core.Mind.Autonomy;
 
 namespace Sahar.Core.Mind.Approvals;
 
-/// <summary>A moment is answered now (2 min); a wait may sit in the book for a day.</summary>
-public enum ApprovalKind { Moment, Wait }
+/// <summary>A moment is answered now (2 min); a wait may sit in the book for a day; a question (2د) is text only, lives
+/// seven days, and its yes runs nothing.</summary>
+public enum ApprovalKind { Moment, Wait, Question }
 
 /// <summary>Failed carries Reason "stale" or "failed"; Refused carries "no", "changed" or "guard".</summary>
 public enum ApprovalState { Pending, Approved, Done, Failed, Refused, Expired, Dropped }

@@ -36,6 +36,20 @@ public sealed class ApprovalViewTests
     }
 
     [Fact]
+    public void View_QuestionHasKind()
+    {
+        var q = A("q1", ApprovalState.Pending, T0, inBox: true) with { Kind = ApprovalKind.Question };
+        var w = A("w1", ApprovalState.Pending, T0, inBox: true);
+        var done = A("q2", ApprovalState.Done, T0, answered: T0, reason: "yes") with { Kind = ApprovalKind.Question };
+        using var doc = JsonDocument.Parse(ApprovalView.Json([q, w], [done, q, w], new Dictionary<string, string>()));
+        var pending = doc.RootElement.GetProperty("pending");
+        Assert.Equal("question", pending[0].GetProperty("kind").GetString());
+        Assert.False(pending[1].TryGetProperty("kind", out _));
+        var recent = doc.RootElement.GetProperty("recent");
+        Assert.Equal("question", recent[0].GetProperty("kind").GetString());
+    }
+
+    [Fact]
     public void ApprovalView_PendingFirst_RecentNewestFirst()
     {
         var older = A("old", ApprovalState.Pending, T0.AddHours(-2), inBox: true);

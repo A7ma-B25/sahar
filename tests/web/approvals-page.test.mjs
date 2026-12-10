@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { strings, t, setLang } from '../../src/Sahar.Settings/web/js/i18n.js';
-import { answerNote, takeNote, stateWord, whyWord, leftText, agoText, whenText } from '../../src/Sahar.Settings/web/js/pages/approvals.js';
+import { splitQuestions, answerNote, takeNote, stateWord, whyWord, leftText, agoText, whenText } from '../../src/Sahar.Settings/web/js/pages/approvals.js';
 
 const now = new Date(2026, 11, 10, 12, 0);
 const at = (h, m, dayOffset = 0) => new Date(2026, 11, 10 + dayOffset, h, m).toISOString();
@@ -20,6 +20,19 @@ test('approvals: a history entry in her words', () => {
   assert.equal(w('refused', 'changed'), 'تغيّر، فما عملتو');
   assert.equal(w('expired'), 'خلص وقتو');
   assert.equal(w('dropped'), 'انلغى');
+});
+
+test('approvals: a question answer in her words, and the list split', () => {
+  setLang('ar');
+  assert.equal(stateWord(t, { state: 'done', reason: 'yes', kind: 'question' }), 'قلت إي');
+  assert.equal(stateWord(t, { state: 'refused', reason: 'no', kind: 'question' }), 'قلت لأ');
+  assert.equal(stateWord(t, { state: 'expired', kind: 'question' }), 'خلص وقتو');
+  const items = [{ id: 'a', kind: 'question' }, { id: 'b' }, { id: 'c', kind: 'question' }];
+  const [qs, asks] = splitQuestions(items);
+  assert.deepEqual(qs.map((x) => x.id), ['a', 'c']);
+  assert.deepEqual(asks.map((x) => x.id), ['b']);
+  assert.equal(t('apQuestions', { n: 2 }), 'أسئلة الموظفين (2)');
+  assert.equal(t('apNoQuestions'), 'ما في أسئلة هلق');
 });
 
 test('approvals: every refusal code has her line', () => {

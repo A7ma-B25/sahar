@@ -258,6 +258,73 @@ public class ApprovalBookTests : IDisposable
         Assert.False(book.Used("nope"));
     }
 
+    // ---- 2د: «سؤال» — text only, seven days, its yes runs nothing ----
+
+    [Fact]
+    public void Suggest_LivesSevenDays_InBox()
+    {
+        var book = Book();
+        var r = book.Suggest("نعمل نسخة احتياطية؟", "m1")!;
+        Assert.Equal(ApprovalKind.Question, r.Kind);
+        Assert.Equal(ApprovalBook.SuggestTool, r.Tool);
+        Assert.Equal(r.AskedAt + TimeSpan.FromDays(7), r.ExpiresAt);
+        Assert.True(r.InBox);
+        Assert.Equal("نعمل نسخة احتياطية؟", J(r.Args).GetProperty("text").GetString());
+        Assert.Equal(new ApprovalTurn("m1", "meeting", ActSource.Self, false, null, false), r.Turn);
+        Assert.Equal("نعمل نسخة احتياطية؟", r.Question);
+        Assert.Equal(r.Id, book.Pending().Single().Id);
+        _now += TimeSpan.FromDays(7) + TimeSpan.FromSeconds(1);
+        Assert.Empty(book.Pending());
+        Assert.Equal(ApprovalState.Expired, book.Recent().Single().State);
+    }
+
+    [Fact]
+    public void Suggest_Yes_DoneNeverApproved()
+    {
+        var book = Book();
+        var r = book.Suggest("؟", "m1")!;
+        var (a, first) = book.Answer(r.Id, true);
+        Assert.True(first);
+        Assert.Equal(ApprovalState.Done, a!.State);
+        Assert.Equal("yes", a.Reason);
+        Assert.DoesNotContain(book.Recent(), x => x.State == ApprovalState.Approved);
+    }
+
+    [Fact]
+    public void Suggest_No_RefusedNo()
+    {
+        var book = Book();
+        var (a, first) = book.Answer(book.Suggest("؟", "m1")!.Id, false);
+        Assert.True(first);
+        Assert.Equal(ApprovalState.Refused, a!.State);
+        Assert.Equal("no", a.Reason);
+    }
+
+    [Fact]
+    public void Suggest_SurvivesRestart()
+    {
+        var book = Book();
+        var r = book.Suggest("؟", "m1")!;
+        book.Restarted();
+        Assert.Equal(ApprovalState.Pending, Book().Pending().Single(x => x.Id == r.Id).State);
+    }
+
+    [Fact]
+    public void Suggest_IsNoTool()
+    {
+        Assert.DoesNotContain(ToolCatalog.Core, t => t.Name == ApprovalBook.SuggestTool);
+        Assert.DoesNotContain(ToolCatalog.All, t => t.Name == ApprovalBook.SuggestTool);
+        Assert.Equal("meet.suggest", ApprovalBook.SuggestTool);
+        var reg = new ToolRegistry(ToolCatalog.All);
+        Assert.False(reg.Validate(new ToolCall(ApprovalBook.SuggestTool, J("""{"text":"x"}"""))).Ok);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Suggest_BoxUnwritable_Null(bool throws) =>
+        Assert.Null(new ApprovalBook(new DeadBox(throws), () => _now).Suggest("؟", "m1"));
+
     private sealed class DeadBox(bool throws) : ISecretBox
     {
         public byte[]? Read(string name) => throws ? throw new CryptographicException() : null;

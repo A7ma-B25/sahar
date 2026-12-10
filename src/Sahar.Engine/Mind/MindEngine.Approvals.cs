@@ -27,6 +27,7 @@ internal sealed partial class MindEngine
         if (_approvals?.Pending().FirstOrDefault(r => r.Id == id) is not { InBox: true }) return false;
         var (a, first) = _approvals.Answer(id, yes);
         if (!first || a is null) { Log.Write(a is { State: ApprovalState.Refused, Reason: "changed" } ? "approval: refused changed" : "approval: not moved"); return false; }
+        if (a.Kind == ApprovalKind.Question) { Log.Write(yes ? "approval: suggestion yes" : "approval: suggestion no"); return true; }   // recorded only: nothing is enqueued
         Ui.TryEnqueue(() => Safe(() =>
         {
             if (yes) { RunLate(a); return; }
@@ -194,6 +195,7 @@ internal sealed partial class MindEngine
     /// with no turn; her line says what ran and when he was asked.</summary>
     private void RunLate(Approval a)
     {
+        if (a.Kind == ApprovalKind.Question) return;   // second wall: a question never runs
         var call = ApprovalRules.Unpin(a, DateTimeOffset.Now, WatchIndexOf);
         if (call is null)
         {

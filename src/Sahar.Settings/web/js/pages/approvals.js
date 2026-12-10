@@ -13,6 +13,8 @@ let note = '';   // the last answer's refusal, in her words; shown once, by the 
 
 /** A history entry's state in her words (state is lower-case; `reason` is no|changed|guard|stale|failed). */
 export function stateWord(tx, e) {
+  if (e.kind === 'question' && e.state === 'done') return tx('apStSaidYes');
+  if (e.kind === 'question' && e.state === 'refused') return tx('apStSaidNo');
   const key = {
     approved: 'apStApproved', done: 'apStApproved', expired: 'apStExpired', dropped: 'apStDropped', pending: 'apStPending',
   }[e.state];
@@ -21,6 +23,9 @@ export function stateWord(tx, e) {
   if (e.state === 'refused') return tx(e.reason === 'guard' ? 'apStGuard' : e.reason === 'changed' ? 'apStChanged' : 'apStRefused');
   return tx('apStRefused');
 }
+
+/** The box list split in two: [questions (kind «question», text only), the tool asks]. */
+export const splitQuestions = (items) => [items.filter((x) => x.kind === 'question'), items.filter((x) => x.kind !== 'question')];
 
 /** Why an answer did not go through, by the bridge's error code. */
 export function whyWord(tx, why) {
@@ -64,9 +69,9 @@ export function takeNote() { const n = note; note = ''; return n; }
 export async function render({ tx, ask, render: rerender, S }) {
   const r = await ask('approvals');
   const engine = !!(r.ok && r.engine);
-  const pending = (engine && r.pending) || [];
+  const [questions, pending] = splitQuestions((engine && r.pending) || []);
   const recent = (engine && r.recent) || [];
-  S.approvals = pending.length;   // the sidebar's small count
+  S.approvals = pending.length + questions.length;   // the sidebar's small count
   const now = new Date();
   const said = takeNote();
   const status = h('p', { class: 'desc t-status', role: 'status', 'aria-live': 'polite', id: 'approvals-status', text: engine ? said : tx('todayOff') });
@@ -77,7 +82,7 @@ export async function render({ tx, ask, render: rerender, S }) {
     answerNote(tx, res);
     rerender(true);
   };
-  const rows = pending.map((a) => {
+  const row = (a) => {
     const yes = pri(tx('apYes'), null, { id: `ap-yes-${a.id}` });
     const no = ghost(tx('apNo'), null, { id: `ap-no-${a.id}` });
     yes.onclick = answer(a, true, [yes, no]);
@@ -87,10 +92,16 @@ export async function render({ tx, ask, render: rerender, S }) {
       under: meta(`${agoText(tx, a.askedAt, now)} · ${leftText(tx, a.expiresAt, now)}`),
       end: h('span', { class: 't-actions' }, yes, no),
     });
-  });
+  };
+  const rows = pending.map(row);
   const waiting = group(...(rows.length ? rows : [h('p', { class: 'note', text: tx('apNone') })]));
   waiting.setAttribute('aria-label', tx('apListLabel'));
   waiting.id = 'approvals-pending';
+
+  // Questions: plain text (h() sets textContent), his yes/no is only recorded.
+  const qRows = questions.map(row);
+  const asked = group(...(qRows.length ? qRows : [h('p', { class: 'note', text: tx('apNoQuestions') })]));
+  asked.id = 'approvals-questions';
 
   const past = recent.map((e) => item({
     icon: iconFor({ tool: e.tool, outcome: 'done' }), line: e.question,
@@ -107,7 +118,8 @@ export async function render({ tx, ask, render: rerender, S }) {
     section(tx('apWaiting', { n: num })),
     waiting,
     status,
-    h('p', { class: 'note pr t-note', id: 'approvals-staff', text: tx('apStaff') }),
+    section(tx('apQuestions', { n: getLang() === 'ar' ? shown(questions.length) : String(questions.length) })),
+    asked,
     section(tx('apHistory')),
     history,
   ];
