@@ -5,14 +5,23 @@ param(
     [string]$Pipe = 'sahar'
 )
 $ErrorActionPreference = 'Stop'
-$client = [System.IO.Pipes.NamedPipeClientStream]::new('.', $Pipe, [System.IO.Pipes.PipeDirection]::InOut)
+$enc = [System.Text.UTF8Encoding]::new($false)
+# A connection the server drops before anything is sent («Stream was not readable», CI run 48638000596) is retried:
+# nothing reached the engine yet, so a second try cannot run a command twice.
+for ($try = 1; ; $try++) {
+    $client = [System.IO.Pipes.NamedPipeClientStream]::new('.', $Pipe, [System.IO.Pipes.PipeDirection]::InOut)
+    try {
+        $client.Connect($TimeoutMs)
+        $writer = [System.IO.StreamWriter]::new($client, $enc)
+        $reader = [System.IO.StreamReader]::new($client, $enc)
+        break
+    }
+    catch [System.ArgumentException] { $client.Dispose(); if ($try -ge 3) { throw }; Start-Sleep -Milliseconds 200 }
+    catch { $client.Dispose(); throw }
+}
 try {
-    $client.Connect($TimeoutMs)
-    $enc = [System.Text.UTF8Encoding]::new($false)
-    $writer = [System.IO.StreamWriter]::new($client, $enc)
     $writer.NewLine = "`n"
     $writer.AutoFlush = $true
-    $reader = [System.IO.StreamReader]::new($client, $enc)
     $writer.WriteLine($Line)
     $reader.ReadLine()
 }
