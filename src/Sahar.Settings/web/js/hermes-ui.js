@@ -3,7 +3,7 @@
 // «set»), the two profile keys (sealed by her Mind, cleared from the field once sent, only «في مفتاح» / «ما في مفتاح» shown back),
 // the local link key's copy button, today's budget, and the last fixed check PER PROFILE with «افحص هلق» (I2) — codes with fixed
 // words. Western digits; text via textContent only; nothing Hermes wrote is ever shown, no key ever comes back to the page.
-import { h, section, group, note, ghost, switchRow } from './controls.js';
+import { h, section, group, note, ghost, switchRow, segmented } from './controls.js';
 import { card, chip } from './mind-ui.js';
 import { getLang } from './i18n.js';
 import { shown } from './digits.js';
@@ -31,7 +31,7 @@ export const STATUS_MS = 5000;
 const REACHES = new Set(['ok', 'sending', 'no-hermes', 'failed', 'timeout']);
 
 /** The section's nodes. `reload` (the app's): asked once after the first key shows, so «شغلي» joins the sidebar. */
-export async function hermesSection({ S, tx, ask, reload }) {
+export async function hermesSection({ S, tx, ask, reload, set }) {
   hermesLeave();
   const myGen = gen;
   let st = await ask('hermes.status');
@@ -184,6 +184,15 @@ export async function hermesSection({ S, tx, ask, reload }) {
     h('div', { class: 'hm-keyline' }, checkNow),
     checkNote);
   statCard.classList.add('hm-stat');
+  // 2د «مين أول بالبحث»: a setting (the page's own `set`), for all research; online first is today's order
+  const first = segmented('hm-first-label', [tx('hmFirstOnline'), tx('hmFirstLocal')], S.value.researchLocalFirst === true ? 1 : 0, async (i) => {
+    if (typeof set !== 'function') return;
+    const r = await set('researchLocalFirst', i === 1);
+    if (r && r.ok === false) first.select(S.value.researchLocalFirst === true ? 1 : 0);
+  }, 'hm-first');
+  const firstCard = card(h('div', { class: 'hm-line' }, h('span', { class: 'label', id: 'hm-first-label', text: tx('hmFirst') }), first),
+    h('p', { class: 'desc', text: tx('hmFirstHint') }));
+  firstCard.classList.add('hm-stat');
 
   async function refreshStatus() {
     if (myGen !== gen) return;
@@ -209,5 +218,5 @@ export async function hermesSection({ S, tx, ask, reload }) {
     group(sw), stateText, engineOff,
     section(tx('hmReachTitle')), group(reachSw), reachNeeds, reachCard, note(tx('hmReachNote')),
     section(tx('hmGroupKeys')), keyOnline, keyLocal, note(tx('hmKeyNote')), relayCard, note(tx('hmRelayNote')),
-    section(tx('hmGroupToday')), mindOff, statCard, budgetCard];
+    section(tx('hmGroupToday')), mindOff, statCard, budgetCard, firstCard];
 }

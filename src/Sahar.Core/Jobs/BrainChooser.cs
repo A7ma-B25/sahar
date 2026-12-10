@@ -2,7 +2,7 @@ namespace Sahar.Core.Jobs;
 
 /// <summary>0.32 the facts the choice is made from: numbers and yes/no only.</summary>
 public sealed record BrainInputs(bool LocalOnly, bool WebUnderLocalOnly, bool HasOnlineKey, bool HasLocalKey, bool HermesUp, int OnlineLeft,
-    bool QuotaHitToday, bool BigModelPresent, bool RamGuardOk, bool InsideReady);
+    bool QuotaHitToday, bool BigModelPresent, bool RamGuardOk, bool InsideReady, bool LocalFirst = false);
 
 /// <summary>0.27 which brain a research job uses (spec §7.1; 0.32 §8.3): Hermes online while it has a key, 12 or more are left and no
 /// 429 today; else Hermes on her big local brain when it has a key, the file is there and the RAM guard passes; else her own loop
@@ -14,6 +14,8 @@ public static class BrainChooser
     public static JobBrain? Choose(BrainInputs i)
     {
         if (i.LocalOnly) return i.InsideReady && i.WebUnderLocalOnly ? JobBrain.Inside : null;
+        // 2د «مين أول بالبحث»: her big local brain first when he chose it and it can run; the online budget only gates Online
+        if (i.LocalFirst && i.HermesUp && i.HasLocalKey && i.BigModelPresent && i.RamGuardOk) return JobBrain.Local;
         if (i.HermesUp && i.HasOnlineKey && i.OnlineLeft >= JobBudget.Reserve && !i.QuotaHitToday) return JobBrain.Online;
         if (i.HermesUp && i.HasLocalKey && i.BigModelPresent && i.RamGuardOk) return JobBrain.Local;
         return i.InsideReady ? JobBrain.Inside : null;

@@ -385,7 +385,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         job = await MoveAsync(job, JobState.Running, j => j with
         {
             Brain = b, Reserved = JobBudget.Reserve, Steps = 0, Error = null,
-            QuotaOut = facts is null ? j.QuotaOut : b == JobBrain.Local && facts.HasOnlineKey,
+            QuotaOut = facts is null ? j.QuotaOut : b == JobBrain.Local && facts.HasOnlineKey && !facts.LocalFirst,
             SessionId = j.SessionId ?? "sahar-" + j.Id,
         });
         if (await GateAsync(job) is { } beforeStart) return beforeStart;   // settles the reservation just made

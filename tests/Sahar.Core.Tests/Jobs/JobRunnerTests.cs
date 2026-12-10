@@ -620,6 +620,17 @@ public sealed class JobRunnerTests : IDisposable
         lock (_changes) Assert.All(_changes.Where(c => c.Brain == JobBrain.Local), c => Assert.Equal(quotaOut ? 1 : 0, JobInfo.From(c).QuotaOut));
     }
 
+    /// <summary>«مين أول بالبحث»: her big brain was chosen first, not because the quota ran out: never marked.</summary>
+    [Fact]
+    public async Task LocalFirst_JobNotMarkedQuotaOut()
+    {
+        _bigReady = true;
+        _brains = () => Facts with { LocalFirst = true };
+        _local.Outputs.Add(GoodReport);
+        var j = await RunNew();
+        Assert.Equal((JobState.Ready, JobBrain.Local, false), (j.State, j.Brain, j.QuotaOut));
+    }
+
     /// <summary>A held job never asks Hermes for its health, on either profile, and never starts it; whatever it waited for before.</summary>
     [Theory]
     [InlineData("local-only", null)] [InlineData("local-only", "down")] [InlineData("local-only", "slow-net")] [InlineData("local-only", "no-brain")]

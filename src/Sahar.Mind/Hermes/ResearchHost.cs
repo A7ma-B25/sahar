@@ -193,7 +193,7 @@ internal sealed class ResearchHost : IDisposable
         bool HasKey(JobBrain b) => box.TryRead(HermesProfiles.KeyName(b), out var data) ? data is { Length: > 0 } : throw new IOException("key-busy");
         var big = Big();
         return new(WebRule.LocalOnlyNow(SettingsStore.DefaultPath) != false, WebRule.OkNow(SettingsStore.DefaultPath), HasKey(JobBrain.Online),
-            HasKey(JobBrain.Local), HermesUp: true, _budget.Left, _budget.QuotaHitToday, big.Present, big.Room, InsideReady: false);
+            HasKey(JobBrain.Local), HermesUp: true, _budget.Left, _budget.QuotaHitToday, big.Present, big.Room, InsideReady: false, LocalFirst: _settings().ResearchLocalFirst);
     }
 
     /// <summary>A job is being worked on (her brain stays up and loaded under it).</summary>

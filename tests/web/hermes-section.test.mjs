@@ -345,3 +345,19 @@ test('reach: with Hermes off it says so', async () => {
   assert.equal(byId(roots, 'hm-reach-needs').hidden, false);
   assert.equal(byId(roots, 'hm-reach-test').disabled, true);
 });
+
+test('hermes: «مين أول بالبحث» offers two labels and writes researchLocalFirst through the page\'s set', async () => {
+  const sets = [];
+  const S = { value: { hermesEnabled: true, hermesDailyBudget: 25 }, caps: { pages: ['online', 'jobs'] } };
+  const set = async (k, v) => { sets.push([k, v]); S.value = { ...S.value, [k]: v }; return { ok: true }; };
+  const roots = await hermes.hermesSection({ S, tx, ask: async (t) => (t === 'hermes.status' ? STATUS : { ok: true }), reload: () => {}, set });
+  hermes.hermesLeave();
+  assert.equal(text(byId(roots, 'hm-first-label')), 'مين أول بالبحث');
+  const online = byId(roots, 'hm-first-0'), local = byId(roots, 'hm-first-1');
+  assert.equal(online.attrs.text ?? online.textContent, 'الأونلاين أول');
+  assert.equal(local.attrs.text ?? local.textContent, 'العقل المحلي الكبير أول');
+  assert.equal(online.getAttribute('aria-checked'), 'true');
+  await local.click();
+  assert.deepEqual(sets, [['researchLocalFirst', true]]);
+  assert.equal(local.getAttribute('aria-checked'), 'true');
+});

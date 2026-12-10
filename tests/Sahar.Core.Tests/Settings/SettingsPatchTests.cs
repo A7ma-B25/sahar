@@ -69,6 +69,7 @@ public class SettingsPatchTests
         ("allowCapture", "true"),
         ("mindLocalOnly", "true"),
         ("mindWebUnderLocalOnly", "true"),   // 0.32 «اسمحيلي افتح صفحات الويب»
+        ("researchLocalFirst", "true"),      // 2د «مين أول بالبحث»
         ("mindOnlineConsent", "true"),
         ("mindOnlineChain", "[\"openrouter\",\"groq\"]"),
         ("mindGroqModel", "\"llama-3.3-70b-versatile\""),
@@ -125,6 +126,19 @@ public class SettingsPatchTests
         Assert.False(Apply("mindLocalOnly", "true", out _, new SaharSettings { MindWebUnderLocalOnly = true }).MindWebUnderLocalOnly);
         Assert.False(new SaharSettings().MindWebUnderLocalOnly);
         Assert.DoesNotContain("mindWebUnderLocalOnly", ToolCatalog.SettingsA.Concat(ToolCatalog.SettingsB));
+    }
+
+    [Fact]
+    public void ResearchLocalFirst_BoolOnly()
+    {
+        Assert.False(new SaharSettings().ResearchLocalFirst);
+        Assert.True(Apply("researchLocalFirst", "true", out var e1).ResearchLocalFirst);
+        Assert.Null(e1);
+        Assert.False(Apply("researchLocalFirst", "false", out _, new SaharSettings { ResearchLocalFirst = true }).ResearchLocalFirst);
+        var from = new SaharSettings { ResearchLocalFirst = true };
+        var s = Apply("researchLocalFirst", "\"yes\"", out var e2, from);
+        Assert.NotNull(e2);
+        Assert.True(s.ResearchLocalFirst);
     }
 
     public static TheoryData<string, string> Valid
