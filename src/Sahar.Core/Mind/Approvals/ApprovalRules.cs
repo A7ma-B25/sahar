@@ -22,6 +22,7 @@ public static class ApprovalRules
                 if (call.Args.TryGetProperty("inMinutes", out var m) && m.TryGetInt32(out var mins))
                 {
                     due = now.AddMinutes(mins);
+                    due = due.AddTicks(-(due.Ticks % TimeSpan.TicksPerMinute));   // the engine reads only HH:mm: NotAfter is that minute
                     return (Build(w => { w.WriteString("at", due.ToString("HH:mm", CultureInfo.InvariantCulture)); w.WriteString("text", text); }, call), due, null);
                 }
                 if (Text(call, "at") is { } at && TimeOnly.TryParseExact(at, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t))

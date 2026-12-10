@@ -57,6 +57,16 @@ public sealed class ApprovalRulesTests
     }
 
     [Fact]
+    public void Reminder_InMinutes_SecondsDoNotOutliveThePinnedMinute()
+    {
+        var asked = At(10, 10, 0).AddSeconds(45);
+        var (pinned, notAfter, _) = ApprovalRules.Pin(Call("reminder.set", """{"inMinutes":1,"text":"x"}"""), asked, _ => null);
+        Assert.Equal("10:01", pinned.Args.GetProperty("at").GetString());
+        Assert.Equal(At(10, 10, 1), notAfter);
+        Assert.Null(ApprovalRules.Unpin(Stored(pinned) with { NotAfter = notAfter }, At(10, 10, 1).AddSeconds(20), _ => null));
+    }
+
+    [Fact]
     public void Reminder_AtPassed_Stale()
     {
         var c = Call("reminder.set", """{"at":"08:00","text":"x"}""");
