@@ -99,6 +99,15 @@ public sealed class ApprovalRulesTests
     }
 
     [Fact]
+    public void WatchStop_NoPageAtAsk_Stale()
+    {
+        var (pinned, _, target) = ApprovalRules.Pin(Call("watch.stop", """{"n":5}"""), At(10, 10, 0), _ => null);
+        Assert.Null(target);
+        // A watch added later takes any number: with no page pinned, the yes must not stop it.
+        Assert.Null(ApprovalRules.Unpin(Stored(pinned), At(11, 10, 0), _ => 1));
+    }
+
+    [Fact]
     public void LateOk_UsesStoredTurnInputs_AskCountsAsPass_RefuseBlocks()
     {
         var reg = new ToolRegistry(ToolCatalog.Core);

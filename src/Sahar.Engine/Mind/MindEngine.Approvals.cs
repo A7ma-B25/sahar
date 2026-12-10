@@ -115,7 +115,12 @@ internal sealed partial class MindEngine
     /// to the brain; a wait's timeout goes to the box. <paramref name="now"/> is what the answer did before 2ب.</summary>
     private (Action<bool> Answer, Action? TimedOut) Answered(Approval? a, string turnId, int n, Action<bool> now)
     {
-        if (a is null) return (now, null);
+        if (a is null)   // box unwritable: the old in-memory way, but a yes after the turn died runs nothing (as the book's dropped case)
+            return (yes =>
+            {
+                if (yes && !_turns.ContainsKey(turnId)) { Log.Write("approval: dropped dead-turn"); return; }
+                now(yes);
+            }, null);
         void Answer(bool yes)
         {
             var (r, first) = _approvals.Answer(a.Id, yes);

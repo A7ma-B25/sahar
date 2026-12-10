@@ -43,8 +43,8 @@ public static class ApprovalRules
     {
         var call = new ToolCall(a.Tool, JsonDocument.Parse(a.Args).RootElement.Clone());
         if (a.NotAfter is { } na && now >= na) return null;
-        if (a.Tool == "watch.stop" && a.Target is { } id)
-            return watchIndexOf(id) is { } i ? Build(w => w.WriteNumber("n", i), call) : null;
+        if (a.Tool == "watch.stop")   // no page pinned at ask time (n pointed at nothing) is stale too: a later watch must not take its number
+            return a.Target is { } id && watchIndexOf(id) is { } i ? Build(w => w.WriteNumber("n", i), call) : null;
         return call;
     }
 
