@@ -18,6 +18,24 @@ public static class ToolTemplates
     public const string Failed = "ما زبطت معي هلق.";
     /// <summary>0.23 bug 18: his «لا», or no answer in time — never «ما زبط» (nothing failed: he did not agree).</summary>
     public const string AskedNo = "ما وافقت، تمام.";
+    /// <summary>2ب: a waiting ask nobody answered in two minutes went to the approval book (the brain's turn ends with this).</summary>
+    public const string ToBox = "حطّيتها بالصندوق، وبعملها بس توافق.";
+    /// <summary>2ب: a waiting ask whose turn ended went to the book (<paramref name="what"/>: what the tool touches, in her words).</summary>
+    public static string ToBoxNamed(string what) => $"حطّيت سؤال {what} بالصندوق، وبعملها بس توافق.";
+    /// <summary>2ب: what a waiting tool's ask is about, for <see cref="ToBoxNamed"/> («سؤال الملاحظة»).</summary>
+    public static string Thing(string tool) => tool switch
+    {
+        "note.save" => "الملاحظة",
+        "reminder.set" => "التذكير",
+        "watch.add" or "watch.stop" => "المراقبة",
+        "shelf.tidy" or "shelf.clear" => "الرف",
+        _ => "هالشغلة",
+    };
+    /// <summary>2ب: his late yes ran; <paramref name="summary"/> is what the tool said it did.</summary>
+    public static string LateDone(string summary, DateTimeOffset askedAt) =>
+        $"{summary.TrimEnd('.', ' ')}، هاد يلي سألتك عنو الساعة {askedAt.ToString("HH:mm", CultureInfo.InvariantCulture)}.";
+    /// <summary>2ب: his late yes came after the request lost its meaning (time passed, the page is gone).</summary>
+    public const string Stale = "ما عاد إلها معنى هلق، فما عملتها.";
     public const string NothingDone = "ما عملت شي لسا.";
     public const string Unavailable = "هاد مو موجود عندي هلق.";
     public const string NoAnswer = AskedNo;

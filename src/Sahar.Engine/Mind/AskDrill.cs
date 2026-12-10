@@ -13,8 +13,10 @@ namespace Sahar.Engine.Mind;
 internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
 {
     public static readonly TimeSpan Wait = TimeSpan.FromMinutes(2);
-    private readonly Queue<(string Question, Action<bool> Answer, bool Link)> _waiting = new();
+    private readonly record struct Item(string Question, Action<bool> Answer, bool Link, string? Key, Action? TimedOut);
+    private readonly Queue<Item> _waiting = new();
     private DispatcherQueueTimer? _timer;
+    private Item? _item;
     private Action<bool>? _current;
     private int _gen;
 
@@ -36,18 +38,32 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
     /// <summary>The chat shows «ما جاوبت، فما عملت شي» for a timeout, or collapses the buttons.</summary>
     public Action<bool>? TimedOutInChat { get; set; }
 
-    public void Ask(string question, Action<bool> answer, bool link = false)
+    /// <param name="key">2ب: the approval id, so <see cref="Withdraw"/> can take the question away.</param>
+    /// <param name="timedOut">2ب: a waiting request's timeout goes here instead of «لا» (it moves to the book).</param>
+    public void Ask(string question, Action<bool> answer, bool link = false, string? key = null, Action? timedOut = null)
     {
-        if (_current is not null) { _waiting.Enqueue((question, answer, link)); return; }
-        Show(question, answer, link);
+        var item = new Item(question, answer, link, key, timedOut);
+        if (_current is not null) { _waiting.Enqueue(item); return; }
+        Show(item);
+    }
+
+    /// <summary>2ب: the question for <paramref name="key"/> goes away unanswered (its turn ended); a queued one never shows.</summary>
+    public void Withdraw(string key)
+    {
+        if (_item?.Key == key && _current is not null) { Finish(false, withdrawn: true); return; }
+        var keep = _waiting.Where(i => i.Key != key).ToList();
+        _waiting.Clear();
+        foreach (var i in keep) _waiting.Enqueue(i);
     }
 
     /// <summary>0.23: the ask is open now (the work face «عندها سؤال»).</summary>
     public event Action? Opened;
 
-    private void Show(string question, Action<bool> answer, bool link)
+    private void Show(Item item)
     {
+        var (question, answer, link, _, _) = item;
         int gen = ++_gen;
+        _item = item;
         _current = answer;
         Text = question;
         void Done(bool yes)
@@ -87,14 +103,16 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
     {
         t.Tick -= OnTimeout;
         if (_current is null) return;
-        Log.Write("mind: ask timed out (no)");
+        Log.Write(_item?.TimedOut is null ? "mind: ask timed out (no)" : "mind: ask timed out (to box)");
         Finish(false, timedOut: true);
     }
 
-    private void Finish(bool yes, bool timedOut = false)
+    private void Finish(bool yes, bool timedOut = false, bool withdrawn = false)
     {
         var answer = _current!;
+        var toBox = timedOut ? _item?.TimedOut : null;
         _current = null;
+        _item = null;
         if (_timer is not null) { _timer.Stop(); _timer.Tick -= OnTimeout; }
         if (Where == "header") menu.MindAskEnd();
         else if (Where == "bubble" && panel.Name == "ask") panel.Done();
@@ -102,13 +120,10 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
         Where = null;
         Text = null;
         _gen++;
-        Log.Write(yes ? "mind: ask answered yes" : "mind: ask answered no");
-        try { answer(yes); }
+        if (withdrawn) Log.Write("mind: ask withdrawn");
+        else if (toBox is null) Log.Write(yes ? "mind: ask answered yes" : "mind: ask answered no");
+        try { if (toBox is not null) toBox(); else if (!withdrawn) answer(yes); }
         catch (Exception e) { Log.Write($"mind: ask error {e.GetType().Name}"); }
-        if (_waiting.Count > 0)
-        {
-            var (q, a, l) = _waiting.Dequeue();
-            Show(q, a, l);
-        }
+        if (_waiting.Count > 0) Show(_waiting.Dequeue());
     }
 }

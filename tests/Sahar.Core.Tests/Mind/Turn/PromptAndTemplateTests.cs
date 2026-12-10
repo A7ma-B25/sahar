@@ -126,4 +126,20 @@ public sealed class SyrianExamplesTests
     [Fact]
     public void Prefix_WithoutTools_HasNoToolExample() =>
         Assert.DoesNotContain("timer.start", PromptBuilder.Prefix("P", []));
+
+    /// <summary>2ب: her lines about the approval book are Syrian and carry no Latin letters.</summary>
+    [Fact]
+    public void ToolTemplates_ApprovalLines_AreSyrian()
+    {
+        var late = ToolTemplates.LateDone("حفظت الملاحظة", new DateTimeOffset(2026, 12, 10, 15, 0, 0, TimeSpan.FromHours(3)));
+        Assert.Contains("15:00", late);
+        Assert.StartsWith("حفظت الملاحظة", late);
+        Assert.Contains("سؤال الملاحظة", ToolTemplates.ToBoxNamed(ToolTemplates.Thing("note.save")));
+        Assert.All(ToolCatalog.All.Where(t => t.Waits), t => Assert.NotEqual("هالشغلة", ToolTemplates.Thing(t.Name)));
+        foreach (var line in new[] { ToolTemplates.ToBox, ToolTemplates.ToBoxNamed("الملاحظة"), late, ToolTemplates.Stale })
+        {
+            Assert.True(Sahar.Core.Mind.Bench.DialectScore.Pass(line), line);
+            Assert.DoesNotContain(line, char.IsAsciiLetter);
+        }
+    }
 }

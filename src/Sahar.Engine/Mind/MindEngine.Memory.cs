@@ -68,6 +68,7 @@ internal sealed partial class MindEngine
             Log.Write("mind: forgot everything");
             _box = MindParts.SecretBox(MindPaths.Personal);   // 0.32: the old box works again once a new key exists; nothing of it is written any more
             _log = MindParts.ActionLog(_box, name => _tools.Get(name), () => DateTimeOffset.Now);
+            NewApprovals();   // 2ب: the book went with the box
             (_doneDay, _doneToday) = (default, 0);   // review M12: the header's «اليوم» count went with the log
             _tools.ForgetReminders(_box);
             ForgetJobs();

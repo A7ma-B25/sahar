@@ -1,0 +1,188 @@
+using System.Text.Json;
+using Sahar.Core.Mind.Approvals;
+using Sahar.Core.Mind.Autonomy;
+using Sahar.Core.Mind.Log;
+using Sahar.Core.Mind.Tools;
+using Sahar.Engine.Diagnostics;
+using Sahar.Engine.Mind.Tools;
+
+namespace Sahar.Engine.Mind;
+
+// 2ب (spec §8.3): every ask goes through the approval book before its card shows; one answer wins; a wait outlives
+// its turn in the book and runs later with no turn. Logs carry codes only (no tool text, args or request id).
+internal sealed partial class MindEngine
+{
+    private ApprovalBook _approvals = null!;
+    private readonly HashSet<string> _askTurns = [];   // this run's turns that opened a request (turn ids restart with the engine)
+
+    /// <summary>For the «الصندوق» page.</summary>
+    public IReadOnlyList<Approval> ApprovalsPending() => _approvals?.Pending() ?? [];
+    public IReadOnlyList<Approval> ApprovalsRecent() => _approvals?.Recent() ?? [];
+
+    /// <summary>His answer on the «الصندوق» page: only a request already in the box (one still on a card is the card's).
+    /// False when it did not move (answered, expired, changed, or the box would not save).</summary>
+    public bool AnswerFromBox(string id, bool yes)
+    {
+        if (_approvals?.Pending().FirstOrDefault(r => r.Id == id) is not { InBox: true }) return false;
+        var (a, first) = _approvals.Answer(id, yes);
+        if (!first || a is null) { Log.Write(a is { State: ApprovalState.Refused, Reason: "changed" } ? "approval: refused changed" : "approval: not moved"); return false; }
+        Ui.TryEnqueue(() => Safe(() =>
+        {
+            if (yes) { RunLate(a); return; }
+            Log.Write("approval: no late");
+            Append(a.Tool, new ToolCall(a.Tool, JsonDocument.Parse(a.Args).RootElement.Clone()), a.Turn.Source, a.Turn.Line, ActionOutcome.AskedNo, null, "سألتك: " + a.Question);
+            SayLate(ToolTemplates.AskedNo);
+        }));
+        return true;
+    }
+
+    private void NewApprovals()
+    {
+        _approvals = new ApprovalBook(_box, () => DateTimeOffset.Now);
+    }
+
+    /// <summary>A new run: moments of the last run are dropped; its waits are in the box now (their cards are gone).</summary>
+    private void ApprovalsStarted()
+    {
+        _approvals.Restarted();
+        foreach (var a in _approvals.Pending().Where(r => !r.InBox)) _approvals.ToBox(a.Id);
+    }
+
+    /// <summary>The record for an Ask verdict, written before the card shows; null when the box cannot be written (the
+    /// ask then stays a moment in memory, as before 2ب).</summary>
+    private Approval? OpenApproval(string turnId, ToolCall call, ToolSpec spec, (ActSource Source, string? Line, string Kind) turn,
+        bool link, bool tainted, string question)
+    {
+        var kind = ApprovalRules.KindFor(spec, turn.Source, link);
+        DateTimeOffset? notAfter = null;
+        string? target = null;
+        if (kind == ApprovalKind.Wait)
+            (call, notAfter, target) = ApprovalRules.Pin(call, DateTimeOffset.Now, n => Watches.Live is var live && n >= 1 && n <= live.Count ? live[n - 1].Id : null);
+        bool fromHim = EngineTools.Str(call, "url") is { } url && Sahar.Core.Mind.Hands.HandsRules.FromHim(url, _links.GetValueOrDefault(turnId) ?? [], tainted);
+        var a = _approvals.Open(call, kind, new ApprovalTurn(turnId, turn.Kind, turn.Source, tainted, turn.Line, fromHim), question, notAfter, target);
+        if (a is null) return null;
+        _askTurns.Add(turnId);
+        Log.Write($"approval: ask kind={(kind == ApprovalKind.Wait ? "wait" : "moment")}");
+        return a;
+    }
+
+    /// <summary>The card's answer through the book, and what its timeout does. One answer wins; a moment's yes for a
+    /// dead turn runs nothing; a wait's yes after its turn runs late; a moment's timeout is «خلص وقتو» and still a «لا»
+    /// to the brain; a wait's timeout goes to the box. <paramref name="now"/> is what the answer did before 2ب.</summary>
+    private (Action<bool> Answer, Action? TimedOut) Answered(Approval? a, string turnId, int n, Action<bool> now)
+    {
+        if (a is null) return (now, null);
+        void Answer(bool yes)
+        {
+            var (r, first) = _approvals.Answer(a.Id, yes);
+            if (r is { State: ApprovalState.Expired }) { Expired(); return; }   // a queued card outlived its two minutes
+            if (!first || r is null)
+            {
+                Log.Write(r is { State: ApprovalState.Refused, Reason: "changed" } ? "approval: refused changed" : "approval: not moved");
+                if (_turns.ContainsKey(turnId)) Reply(turnId, n, false, "refused", ToolTemplates.Failed);   // the brain still waits for this call
+                return;
+            }
+            if (yes && !_turns.ContainsKey(turnId))
+            {
+                if (r.Kind == ApprovalKind.Wait) { RunLate(r); return; }
+                _approvals.Settle(r.Id, ApprovalState.Dropped);
+                Log.Write("approval: dropped dead-turn");
+                return;
+            }
+            now(yes);
+        }
+        void Expired()
+        {
+            _approvals.Settle(a.Id, ApprovalState.Expired);
+            Log.Write("approval: expired");
+            now(false);
+        }
+        void ToBox()
+        {
+            _approvals.ToBox(a.Id);
+            Log.Write("approval: to-box");
+            Reply(turnId, n, false, "in-box", ToolTemplates.ToBox);
+        }
+        return (Answer, () => Safe(a.Kind == ApprovalKind.Wait ? ToBox : Expired));
+    }
+
+    /// <summary>A run ended for an approved request (in its turn): Approved → Done or Failed.</summary>
+    private void Ran(string? approval, ToolOutcome o)
+    {
+        if (approval is not null) _approvals.Settle(approval, o.Ok ? ApprovalState.Done : ApprovalState.Failed, o.Ok ? null : "failed", o.Summary);
+    }
+
+    /// <summary>The turn ended (Forget): its moments are dropped, its waits go to the box, their cards go.</summary>
+    private void TurnGone(string turnId)
+    {
+        if (_approvals is null || !_askTurns.Remove(turnId)) return;
+        foreach (var a in _approvals.Pending().Where(r => r.Turn.TurnId == turnId && !r.InBox))
+        {
+            if (a.Kind == ApprovalKind.Moment)
+            {
+                _approvals.Settle(a.Id, ApprovalState.Dropped);
+                Log.Write("approval: dropped dead-turn");
+            }
+            else
+            {
+                _approvals.ToBox(a.Id);
+                Log.Write("approval: to-box");
+                SayLate(ToolTemplates.ToBoxNamed(ToolTemplates.Thing(a.Tool)));
+            }
+            _ask.Withdraw(a.Id);
+        }
+    }
+
+    /// <summary>His yes came after the turn (the box, or a wait's card): the meaning and the guard again, then the run
+    /// with no turn; her line says what ran and when he was asked.</summary>
+    private void RunLate(Approval a)
+    {
+        var call = ApprovalRules.Unpin(a, DateTimeOffset.Now, WatchIndexOf);
+        if (call is null)
+        {
+            _approvals.Settle(a.Id, ApprovalState.Failed, "stale");
+            Log.Write("approval: stale");
+            SayLate(ToolTemplates.Stale);
+            return;
+        }
+        if (!ApprovalRules.LateOk(_registry, _policy, a, call, Context(a.Turn.TurnKind), _tools.HisTimerRunning))
+        {
+            _approvals.Settle(a.Id, ApprovalState.Refused, "guard");
+            Log.Write("approval: refused guard");
+            return;
+        }
+        if (_tools.Get(call.Tool) is not { } tool)
+        {
+            _approvals.Settle(a.Id, ApprovalState.Failed, "failed");
+            SayLate(ToolTemplates.Unavailable);
+            return;
+        }
+        Log.Write("approval: yes late");
+        _tools.Source = a.Turn.Source;
+        tool.RunAsync(call).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
+        {
+            var o = t.IsCompletedSuccessfully ? t.Result : ToolOutcome.Fail("failed", ToolTemplates.Failed);
+            Log.Write($"mind: ran {LogName(call.Tool)} {(o.Ok ? "ok" : o.Error ?? "failed")}");
+            Append(call.Tool, call, a.Turn.Source, a.Turn.Line, o.Ok ? ActionOutcome.AskedYes : ActionOutcome.Failed, o.UndoToken,
+                o.Ok ? o.Summary : "ما زبطت: " + ToolTemplates.Done(call));
+            _approvals.Settle(a.Id, o.Ok ? ApprovalState.Done : ApprovalState.Failed, o.Ok ? null : "failed", o.Summary);
+            if (!tool.Spec.ReadOnly) Feel(o.Ok ? "task.done" : "task.failed");
+            SayLate(o.Ok ? ToolTemplates.LateDone(o.Summary, a.AskedAt.ToLocalTime()) : o.Summary);
+        })), TaskScheduler.Default);
+    }
+
+    private int? WatchIndexOf(string id)
+    {
+        var live = Watches.Live;
+        for (int i = 0; i < live.Count; i++) if (live[i].Id == id) return i + 1;
+        return null;
+    }
+
+    /// <summary>Her line with no turn: in the chat (its conversation keeps it), else in her bubble.</summary>
+    private void SayLate(string line)
+    {
+        var said = Sahar.Core.Settings.Address.For(Sahar.Core.Settings.Address.You, line);
+        if (Chat is { } chat) chat.Said(ChatWords(said));
+        else Speech.Say(Words(said));
+    }
+}
