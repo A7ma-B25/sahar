@@ -1,0 +1,95 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using Sahar.Core.Jobs;
+
+namespace Sahar.Core.Teams;
+
+/// <summary>
+/// 2د spec §4.3 step 7: the team report as one RTL HTML page for <c>Documents\Sahar\بحث\</c>. Every page goes through one shell
+/// (<see cref="Page"/>): a CSP that fetches nothing and runs nothing, inline style only. Every text is HTML-encoded, so web text
+/// stays text; a source is a link only when it is an absolute https URL, shown as its host; <c>[n]</c> links to <c>#s{n}</c>.
+/// The file's name is the date and time only (<see cref="FileName"/>). Pure.
+/// </summary>
+public static partial class TeamHtml
+{
+    public const string Folder = ReportMarkdown.Folder;
+    public const string MeetingFolder = "اجتماعات";
+
+    /// <summary><c>yyyy-MM-dd HHmm.html</c> (local time): no title, no question.</summary>
+    public static string FileName(DateTime local) => local.ToString("yyyy-MM-dd HHmm", CultureInfo.InvariantCulture) + ".html";
+
+    /// <summary>Only a name <see cref="ReportFiles.Write"/> could have made: no folder, no other extension.</summary>
+    public static bool SafeName(string? name) => name is not null && Name().IsMatch(name);
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2} \d{4}( \(\d{1,2}\))?\.html$", RegexOptions.CultureInvariant)] private static partial Regex Name();
+
+    public static string Report(TeamReport r, string question, DateTime local)
+    {
+        var b = new StringBuilder();
+        b.Append("<h1>تقرير قسم البحث</h1>\n<p class=\"q\"><b>السؤال:</b> ").Append(E(question)).Append("</p>\n<p class=\"d\">")
+            .Append(E(local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture))).Append("</p>\n");
+        b.Append("<h2>الملخص</h2>\n<ul>\n");
+        foreach (var s in r.Summary) b.Append("<li>").Append(Said(s)).Append("</li>\n");
+        b.Append("</ul>\n");
+        foreach (var sec in r.Sections)
+        {
+            b.Append("<h2>").Append(E(sec.Title)).Append("</h2>\n<p>");
+            if (sec.Intro is { } intro) b.Append(E(intro)).Append(' ');
+            b.Append(string.Join(" ", sec.Sentences.Select(Said))).Append("</p>\n");
+        }
+        if (r.Conclusion is { } c) b.Append("<h2>الخلاصة</h2>\n<p>").Append(Said(c)).Append("</p>\n");
+        if (r.Missing.Count > 0)
+        {
+            b.Append("<h2>الناقص</h2>\n<ul>\n");
+            foreach (var m in r.Missing) b.Append("<li>").Append(E(m)).Append("</li>\n");
+            b.Append("</ul>\n");
+        }
+        if (r.Sources.Count > 0)
+        {
+            b.Append("<h2>المصادر</h2>\n<ul class=\"refs\">\n");
+            foreach (var s in r.Sources)
+                b.Append("<li id=\"s").Append(s.N.ToString(CultureInfo.InvariantCulture)).Append("\"><b>[").Append(s.N.ToString(CultureInfo.InvariantCulture))
+                    .Append("]</b> ").Append(Link(s.Url)).Append("<blockquote>").Append(E(s.Quote)).Append("</blockquote></li>\n");
+            b.Append("</ul>\n");
+        }
+        if (r.Unchecked.Count > 0)
+        {
+            b.Append("<h2>مصادر ما قدرت اتأكد منها</h2>\n<ul>\n");
+            foreach (var u in r.Unchecked) b.Append("<li>").Append(E(ReportMarkdown.Badge(u.Check))).Append(": ").Append(Link(u.Url)).Append("</li>\n");
+            b.Append("</ul>\n");
+        }
+        return Page("تقرير قسم البحث", b.ToString());
+    }
+
+    /// <summary>The one shell every page uses (ruling P11): RTL, UTF-8, a CSP that allows inline style and nothing else.</summary>
+    private static string Page(string title, string body) =>
+        "<!DOCTYPE html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\">\n" +
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\n" +
+        "<title>" + E(title) + "</title>\n<style>\n" + Style + "</style>\n</head>\n<body>\n" + body + "</body>\n</html>\n";
+
+    private const string Style =
+        "body{font-family:'Segoe UI',Tahoma,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;line-height:1.8;color:#222;background:#fdfcfa}\n" +
+        "h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2rem;border-bottom:1px solid #ddd}\n" +
+        ".q{font-size:1.1rem}.d{color:#777}a{color:#1a5fb4}ul.refs{list-style:none;padding:0}\n" +
+        "blockquote{margin:.3rem 1.5rem;color:#555;border-right:3px solid #ccc;padding-right:.7rem}\n";
+
+    /// <summary>A sentence and its engine-placed numbers, each a link to its source.</summary>
+    private static string Said(TeamSentence s) =>
+        E(s.Text) + string.Concat(s.Cites.Select(n =>
+        {
+            var k = n.ToString(CultureInfo.InvariantCulture);
+            return " <a href=\"#s" + k + "\">[" + k + "]</a>";
+        }));
+
+    /// <summary>An absolute https URL as a link showing its host (no <c>www.</c>); anything else as encoded text.</summary>
+    private static string Link(string url)
+    {
+        if (!Uri.TryCreate((url ?? "").Trim(), UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || u.Host.Length == 0) return E(url);
+        var host = u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host;
+        return "<a href=\"" + E(u.AbsoluteUri) + "\" rel=\"noreferrer\">" + E(host) + "</a>";
+    }
+
+    private static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
+}

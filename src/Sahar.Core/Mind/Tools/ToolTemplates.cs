@@ -131,6 +131,10 @@ public static class ToolTemplates
     public const string ResearchUnverified = "خلصت بس ما قدرت اتأكد";
     /// <summary>Spec §12: said aloud (through the initiative gate) when a report is ready.</summary>
     public const string ResearchDone = "خلصت البحث";
+    /// <summary>2د spec §4.3 step 6: a team report with no checked material at all (the summary, and what she says).</summary>
+    public const string NothingFound = "ما لقيت شي متأكدة منو عن هالسؤال.";
+    /// <summary>2د spec §4.3 step 6: one line in «الناقص» per small question that failed or has nothing checked.</summary>
+    public const string MissingLine = "ما لقينا شي متأكدين منو لواحد من الأسئلة.";
     /// <summary>Spec §7: the online quota ran out inside the job and the local brain could not take it.</summary>
     public const string ResearchPaused = "خلصت حصة اليوم المجانية، بكمّل بكرا إذا بدك";
     /// <summary>Spec §7.1: the big brain could not load for a local job — «منرجع لـ بكرا، وبتقلّه ليش».</summary>
