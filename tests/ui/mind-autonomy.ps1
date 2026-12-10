@@ -62,6 +62,7 @@ function Box-Answer([string]$id, [string]$yes, [string]$token) {
     Kva 'approvals-answer' ('{"id":"' + $id + '","yes":"' + $yes + '","token":"' + $token + '"}')
 }
 function Box-Token([string]$id) { "$(@((Box-List).pending | Where-Object id -eq $id)[0].token)" }
+function Box-Count([string]$text, [string]$what) { [regex]::Matches($text, [regex]::Escape($what)).Count }
 function Box-Notes([string]$sentinel) { [regex]::Matches((Notes-Text), [regex]::Escape($sentinel)).Count }
 # His line asked; her clipboard.read made the turn tainted, so her note.save asks him: a waiting question (spec §8.2).
 function Box-Ask([string]$turn, [string]$sentinel) {
@@ -449,7 +450,7 @@ function Stage-MindAutonomy {
     }
 
     # ---- 2ب «الصندوق» (spec §9): a waiting question outlives its card and her restart; one yes runs it once ----
-    # A request is told apart by its id (the box shows «بعمل هيك؟ (حفظت ملاحظة)», not the note's words).
+    # A request is told apart by its id; the box's question carries the note's words (clipped to 60 with «…»).
     Set-Clipboard -Value 'هاد نص منسوخ للتجربة'
 
     Step '2ب الصندوق: his waiting question goes to the box when the card''s time ends, and is still there after her restart' {
@@ -468,7 +469,7 @@ function Stage-MindAutonomy {
         Mind-Line ('{"v":1,"t":"say","id":"' + $id + '","text":"حطّيتها بالصندوق","final":true}')
         $p = @(Box-New $before)
         if ($p.Count -ne 1 -or $p[0].tool -ne 'note.save' -or -not $p[0].token -or -not $p[0].expiresAt) { throw "the box: $($p | ConvertTo-Json -Compress)" }
-        Write-Host "    the box shows: $($p[0].question)"
+        if ($p[0].question -notmatch 'SENTINEL-BOX-ONE') { throw "the box does not say which note: $($p[0].question)" }
         $hours = ([datetime]$p[0].expiresAt - [datetime]$p[0].askedAt).TotalHours   # pwsh may have read them as dates already
         if ([math]::Abs($hours - 24) -gt 0.1) { throw "it waits $hours h, not 24" }
         $script:boxA = $p[0].id
@@ -494,11 +495,13 @@ function Stage-MindAutonomy {
         Box-Type 'احكيلي عن القمر'   # his new line ends that turn before the question's time
         Wait-Until { @(Box-New $before).Count -eq 1 } 3000 'the question did not go to the box at once'
         $script:boxB = @(Box-New $before)[0].id
-        Wait-Until { (Box-ChatText) -match 'حطّيت سؤال الملاحظة بالصندوق' } 5000 "her short line is not in the chat: $(Box-ChatText)"
-        if ((Box-ChatText) -match 'ما سمحتلها') { Write-Host '    NOTE (concern): the chat marks the question that went to the box «ما سمحتلها»' }
+        # her short line says «بالصندوق», and the question's receipt says it waits there (never «ما سمحتلها»)
+        Wait-Until { (Box-Count (Box-ChatText) 'بالصندوق') - (Box-Count (Box-ChatText) 'بالصندوق، ناطرة') -ge 1 } 5000 "her short line is not in the chat: $(Box-ChatText)"
+        Wait-Until { (Box-Count (Box-ChatText) 'بالصندوق، ناطرة') -eq 1 } 5000 "the receipt of the question whose turn ended: $(Box-ChatText)"
+        if ((Box-ChatText) -match 'ما سمحتلها') { throw "the chat marks the question that went to the box «ما سمحتلها»: $(Box-ChatText)" }
         Wait-Until { (Auto).windowTurn -notin '-', $w } 3000 'his new line started no turn'
         Mind-Line ('{"v":1,"t":"say","id":"' + (Auto).windowTurn + '","text":"تمام","final":true}')
-        # a waiting question that times out in the chat window: what the chat shows under it (reported, not judged here)
+        # a waiting question that times out in the chat window: its receipt says it waits in the box
         $before = Box-Ids
         Box-Type 'شو منسوخ عندي؟ احفظيلي ياه كمان'
         Wait-Until { (Auto).windowTurn -ne '-' } 3000 'no second chat-window turn'
@@ -507,9 +510,8 @@ function Stage-MindAutonomy {
         Wait-Until { (Auto).ask -eq 'none' } 10000 'the chat question did not time out'
         Wait-Until { (Mind-Sent) -match "tool-result:${w}::2:no:in-box" } 3000 "her brain was not told «بالصندوق»: $(Mind-Sent)"
         Mind-Line ('{"v":1,"t":"say","id":"' + $w + '","text":"حطّيتها بالصندوق","final":true}')
-        Start-Sleep -Milliseconds 400
-        $said = if ((Box-ChatText) -match 'ما جاوبت، فما عملت شي') { '«ما جاوبت، فما عملت شي» (NOTE (concern): it is waiting in the box)' } else { 'no «ما جاوبت»' }
-        Write-Host "    the chat under a waiting question that timed out: $said"
+        Wait-Until { (Box-Count (Box-ChatText) 'بالصندوق، ناطرة') -eq 2 } 5000 "the receipt of the question that timed out: $(Box-ChatText)"
+        if ((Box-ChatText) -match 'ما جاوبت، فما عملت شي') { throw "the chat marks the question in the box «ما جاوبت، فما عملت شي»: $(Box-ChatText)" }
         $p = @(Box-New $before)
         if ($p.Count -ne 1) { throw 'the timed-out chat question is not in the box' }
         $script:boxC = $p[0].id
@@ -568,6 +570,12 @@ function Stage-MindAutonomy {
 
     Step '2ب الصندوق: a moment question, then his new line: the old card''s «إي» runs nothing; the request is dropped' {
         $dropped0 = Box-Done 'settings.set' 'dropped'
+        if ((Setting 'weatherEnabled') -eq $true) {   # an earlier step may have left the weather on: off first (turning it on asks)
+            $s = Settings-Json | ConvertFrom-Json
+            $s | Add-Member -NotePropertyName weatherEnabled -NotePropertyValue $false -Force
+            Write-Settings ($s | ConvertTo-Json -Depth 5)
+            Reload-Settings | Out-Null
+        }
         Chat-Line 'احكيلي شي عن النجوم'
         $id = Last-Turn
         Mind-Line ('{"v":1,"t":"call","id":"' + $id + '","call":1,"tool":"settings.set","data":"{\"key\":\"weatherEnabled\",\"value\":true}","why":"x"}')
@@ -606,14 +614,15 @@ function Stage-MindAutonomy {
             }
             if ((Mind-Sent) -notmatch 'turn:c\d+:chat') { throw "no Claude-door turn: $(Mind-Sent)" }
             $id = Last-Turn
-            $tok = Box-Token $script:boxB
-            $r = Box-Answer $script:boxB 'false' $tok
+            $refused0 = Box-Done 'note.save' 'refused'   # before the token: any later list drops it
+            $r = Box-Answer $script:boxB 'false' (Box-Token $script:boxB)
             if ($r.ok -ne 'false' -or $r.why -ne 'link') { throw "under a door turn: ok=$($r.ok) why=$($r.why)" }
-            $refused0 = Box-Done 'note.save' 'refused'
             Mind-Line ('{"v":1,"t":"say","id":"' + $id + '","text":"أهلين","final":true}')
-            $p.WaitForExit(30000) | Out-Null
-            $r = Box-Answer $script:boxB 'false' $tok   # the door's refusal did not use up his token
-            if ($r.ok -ne 'true') { throw "his «لأ» after the door turn: ok=$($r.ok) why=$($r.why)" }
+            if (-not $p.WaitForExit(30000)) { throw 'the door call did not return after her line' }
+            # the door turn's flag may clear a moment after the call returns: a fresh token each try
+            $script:boxWhy = ''
+            try { Wait-Until { $a = Box-Answer $script:boxB 'false' (Box-Token $script:boxB); $script:boxWhy = $a.why; $a.ok -eq 'true' } 5000 'his «لأ» after the door turn' }
+            catch { throw "$_ (last why=$($script:boxWhy))" }
             Wait-Until { (Box-Done 'note.save' 'refused') -eq $refused0 + 1 } 3000 'his «لأ» is not in the record'
             if ((Box-Ids) -contains $script:boxB) { throw 'still waiting after his «لأ»' }
             if ((Box-Notes 'SENTINEL-BOX-TWO') -ne 0) { throw 'his «لأ» saved the note' }
