@@ -158,6 +158,7 @@ internal sealed partial class MindEngine
         _initiative.Start();
         RegisterLogCommands();
         RegisterApprovalCommands();
+        StartMeeting();   // 2د
         if (TestMode) RegisterTestCommands();
         Log.Write($"mind: {_registry.Announced.Count} tools");
     }

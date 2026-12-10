@@ -81,6 +81,7 @@ public class SettingsPatchTests
         ("voiceHotkey", "\"Ctrl+Alt+V\""),
         ("voiceFollow", "true"),
         ("voiceMic", "\"Microphone (Realtek)\""),
+        ("meetingOn", "false"), ("meetingDay", "2"),   // 2د «اجتماع القادة»
         ("eyesOn", "true"), ("eyesEveryMinutes", "1"), ("eyesBlockedApps", "[\"whatsapp\"]"), ("eyesOnlineModel", "\"google/gemma-3-27b-it:free\""),   // 0.24
     ];
 
@@ -95,6 +96,10 @@ public class SettingsPatchTests
     [InlineData("voiceHotkey", "\"Ctrl+Alt+S\"")]   // the menu's own shortcut
     [InlineData("voiceMic", "5")]
     [InlineData("mindOnlineKeys", "[\"groq\"]")]
+    [InlineData("meetingOn", "1")]
+    [InlineData("meetingDay", "7")]
+    [InlineData("meetingDay", "-1")]
+    [InlineData("meetingDay", "\"5\"")]
     public void Online_BadValues_Refused(string key, string json)
     {
         var from = new SaharSettings();

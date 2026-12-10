@@ -1,7 +1,11 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using Sahar.Core.Jobs;
+using Sahar.Core.Mind.Approvals;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Tools;
+using Sahar.Core.Protocol;
 using Sahar.Core.Teams;
 using Sahar.Engine.Diagnostics;
 
@@ -36,11 +40,92 @@ internal sealed partial class MindEngine
                     _ => ToolTemplates.ToolFailed,
                 });
                 break;
+            case "meet-done":
+                MeetingDone(m);
+                break;
+            case "meet-failed":
+                Log.Write("meet: failed " + Code(m.Error));   // her next try is the next hour's tick
+                break;
             case "exam-done" when int.TryParse(m.Data, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var score):
                 JobSay(ToolTemplates.ExamDone(score));
                 break;
         }
     }
+
+    // ---- 2د spec §4.6: the leaders' weekly meeting ----
+
+    private const string MeetingFile = "meeting-last";
+    private static readonly TimeSpan MeetTick = TimeSpan.FromMinutes(5), MeetRetry = TimeSpan.FromHours(1);
+    private Windows.System.DispatcherQueueTimer? _meetTimer;
+    private DateTimeOffset _meetAsked = DateTimeOffset.MinValue;   // the engine never waits on a reply: it only remembers when it asked
+
+    private void StartMeeting()
+    {
+        // «امتحني قسم البحث»: only his button on «شغلي» (jobs.exam) sends this; nothing else does.
+        Pipe.Register("team-op", r =>
+        {
+            if (Arg(r, "op") != "exam") return new PipeReply(false, "bad team op");
+            return new PipeReply(true, MindReady() && Send(new MindMsg { T = "team-op", Op = "exam" }) ? "ok=true" : "ok=false");
+        });
+        _meetTimer = Ui.CreateTimer();
+        _meetTimer.Interval = MeetTick;
+        _meetTimer.Tick += (_, _) => Safe(MeetingTick);
+        _meetTimer.Start();
+    }
+
+    /// <summary>Due, her brain ready and nothing asked this hour: ask the Mind for the meeting. Never starts a job, a tool or a setting change.</summary>
+    private void MeetingTick()
+    {
+        var now = DateTimeOffset.Now;
+        if (now - _meetAsked < MeetRetry || !MindReady()) return;
+        var s = Settings();
+        var last = MeetingLast();
+        if (!MeetingClock.Due(now.LocalDateTime, s.MeetingOn, (DayOfWeek)s.MeetingDay, last is { } l ? DateOnly.FromDateTime(l.LocalDateTime) : null, Idle.Away, OnBattery())) return;
+        var data = MeetingInput.Answers(_approvals.Recent(), last ?? now.AddDays(-7));
+        if (!Send(new MindMsg { T = "team-op", Op = "meet", Data = data })) return;
+        _meetAsked = now;
+        Log.Write("meet: asked");
+    }
+
+    /// <summary>The Mind's suggestions (a JSON array of strings) become «سؤال» items; only now the meeting counts as held.</summary>
+    private void MeetingDone(MindMsg m)
+    {
+        var made = 0;
+        var written = 0;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(m.Data ?? "[]");
+            if (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                var id = "m" + DateTimeOffset.Now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);   // carries no text
+                foreach (var e in doc.RootElement.EnumerateArray())
+                {
+                    if (e.ValueKind != System.Text.Json.JsonValueKind.String || e.GetString() is not { Length: > 0 } text) continue;
+                    made++;
+                    if (_approvals.Suggest(text, id) is not null) written++;
+                }
+            }
+        }
+        catch (System.Text.Json.JsonException) { }
+        try { _box.Write(MeetingFile, Encoding.UTF8.GetBytes(DateTimeOffset.Now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture))); }
+        catch (Exception) { Log.Write("meet: not kept"); }
+        Log.Write("meet: done suggestions=" + written.ToString(CultureInfo.InvariantCulture));
+        JobSay(ToolTemplates.MeetingLine(written, made));
+    }
+
+    private DateTimeOffset? MeetingLast()
+    {
+        try
+        {
+            if (_box.Read(MeetingFile) is { Length: > 0 } b && long.TryParse(Encoding.UTF8.GetString(b), NumberStyles.Integer, CultureInfo.InvariantCulture, out var ms))
+                return DateTimeOffset.FromUnixTimeMilliseconds(ms);
+        }
+        catch (Exception) { }
+        return null;
+    }
+
+    /// <summary>Failure codes only: the Mind's own short code, never anything else.</summary>
+    private static string Code(string? s) => s is { Length: > 0 and <= 24 } && s.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') ? s.ToLowerInvariant() : "unknown";
 
     private void TeamClicked(Surfaces.TeamClick c)
     {

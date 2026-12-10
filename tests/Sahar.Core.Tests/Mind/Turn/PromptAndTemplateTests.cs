@@ -70,6 +70,23 @@ public sealed class PromptAndTemplateTests
     public void Templates_Question(string tool, string args, string q) => Assert.Equal(q, ToolTemplates.Question(Call(tool, args)));
 
     [Fact]
+    public void MeetingLine_AllWritten_SpecWords()
+    {
+        Assert.Equal("خلص اجتماع القادة، في 2 اقتراحات بالصندوق", ToolTemplates.MeetingLine(2, 2));
+        Assert.True(Sahar.Core.Mind.Bench.DialectScore.Pass(ToolTemplates.MeetingLine(0, 0)));
+        Assert.Contains("0 اقتراحات", ToolTemplates.MeetingLine(0, 0));
+    }
+
+    [Fact]
+    public void MeetingLine_NoneWritten_SaysReport()
+    {
+        var line = ToolTemplates.MeetingLine(0, 3);
+        Assert.Contains("بتقرير الاجتماع", line);
+        Assert.True(Sahar.Core.Mind.Bench.DialectScore.Pass(line), line);
+        Assert.True(Sahar.Core.Mind.Bench.DialectScore.Pass(ToolTemplates.MeetingLine(2, 2)));
+    }
+
+    [Fact]
     public void ToolTemplates_TeamLines_AreSyrian()
     {
         string[] lines = [ToolTemplates.DeptStarted(ToolTemplates.Span(40)), ToolTemplates.DeptStarted(ToolTemplates.Span(160)), ToolTemplates.DeptLocalOnly,

@@ -154,6 +154,10 @@ public static class ToolTemplates
     public const string TeamStopped = "تمام، وقّفت شغل قسم البحث.";
     /// <summary>2د: the ten questions are over.</summary>
     public static string ExamDone(int score) => $"خلص امتحان قسم البحث: {Num(score)} من 10.";
+    /// <summary>2د spec §4.6: the leaders' meeting is over; <paramref name="written"/> of its <paramref name="made"/> suggestions reached the box.</summary>
+    public static string MeetingLine(int written, int made) => written == made
+        ? $"خلص اجتماع القادة، في {Num(written)} اقتراحات بالصندوق"
+        : "خلص اجتماع القادة، بس ما قدرت حط الاقتراحات بالصندوق، هيّاهن بتقرير الاجتماع.";
     /// <summary>2د: his «في غلط» on a report was written down.</summary>
     public const string WrongNoted = "تمام، سجّلت إنو في غلط.";
 

@@ -213,3 +213,41 @@ test('M1: her Mind up but its list answer lost — asked again with refresh, at 
   await tick(9000);
   assert.equal(refreshes(), afterWake + 1);          // answered: no more asks
 }));
+
+// ---- 2د: the leaders' meeting rows and the exam button ----
+const sw = (roots, key) => all(roots).find((e) => e.dataset?.key === key);
+
+test('meeting: the switch is on and the day is Friday by default; seven Arabic day names, values 0-6', async () => {
+  const { roots } = await draw();
+  assert.equal(sw(roots, 'meetingOn').attrs['aria-checked'], 'true');
+  const day = byId(roots, 'jb-meet-day');
+  assert.equal(day.value, '5');
+  const opts = day.children.map((o) => [o.attrs.value, text(o)]);
+  assert.deepEqual(opts, [['0', 'الأحد'], ['1', 'الاثنين'], ['2', 'الثلاثاء'], ['3', 'الأربعاء'], ['4', 'الخميس'], ['5', 'الجمعة'], ['6', 'السبت']]);
+  assert.doesNotMatch(whole(roots), INDIC);
+});
+
+test('meeting: the stored values show, the switch and the day write meetingOn / meetingDay', async () => {
+  const sets = [];
+  const S = { value: { meetingOn: false, meetingDay: 2 } };
+  const roots = await page.render({ S, tx, ask: async (t) => (t === 'jobs.list' ? { ok: true, engine: true, mind: true, listed: true, jobs: [] } : { ok: true }), set: async (k, v) => { sets.push([k, v]); return { ok: true }; }, render: () => {} });
+  page.leave();
+  assert.equal(sw(roots, 'meetingOn').attrs['aria-checked'], 'false');
+  assert.equal(byId(roots, 'jb-meet-day').value, '2');
+  await sw(roots, 'meetingOn').click();
+  assert.deepEqual(sets.at(-1), ['meetingOn', true]);
+  const day = byId(roots, 'jb-meet-day');
+  day.value = '6';
+  await day.fire('change');
+  assert.deepEqual(sets.at(-1), ['meetingDay', 6]);
+});
+
+test('exam: the button asks jobs.exam with nothing else; the note says asked, or failed', async () => {
+  const { roots, asks } = await draw();
+  await byId(roots, 'jb-exam').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.exam'), [['jobs.exam', undefined]]);
+  assert.equal(text(byId(roots, 'jb-exam-note')), tx('jbExamAsked'));
+  const bad = await draw({ reply: { 'jobs.exam': () => ({ ok: false, error: 'engine-off' }) } });
+  await byId(bad.roots, 'jb-exam').click();
+  assert.equal(text(byId(bad.roots, 'jb-exam-note')), tx('jbExamFailed'));
+});

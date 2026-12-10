@@ -1053,7 +1053,7 @@ internal sealed unsafe class App
             Ui = ui, Pipe = pipe, TestMode = _options.TestMode, Settings = () => settings, Save = Save, Menu = menu, Speech = speech,
             Panel = panel, Chat = chat, Timer = timerTool, Dnd = dndTool, Notes = notes, Director = director,
             Games = games, Motion = motion, Soul = soul, Prayer = prayer, Music = music, Quran = quran, Media = media, Idle = idle,
-            CameraMic = cameraMic, Activities = acts, Express = Express, SinceKeyboard = () => tray.SinceKeyboard,
+            OnBattery = () => power.OnBattery, CameraMic = cameraMic, Activities = acts, Express = Express, SinceKeyboard = () => tray.SinceKeyboard,
             Hands = new Sahar.Engine.Hands.Hands(_options.TestMode, () => stage.Hwnd, clipboard),   // 0.23 «الإيدين»
             ActivityTools = new Sahar.Engine.Mind.ActivityToolsAdapter(weatherSource, claudeSource, shelfSource, acts, () => settings),
             IsDraftAsk = t => Sahar.Core.Mind.Drafts.DraftAsk.Parse(t) is not null,

@@ -110,6 +110,12 @@ public static partial class MindBridges
                 else w.WriteNull("keys");
             });
         };
+        // {} → «امتحني قسم البحث»: the engine tells the Mind (nothing from the request travels); her line comes from the Mind's answer
+        t["jobs.exam"] = async _ =>
+        {
+            var kv = await ctx.Engine.CommandAsync("team-op", new() { ["op"] = "exam" });
+            return kv is null ? MindBridgeReply.Fail(EngineOff) : kv.GetValueOrDefault("ok") == "true" ? new MindBridgeReply(true, _ => { }) : MindBridgeReply.Fail("no-mind");
+        };
         // {value: bool} → the kill switch. The only place HermesEnabled is written; her runner reads it every second.
         t["hermes.enabled"] = req =>
         {

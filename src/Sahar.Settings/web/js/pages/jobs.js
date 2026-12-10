@@ -2,7 +2,7 @@
 // النتيجة», each its own op by job id). Final fix wave S1: the page is in the sidebar only once Hermes is set up, and «هيرمز»'s
 // settings (switch, keys, budget, the check) live on «العقل أونلاين» (js/hermes-ui.js), reachable before that; a line here says
 // where. Western digits; text via textContent only; nothing Hermes wrote is ever shown.
-import { h, title, sub, section, note, ghost } from '../controls.js';
+import { h, title, sub, section, note, ghost, switchRow, select, row } from '../controls.js';
 import { card, chip, meta } from '../mind-ui.js';
 import { getLang } from '../i18n.js';
 import { shown } from '../digits.js';
@@ -22,7 +22,7 @@ const OPENABLE = new Set(['ready', 'decided', 'failed', 'paused-quota']);
 const ERRORS = new Set(['loop', 'velocity', 'approval', 'killed', 'interrupted', 'bad-report', 'bad-output', 'timeout', 'local-failed', 'quota', 'local-only', 'no-brain', 'local-busy']);
 const HELD = new Set(['local-only', 'no-brain', 'local-busy']);   // a waiting job says why when no brain may take it
 
-export async function render({ S, tx, ask }) {
+export async function render({ S, tx, ask, set }) {
   leave();
   const myGen = gen;
   let jobs = await ask('jobs.list', { refresh: 'true' });   // once: her Mind sends every job again
@@ -101,7 +101,19 @@ export async function render({ S, tx, ask }) {
   }
   if (myGen === gen) startPoll('jobs', refresh, 3000);
 
+  // ---- 2د: the leaders' meeting and the exam (existing page, no new one) ----
+  const meetOn = switchRow(tx('jbMeetOn'), tx('jbMeetOnHint'), S.value.meetingOn !== false, async (on) => { const r = await set('meetingOn', on); if (!r.ok) meetOn.set(!on); }, 'meetingOn');
+  const meetDay = select('jb-meet-day', [0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), tx(`jbDay_${d}`)]), String(S.value.meetingDay ?? 5), async (v) => { await set('meetingDay', Number(v)); });
+  const examNote = h('p', { class: 'jb-note', id: 'jb-exam-note', role: 'status', 'aria-live': 'polite' });
+  const exam = ghost(tx('jbExam'), async () => {
+    examNote.textContent = '';
+    const r = await ask('jobs.exam');   // her line comes from the department's own answer, in the chat
+    examNote.textContent = r.ok ? tx('jbExamAsked') : tx('jbExamFailed');
+  }, { id: 'jb-exam' });
+
   return [title(tx('pageJobs')), sub(tx('jbSub')),
     section(tx('jbList')), list, jobNote,
+    section(tx('jbMeetSection')), meetOn, row(tx('jbMeetDay'), meetDay, { forId: 'jb-meet-day' }),
+    row(tx('jbExam'), exam, { desc: tx('jbExamHint') }), examNote,
     note(tx('jbHermesWhere'))];
 }

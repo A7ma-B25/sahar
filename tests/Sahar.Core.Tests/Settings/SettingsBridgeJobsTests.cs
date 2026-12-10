@@ -287,6 +287,29 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         Assert.Equal("0a1b2c3d4e5f", args["job"]);
     }
 
+    [Fact]
+    public async Task JobsExam_AsksTheEngine()
+    {
+        var r = await Ask("""{"id":1,"type":"jobs.exam"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        var (name, args) = _engine.Calls.Single();
+        Assert.Equal("team-op", name);
+        Assert.Equal("exam", args!["op"]);
+        Assert.Single(args);
+    }
+
+    [Fact]
+    public async Task JobsExam_EngineOff_Says()
+    {
+        _engine.Running = false;
+        var r = await Ask("""{"id":1,"type":"jobs.exam"}""");
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal("engine-off", r.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public void MeetingSettings_Defaults() { var s = new SaharSettings(); Assert.True(s.MeetingOn); Assert.Equal(5, s.MeetingDay); }
+
     [Theory]
     [InlineData("")] [InlineData("short")] [InlineData("0a1b2c3d4e5f0")] [InlineData("../../etc/pass")] [InlineData("0A1B2C3D4E5F")] [InlineData("zzzzzzzzzzzz")]
     public async Task JobOps_BadId_Refused(string job)

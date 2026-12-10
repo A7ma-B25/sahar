@@ -58,6 +58,8 @@ internal sealed partial class MindEngine
     public Action<string> Feel { get; set; } = _ => { };
     /// <summary>0.22 heart: her heart now (the moment's Feelings line; the initiative topic, spent once taken).</summary>
     public Sahar.Core.Heart.HeartEngine? Heart { get; set; }
+    /// <summary>2د: on battery now (the meeting runs only on the charger).</summary>
+    public Func<bool> OnBattery { get; init; } = () => false;
     /// <summary>Time since his last key (typing hard closes the initiative gate).</summary>
     public Func<TimeSpan> SinceKeyboard { get; init; } = () => TimeSpan.MaxValue;
 
