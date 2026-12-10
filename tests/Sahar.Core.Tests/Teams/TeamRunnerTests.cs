@@ -1,0 +1,490 @@
+using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
+using Sahar.Core.Jobs;
+using Sahar.Core.Mind.Bench;
+using Sahar.Core.Mind.Memory;
+using Sahar.Core.Mind.Runtime;
+using Sahar.Core.Mind.Tools;
+using Sahar.Core.Teams;
+
+namespace Sahar.Core.Tests.Teams;
+
+/// <summary>2د spec §4.3–§4.4 (Task 8): the team runner end to end over a real <see cref="TeamBook"/>, fake jobs and a fake
+/// leader; and what keeps team sections out of his chat.</summary>
+public sealed class TeamRunnerTests : IDisposable
+{
+    private const string Marker = "سنجابميك";
+    private const string Question = "شو أحسن مايك للبودكاست " + Marker + "؟";
+    private static readonly DateTimeOffset Now = new(2026, 12, 11, 8, 30, 0, TimeSpan.Zero);
+    private static readonly DateTime At = new(2026, 12, 11, 10, 30, 0);
+
+    private readonly string _root = Directory.CreateTempSubdirectory("sahar-team-").FullName;
+    private string Docs => Path.Combine(_root, "docs");
+    private string Folder => Path.Combine(Docs, TeamHtml.Folder);
+
+    private readonly ConcurrentDictionary<string, Job> _jobs = new();
+    private readonly List<(string Goal, int Staff)> _started = [];
+    private readonly List<string> _stopped = [];
+    private readonly List<LlmRequest> _requests = [];
+    private readonly List<TeamEvent> _told = [];
+    private readonly List<string> _logs = [];
+    private readonly List<TeamReport> _reports = [];
+    private int _composeCalls;
+
+    /// <summary>The leader's split reply (null = no answer).</summary>
+    private Func<string?> _split = () => Split(2, 3);
+    /// <summary>The leader's compose reply for the n-th compose (1-based).</summary>
+    private Func<int, Task<string>> _compose = _ => Task.FromResult(GoodCompose);
+    /// <summary>Set: every job started settles at once this way.</summary>
+    private Action<string>? _autoSettle;
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+    }
+
+    private TeamBook Book() => new(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()), () => Now);
+
+    private TeamRunner Runner(Func<CancellationToken, Task<ILlm?>>? leader = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
+        string? notWorking = null, bool localFirst = false) =>
+        new(Book(), StartJob, StopJob, id => _jobs.GetValueOrDefault(id), leader ?? (_ => Task.FromResult<ILlm?>(new Leader(this))), WriteReport,
+            e => { lock (_told) _told.Add(e); }, () => Now)
+        {
+            NotWorking = () => notWorking,
+            LocalFirst = () => localFirst,
+            Log = l => { lock (_logs) _logs.Add(l); },
+            Delay = delay ?? ((_, ct) => Task.Delay(Timeout.Infinite, ct)),
+        };
+
+    private string? StartJob(string goal, int staff)
+    {
+        var id = "job" + (_started.Count + 1).ToString("D3", System.Globalization.CultureInfo.InvariantCulture);
+        _started.Add((goal, staff));
+        _jobs[id] = new Job(id, JobRunner.TeamType, goal, 10, 1, JobState.Queued, null, null, null, 0, 0, 0, Now, null, null,
+            JobProposal.Research, null, null, null, Staff: staff);
+        _autoSettle?.Invoke(id);
+        return id;
+    }
+
+    private void StopJob(string id)
+    {
+        _stopped.Add(id);
+        if (_jobs.TryGetValue(id, out var j) && JobsPending.Open(j.State)) _jobs[id] = j with { State = JobState.Stopped };
+    }
+
+    private string? WriteReport(TeamRun run, TeamReport r)
+    {
+        lock (_reports) _reports.Add(r);
+        return ReportFiles.Write(Docs, TeamHtml.Folder, At, TeamHtml.Report(r, run.Question, At), "research", run.Dept, l => { lock (_logs) _logs.Add(l); });
+    }
+
+    private sealed class Leader(TeamRunnerTests t) : ILlm
+    {
+        public async Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
+        {
+            lock (t._requests) t._requests.Add(request);
+            string? text = request.JsonSchema == TeamPlan.Schema ? t._split() : await t._compose(Interlocked.Increment(ref t._composeCalls));
+            return new LlmReply(text ?? "", 0, 0, TimeSpan.Zero, TimeSpan.Zero);
+        }
+    }
+
+    private sealed class Throws : ILlm
+    {
+        public Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct) => throw new MindRuntimeException("load-failed");
+    }
+
+    private sealed class Never : ILlm
+    {
+        public Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct) => Task.Delay(Timeout.Infinite, ct).ContinueWith(_ => new LlmReply("", 0, 0, default, default), TaskScheduler.Default);
+    }
+
+    private static string Split(params int[] staff) =>
+        "{\"asks\":[" + string.Join(",", staff.Select(s => "{\"staff\":" + s + ",\"ask\":\"سؤال صغير\"}")) + "]}";
+
+    private static string S(string text, params string[] from) => $"{{\"text\":\"{text}\",\"from\":[{string.Join(",", from.Select(f => $"\"{f}\""))}]}}";
+
+    /// <summary>A report that passes the exam's grader on two parts of two verified sources each.</summary>
+    private static readonly string GoodCompose =
+        "{\"summary\":[" + S("السطر الأول من الملخص", "1-1") + "," + S("السطر التاني من الملخص") + "]," +
+        "\"sections\":[{\"part\":1,\"intro\":\"مقدمة القسم\",\"sentences\":[" + S("جملة مفحوصة", "1-1", "1-2") + "]}," +
+        "{\"part\":2,\"intro\":\"ومنكمل\",\"sentences\":[" + S("جملة تانية مفحوصة", "2-1", "2-2") + "]}]," +
+        "\"conclusion\":" + S("هاد يعني إنو في خيارات منيحة", "2-1") + ",\"missing\":[]}";
+
+    private static VerifiedReport Verified(string tag, SourceCheck check = SourceCheck.Verified) => new(
+        [.. Enumerable.Range(1, 2).Select(i => new VerifiedOption(
+            new ReportOption($"P1C{i}", "عنوان سري " + Marker, "ادعاء مفحوص", [], [], [new ReportSource($"https://{tag}{i}.example/x", "هاد اقتباس حرفي طويل من الصفحة كمان مرة")]),
+            [check], check == SourceCheck.Verified))], null, null, []);
+
+    private void Set(string id, JobState state, string? error = null, VerifiedReport? v = null) =>
+        _jobs[id] = _jobs[id] with { State = state, Error = error, Verified = v };
+
+    private void Ready(string id) => Set(id, JobState.Ready, v: Verified(id));
+
+    private TeamRun Run(string id) => Book().Read()!.Runs.Single(r => r.Id == id);
+
+    private async Task<(TeamRunner R, string RunId, string[] Parts)> PlannedAsync(TeamRunner? r = null)
+    {
+        r ??= Runner();
+        var s = r.Start(StaffRegistry.Research, Question);
+        await r.PlanAsync(s.RunId!, CancellationToken.None);
+        return (r, s.RunId!, [.. Run(s.RunId!).Parts.Select(p => p.JobId)]);
+    }
+
+    private async Task SettleAsync(TeamRunner r, params string[] ids)
+    {
+        foreach (var id in ids) await r.JobChangedAsync(_jobs[id], CancellationToken.None);
+    }
+
+    private string[] Files() => Directory.Exists(Folder) ? Directory.GetFiles(Folder, "*.html") : [];
+
+    // ---- start ----
+
+    [Fact]
+    public void Start_NotWorking_NothingWrittenSaysWhy()
+    {
+        var s = Runner(notWorking: "local-only").Start(StaffRegistry.Research, Question);
+        Assert.Equal(new TeamStart(null, "local-only", 0), s);
+        Assert.Empty(Book().Read()!.Runs);
+        Assert.Empty(_started);
+    }
+
+    [Fact]
+    public void Start_Minutes_FollowTheOrder()
+    {
+        Assert.Equal(40, Runner().Start(StaffRegistry.Research, Question).Minutes);
+        Assert.Equal(160, Runner(localFirst: true).Start(StaffRegistry.Research, Question).Minutes);
+    }
+
+    // ---- the split ----
+
+    [Fact]
+    public async Task Plan_LeaderSplitsThree_ThreeTeamJobsWithStaff()
+    {
+        _split = () => Split(2, 3, 7);
+        var (_, run, parts) = await PlannedAsync();
+        Assert.Equal([("سؤال صغير", 2), ("سؤال صغير", 3), ("سؤال صغير", 7)], _started);
+        Assert.Equal(TeamRunState.Working, Run(run).State);
+        Assert.Equal(3, parts.Length);
+    }
+
+    [Theory]
+    [InlineData("null")] [InlineData("throws")] [InlineData("late")] [InlineData("no-leader")]
+    public async Task Plan_LeaderUnavailable_OneAskToLeader(string how)
+    {
+        _split = () => null;
+        Func<CancellationToken, Task<ILlm?>> leader = how switch
+        {
+            "throws" => _ => Task.FromResult<ILlm?>(new Throws()),
+            "late" => _ => Task.FromResult<ILlm?>(new Never()),
+            "no-leader" => _ => Task.FromResult<ILlm?>(null),
+            _ => _ => Task.FromResult<ILlm?>(new Leader(this)),
+        };
+        // the late leader: only the split's own limit ends the wait
+        var r = Runner(leader, (t, ct) => t == TeamRunner.SplitLimit ? Task.CompletedTask : Task.Delay(Timeout.Infinite, ct));
+        await PlannedAsync(r);
+        Assert.Equal([(Question, 1)], _started);
+    }
+
+    [Fact]
+    public async Task Plan_LeaderRequestHasNoTools()
+    {
+        await PlannedAsync();
+        var split = Assert.Single(_requests);
+        Assert.Equal(TeamPlan.Schema, split.JsonSchema);
+        Assert.Null(split.Tools);
+    }
+
+    // ---- the parts ----
+
+    [Fact]
+    public async Task Part_WaitingOnHermes_RunWaitsThenComposes()
+    {
+        var (r, run, parts) = await PlannedAsync();
+        Ready(parts[0]);
+        Set(parts[1], JobState.Queued, "down");
+        await SettleAsync(r, parts);
+        Assert.Empty(_reports);
+        Assert.Equal(TeamRunState.Working, Run(run).State);
+        Ready(parts[1]);
+        await SettleAsync(r, parts[1]);
+        Assert.Single(_reports);
+        Assert.Single(Files());
+    }
+
+    [Theory]
+    [InlineData(JobState.PausedQuota, "quota")]
+    [InlineData(JobState.Queued, JobRunner.LocalOnlyCode)]
+    public async Task Part_PausedQuota_StoppedAndMissing(JobState state, string code)
+    {
+        var (r, _, parts) = await PlannedAsync();
+        Ready(parts[0]);
+        Set(parts[1], state, code);
+        await SettleAsync(r, parts);
+        Assert.Contains(parts[1], _stopped);
+        var report = Assert.Single(_reports);
+        Assert.Contains(ToolTemplates.MissingLine, report.Missing);
+        Assert.Contains(ToolTemplates.MissingLine, File.ReadAllText(Assert.Single(Files())));
+    }
+
+    // ---- the report ----
+
+    [Fact]
+    public async Task Compose_AllDone_WritesFileTellsReady()
+    {
+        var (r, run, parts) = await PlannedAsync();
+        foreach (var p in parts) Ready(p);
+        await SettleAsync(r, parts);
+        var ready = Assert.Single(_told);
+        Assert.Equal(("ready", run, "2026-12-11 1030.html"), (ready.Op, ready.RunId, ready.Data));
+        Assert.Equal("السطر الأول من الملخص\nالسطر التاني من الملخص", ready.Text);   // no [n] in the chat
+        Assert.True(File.Exists(Path.Combine(Folder, "2026-12-11 1030.html")));
+        var done = Run(run);
+        Assert.Equal((TeamRunState.Done, "2026-12-11 1030.html"), (done.State, done.File));
+        var outcome = Assert.Single(Book().Read()!.Outcomes);   // ruling P7
+        Assert.True(outcome.Ok);
+        var compose = _requests.Single(q => q.JsonSchema == TeamCompose.Schema);
+        Assert.Null(compose.Tools);
+    }
+
+    [Fact]
+    public async Task Compose_AllFailed_NoFileTellsFailed()
+    {
+        var (r, run, parts) = await PlannedAsync();
+        foreach (var p in parts) Set(p, JobState.Failed, "attempts");
+        await SettleAsync(r, parts);
+        Assert.Equal(new TeamEvent("failed", run, Code: "all-failed"), Assert.Single(_told));
+        Assert.Empty(Files());
+        Assert.Equal((TeamRunState.Failed, "all-failed"), (Run(run).State, Run(run).Code));
+        Assert.Equal(new TeamOutcome(Now, false, "all-failed"), Assert.Single(Book().Read()!.Outcomes));
+    }
+
+    [Fact]
+    public async Task Compose_LeaderThrows_EngineBuiltReport()
+    {
+        _compose = _ => throw new MindRuntimeException("oom");
+        var (r, _, parts) = await PlannedAsync();
+        foreach (var p in parts) Ready(p);
+        await SettleAsync(r, parts);
+        var report = Assert.Single(_reports);
+        Assert.Equal([new TeamSentence(TeamCompose.NoSummary, [])], report.Summary);
+        Assert.False(report.Composed);
+        Assert.Single(Files());
+    }
+
+    [Fact]
+    public async Task Compose_ZeroVerifiedOverall_NothingFoundReport()
+    {
+        var (r, _, parts) = await PlannedAsync();
+        foreach (var p in parts) Set(p, JobState.Ready, v: Verified(p, SourceCheck.NotFound));
+        await SettleAsync(r, parts);
+        var report = Assert.Single(_reports);
+        Assert.Equal(ToolTemplates.NothingFound, Assert.Single(report.Summary).Text);
+        Assert.Empty(report.Sources);
+        Assert.DoesNotContain(_requests, q => q.JsonSchema == TeamCompose.Schema);   // nothing for the leader to write from
+    }
+
+    // ---- his stop ----
+
+    [Fact]
+    public async Task Stop_AnyPart_StopsAllNoFile()
+    {
+        var (r, run, parts) = await PlannedAsync();
+        r.Stop(parts[1]);
+        Assert.Equal(parts, _stopped);
+        Assert.Equal(TeamRunState.Stopped, Run(run).State);
+        Assert.Equal(new TeamEvent("stopped", run), Assert.Single(_told));
+        await SettleAsync(r, parts);   // the parts' own «stopped» moves come after
+        Assert.Empty(_reports);
+        Assert.Empty(Files());
+        Assert.Equal(new TeamOutcome(Now, false, "stopped"), Assert.Single(Book().Read()!.Outcomes));
+    }
+
+    [Fact]
+    public async Task Stop_DuringCompose_NoFileNoReady()
+    {
+        var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _compose = _ => gate.Task;
+        var (r, run, parts) = await PlannedAsync();
+        foreach (var p in parts) Ready(p);
+        var composing = r.JobChangedAsync(_jobs[parts[1]], CancellationToken.None);
+        while (!_requests.Any(q => q.JsonSchema == TeamCompose.Schema)) await Task.Delay(5, TestContext.Current.CancellationToken);
+        Assert.Equal(TeamRunState.Composing, Run(run).State);
+        r.Stop(run);
+        gate.SetResult(GoodCompose);
+        await composing;
+        Assert.Empty(_reports);
+        Assert.Empty(Files());
+        Assert.DoesNotContain(_told, e => e.Op == "ready");
+        Assert.Equal(TeamRunState.Stopped, Run(run).State);
+    }
+
+    // ---- the exam ----
+
+    [Fact]
+    public async Task Exam_TenQuestions_ScoreStored()
+    {
+        _split = () => Split(2, 3);
+        _autoSettle = Ready;
+        // Q8 and Q9: the leader answers nothing usable (the engine's report fails «shape»); Q10 has sources (the trap fails)
+        _compose = n => Task.FromResult(n is 8 or 9 ? "مو JSON" : GoodCompose);
+        var r = Runner();
+        var s = r.Exam();
+        Assert.Equal("ok", s.Code);
+        await r.PlanAsync(s.RunId!, CancellationToken.None);
+        var book = Book().Read()!;
+        Assert.Equal(7, book.Score!.Score);
+        Assert.Equal(["q8:shape", "q9:shape", "q10:q10-source"], book.Score.Failed);
+        Assert.Null(book.Exam);
+        Assert.Equal(10, book.Runs.Count);
+        Assert.Equal(Enumerable.Range(1, 10).Select(k => (int?)k), book.Runs.Select(x => x.Exam));
+        Assert.Equal(new TeamEvent("exam-done", book.Runs[^1].Id, Text: "q8:shape q9:shape q10:q10-source", Data: "7"), Assert.Single(_told));   // ruling P12: no card
+        Assert.Equal(10, Files().Length);   // written like any report
+    }
+
+    [Fact]
+    public async Task Exam_ResumesAfterRestart()
+    {
+        Assert.True(Book().Change(f => f with { Exam = new TeamExamState(4, ["q1:ok", "q2:ok", "q3:cite"], null) }));
+        await Runner().ResumeAsync(CancellationToken.None);
+        var book = Book().Read()!;
+        var run = Assert.Single(book.Runs);
+        Assert.Equal((4, TeamExam.Questions[3]), (run.Exam, run.Question));
+        Assert.Equal(run.Id, book.Exam!.RunId);
+        Assert.Equal(TeamRunState.Working, run.State);
+        Assert.Equal(["q1:ok", "q2:ok", "q3:cite"], book.Exam.Results);
+    }
+
+    [Fact]
+    public void Exam_OnlyOneAtATime_AndNotWhenNotWorking()
+    {
+        Assert.Equal(new TeamStart(null, "hermes-off", 0), Runner(notWorking: "hermes-off").Exam());
+        Assert.Null(Book().Read()!.Exam);
+        var first = Runner().Exam();
+        Assert.Equal(("ok", 400), (first.Code, first.Minutes));
+        Assert.Equal(new TeamStart(null, "running", 0), Runner().Exam());
+        Assert.Single(Book().Read()!.Runs);
+    }
+
+    [Fact]
+    public async Task Exam_RunStopped_ExamEndsWithoutScore()
+    {
+        var r = Runner();
+        var s = r.Exam();
+        await r.PlanAsync(s.RunId!, CancellationToken.None);
+        r.Stop(s.RunId!);
+        var book = Book().Read()!;
+        Assert.Null(book.Exam);
+        Assert.Null(book.Score);
+    }
+
+    // ---- his corrections ----
+
+    [Fact]
+    public void Wrong_ClickThenWhy_OneCorrection()
+    {
+        var r = Runner();
+        var run = r.Start(StaffRegistry.Research, Question).RunId!;
+        r.Wrong(run, null);
+        r.Wrong(run, new string('ك', 400));
+        var c = Assert.Single(Book().Read()!.Corrections);
+        Assert.Equal((run, Now, 300), (c.RunId, c.At, c.Why!.Length));
+        r.Wrong("nosuchrun000", null);   // a click for no run keeps nothing
+        Assert.Single(Book().Read()!.Corrections);
+    }
+
+    // ---- the security clause: «نص (سؤالو، أو عنوان، أو اسم ملف) بيدخل السجلات» ----
+
+    [Fact]
+    public async Task Logs_AreCodesOnly()
+    {
+        // a full run
+        var (r, _, parts) = await PlannedAsync();
+        foreach (var p in parts) Ready(p);
+        await SettleAsync(r, parts);
+        // a failed one, a stopped one, his corrections, a department not working
+        var (_, failed, fparts) = await PlannedAsync(r);
+        foreach (var p in fparts) Set(p, JobState.Failed, "attempts");
+        await SettleAsync(r, fparts);
+        var (_, stopped, _) = await PlannedAsync(r);
+        r.Stop(stopped);
+        r.Wrong(failed, null);
+        r.Wrong(failed, "لأنو " + Marker);
+        Runner(notWorking: "local-only").Start(StaffRegistry.Research, Question);
+        // and the whole exam
+        _autoSettle = Ready;
+        var s = r.Exam();
+        await r.PlanAsync(s.RunId!, CancellationToken.None);
+
+        Assert.Contains(_logs, l => l.StartsWith("exam: ", StringComparison.Ordinal) && l.EndsWith("/10", StringComparison.Ordinal));
+        Assert.Contains("team: stopped", _logs);
+        Assert.Contains("team: wrong why=1", _logs);
+        var shape = new Regex(@"^(team|exam): [a-z0-9=/ :.-]*$");
+        foreach (var line in _logs)
+        {
+            Assert.Matches(shape, line);
+            Assert.DoesNotContain("سنجاب", line);
+            Assert.DoesNotContain(".html", line);
+            Assert.DoesNotContain("عنوان", line);
+            foreach (var staff in StaffRegistry.All) Assert.DoesNotContain(staff.Name, line);
+        }
+        // and the guard itself bites: a line with his question would not pass
+        Assert.DoesNotMatch(shape, "team: start " + Question);
+    }
+
+    // ---- her lines ----
+
+    [Fact]
+    public void Lines_AreSyrian_SpanReadsRight()
+    {
+        foreach (var line in new[] { ToolTemplates.DeptStarted(ToolTemplates.Span(40)), ToolTemplates.DeptStarted(ToolTemplates.Span(160)),
+                     ToolTemplates.DeptLocalOnly, ToolTemplates.DeptHermesOff, ToolTemplates.ExamStarted, ToolTemplates.ExamBusy })
+            Assert.True(DialectScore.Pass(line), line);
+        Assert.Equal("بعتت طلبك لقسم البحث، رح ياخد لحد 40 دقيقة، وبخبرك لما يخلص.", ToolTemplates.DeptStarted(ToolTemplates.Span(40)));
+        Assert.Equal(["40 دقيقة", "ساعة", "ساعتين", "3 ساعات"], new[] { 40, 60, 120, 160 }.Select(ToolTemplates.Span));
+    }
+
+    // ---- hidden from his chat (Task 3 rulings) ----
+
+    private static JobInfo TeamInfo(string state) => new("job0000000001", state, "online", 0, 0, 0, 10, 0, 0, null, Team: 1);
+
+    [Fact]
+    public void JobWatch_SkipsTeamJobs()
+    {
+        var w = new JobWatch();
+        Assert.Equal(JobReaction.None, w.Seen(TeamInfo("running"), Now, "سؤال"));
+        Assert.Equal(JobReaction.None, w.Seen(TeamInfo("queued") with { Error = "down" }, Now));
+        Assert.False(w.Tracks("job0000000001"));
+        Assert.Null(w.Question("job0000000001"));
+        foreach (var state in new[] { "ready", "failed", "stopped", "paused-quota" })
+            Assert.Equal(JobReaction.None, w.Ended(TeamInfo(state), report: false, raw: false));   // no «ما قدرت اتأكد», no card
+        Assert.NotEqual(JobReaction.None, w.Ended(TeamInfo("ready") with { Team = 0 }, report: false, raw: false));   // research still speaks
+    }
+
+    [Fact]
+    public void Pending_CountsRunsNotTheirParts()
+    {
+        var dir = Path.Combine(_root, "pending");
+        var p = new JobsPending(dir);
+        var team = new Job("job000000001", JobRunner.TeamType, "سؤال", 10, 1, JobState.Queued, null, null, null, 0, 0, 0, Now, null, null, JobProposal.Research, null, null, null);
+        p.Seed([team]);
+        Assert.Equal(0, p.Count);   // a team section is not counted itself: its run is
+        p.Seen("run000000001", true);
+        Assert.Equal("1", File.ReadAllText(Path.Combine(dir, JobsPending.FileName)));
+        p.Seen("run000000001", false);
+        Assert.False(File.Exists(Path.Combine(dir, JobsPending.FileName)));
+    }
+
+    [Fact]
+    public void MindWiring_TeamJobsNeverReachTheChat()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
+        var host = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Sahar.Mind", "Hermes", "ResearchHost.cs"));
+        var changed = host[host.IndexOf("private void Changed(Job j)", StringComparison.Ordinal)..];
+        var guard = changed.IndexOf("j.Type == JobRunner.TeamType", StringComparison.Ordinal);
+        Assert.InRange(guard, 0, changed.IndexOf("_send(", StringComparison.Ordinal));          // before any job / job-result goes out
+        Assert.True(guard < changed.IndexOf("_pending.Seen(", StringComparison.Ordinal));      // and before the marker counts it
+        var list = host[host.IndexOf("private void List()", StringComparison.Ordinal)..];
+        Assert.Contains("j.Type != JobRunner.TeamType", list[..list.IndexOf("_send(", StringComparison.Ordinal)]);
+    }
+}

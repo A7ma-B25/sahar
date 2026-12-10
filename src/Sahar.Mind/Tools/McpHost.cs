@@ -23,8 +23,12 @@ namespace Sahar.Mind.Tools;
 /// web) and handed to this queue (question, minutes → the job id, or null when it cannot be queued now).</param>
 /// <param name="researchShort">Spec §7: why a job would not start today (a short quota: she asks about tomorrow right after; 0.32
 /// <c>no-brain</c>: no key for any brain); null = it starts.</param>
+/// <param name="dept">2د: <c>dept.ask</c> (department, his request → the run, or why it did not start). Announced whenever there is a
+/// department, so she can tell him why it does not work now (spec §4.3 step 2).</param>
+/// <param name="exam">2د: <c>dept.exam</c> (the ten questions).</param>
 internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindMsg> send, Func<string?> groqKey,
-    Func<string, int, string?>? research = null, Func<string?>? researchShort = null) : IMindTools, IAsyncDisposable
+    Func<string, int, string?>? research = null, Func<string?>? researchShort = null,
+    Func<string, string, Sahar.Core.Teams.TeamStart>? dept = null, Func<Sahar.Core.Teams.TeamStart>? exam = null) : IMindTools, IAsyncDisposable
 {
     public static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(30), ConnectLimit = TimeSpan.FromSeconds(20);
 
@@ -91,7 +95,9 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             if (s.MindLocalOnly) f = f with { Servers = f.Servers.Where(Local).ToList(), Media = f.Media with { ImageChecked = false, VoiceChecked = false } };
             var list = McpCatalog.Announced(f, groqKey() is not null);
             if (_media.VoiceOutToday) list = list.Where(t => t.Name != MediaTools.Voice.Name).ToList();
-            return ResearchOffered ? [.. list, ResearchTool.Spec] : list;
+            if (ResearchOffered) list = [.. list, ResearchTool.Spec];
+            if (dept is not null && DeptTools.For([Sahar.Core.Teams.StaffRegistry.Research]) is { } ask) list = [.. list, ask];
+            return exam is not null ? [.. list, DeptTools.Exam] : list;
         }
     }
 
@@ -479,6 +485,8 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
     public async Task<MindToolResult> RunAsync(ToolCall call, Action<string> progress, CancellationToken ct)
     {
         if (call.Tool == ResearchTool.Name) return Research(call);
+        if (call.Tool == DeptTools.Name) return Dept(call);
+        if (call.Tool == DeptTools.ExamName) return Exam();
         if (call.Tool == MediaTools.Image.Name)
             return Learn("image", await _media.ImageAsync(Str(call, "prompt_en") ?? "", save: true, progress, ct));
         if (call.Tool == MediaTools.Voice.Name)
@@ -572,6 +580,38 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         MindLog.Write($"tool: research queued {id}");
         return new(true, "none", why is not null ? ToolTemplates.ResearchQueued : ToolTemplates.ResearchStarted(minutes));
     }
+
+    /// <summary>2د spec §4.3 steps 1–2: hands his request to the department and answers at once — how long it may take, or why it
+    /// does not work now (nothing starts). Logs the code only.</summary>
+    private MindToolResult Dept(ToolCall call)
+    {
+        var ask = Str(call, "ask")?.Trim();
+        if (dept is null || Str(call, "dept") is not { Length: > 0 } d || string.IsNullOrEmpty(ask)) return new(false, "none", ToolTemplates.BadOutput, Error: "invalid");
+        var s = dept(d, ask);
+        MindLog.Write($"tool: dept {s.Code}");
+        return s.Code == "ok" ? new(true, "none", ToolTemplates.DeptStarted(ToolTemplates.Span(s.Minutes))) : DeptRefused(s.Code);
+    }
+
+    /// <summary>2د spec §4.4: the ten questions start (he said yes to the tool), or one runs already, or the department is not working.</summary>
+    private MindToolResult Exam()
+    {
+        if (exam is null) return new(false, "none", ToolTemplates.ToolChanged, Error: "changed");
+        var s = exam();
+        MindLog.Write($"tool: exam {s.Code}");
+        return s.Code switch
+        {
+            "ok" => new(true, "none", ToolTemplates.ExamStarted),
+            "running" => new(false, "none", ToolTemplates.ExamBusy, Error: s.Code),
+            _ => DeptRefused(s.Code),
+        };
+    }
+
+    private static MindToolResult DeptRefused(string code) => new(false, "none", code switch
+    {
+        Sahar.Core.Jobs.JobRunner.LocalOnlyCode => ToolTemplates.DeptLocalOnly,
+        "hermes-off" or "not-set-up" => ToolTemplates.DeptHermesOff,
+        _ => ToolTemplates.ToolFailed,
+    }, Error: code);
 
     /// <summary>0.20: a real run tells the same as a check: terms, a bad key or no network hide the tool and plan a check.</summary>
     private MindToolResult Learn(string kind, MindToolResult r)

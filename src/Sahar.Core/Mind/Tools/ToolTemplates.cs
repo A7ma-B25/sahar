@@ -135,6 +135,24 @@ public static class ToolTemplates
     public const string NothingFound = "ما لقيت شي متأكدة منو عن هالسؤال.";
     /// <summary>2د spec §4.3 step 6: one line in «الناقص» per small question that failed or has nothing checked.</summary>
     public const string MissingLine = "ما لقينا شي متأكدين منو لواحد من الأسئلة.";
+    /// <summary>2د spec §4.3 step 2: «dept.ask» started a run (<paramref name="span"/>: <see cref="Span"/>).</summary>
+    public static string DeptStarted(string span) => $"بعتت طلبك لقسم البحث، رح ياخد لحد {span}، وبخبرك لما يخلص.";
+    /// <summary>2د: the department cannot start: «محلي فقط» is on.</summary>
+    public const string DeptLocalOnly = "قسم البحث مو شغّال هلق: «محلي فقط» مشغّل.";
+    /// <summary>2د: the department cannot start: Hermes is off or not set up.</summary>
+    public const string DeptHermesOff = "قسم البحث مو شغّال هلق لأنو هيرمز مو جاهز.";
+    /// <summary>2د spec §4.4: «dept.exam» started the ten questions.</summary>
+    public const string ExamStarted = "تمام، رح امتحن قسم البحث هلق، وبياخد وقت.";
+    /// <summary>2د: an exam is already running.</summary>
+    public const string ExamBusy = "في امتحان شغّال هلق، استنى يخلص.";
+
+    /// <summary>How long, in words: «40 دقيقة» under an hour, else whole hours rounded up («ساعة»، «ساعتين»، «3 ساعات»).</summary>
+    public static string Span(int minutes)
+    {
+        if (minutes < 60) return $"{Num(minutes)} دقيقة";
+        var hours = (minutes + 59) / 60;
+        return hours switch { 1 => "ساعة", 2 => "ساعتين", _ => $"{Num(hours)} ساعات" };
+    }
     /// <summary>Spec §7: the online quota ran out inside the job and the local brain could not take it.</summary>
     public const string ResearchPaused = "خلصت حصة اليوم المجانية، بكمّل بكرا إذا بدك";
     /// <summary>Spec §7.1: the big brain could not load for a local job — «منرجع لـ بكرا، وبتقلّه ليش».</summary>

@@ -68,7 +68,8 @@ internal sealed class MindHost : ITurnIO
         };
         _online = new OnlineHost(Settings, Send);
         _find = new Find.FindHost(Settings, this, _runtime, _online, () => _tier, () => _research.Busy || Volatile.Read(ref _busy) > 0, testMode);
-        _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m) => _research.Start(q, m), () => _research.QuotaShort);   // 0.27: research.start
+        _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m) => _research.Start(q, m), () => _research.QuotaShort,   // 0.27: research.start
+            _research.Dept, _research.Exam);   // 2د: dept.ask, dept.exam
         _voice = new Voice.VoiceHost(() => _online.GroqKey, Send, testMode);
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
         _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => TurnBusy, () => _hello, testMode);
@@ -225,6 +226,7 @@ internal sealed class MindHost : ITurnIO
                 _research.Handle(m);
                 if (m.Op is "key" or "refresh") _tools.SendStatus();
                 break;
+            case "team-op": _lastUse = DateTimeOffset.UtcNow; _research.HandleTeam(m); break;   // 2د: his «غلط», the exam
             case "learn" when m.Op == "poke": _lastUse = DateTimeOffset.UtcNow; _study.Poke(); break;   // 0.28
             case "reach" when m.Text is { Length: > 0 } outText: _research.ReachOut(outText); break;   // 0.30: a line of hers to him out there
             case "watch" when m is { Id: { } page, Text: { } link }: _ = _study.LookAsync(page, link); break;   // 0.30

@@ -148,6 +148,9 @@ public static class MindTypes
         // 0.30 a page he watches: Id, Text = its link (never logged); the reply «watch»: Ok, Data = its lines' fingerprints.
         "watch",
         // 0.32.1 «دوّري»: a find is a "turn" with Op find, Kind hers | chrome | page | deeper, Text = his question.
+        // 2د a department run — Op wrong (Id = the run, Text = his why or none: a correction) | exam (the ten questions; answered by
+        // a "team" Op exam, Error = the code) | meet (the leaders' meeting).
+        "team-op",
     };
     public static readonly IReadOnlySet<string> ToEngine = new HashSet<string>
     {
@@ -182,6 +185,10 @@ public static class MindTypes
         // reach-status: the last line sent to him out there (Data = a code: ok | no-hermes | not-set | failed | timeout).
         "outside", "reach-status",
         "watch",
+        // 2د a department run — Id = the run; Op ready (Text = the summary lines, never logged; Data = the report's file name) |
+        // failed (Error = the code) | stopped | exam (Error = the code: ok | running | local-only | hermes-off | not-set-up) |
+        // exam-done (Data = the score, Text = the failed questions' codes). Exam runs send no ready.
+        "team",
     };
 }
 

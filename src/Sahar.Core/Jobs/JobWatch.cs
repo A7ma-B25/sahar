@@ -66,6 +66,7 @@ public sealed class JobWatch
     /// <summary>A <c>job</c> message.</summary>
     public JobReaction Seen(JobInfo j, DateTimeOffset now, string? question = null)
     {
+        if (j.Team == 1) return JobReaction.None;   // 2د: a team section is hidden — its run speaks for it
         if (question is { Length: > 0 }) _questions[j.Id] = question;
         if (!_jobs.TryGetValue(j.Id, out var s)) _jobs[j.Id] = s = new Seen1();
         string? line = null;
@@ -97,6 +98,7 @@ public sealed class JobWatch
     /// Mind sends again after a restart — the card only, quietly (no heart, no «خلصت البحث», no face).</summary>
     public JobReaction Ended(JobInfo j, bool report, bool raw, bool resend = false)
     {
+        if (j.Team == 1) return JobReaction.None;   // 2د: no «ما قدرت اتأكد», no card for a team section
         _jobs.Remove(j.Id);
         if (j.State != "paused-quota") _ended.Add(j.Id);
         if (resend && j.State == "ready") { _questions.Remove(j.Id); return new JobReaction(Card: report); }
