@@ -180,7 +180,7 @@ internal sealed partial class MindEngine
                 Log.Write("approval: to-box");
                 SayLate(ToolTemplates.ToBoxNamed(ToolTemplates.Thing(a.Tool)));
             }
-            _ask.Withdraw(a.Id, toBox: a.Kind == ApprovalKind.Wait);
+            _ask.Withdraw(a.Id);
         }
     }
 

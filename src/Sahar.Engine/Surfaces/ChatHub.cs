@@ -449,13 +449,13 @@ internal sealed class ChatHub
     }
 
     /// <summary>The ask ended without a tap: <paramref name="how"/> timeout («لا»: «ما جاوبت، فما عملت شي»), box (2ب: it
-    /// waits in «الصندوق») or closed («لا»).</summary>
+    /// waits in «الصندوق»), dropped (2ب: its turn ended) or closed («لا»).</summary>
     public void AskEnded(string how)
     {
         if (_ask is not { } a) return;
         _ask = null;
         Log.Write(ChatAsks.EndLine(how));
-        _store.ReplaceAt(a.Conv, a.Index, m => m with { Answer = how is "timeout" or ChatAsks.Box ? how : "no" });
+        _store.ReplaceAt(a.Conv, a.Index, m => m with { Answer = how is "timeout" or ChatAsks.Box or ChatAsks.Dropped ? how : "no" });
         if (_open) Push();
     }
 

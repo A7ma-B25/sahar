@@ -31,4 +31,24 @@ public class ChatAsksTests
         Assert.Equal(("x", "ما جاوبت، فما عملت شي"), ChatAsks.Receipt("timeout"));
         Assert.Equal(("x", "ما سمحتلها"), ChatAsks.Receipt("no"));
     }
+
+    /// <summary>Fixwave round 2 (N1): every book-backed moment that timed out read «بالصندوق», and a moment whose turn ended
+    /// read «ما سمحتلها» though he never refused. The ending follows the request's kind and how it ended.</summary>
+    [Theory]
+    [InlineData(true, true, false, ChatAsks.Box)]        // a wait's card timed out: it went to the box
+    [InlineData(true, false, true, ChatAsks.Box)]        // a wait's turn ended: it went to the box
+    [InlineData(false, true, false, "timeout")]          // a moment timed out: «ما جاوبت»
+    [InlineData(false, false, true, ChatAsks.Dropped)]   // a moment's turn ended: dropped, not refused
+    [InlineData(false, false, false, "closed")]
+    public void Ended_FollowsTheKindAndHowItEnded(bool waits, bool timedOut, bool withdrawn, string how) =>
+        Assert.Equal(how, ChatAsks.Ended(waits, timedOut, withdrawn));
+
+    [Fact]
+    public void Receipt_Dropped_NeitherRefusedNorInTheBox()
+    {
+        var (_, text) = ChatAsks.Receipt(ChatAsks.Dropped);
+        Assert.DoesNotContain("ما سمحتلها", text);
+        Assert.DoesNotContain("بالصندوق", text);
+        Assert.Equal("chat: ask end (dropped)", ChatAsks.EndLine(ChatAsks.Dropped));
+    }
 }

@@ -764,7 +764,7 @@ internal sealed partial class MindEngine
                         Reply(id, n, false, "asked-no", ToolTemplates.AskedNo);
                     }
                 }));
-                _ask.Ask(question, answer, link, asked?.Id, timedOut);
+                _ask.Ask(question, answer, link, asked?.Id, timedOut, asked?.Kind == ApprovalKind.Wait);
                 break;
             default:
                 var line = d.PointTo ?? ToolTemplates.Failed;
