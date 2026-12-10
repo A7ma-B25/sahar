@@ -9,7 +9,7 @@ import '../strings/mind-autonomy.js';   // todayOff: her «she is off» line
 import '../strings/approvals.js';
 import { countText, iconFor } from './today.js';
 
-let note = '';   // the last answer's refusal, in her words; it survives the re-draw that follows the click
+let note = '';   // the last answer's refusal, in her words; shown once, by the re-draw that follows the click
 
 /** A history entry's state in her words (state is lower-case; `reason` is no|changed|guard|stale|failed). */
 export function stateWord(tx, e) {
@@ -56,8 +56,10 @@ export function whenText(tx, at, now = new Date()) {
   return getLang() === 'ar' ? shown(text) : text;
 }
 
-/** Leaving the page clears the last refusal line. */
-export function leave() { note = ''; }
+/** Remembers an answer's outcome for the next draw (ok clears it). */
+export function answerNote(tx, res) { answerNote(tx, res); }
+/** The remembered line, once: the draw reads it and it is gone (app.js calls leave() before every draw, even of the same page). */
+export function takeNote() { const n = note; note = ''; return n; }
 
 export async function render({ tx, ask, render: rerender, S }) {
   const r = await ask('approvals');
@@ -66,7 +68,8 @@ export async function render({ tx, ask, render: rerender, S }) {
   const recent = (engine && r.recent) || [];
   S.approvals = pending.length;   // the sidebar's small count
   const now = new Date();
-  const status = h('p', { class: 'desc t-status', role: 'status', 'aria-live': 'polite', id: 'approvals-status', text: engine ? note : tx('todayOff') });
+  const said = takeNote();
+  const status = h('p', { class: 'desc t-status', role: 'status', 'aria-live': 'polite', id: 'approvals-status', text: engine ? said : tx('todayOff') });
 
   const answer = (a, yes, buttons) => async () => {
     buttons.forEach((b) => { b.disabled = true; });

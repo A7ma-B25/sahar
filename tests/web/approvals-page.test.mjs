@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { strings, t, setLang } from '../../src/Sahar.Settings/web/js/i18n.js';
-import { stateWord, whyWord, leftText, agoText, whenText } from '../../src/Sahar.Settings/web/js/pages/approvals.js';
+import { answerNote, takeNote, stateWord, whyWord, leftText, agoText, whenText } from '../../src/Sahar.Settings/web/js/pages/approvals.js';
 
 const now = new Date(2026, 11, 10, 12, 0);
 const at = (h, m, dayOffset = 0) => new Date(2026, 11, 10 + dayOffset, h, m).toISOString();
@@ -57,4 +57,14 @@ test('approvals: every page word has its English mirror', () => {
     assert.ok(k in strings.en, k);
     if (Array.isArray(strings.ar[k])) assert.equal(strings.ar[k].length, strings.en[k].length, k);
   }
+});
+
+test('approvals: a refusal line lives until the next draw reads it, once', () => {
+  setLang('ar');
+  answerNote(t, { ok: false, error: 'answered' });
+  assert.equal(takeNote(), 'انجاوب من قبل');
+  assert.equal(takeNote(), '');
+  answerNote(t, { ok: false, error: 'token' });
+  answerNote(t, { ok: true });
+  assert.equal(takeNote(), '');
 });

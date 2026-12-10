@@ -15,7 +15,7 @@ export const pages = [
   { id: 'you', group: 2, icon: 'user-circle', available: true, title: 'pageYou', fallback: { ar: 'عنك', en: 'About you' } },
   { id: 'freedom', group: 2, icon: 'toggle-right', available: true, title: 'pageFreedom', fallback: { ar: 'استقلاليتي', en: 'My freedom' } },   // 0.31
   { id: 'today', group: 2, icon: 'clock-counter-clockwise', available: true, title: 'pageToday', fallback: { ar: 'شو عملت اليوم', en: 'Today' } },
-  { id: 'approvals', group: 2, icon: 'tray', available: true, title: 'pageApprovals', fallback: { ar: 'الصندوق', en: 'Inbox' } },   // 2ب «الصندوق»
+  { id: 'approvals', group: 2, icon: 'shield-check', available: true, title: 'pageApprovals', fallback: { ar: 'الصندوق', en: 'Inbox' } },   // 2ب «الصندوق»
   { id: 'sounds', group: 3, icon: 'speaker-high', available: false, title: 'pageSounds', fallback: { ar: 'الأصوات', en: 'Sounds' } },
   { id: 'prayer', group: 3, icon: 'moon-stars', available: true, title: 'pagePrayer', fallback: { ar: 'الصلاة', en: 'Prayer' } },
   { id: 'listen', group: 3, icon: 'headphones', available: true, title: 'pageListen', fallback: { ar: 'الاستماع', en: 'Listening' } },
