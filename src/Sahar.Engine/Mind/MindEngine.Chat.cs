@@ -156,6 +156,7 @@ internal sealed partial class MindEngine
         _initiative.Tick += (_, _) => Safe(() => Initiative(force: false));
         _initiative.Start();
         RegisterLogCommands();
+        RegisterApprovalCommands();
         if (TestMode) RegisterTestCommands();
         Log.Write($"mind: {_registry.Announced.Count} tools");
     }

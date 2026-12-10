@@ -3,6 +3,7 @@ using Sahar.Core.Mind.Approvals;
 using Sahar.Core.Mind.Autonomy;
 using Sahar.Core.Mind.Log;
 using Sahar.Core.Mind.Tools;
+using Sahar.Core.Protocol;
 using Sahar.Engine.Diagnostics;
 using Sahar.Engine.Mind.Tools;
 
@@ -35,6 +36,46 @@ internal sealed partial class MindEngine
         }));
         return true;
     }
+
+    /// <summary>One-time tokens of the last <c>approvals-list</c>, by request id (engine memory only).</summary>
+    private readonly Dictionary<string, string> _boxTokens = new(StringComparer.Ordinal);
+
+    // ---- «الصندوق» for the settings app (spec §8.4): only his click, with that window in front, answers ----
+
+    private void RegisterApprovalCommands()
+    {
+        Pipe.Register("approvals-list", _ =>
+        {
+            var box = ApprovalView.Box(ApprovalsPending());
+            _boxTokens.Clear();
+            foreach (var a in box) _boxTokens[a.Id] = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+            var json = ApprovalView.Json(box, ApprovalsRecent(), _boxTokens);
+            return new PipeReply(true, "json64=" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json)));
+        });
+        // ok=true means his answer was taken: a yes runs later (on Ui), so stale/guard show in the list, not here.
+        Pipe.Register("approvals-answer", r =>
+        {
+            if (r.Args?.TryGetValue("id", out var id) != true || r.Args.TryGetValue("token", out var token) != true
+                || r.Args.TryGetValue("yes", out var yes) != true || yes is not ("true" or "false"))
+                return new PipeReply(false, "bad approvals-answer");
+            string? why = !TestMode && !SettingsInFront() ? "front"
+                : _linkTurns.Count > 0 ? "link"
+                : !TokenOk(id!, token!) ? "token"
+                : !AnswerFromBox(id!, yes == "true") ? "answered"
+                : null;
+            Log.Write(why is null ? "approval: box answered" : $"approval: box refused {why}");
+            return new PipeReply(true, why is null ? "ok=true" : "ok=false why=" + why);
+        });
+    }
+
+    /// <summary>The foreground window is her own settings app (its exe, as <see cref="Sahar.Engine.Link.LinkShots.FindOwned"/> checks).</summary>
+    private static bool SettingsInFront() =>
+        string.Equals(Native.WindowProcessPath(Native.GetForegroundWindow()), Sahar.Engine.Host.SettingsLauncher.ExePath, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The token the last list made for this id; used up by any try, right or wrong.</summary>
+    private bool TokenOk(string id, string token) =>
+        _boxTokens.Remove(id, out var made) && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.UTF8.GetBytes(made), System.Text.Encoding.UTF8.GetBytes(token));
 
     private void NewApprovals()
     {
