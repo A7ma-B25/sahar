@@ -53,7 +53,8 @@ public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IM
         if (!link) events?.Add(call.Tool, res.Ok, res.Ok ? null : res.Error ?? "failed");   // 0.21 review M2: Claude's are not his events
         bool media = res.Ok && res.Kind is "image" or "voice";
         // 0.27 spec §10: research's line is her fixed words («بعتتها لهيرمز…»), never the model's «تم» before anything was found.
-        bool research = call.Tool == ResearchTool.Name;
+        // 2د: a department request and the exam too (how long it takes, «رح امتحن»): nothing is done yet when the call returns.
+        bool research = call.Tool is ResearchTool.Name or DeptTools.Name or DeptTools.ExamName;
         // 0.20: after a picture or a clip her line is the past-tense template, never the model's words from before it ran.
         var summary = media ? ToolTemplates.MindDone(spec) : res.Say.Length > 0 ? res.Say : res.Ok ? ToolTemplates.MindDone(spec) : ToolTemplates.ToolFailed;
         return new(call.Tool, res.Ok, summary, null, false, res.Ok && res.Kind == "text" && res.Text is { Length: > 0 } ? res.Text : null, Stop: !res.Ok, Fixed: media || research);

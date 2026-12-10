@@ -101,4 +101,34 @@ public sealed class ToolCallerTests
         Assert.Null(caller.Start(new ToolCall("timer.start", JsonDocument.Parse("{\"minutes\":9999}").RootElement)));
         Assert.Empty(io.Sent);
     }
+
+    /// <summary>2د Task 8 fix I1: after dept.ask / dept.exam her line is the fixed one (how long, or that the exam started), never
+    /// the model's own «خلص» from before anything ran (the 0.27 bug class).</summary>
+    private sealed class DeptMindTools(string line) : IMindTools
+    {
+        public IReadOnlyList<ToolSpec> Announced { get; } = [DeptTools.For([Sahar.Core.Teams.StaffRegistry.Research])!, DeptTools.Exam];
+        public Task<MindToolResult> RunAsync(ToolCall call, Action<string> progress, CancellationToken ct) =>
+            Task.FromResult(new MindToolResult(true, "none", line));
+    }
+
+    [Theory]
+    [InlineData(DeptTools.Name, "{\"dept\":\"البحث\",\"ask\":\"شو أحسن مايك؟\"}")]
+    [InlineData(DeptTools.ExamName, "{\"dept\":\"البحث\"}")]
+    public async Task DeptTools_HerFixedLineIsTheFinal(string tool, string args)
+    {
+        var line = tool == DeptTools.Name ? ToolTemplates.DeptStarted(ToolTemplates.Span(40)) : ToolTemplates.ExamStarted;
+        var llm = new FakeLlm();
+        llm.Reply(Decision(actions: "[{\"tool\":\"" + tool + "\",\"args\":" + args + "}]", say: "خلص، كتبتلك التقرير"));
+        var io = new FakeIO { Engine = c => new MindMsg { T = "answer", Id = c.Id, Call = c.Call, Yes = true } };
+        var mind = new DeptMindTools(line);
+        await new TurnRunner(llm, new FakePrompts(), new FakeStore()) { MindTools = mind }.RunAsync(
+            new MindMsg { T = "turn", Id = "t1", Source = "chat", Text = "بدي تقرير", Situation = new Situation("15:10", "fri") },
+            new MindMsg
+            {
+                T = "hello", Version = "1", Lang = "ar", Address = new MindAddress(Sahar.Core.Settings.Gender.Male, null), Tools = ToolCatalog.All,
+                Caps = new MindCaps(true, true, Sahar.Core.Mind.Memory.MindVoice.Complementary),
+            }, io, default);
+        Assert.Single(io.Of("call"), c => c.Tool == tool);
+        Assert.Equal(line, io.Final.Text);
+    }
 }

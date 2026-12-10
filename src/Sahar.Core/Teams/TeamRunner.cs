@@ -40,6 +40,8 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
 
     private readonly object _gate = new();
     private readonly HashSet<string> _busy = new(StringComparer.Ordinal);   // runs being planned or composed in this process
+    // ponytail: never pruned (a dozen ids a run, one process lifetime); prune on run end if the Mind ever stays up for weeks
+    private readonly Dictionary<string, IReadOnlyList<string>> _parts = new(StringComparer.Ordinal);
 
     private int Minutes => TeamPlan.MaxAsks * (LocalFirst() ? JobRunner.LocalMinutes : JobRunner.DefaultMinutes);
 
@@ -107,6 +109,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
                 Log?.Invoke($"team: part staff={a.Staff} job={id}");
             }
             planned = Move(runId, r => r.State == TeamRunState.Planning ? r with { State = TeamRunState.Working, Parts = parts } : null);
+            if (planned is not null) Remember(planned);
             if (planned is null) foreach (var p in parts) stopJob(p.JobId);   // stopped meanwhile, or the book could not be written
         }
         finally { Unclaim(runId); }
@@ -125,6 +128,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
 
     private async Task SettleAsync(TeamRun run, CancellationToken ct)
     {
+        Remember(run);
         bool all = true;
         foreach (var p in run.Parts)
         {
@@ -171,24 +175,29 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
     /// stops the exam (no score).</summary>
     public void Stop(string anyId)
     {
-        TeamRun? hit = null;
+        // fix I3: the parts stop first (from the book, else what this process last wrote), so his stop never waits on a write
+        (string Id, IReadOnlyList<string> Parts)? hit = book.Read()?.Runs.FirstOrDefault(r => Open(r) && (r.Id == anyId || r.Parts.Any(p => p.JobId == anyId)))
+            is { } found ? (found.Id, [.. found.Parts.Select(p => p.JobId)]) : Known(anyId);
+        if (hit is not { } h) return;
+        foreach (var p in h.Parts) stopJob(p);
         bool exam = false;
-        if (!book.Change(f =>
+        IReadOnlyList<string> late = [];
+        if (book.Change(f =>
             {
-                hit = f.Runs.FirstOrDefault(r => Open(r) && (r.Id == anyId || r.Parts.Any(p => p.JobId == anyId)));
-                if (hit is null) return f;
-                exam = f.Exam?.RunId == hit.Id;
-                return Replace(f, hit with { State = TeamRunState.Stopped }) with
+                if (f.Runs.FirstOrDefault(r => r.Id == h.Id) is not { } r || !Open(r)) return f;
+                late = [.. r.Parts.Select(p => p.JobId).Except(h.Parts)];   // started after the read above
+                exam = f.Exam?.RunId == r.Id;
+                return Replace(f, r with { State = TeamRunState.Stopped }) with
                 {
                     Outcomes = [.. f.Outcomes, new TeamOutcome(now(), false, "stopped")],
                     Exam = exam ? null : f.Exam,
                 };
-            }) || hit is null) return;
-        foreach (var p in hit.Parts) stopJob(p.JobId);
-        Pending?.Invoke(hit.Id, false);
+            })) Pending?.Invoke(h.Id, false);
+        else Log?.Invoke("team: book failed");
+        foreach (var p in late) stopJob(p);
         Log?.Invoke("team: stopped");
         if (exam) Log?.Invoke("exam: stopped");
-        told(new TeamEvent("stopped", hit.Id));
+        told(new TeamEvent("stopped", h.Id));
     }
 
     /// <summary>«غلط»: a click adds a correction for the run; a later why fills the newest one still without a why (≤ 300 chars).</summary>
@@ -336,6 +345,17 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
     }
 
     private static TeamFile Replace(TeamFile f, TeamRun r) => f with { Runs = [.. f.Runs.Select(x => x.Id == r.Id ? r : x)] };
+
+    /// <summary>A run's part job ids as this process last saw them: his stop still reaches them when the book cannot be read.</summary>
+    private void Remember(TeamRun run) { lock (_gate) _parts[run.Id] = [.. run.Parts.Select(p => p.JobId)]; }
+
+    private (string, IReadOnlyList<string>)? Known(string anyId)
+    {
+        lock (_gate)
+            foreach (var (id, parts) in _parts)
+                if (id == anyId || parts.Contains(anyId)) return (id, parts);
+        return null;
+    }
 
     private bool Claim(string id) { lock (_gate) return _busy.Add(id); }
 

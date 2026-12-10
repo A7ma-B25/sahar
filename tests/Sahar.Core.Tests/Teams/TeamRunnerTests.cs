@@ -46,8 +46,8 @@ public sealed class TeamRunnerTests : IDisposable
     private TeamBook Book() => new(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()), () => Now);
 
     private TeamRunner Runner(Func<CancellationToken, Task<ILlm?>>? leader = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
-        string? notWorking = null, bool localFirst = false) =>
-        new(Book(), StartJob, StopJob, id => _jobs.GetValueOrDefault(id), leader ?? (_ => Task.FromResult<ILlm?>(new Leader(this))), WriteReport,
+        string? notWorking = null, bool localFirst = false, TeamBook? book = null) =>
+        new(book ?? Book(), StartJob, StopJob, id => _jobs.GetValueOrDefault(id), leader ?? (_ => Task.FromResult<ILlm?>(new Leader(this))), WriteReport,
             e => { lock (_told) _told.Add(e); }, () => Now)
         {
             NotWorking = () => notWorking,
@@ -297,6 +297,39 @@ public sealed class TeamRunnerTests : IDisposable
         Assert.Empty(_reports);
         Assert.Empty(Files());
         Assert.Equal(new TeamOutcome(Now, false, "stopped"), Assert.Single(Book().Read()!.Outcomes));
+    }
+
+    /// <summary>The same box, but its writes can be made to fail (a locked or full disk).</summary>
+    private sealed class FlakyBox(ISecretBox inner) : ISecretBox
+    {
+        public bool FailWrites, FailReads;
+        public byte[]? Read(string name) => inner.Read(name);
+        public bool TryRead(string name, out byte[]? data)
+        {
+            data = null;
+            return !FailReads && inner.TryRead(name, out data);
+        }
+        public void Write(string name, ReadOnlySpan<byte> data)
+        {
+            if (FailWrites) throw new IOException("locked");
+            inner.Write(name, data);
+        }
+        public void Delete(string name) => inner.Delete(name);
+        public IReadOnlyList<string> Names() => inner.Names();
+        public bool KeepAside(string name) => inner.KeepAside(name);
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task Stop_BookCannotWrite_PartsStillStop(bool unreadable)   // fix I3: his «وقّف» never depends on the book
+    {
+        var box = new FlakyBox(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()));
+        var (r, run, parts) = await PlannedAsync(Runner(book: new TeamBook(box, () => Now)));
+        box.FailWrites = true;
+        box.FailReads = unreadable;   // then only what this process last wrote names the parts
+        r.Stop(parts[0]);
+        Assert.Equal(parts, _stopped);
+        Assert.Equal(new TeamEvent("stopped", run), Assert.Single(_told));
     }
 
     [Fact]
