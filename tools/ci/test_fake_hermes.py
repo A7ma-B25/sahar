@@ -298,6 +298,27 @@ class FakeHermesTests(unittest.TestCase):
         self.assertEqual("run.completed", events[-1][0])
         self.assertEqual(400, self.call("POST", "/_scenario?name=nope", key=None)[0])
 
+    # ---- 2د: a section of the research department ----
+
+    def test_section_returns_a_team_section_on_its_page_and_keeps_the_instructions_first_line_only(self):
+        self.scenario("section")
+        st, b = self.call("POST", P + "runs", {"input": "SENTINELQ سؤال", "instructions": "إنت واحد من فريق البحث. سطر\nالقواعد: SECRETRULE",
+                                                "session_id": "sahar-cccccccccccc"}, headers={"Idempotency-Key": "sahar-cccccccccccc-1"})
+        self.assertEqual(202, st, b)
+        events, _ = self.stream(b["run_id"])
+        self.assertEqual("run.completed", events[-1][0])
+        section = json.loads(self.status(b["run_id"])["output"])
+        self.assertEqual({"title", "paragraphs", "gaps"}, set(section))
+        claims = [c for p in section["paragraphs"] for c in p["claims"]]
+        page = self.call("GET", "/usb-mics", key=None, port=self.page_port)[1].decode("utf-8")
+        self.assertEqual(2, len(claims))
+        for c in claims:
+            self.assertEqual(f"https://mic-reviews.example.com:{self.page_port}/usb-mics", c["url"])
+            self.assertIn(c["quote"], page)   # both verify: the report has numbered sources
+        run = self.stats()["runs"][0]
+        self.assertEqual("إنت واحد من فريق البحث. سطر", run["instr"])
+        self.assertNotIn("SECRETRULE", json.dumps(self.stats(), ensure_ascii=False))
+
     def test_stats_never_hold_an_input_or_the_key(self):
         run = self.start(text="SENTINELQ ابحثيلي عن مايك")
         self.stream(run)

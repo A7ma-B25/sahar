@@ -69,22 +69,26 @@ internal sealed partial class MindEngine
         });
         _meetTimer = Ui.CreateTimer();
         _meetTimer.Interval = MeetTick;
-        _meetTimer.Tick += (_, _) => Safe(MeetingTick);
+        _meetTimer.Tick += (_, _) => Safe(() => MeetingTick());
         _meetTimer.Start();
+        // 2د Task 13, the UI stage only: the meeting at once (no day, no idle, no hour between asks); a normal run has no such command
+        if (TestMode) Pipe.Register("team-meet-now", _ => new PipeReply(true, "ok=" + (MeetingTick(now: true) ? "true" : "false")));
     }
 
-    /// <summary>Due, her brain ready and nothing asked this hour: ask the Mind for the meeting. Never starts a job, a tool or a setting change.</summary>
-    private void MeetingTick()
+    /// <summary>Due, her brain ready and nothing asked this hour: ask the Mind for the meeting (<paramref name="now"/>: the test
+    /// command, due regardless). Never starts a job, a tool or a setting change. True when asked.</summary>
+    private bool MeetingTick(bool now = false)
     {
-        var now = DateTimeOffset.Now;
-        if (now - _meetAsked < MeetRetry || !MindReady()) return;
+        var at = DateTimeOffset.Now;
+        if (!now && at - _meetAsked < MeetRetry || !MindReady()) return false;
         var s = Settings();
         var last = MeetingLast();
-        if (!MeetingClock.Due(now.LocalDateTime, s.MeetingOn, (DayOfWeek)s.MeetingDay, last is { } l ? DateOnly.FromDateTime(l.LocalDateTime) : null, Idle.Away, OnBattery())) return;
-        var data = MeetingInput.Answers(_approvals.Recent(), last ?? now.AddDays(-7));
-        if (!Send(new MindMsg { T = "team-op", Op = "meet", Data = data })) return;
-        _meetAsked = now;
+        if (!now && !MeetingClock.Due(at.LocalDateTime, s.MeetingOn, (DayOfWeek)s.MeetingDay, last is { } l ? DateOnly.FromDateTime(l.LocalDateTime) : null, Idle.Away, OnBattery())) return false;
+        var data = MeetingInput.Answers(_approvals.Recent(), last ?? at.AddDays(-7));
+        if (!Send(new MindMsg { T = "team-op", Op = "meet", Data = data })) return false;
+        _meetAsked = at;
         Log.Write("meet: asked");
+        return true;
     }
 
     /// <summary>The Mind's suggestions (a JSON array of strings) become «سؤال» items; only now the meeting counts as held.</summary>

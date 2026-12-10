@@ -99,6 +99,42 @@ function Jv-Restart([switch]$NoWake) {
 }
 function Jv-Reports { @(Get-ChildItem -Path (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Sahar\بحث') -Filter '*.md' -ErrorAction SilentlyContinue) }
 
+# 2د Task 13 «قسم البحث»: the research department end to end on the same fake Hermes (scenario «section»: each run answers one
+# staff member's section, quoting the page). Her brain is the scripted fake with four lines in order: his dept.ask, the leader's
+# split (staff 2 and 7), the leader's compose, the leaders' meeting. An online provider (fake_llm.py) is keyed and never asked.
+$script:dpMarker = 'زعتراوي'
+$script:dpQuestion = "بدي تقرير من قسم البحث عن أحسن مايكات البث $dpMarker"
+$script:dpWhy = 'فستقحلبي'
+$script:dpLeaks = "$dpMarker|$dpWhy|مركّب|المؤرّخ|mic-reviews|\.html"   # his words, the leader's and staff 2's names, the host, a file
+function Dp-Docs { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Sahar' }
+function Dp-Files([string]$folder) { @(Get-ChildItem -Path (Join-Path (Dp-Docs) $folder) -Filter '*.html' -ErrorAction SilentlyContinue | ForEach-Object FullName) }
+function Dp-Index { $p = Join-Path (Dp-Docs) 'index.jsonl'; if (Test-Path $p) { @(Get-Content $p -Encoding utf8 | Where-Object { $_.Trim() }) } else { @() } }
+# The department's report cards in the open conversation (their class is «toolcard research team»).
+function Dp-Cards {
+    @(Jv-ChatJs @'
+JSON.stringify([...document.querySelectorAll('.toolcard.team')].map(c => ({
+  msg: c.dataset.msg,
+  head: (c.querySelector('.rhead') || {}).textContent || '',
+  sum: [...c.querySelectorAll('.tsum li')].map(l => l.textContent),
+  open: (c.querySelector('[data-id^=open-]') || {}).textContent || '',
+  why: !!c.querySelector('[data-id^=why-]'),
+  sent: !!c.querySelector('.rbadge.ok')
+})))
+'@)
+}
+# The fake's runs started with the team's instruction (TeamSection.Instructions' first line).
+function Dp-TeamRuns { @((Jv-Stats).runs | Where-Object { "$($_.instr)" -like 'إنت واحد من فريق البحث*' }) }
+function Dp-RunPosts { $n = 0; foreach ($p in (Jv-Stats).counts.PSObject.Properties) { if ($p.Name -like 'POST *') { $n += [int]$p.Value } }; $n }
+function Dp-Llm([string]$path) { Invoke-RestMethod -Uri "http://127.0.0.1:$($script:dpLlmPort)$path" -NoProxy -TimeoutSec 5 }
+function Dp-LlmTotal { $n = 0; foreach ($p in (Dp-Llm '/_stats').counts.PSObject.Properties) { $n += [int]$p.Value }; $n }
+function Dp-Setting([string]$name, $value) {
+    $s = (Settings-Json | ConvertFrom-Json)
+    $s | Add-Member -NotePropertyName $name -NotePropertyValue $value -Force
+    Write-Settings ($s | ConvertTo-Json -Depth 20)
+    Reload-Settings | Out-Null
+}
+function Dp-Team { ([regex]::Matches((Jv-MindLog), '(team|meet|tool): [^\r\n]*') | Select-Object -Last 8 | ForEach-Object Value) -join '; ' }
+
 function Stage-Jarvis {
     Stop-Engine
     Stop-SettingsApp
@@ -117,6 +153,10 @@ function Stage-Jarvis {
     $script:jvFake = $null
     $script:jvThumb = $null
     $reportsBefore = @(Jv-Reports | ForEach-Object FullName)
+    $htmlBefore = @(Dp-Files 'بحث') + @(Dp-Files 'اجتماعات')
+    $indexFile = Join-Path (Dp-Docs) 'index.jsonl'
+    $indexKept = if (Test-Path $indexFile) { [IO.File]::ReadAllBytes($indexFile) } else { $null }
+    $script:dpLlm = $null
     # Every line is his research.start (a chat turn reads actions) and her line above a card (ResearchLine reads «line»):
     # each request takes the next line, whichever it is (ScriptRuntime), so both always find theirs.
     $ask = '{"actions":[{"tool":"research.start","args":{"question":"' + $jvQuestion + '","minutes":10},"why":"طلب"}],"next":"done","say":"","mood":null,"remember":[],"line":"' + $jvLine + '"}'
@@ -480,6 +520,134 @@ function Stage-Jarvis {
             Capture 'app-jobs-mind-off'
             Stop-SettingsApp
         }
+        # ---- 2د: قسم البحث (Task 13) ----
+        Step 'jarvis 2د: قسم البحث — her scripted brain (dept.ask, the split, the compose, the meeting); an online provider keyed, the fake on «section»' {
+            $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+            $l.Start(); $script:dpLlmPort = $l.LocalEndpoint.Port; $l.Stop()
+            $script:dpLlm = Start-Process -FilePath python -ArgumentList '-I', "`"$PSScriptRoot\fake_llm.py`"", '--port', $dpLlmPort -PassThru -WindowStyle Hidden
+            $env:SAHAR_MIND_ONLINE_BASE = "http://127.0.0.1:$dpLlmPort"
+            Wait-Until { try { Dp-Llm '/_stats' | Out-Null; $true } catch { $false } } 40000 'fake_llm.py did not start'
+            $turn = '{"actions":[{"tool":"dept.ask","args":{"dept":"البحث","ask":"' + $dpQuestion + '"},"why":"طلب"}],"next":"done","say":"","mood":null,"remember":[]}'
+            $split = '{"asks":[{"staff":2,"ask":"شو قصة مايكات البث ' + $dpMarker + '"},{"staff":7,"ask":"شو أسعار مايكات البث وأرقامها"}]}'
+            $compose = '{"summary":[{"text":"المايك الأول أوضح وأرخص","from":["1-1"]},{"text":"التاني منيح للبودكاست","from":["2-2"]}],' +
+                '"sections":[{"part":1,"intro":"بلّشنا بالصوت والسعر","sentences":[{"text":"الأول صوتو واضح","from":["1-1"]}]},' +
+                '{"part":2,"intro":"وبعدين شفنا البودكاست","sentences":[{"text":"التاني نضيف","from":["2-2"]}]}],' +
+                '"conclusion":{"text":"الأول بيناسبك أكتر","from":["1-1"]},"missing":[]}'
+            $meet = '{"summary":"هالأسبوع خلص تقرير واحد وقلتلنا في غلط","suggestions":["بدك نشوف أسعار الشاشات؟","بدك نقارن الكراسي المريحة؟"]}'
+            @($turn, $split, $compose, $meet) | Set-Content -Path $script_ -Encoding UTF8   # in this order: one line per request
+            Dp-Setting 'mindOnlineConsent' $true
+            Jv-Scenario 'section'
+            $starts = Jv-Count (Jv-MindLog) 'jobs: test hosts 1'
+            Jv-Restart   # the engine takes SAHAR_MIND_ONLINE_BASE; her Mind reads the new script
+            Wait-Until { (Jv-Count (Jv-MindLog) 'jobs: test hosts 1') -gt $starts } 20000 'her Mind did not start again'
+            Kva 'mind-online' ('{"op":"key","provider":"groq","key64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('good-groq')) + '"}') | Out-Null
+            Wait-Until { (Jv-MindLog) -match 'online: key sealed \(groq\)' } 15000 'the online key was not sealed'
+            Wait-Until { (Dp-LlmTotal) -gt 0 } 15000 'the online key was never checked at the fake provider (so the meeting check would prove nothing)'
+            Write-Host "    hermes: $(Text64 (Kva 'hermes-status' '{"refresh":"false"}').json64)"
+        }
+        $script:dpCard = $null
+        Step 'jarvis 2د: his line → «بعتت طلبك لقسم البحث…» in < 3 s; two sections with the team''s instruction; the card; one RTL .html; index.jsonl without his question' {
+            $reports = Dp-Files 'بحث'
+            $index = @(Dp-Index).Count
+            $runs = @(Dp-TeamRuns).Count
+            Jv-ChatOpen
+            Window-Line $dpQuestion
+            Wait-Until { (Jv-HerCount 'بعتت طلبك لقسم البحث') -ge 1 } 10000 "no «بعتت طلبك لقسم البحث» line: $((Jv-Her) -join ' | ') — $(Dp-Team)"
+            $m = [regex]::Matches((Jv-MindLog), 'turn: chat (\d+)ms') | Select-Object -Last 1
+            if (-not $m) { throw 'no «turn: chat Nms» line in mind.log' }
+            Write-Host "    DeptStarted: the turn took $($m.Groups[1].Value) ms"
+            if ([int]$m.Groups[1].Value -ge 3000) { throw "her line took $($m.Groups[1].Value) ms (< 3 s)" }
+            if ((Jv-MindLog) -notmatch 'tool: dept ok') { throw "dept.ask did not start: $(Dp-Team)" }
+            Wait-Until { Start-Sleep -Milliseconds 500; @(Dp-TeamRuns).Count -ge $runs + 2 } 90000 "two sections did not reach Hermes: $(Dp-Team)"
+            Wait-Until { Start-Sleep -Milliseconds 500; @(Dp-Cards).Count -ge 1 } 120000 "no department card in the chat: $(Dp-Team)"
+            $c = @(Dp-Cards)[-1]
+            Write-Host "    card: $($c | ConvertTo-Json -Compress)"
+            if (@(Dp-TeamRuns).Count -ne $runs + 2) { throw "sections at Hermes: $(@(Dp-TeamRuns).Count - $runs) (the split gave 2)" }
+            if ((Jv-MindLog) -notmatch 'team: split n=2 code=ok') { throw "the split: $(Dp-Team)" }
+            if ((Jv-MindLog) -notmatch 'team: report ok sources=\d+ composed=1') { throw "the report: $(Dp-Team)" }
+            if ($c.head -ne 'خلص تقرير قسم البحث، هاد الملخص:') { throw "the card's head: $($c.head)" }
+            if (@($c.sum) -notcontains 'المايك الأول أوضح وأرخص') { throw "the leader's summary is not on the card: $($c.sum -join ' | ')" }
+            if ($c.open -notmatch 'افتح التقرير') { throw 'no «افتح التقرير» on the card' }
+            $new = @(Dp-Files 'بحث' | Where-Object { $reports -notcontains $_ })
+            if ($new.Count -ne 1) { throw "report files: $($new.Count)" }
+            $html = Get-Content $new[0] -Raw -Encoding utf8
+            if ($html -notmatch 'dir="rtl"') { throw 'the report is not RTL' }
+            if ($html -notmatch 'http-equiv="Content-Security-Policy"') { throw 'the report has no CSP meta' }
+            if ($html -match '<script') { throw 'the report holds a <script' }
+            $lines = @(Dp-Index)
+            if ($lines.Count -ne $index + 1) { throw "index.jsonl gained $($lines.Count - $index) lines" }
+            $o = $lines[-1] | ConvertFrom-Json
+            if ($o.file -ne (Split-Path $new[0] -Leaf) -or $o.type -ne 'research') { throw "the index line: $($lines[-1])" }
+            if ("$($o.type) $($o.date) $($o.file) $($o.dept) $($lines[-1])" -match $dpMarker) { throw 'the index line holds his question' }
+            $script:dpCard = $c.msg
+        }
+        Step 'jarvis 2د: «في غلط» → team: wrong why=0; «شو الغلط؟» → why=1, and his words are in no log' {
+            Jv-Click "wrong-$dpCard"
+            Wait-Until { (Jv-MindLog) -match 'team: wrong why=0' } 10000 "«في غلط» did not reach the book: $(Dp-Team)"
+            Wait-Until { @(Dp-Cards | Where-Object { $_.msg -eq $dpCard -and $_.why }).Count -eq 1 } 5000 'no «شو الغلط؟» after «في غلط»'
+            Jv-ChatJs "(() => { const i = document.querySelector('[data-id=why-$dpCard]'); i.value = '$dpWhy الأسعار قديمة'; i.dispatchEvent(new Event('input')); return JSON.stringify(true); })()" | Out-Null
+            Jv-Click "send-$dpCard"
+            Wait-Until { (Jv-MindLog) -match 'team: wrong why=1' } 10000 "«شو الغلط؟» did not reach the book: $(Dp-Team)"
+            Wait-Until { @(Dp-Cards | Where-Object { $_.msg -eq $dpCard -and $_.sent }).Count -eq 1 } 5000 'the card does not show it sent'
+            foreach ($f in @((Join-Path $jvHome 'mind.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\settings.log'))) {
+                if ((Test-Path $f) -and (Get-Content $f -Raw -Encoding utf8) -match $dpWhy) { throw "his «شو الغلط؟» is in $(Split-Path $f -Leaf)" }
+            }
+        }
+        Step 'jarvis 2د: team-meet-now → a file in «اجتماعات», 2 «سؤال» items; Hermes ran nothing and the online provider was never asked' {
+            $meets = Dp-Files 'اجتماعات'
+            $hRuns = @((Jv-Stats).runs).Count
+            $hPosts = Dp-RunPosts
+            $llm = Dp-LlmTotal
+            $r = Kva 'team-meet-now' '{}'
+            if ($r.ok -ne 'true') { throw "team-meet-now: $($r | ConvertTo-Json -Compress)" }
+            Wait-Until { @(Dp-Files 'اجتماعات' | Where-Object { $meets -notcontains $_ }).Count -eq 1 } 30000 "no meeting file: $(Dp-Team)"
+            Wait-Until { (Jv-Log) -match 'meet: done suggestions=2' } 10000 "the engine did not take 2 suggestions: $(([regex]::Matches((Jv-Log), 'meet: [^\r\n]*') | ForEach-Object Value) -join '; ')"
+            $q = @((Box-List).pending | Where-Object { $_.kind -eq 'question' })
+            if ($q.Count -ne 2) { throw "«سؤال» items in the box: $($q.Count)" }
+            $html = Get-Content @(Dp-Files 'اجتماعات' | Where-Object { $meets -notcontains $_ })[0] -Raw -Encoding utf8
+            if ($html -notmatch 'dir="rtl"' -or $html -match '<script') { throw 'the meeting file is not the RTL page without a script' }
+            if (@((Jv-Stats).runs).Count -ne $hRuns -or (Dp-RunPosts) -ne $hPosts) { throw 'the meeting reached Hermes' }
+            if ((Dp-LlmTotal) -ne $llm) { throw 'the meeting asked the online provider' }
+        }
+        Step 'jarvis 2د: «إي» on a «سؤال» → ok=true; the settings, the action log and the jobs did not move' {
+            $q = @((Box-List).pending | Where-Object { $_.kind -eq 'question' })[0]
+            $hash = (Get-FileHash $script:SettingsFile).Hash
+            $acts = @((Mind-Log).entries).Count
+            $jobs = Jv-Jobs | ConvertTo-Json -Compress -Depth 5
+            $r = Box-Answer $q.id 'true' $q.token
+            if ($r.ok -ne 'true') { throw "approvals-answer: $($r | ConvertTo-Json -Compress)" }
+            Start-Sleep -Seconds 3   # a yes runs on her UI thread: give it the time to do anything at all
+            if ((Get-FileHash $script:SettingsFile).Hash -ne $hash) { throw 'a «سؤال» yes changed her settings' }
+            if (@((Mind-Log).entries).Count -ne $acts) { throw 'a «سؤال» yes wrote the action log' }
+            if ((Jv-Jobs | ConvertTo-Json -Compress -Depth 5) -ne $jobs) { throw 'a «سؤال» yes moved the jobs' }
+            if (@((Box-List).pending | Where-Object { $_.kind -eq 'question' }).Count -ne 1) { throw 'the answered «سؤال» is still waiting' }
+        }
+        Step 'jarvis 2د logs: engine and Mind logs hold no question, no staff name, no host, no .html' {
+            foreach ($f in @((Join-Path $jvHome 'mind.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'))) {
+                $bad = @(Get-Content $f -Encoding utf8 | Where-Object { $_ -match $dpLeaks })
+                if ($bad.Count) { throw "$(Split-Path $f -Leaf): $($bad[0].Substring(0, [Math]::Min(100, $bad[0].Length)))" }
+            }
+        }
+        Step 'jarvis 2د: «امتحني قسم البحث» with her mind off — its error line, and nothing starts' {
+            # the stage's own line again for the steps after (her Mind reads it when it starts next: his next line)
+            (1..80 | ForEach-Object { $ask }) | Set-Content -Path $script_ -Encoding UTF8
+            Dp-Setting 'mindOnlineConsent' $false
+            Dp-Setting 'mindEnabled' $false   # «not ready» (MindReady): off in her settings
+            Send '{"type":"cmd","name":"mind-quit"}' | Out-Null
+            Wait-Until { (Jv-Mind).Count -eq 0 } 15000 'her Mind did not quit'
+            $exams = Jv-Count (Jv-MindLog) '(exam: start|tool: exam)'
+            try {
+                Start-SettingsApp | Out-Null
+                SNav 'jobs'
+                Wait-Until { (Js "!!document.getElementById('jb-exam')") -eq 'true' } 10000 'no «امتحني قسم البحث» on «شغلي»'
+                SClick '#jb-exam'
+                Wait-Until { (SText '#jb-exam-note') -eq 'ما قدرت ابعت الامتحان هلق.' } 10000 "the exam's line: $(SText '#jb-exam-note')"
+                Start-Sleep -Seconds 2
+                if ((Jv-Count (Jv-MindLog) '(exam: start|tool: exam)') -ne $exams) { throw 'an exam started with her mind off' }
+                Stop-SettingsApp
+            }
+            finally { Dp-Setting 'mindEnabled' $true; Jv-Scenario 'ok' }
+        }
         Step 'jarvis §7: a spent quota — paused, «إي بكرا» keeps it, «لأ» stops the next; never her big brain in CI' {
             Jv-Scenario 'quota'
             Jv-ChatOpen
@@ -525,6 +693,10 @@ function Stage-Jarvis {
         Stop-Engine
         Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
         if ($script:jvFake -and -not $script:jvFake.HasExited) { $script:jvFake.Kill() }
+        if ($script:dpLlm -and -not $script:dpLlm.HasExited) { $script:dpLlm.Kill() }
+        # this run's own files (2د): its report and meeting pages; index.jsonl as it was
+        @(Dp-Files 'بحث') + @(Dp-Files 'اجتماعات') | Where-Object { $htmlBefore -notcontains $_ } | Remove-Item -ErrorAction SilentlyContinue
+        if ($null -ne $indexKept) { [IO.File]::WriteAllBytes($indexFile, $indexKept) } else { Remove-Item $indexFile -ErrorAction SilentlyContinue }
         if ($script:jvThumb) {
             # ruling 2: the run's own root certificate never outlives the stage (pass or fail)
             $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
@@ -541,7 +713,7 @@ function Stage-Jarvis {
         }
         Copy-Item (Join-Path $jvHome 'mind.log') (Join-Path $Out 'mind-jarvis.log') -ErrorAction SilentlyContinue
         Jv-Reports | Where-Object { $reportsBefore -notcontains $_.FullName } | Remove-Item -ErrorAction SilentlyContinue   # this run's own files
-        Remove-Item Env:SAHAR_MIND_HOME, Env:SAHAR_MIND_SCRIPT, Env:SAHAR_TEST_RESOLVE, Env:SAHAR_HERMES_EXE, Env:FAKE_HERMES -ErrorAction SilentlyContinue
+        Remove-Item Env:SAHAR_MIND_HOME, Env:SAHAR_MIND_SCRIPT, Env:SAHAR_TEST_RESOLVE, Env:SAHAR_HERMES_EXE, Env:FAKE_HERMES, Env:SAHAR_MIND_ONLINE_BASE -ErrorAction SilentlyContinue
         if ($kept) { Set-Content -Path $script:SettingsFile -Value $kept -Encoding UTF8 } else { Remove-Item $script:SettingsFile -ErrorAction SilentlyContinue }
         Remove-Item -Recurse -Force $jvHome -ErrorAction SilentlyContinue
     }
