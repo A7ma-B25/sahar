@@ -48,8 +48,8 @@ public static class ToolCatalog
             [Int("minutes", 0, 600, false), Int("seconds", 0, 3600, false), Str("label", 40, false)], ActionClass.A, Undoable: true),
         new("timer.cancel", "وقّفي المؤقت", [], ActionClass.A),
         new("reminder.set", "ذكّريه بشي: بعد كم دقيقة أو بساعة محددة", [Int("inMinutes", 1, 1440, false), new("at", ArgType.Time, false), Str("text", 80)],
-            ActionClass.A, Undoable: true),
-        new("note.save", "احفظي ملاحظة (كلامه هو، قصير)", [Str("text", 300)], ActionClass.A, Undoable: true),
+            ActionClass.A, Undoable: true, Waits: true),
+        new("note.save", "احفظي ملاحظة (كلامه هو، قصير)", [Str("text", 300)], ActionClass.A, Undoable: true, Waits: true),
         new("note.open", "افتحي الملاحظات", [], ActionClass.A),
         new("hush.on", "اسكتي (بلا تعليقات) لمدة أو لحد ما يقلّك", [Int("minutes", 1, 600, false)], ActionClass.A, Undoable: true),
         new("hush.off", "رجعي احكي", [], ActionClass.A),
@@ -68,9 +68,9 @@ public static class ToolCatalog
             ActionClass.A, Undoable: true),
         new("memory.remember", "اقترحي شي تتذكّريه عنه (هو بيأكّده)", [Str("text", 200), En("kind", true, "fact", "preference", "goal", "event")], ActionClass.A),
         // 0.30 a page he asks her to watch
-        new("watch.add", "راقبي صفحة https وخبّريه إذا نزل عليها شي جديد (label = اسم قصير إلها)", [Str("url", 500), Str("label", 60)], ActionClass.A, Undoable: true),
+        new("watch.add", "راقبي صفحة https وخبّريه إذا نزل عليها شي جديد (label = اسم قصير إلها)", [Str("url", 500), Str("label", 60)], ActionClass.A, Undoable: true, Waits: true),
         new("watch.list", "شو الصفحات يلي عم تراقبيها", [], ActionClass.Read, ReadOnly: true, HisContent: true),
-        new("watch.stop", "وقّفي مراقبة صفحة (n = رقمها من watch.list)", [Int("n", 1, 10)], ActionClass.A, Undoable: true),
+        new("watch.stop", "وقّفي مراقبة صفحة (n = رقمها من watch.list)", [Int("n", 1, 10)], ActionClass.A, Undoable: true, Waits: true),
         new("goal.add", "اقترحي هدف (هو بيأكّده)", [Str("text", 120), En("checkEvery", false, "day", "week"), Str("until", 10, false)], ActionClass.A),
     ];
 
@@ -85,8 +85,8 @@ public static class ToolCatalog
         new("day.summary", "شو عملتي اليوم (من سجلّك)", [], ActionClass.Read, ReadOnly: true, HisContent: true),
         new("clock.now", "قديش الساعة وشو اليوم", [], ActionClass.Read, ReadOnly: true),
         new("shelf.open", "افتحي رفّي", [], ActionClass.A),
-        new("shelf.tidy", "رتّبي رفّي", [], ActionClass.A),
-        new("shelf.clear", "فضّي رفّي", [], ActionClass.B),
+        new("shelf.tidy", "رتّبي رفّي", [], ActionClass.A, Waits: true),
+        new("shelf.clear", "فضّي رفّي", [], ActionClass.B, Waits: true),
     ];
 
     public static IReadOnlyList<ToolSpec> All { get; } = [.. Core, .. Activities, .. Hands.HandsCatalog.All];
