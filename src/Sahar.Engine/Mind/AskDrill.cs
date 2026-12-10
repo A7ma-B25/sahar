@@ -35,8 +35,12 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
     /// <summary>Test mode: how long a question waits (the UI stage shortens it).</summary>
     public TimeSpan Timeout { get; set; } = Wait;
 
-    /// <summary>The chat shows «ما جاوبت، فما عملت شي» for a timeout, or collapses the buttons.</summary>
-    public Action<bool>? TimedOutInChat { get; set; }
+    /// <summary>How a chat ask ended without his tap (<see cref="Sahar.Core.Chat.ChatAsks"/>): timeout («ما جاوبت»), box
+    /// (2ب: a waiting question went to «الصندوق») or closed.</summary>
+    public Action<string>? TimedOutInChat { get; set; }
+
+    /// <summary>2ب: a question with a key is on screen now (its approval's two minutes start here).</summary>
+    public Action<string>? Shown { get; set; }
 
     /// <param name="key">2ب: the approval id, so <see cref="Withdraw"/> can take the question away.</param>
     /// <param name="timedOut">2ب: a waiting request's timeout goes here instead of «لا» (it moves to the book).</param>
@@ -47,10 +51,11 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
         Show(item);
     }
 
-    /// <summary>2ب: the question for <paramref name="key"/> goes away unanswered (its turn ended); a queued one never shows.</summary>
-    public void Withdraw(string key)
+    /// <summary>2ب: the question for <paramref name="key"/> goes away unanswered (its turn ended); a queued one never shows.
+    /// <paramref name="toBox"/>: it went to «الصندوق» (the chat says so, not «لا»).</summary>
+    public void Withdraw(string key, bool toBox = false)
     {
-        if (_item?.Key == key && _current is not null) { Finish(false, withdrawn: true); return; }
+        if (_item?.Key == key && _current is not null) { Finish(false, withdrawn: true, withdrawnToBox: toBox); return; }
         var keep = _waiting.Where(i => i.Key != key).ToList();
         _waiting.Clear();
         foreach (var i in keep) _waiting.Enqueue(i);
@@ -96,6 +101,7 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
         _timer.Tick += OnTimeout;
         _timer.Start();
         Log.Write($"mind: ask ({Where}{(link ? ", link" : "")})");
+        if (item.Key is { } key) Shown?.Invoke(key);
         Opened?.Invoke();
     }
 
@@ -107,7 +113,7 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
         Finish(false, timedOut: true);
     }
 
-    private void Finish(bool yes, bool timedOut = false, bool withdrawn = false)
+    private void Finish(bool yes, bool timedOut = false, bool withdrawn = false, bool withdrawnToBox = false)
     {
         var answer = _current!;
         var toBox = timedOut ? _item?.TimedOut : null;
@@ -116,7 +122,8 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
         if (_timer is not null) { _timer.Stop(); _timer.Tick -= OnTimeout; }
         if (Where == "header") menu.MindAskEnd();
         else if (Where == "bubble" && panel.Name == "ask") panel.Done();
-        else if (Where == "chat") TimedOutInChat?.Invoke(timedOut);
+        else if (Where == "chat")
+            TimedOutInChat?.Invoke(toBox is not null || withdrawnToBox ? Sahar.Core.Chat.ChatAsks.Box : timedOut ? "timeout" : "closed");
         Where = null;
         Text = null;
         _gen++;

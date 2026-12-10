@@ -113,4 +113,33 @@ public sealed class ApprovalRulesTests
 
         Assert.False(ApprovalRules.LateOk(reg, new SpyPolicy(Verdict.Refuse), a, call, new AutonomyContext(), false));
     }
+
+    /// <summary>Fixwave F1: the box showed «بعمل هيك؟ (حفظت ملاحظة)» for every note, so he could not tell two apart. A waiting
+    /// request's question says what it will do with its content (spec §8.5), clipped short.</summary>
+    [Fact]
+    public void Question_OfAWaitingTool_SaysItsContent()
+    {
+        var note = ToolTemplates.Question(Call("note.save", """{"text":"اشتري خبز وحليب"}"""));
+        Assert.Contains("بحفظ هالملاحظة", note);
+        Assert.Contains("اشتري خبز وحليب", note);
+        Assert.DoesNotContain("بعمل هيك", note);
+
+        var at = ToolTemplates.Question(Call("reminder.set", """{"at":"20:00","text":"اتصل بأمي"}"""));
+        Assert.Contains("اتصل بأمي", at);
+        Assert.Contains("الساعة", at);
+        Assert.Contains("بعد", ToolTemplates.Question(Call("reminder.set", """{"inMinutes":5,"text":"الشاي"}""")));
+
+        var watch = ToolTemplates.Question(Call("watch.add", """{"url":"https://news.example/a","label":"أخبار"}"""));
+        Assert.Contains("أخبار", watch);
+        Assert.Contains("news.example", watch);
+        Assert.Contains("الأسعار", ToolTemplates.Question(Call("watch.stop", """{"n":2}"""), page: "الأسعار"));
+        Assert.Contains("رتّب", ToolTemplates.Question(Call("shelf.tidy", "{}")));
+        Assert.Equal("فضّي رفّي؟", ToolTemplates.Question(Call("shelf.clear", "{}")));
+
+        var longNote = ToolTemplates.Question(Call("note.save", $$"""{"text":"{{new string('س', 200)}}"}"""));
+        Assert.Contains("…", longNote);
+        Assert.True(longNote.Length < 90, longNote);
+        foreach (var t in new[] { "note.save", "reminder.set", "watch.add", "watch.stop", "shelf.tidy" })
+            Assert.DoesNotContain("بعمل هيك", ToolTemplates.Question(Call(t, """{"text":"x","at":"20:00","url":"https://a.example","label":"l","n":1}""")));
+    }
 }

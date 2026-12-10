@@ -28,7 +28,7 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
             var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
             var at = now();
             var r = new Approval(id, ApprovalPrint.Of(call.Tool, call.Args, turn.Source, turn.TurnId, id), kind, ApprovalState.Pending,
-                call.Tool, ApprovalPrint.Canonical(call.Args), turn, question, at, at + (kind == ApprovalKind.Moment ? Moment : Wait),
+                call.Tool, ApprovalPrint.Canonical(call.Args), turn, question, at, at + Wait,   // a moment's two minutes start at Shown
                 NotAfter: notAfter, Target: target);
             f.Items.Add(r);
             return Save(f) ? r : null;
@@ -60,6 +60,11 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
 
     public void Settle(string id, ApprovalState state, string? reason = null, string? said = null) =>
         Change(id, r => r with { State = state, Reason = reason, Said = said, AnsweredAt = r.AnsweredAt ?? now() });
+
+    /// <summary>A moment's card is up now: its two minutes start here, not when it was queued behind another card (a yes
+    /// inside them is never «لا»). Until shown it is bounded by the day, and its turn ending or her restart drops it.
+    /// A wait keeps its day from the ask.</summary>
+    public void Shown(string id) => Change(id, r => r is { State: ApprovalState.Pending, Kind: ApprovalKind.Moment } ? r with { ExpiresAt = now() + Moment } : r);
 
     public void ToBox(string id) => Change(id, r => r with { InBox = true });
 

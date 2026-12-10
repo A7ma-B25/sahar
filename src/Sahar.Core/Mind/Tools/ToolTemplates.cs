@@ -36,6 +36,8 @@ public static class ToolTemplates
         $"{summary.TrimEnd('.', ' ')}، هاد يلي سألتك عنو الساعة {askedAt.ToString("HH:mm", CultureInfo.InvariantCulture)}.";
     /// <summary>2ب: his late yes came after the request lost its meaning (time passed, the page is gone).</summary>
     public const string Stale = "ما عاد إلها معنى هلق، فما عملتها.";
+    /// <summary>2ب: his yes landed just after the question's two minutes ended: nothing ran, and it is not «ما وافقت».</summary>
+    public const string TooLate = "خلص وقت السؤال قبل ما توصل موافقتك، فما عملتها. اطلبها مني كمان مرة.";
     public const string NothingDone = "ما عملت شي لسا.";
     public const string Unavailable = "هاد مو موجود عندي هلق.";
     public const string NoAnswer = AskedNo;
@@ -331,8 +333,10 @@ public static class ToolTemplates
         _ => "نطّيت",
     };
 
-    /// <summary>Her Ask question («إي» / «لا»), e.g. «شغّل الطقس؟».</summary>
-    public static string Question(ToolCall call)
+    /// <summary>Her Ask question («إي» / «لا»), e.g. «شغّل الطقس؟». 2ب: a waiting tool's question says what it will do with
+    /// its content, clipped to <see cref="BoxValueMax"/> (it is the line in «الصندوق», where two notes must read apart);
+    /// <paramref name="page"/> is the label of the page a <c>watch.stop</c> number points at.</summary>
+    public static string Question(ToolCall call, string? page = null)
     {
         var a = call.Args;
         if (call.Tool == "settings.set" && a.ValueKind == JsonValueKind.Object && a.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String)
@@ -353,7 +357,11 @@ public static class ToolTemplates
             "system.lock" => "بقفل الجهاز؟",
             "system.sleep" => "بحطّ الجهاز بوضع النوم؟",
             "web.open" => $"هالرابط مو إنت يلي بعتّه، بفتحه؟\n{Iso(Clip(S("url") ?? "", 120))}",
-            "watch.add" => $"هالرابط مو إنت يلي بعتّه، براقبه؟\n{Iso(Clip(S("url") ?? "", 120))}",
+            "watch.add" => $"هالرابط مو إنت يلي بعتّه، براقب «{Iso(Short(S("label") ?? "الصفحة"))}»؟\n{Iso(Clip(S("url") ?? "", BoxValueMax))}",
+            "watch.stop" => page is null ? "بوقّف مراقبة الصفحة؟" : $"بوقّف مراقبة «{Iso(Short(page))}»؟",
+            "note.save" => $"بحفظ هالملاحظة: «{Iso(Short(S("text") ?? ""))}»؟",
+            "reminder.set" => $"{line.Replace("رح ذكّرك", "بذكّرك")}: «{Iso(Short(S("text") ?? ""))}»؟",
+            "shelf.tidy" => "برتّب رفّي؟",
             "watch.list" => "بشوف شو الصفحات يلي عم راقبهن؟",
             "shelf.clear" => "فضّي رفّي؟",
             "hush.on" => "بسكت شوي؟",
@@ -374,6 +382,11 @@ public static class ToolTemplates
             _ => $"بعمل هيك؟ ({line})",
         };
     }
+
+    public const int BoxValueMax = 60;
+
+    /// <summary>His content inside her question: one clean line, at most <see cref="BoxValueMax"/> characters.</summary>
+    private static string Short(string s) => Clip(ToolOutput.Sanitize(s).Replace('\n', ' ').Replace('\t', ' ').Trim(), BoxValueMax);
 
     private static string Clip(string s, int max) => s.Length <= max ? s : s[..(char.IsHighSurrogate(s[max - 2]) ? max - 2 : max - 1)] + "…";
 

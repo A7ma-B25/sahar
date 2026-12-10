@@ -16,5 +16,19 @@ public class ChatAsksTests
         Assert.Equal("chat: ask open (other)", ChatAsks.OpenLine("بدك نزّل عقلي؟"));
         foreach (var end in new[] { "yes", "no", "timeout", "closed" }) Assert.Equal($"chat: ask end ({end})", ChatAsks.EndLine(end));
         Assert.Equal("chat: ask end (other)", ChatAsks.EndLine("https://x.example/"));
+        Assert.Equal("chat: ask end (box)", ChatAsks.EndLine(ChatAsks.Box));
+    }
+
+    /// <summary>Fixwave F2: a waiting question that went to «الصندوق» read «ما جاوبت، فما عملت شي» (timed out) or «ما سمحتلها»
+    /// (its turn ended) in the chat, right beside her line saying it is in the box. Its receipt says it is in the box.</summary>
+    [Fact]
+    public void Receipt_InTheBox_IsNeitherNoNorTimedOut()
+    {
+        var (icon, text) = ChatAsks.Receipt(ChatAsks.Box);
+        Assert.Contains("بالصندوق", text);
+        Assert.NotEqual("x", icon);
+        Assert.Equal(("check", "سمحتلها"), ChatAsks.Receipt("yes"));
+        Assert.Equal(("x", "ما جاوبت، فما عملت شي"), ChatAsks.Receipt("timeout"));
+        Assert.Equal(("x", "ما سمحتلها"), ChatAsks.Receipt("no"));
     }
 }

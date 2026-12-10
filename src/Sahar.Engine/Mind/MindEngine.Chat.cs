@@ -115,7 +115,8 @@ internal sealed partial class MindEngine
         _ask = new AskDrill(Ui, Menu, Panel)
         {
             InChat = (q, a) => Chat?.Ask(q, a, Sahar.Core.Chat.ChatAsks.Mind) ?? false,   // 0.16: while the chat window is open the ask goes there
-            TimedOutInChat = t => Chat?.AskEnded(t),
+            TimedOutInChat = how => Chat?.AskEnded(how),
+            Shown = id => _approvals.Shown(id),   // 2ب: a moment's two minutes start with its card
             // 0.23 bug 18: a link turn's question goes into «تجربة Claude 🔗» (opened on it when he is not on another one).
             InLink = (q, a) =>
             {

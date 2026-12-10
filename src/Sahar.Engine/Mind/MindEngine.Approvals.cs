@@ -97,7 +97,11 @@ internal sealed partial class MindEngine
         DateTimeOffset? notAfter = null;
         string? target = null;
         if (kind == ApprovalKind.Wait)
+        {
             (call, notAfter, target) = ApprovalRules.Pin(call, DateTimeOffset.Now, n => Watches.Live is var live && n >= 1 && n <= live.Count ? live[n - 1].Id : null);
+            // The box's line says what it will do, as pinned (the reminder's clock time, the watched page's name).
+            question = ToolTemplates.Question(call, Watches.Live.FirstOrDefault(w => w.Id == target)?.Label);
+        }
         bool fromHim = EngineTools.Str(call, "url") is { } url && Sahar.Core.Mind.Hands.HandsRules.FromHim(url, _links.GetValueOrDefault(turnId) ?? [], tainted);
         var a = _approvals.Open(call, kind, new ApprovalTurn(turnId, turn.Kind, turn.Source, tainted, turn.Line, fromHim), question, notAfter, target);
         if (a is null) return null;
@@ -115,7 +119,7 @@ internal sealed partial class MindEngine
         void Answer(bool yes)
         {
             var (r, first) = _approvals.Answer(a.Id, yes);
-            if (r is { State: ApprovalState.Expired }) { Expired(); return; }   // a queued card outlived its two minutes
+            if (r is { State: ApprovalState.Expired }) { if (yes) TooLate(); else Expired(); return; }   // past its card's two minutes
             if (!first || r is null)
             {
                 Log.Write(r is { State: ApprovalState.Refused, Reason: "changed" } ? "approval: refused changed" : "approval: not moved");
@@ -136,6 +140,13 @@ internal sealed partial class MindEngine
             _approvals.Settle(a.Id, ApprovalState.Expired);
             Log.Write("approval: expired");
             now(false);
+        }
+        // His yes came just after the book's clock: never «ما وافقت» (he did agree); nothing ran, and she says why.
+        void TooLate()
+        {
+            _approvals.Settle(a.Id, ApprovalState.Expired);
+            Log.Write("approval: expired");
+            if (_turns.ContainsKey(turnId)) Reply(turnId, n, false, "expired", ToolTemplates.TooLate);
         }
         void ToBox()
         {
@@ -169,7 +180,7 @@ internal sealed partial class MindEngine
                 Log.Write("approval: to-box");
                 SayLate(ToolTemplates.ToBoxNamed(ToolTemplates.Thing(a.Tool)));
             }
-            _ask.Withdraw(a.Id);
+            _ask.Withdraw(a.Id, toBox: a.Kind == ApprovalKind.Wait);
         }
     }
 

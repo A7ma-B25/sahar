@@ -154,13 +154,39 @@ public class ApprovalBookTests : IDisposable
     }
 
     [Fact]
-    public void Moment_After2Min_Expired()
+    public void Moment_After2MinOnItsCard_Expired()
     {
         var book = Book();
-        book.Open(Call(), ApprovalKind.Moment, Turn, "؟");
+        var r = book.Open(Call(), ApprovalKind.Moment, Turn, "؟")!;
+        book.Shown(r.Id);
         _now += ApprovalBook.Moment + TimeSpan.FromSeconds(1);
         Assert.Empty(book.Pending());
         Assert.Equal(ApprovalState.Expired, book.Recent().Single().State);
+    }
+
+    /// <summary>Fixwave F4: a moment queued behind another card expired on the book's clock while its own card was still up,
+    /// and his yes became «ما وافقت». A moment's two minutes count from its card.</summary>
+    [Fact]
+    public void Moment_QueuedLong_ItsTwoMinutesStartWithItsCard()
+    {
+        var book = Book();
+        var r = book.Open(Call(), ApprovalKind.Moment, Turn, "؟")!;
+        _now += ApprovalBook.Moment * 2;   // waiting its turn behind another card
+        book.Shown(r.Id);
+        _now += ApprovalBook.Moment - TimeSpan.FromSeconds(5);   // his yes, inside its card's two minutes
+        var (a, first) = book.Answer(r.Id, true);
+        Assert.True(first);
+        Assert.Equal(ApprovalState.Approved, a!.State);
+    }
+
+    [Fact]
+    public void Shown_LeavesAWaitsDayAlone()
+    {
+        var book = Book();
+        var r = book.Open(Call(), ApprovalKind.Wait, Turn, "؟")!;
+        _now += TimeSpan.FromHours(1);
+        book.Shown(r.Id);
+        Assert.Equal(r.ExpiresAt, book.Pending().Single().ExpiresAt);
     }
 
     [Fact]

@@ -5,11 +5,23 @@ namespace Sahar.Core.Chat;
 public static class ChatAsks
 {
     public const string Mind = "mind", Card = "card", Suggest = "suggest", Link = "link";
+    /// <summary>2ب: how a waiting question ended when it went to «الصندوق» (its card timed out or its turn ended).</summary>
+    public const string Box = "box";
+
+    /// <summary>The receipt under an ended ask (<paramref name="answer"/>: yes | no | timeout | box); the engine agrees the
+    /// words at render (Address.ToYou) and adds the time to a yes.</summary>
+    public static (string Icon, string Text) Receipt(string answer) => answer switch
+    {
+        "yes" => ("check", "سمحتلها"),
+        "timeout" => ("x", "ما جاوبت، فما عملت شي"),
+        Box => ("clock", "بالصندوق، ناطرة جوابك"),
+        _ => ("x", "ما سمحتلها"),
+    };
 
     public static string OpenLine(string owner) => $"chat: ask open ({Known(owner, Mind, Card, Suggest, Link)})";
 
-    /// <summary><paramref name="how"/>: yes | no (his tap), timeout, closed (ended without a tap: replaced, forgotten).</summary>
-    public static string EndLine(string how) => $"chat: ask end ({Known(how, "yes", "no", "timeout", "closed")})";
+    /// <summary><paramref name="how"/>: yes | no (his tap), timeout, closed (ended without a tap: replaced, forgotten), box.</summary>
+    public static string EndLine(string how) => $"chat: ask end ({Known(how, "yes", "no", "timeout", "closed", Box)})";
 
     private static string Known(string x, params string[] codes) => codes.Contains(x) ? x : "other";
 }

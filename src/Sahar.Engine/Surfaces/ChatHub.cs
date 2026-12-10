@@ -430,7 +430,7 @@ internal sealed class ChatHub
             var t = _ui.CreateTimer();
             t.IsRepeating = false;
             t.Interval = after;
-            t.Tick += (_, _) => { if (_ask == ask) { AskEnded(timedOut: true); answer(false); } };
+            t.Tick += (_, _) => { if (_ask == ask) { AskEnded("timeout"); answer(false); } };
             t.Start();
         }
         return true;
@@ -448,13 +448,14 @@ internal sealed class ChatHub
         a.Answer(yes);
     }
 
-    /// <summary>The ask ended without a tap (a timeout is «لا»: «ما جاوبت، فما عملت شي»).</summary>
-    public void AskEnded(bool timedOut)
+    /// <summary>The ask ended without a tap: <paramref name="how"/> timeout («لا»: «ما جاوبت، فما عملت شي»), box (2ب: it
+    /// waits in «الصندوق») or closed («لا»).</summary>
+    public void AskEnded(string how)
     {
         if (_ask is not { } a) return;
         _ask = null;
-        Log.Write(ChatAsks.EndLine(timedOut ? "timeout" : "closed"));
-        _store.ReplaceAt(a.Conv, a.Index, m => m with { Answer = timedOut ? "timeout" : "no" });
+        Log.Write(ChatAsks.EndLine(how));
+        _store.ReplaceAt(a.Conv, a.Index, m => m with { Answer = how is "timeout" or ChatAsks.Box ? how : "no" });
         if (_open) Push();
     }
 
@@ -618,12 +619,10 @@ internal sealed class ChatHub
                 var answer = m.Answer ?? (live ? null : "timeout");
                 j.S("kind", "ask").S("text", m.Text).O("ask").S("yes", _askLabels.Yes).S("no", _askLabels.No).T("answered", answer is not null).End();
                 if (answer is { } a)
-                    j.O("receipt").S("icon", a == "yes" ? "check" : "x").S("text", a switch
-                    {
-                        "yes" => Address.ToYou("سمحتلها") + " · " + Clock(m.At, false),
-                        "timeout" => Address.ToYou("ما جاوبت، فما عملت شي"),
-                        _ => Address.ToYou("ما سمحتلها"),
-                    }).End();
+                {
+                    var (icon, said) = ChatAsks.Receipt(a);
+                    j.O("receipt").S("icon", icon).S("text", Address.ToYou(said) + (a == "yes" ? " · " + Clock(m.At, false) : "")).End();
+                }
                 break;
             case ChatLine.Tool:
                 var label = m.Tool is { } tn && tn.StartsWith("mcp.", StringComparison.Ordinal) ? Sahar.Core.Mind.Tools.ToolTemplates.McpParts(tn).Tool : m.Tool ?? "";
