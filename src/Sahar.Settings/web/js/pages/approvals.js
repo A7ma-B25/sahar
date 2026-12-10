@@ -57,7 +57,7 @@ export function whenText(tx, at, now = new Date()) {
 }
 
 /** Remembers an answer's outcome for the next draw (ok clears it). */
-export function answerNote(tx, res) { answerNote(tx, res); }
+export function answerNote(tx, res) { note = res.ok ? '' : whyWord(tx, res.error); }
 /** The remembered line, once: the draw reads it and it is gone (app.js calls leave() before every draw, even of the same page). */
 export function takeNote() { const n = note; note = ''; return n; }
 
@@ -74,7 +74,7 @@ export async function render({ tx, ask, render: rerender, S }) {
   const answer = (a, yes, buttons) => async () => {
     buttons.forEach((b) => { b.disabled = true; });
     const res = await ask('approvals-answer', { approval: a.id, yes, token: a.token });
-    note = res.ok ? '' : whyWord(tx, res.error);
+    answerNote(tx, res);
     rerender(true);
   };
   const rows = pending.map((a) => {
