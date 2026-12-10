@@ -1,0 +1,1 @@
+{"id": 3, "name": "الجغرافي", "dept": "البحث", "line": "بيفهم الأرض والمناخ والموارد وكيف بتأثّر على مكان سكن الناس وتجارتهم.", "leader": false, "tools": ["research"], "source": {"project": "msitarzewski/agency-agents", "file": "academic/academic-geographer.md", "license": "MIT"}}

@@ -1,0 +1,1 @@
+{"id": 1, "name": "مركّب الأبحاث", "dept": "البحث", "line": "بيجمّع المصادر المتفرّقة وبيوزن كل دليل بصدق ليطلع بخريطة واضحة لشو مثبت فعلاً.", "leader": true, "tools": ["research"], "source": {"project": "msitarzewski/agency-agents", "file": "research/research-synthesist.md", "license": "MIT"}}

@@ -315,6 +315,7 @@ public static class ToolTemplates
             "image.make" => "رسمتلك صورة",
             "voice.make" => "عملتلك ملف صوتي",
             ResearchTool.Name => "بعتت سؤال بحث لهيرمز 🔎",
+            DeptTools.Name => "بعتت طلب لقسم البحث، رح يوصلك تقرير 📑",
             _ when call.Tool.StartsWith("mcp.", StringComparison.Ordinal) => $"شغّلت {Iso(McpParts(call.Tool).Tool)}",
             _ => "عملتها",
         };
@@ -379,6 +380,7 @@ public static class ToolTemplates
             "system.network" => "بشوف إذا النت شغّال؟",
             "web.search" => $"ببحث بالمتصفح؟\n«{Clip(ToolOutput.Sanitize(S("query") ?? "").Replace('\n', ' '), 120)}»",
             "app.open" => $"بفتحلك {Iso(S("name") ?? "")}؟",
+            DeptTools.ExamName => "بدك امتحن قسم البحث هلق؟ رح ياخد ساعات وبيصرف من حصة هيرمز.",
             _ => $"بعمل هيك؟ ({line})",
         };
     }
