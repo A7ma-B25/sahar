@@ -17,7 +17,8 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
     public static readonly TimeSpan Moment = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan Wait = TimeSpan.FromHours(24);
     public static readonly TimeSpan Keep = TimeSpan.FromDays(30);
-    private readonly object _gate = new();
+    // Process-wide: the engine rebuilds its stores, so several books can share one box, and the box locks each read and write apart.
+    private static readonly object _gate = new();
 
     public Approval? Open(ToolCall call, ApprovalKind kind, ApprovalTurn turn, string question, DateTimeOffset? notAfter = null, string? target = null)
     {

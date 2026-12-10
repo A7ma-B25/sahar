@@ -92,6 +92,20 @@ public class ApprovalBookTests : IDisposable
     }
 
     [Fact]
+    public void Answer_TwoBooksSameBox_RunsOnce()
+    {
+        // Repeated: a single race may happen to serialise, so give the unguarded code many chances to double-run.
+        for (int n = 0; n < 200; n++)
+        {
+            var r = Book().Open(Call(), ApprovalKind.Moment, Turn, "؟")!;
+            using var gate = new Barrier(2);
+            var tasks = Enumerable.Range(0, 2).Select(_ => Task.Run(() => { var b = Book(); gate.SignalAndWait(); return b.Answer(r.Id, true).First; })).ToArray();
+            Task.WaitAll(tasks);
+            Assert.Equal(1, tasks.Count(t => t.Result));
+        }
+    }
+
+    [Fact]
     public void Answer_Tampered_RefusedChanged()
     {
         var box = Box();
