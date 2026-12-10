@@ -147,6 +147,7 @@ internal sealed partial class MindEngine
         _jobTimer.Tick += (_, _) => Safe(JobTick);
         if (Chat is not { } hub) return;
         hub.ResearchAction = c => Safe(() => ResearchClicked(c));
+        hub.TeamAction = c => Safe(() => TeamClicked(c));
         var opened = hub.Opened;
         hub.Opened = () => { _doneUnsaid = null; opened?.Invoke(); };   // he opened the chat: the card is in front of him
     }
@@ -154,6 +155,7 @@ internal sealed partial class MindEngine
     partial void JobSeen(MindMsg m)
     {
         _board.Seen(m);
+        if (m.JobInfo?.Team == 1) return;   // 2د: a team section feeds the board only — no line, no face (its run speaks for it)
         if (m.Op == "list") return;   // a reply to «list»: the page's board only (no face, no lines, no JobWatch, no kept question)
         if (m.Op == "deeper")
         {
@@ -175,7 +177,7 @@ internal sealed partial class MindEngine
     partial void JobEnded(MindMsg m)
     {
         _board.Seen(m);
-        if (m.JobInfo is not { } j) return;
+        if (m.JobInfo is not { } j || j.Team == 1) return;   // 2د: a team section: the board only — no card, no line
         if (m.Op == "recheck")
         {
             // 0.28 Task 0b: the pages that did not answer were asked again — his card changes, one line in the chat, nothing aloud

@@ -69,6 +69,23 @@ public sealed class PromptAndTemplateTests
     [InlineData("shelf.clear", """{}""", "فضّي رفّي؟")]
     public void Templates_Question(string tool, string args, string q) => Assert.Equal(q, ToolTemplates.Question(Call(tool, args)));
 
+    [Fact]
+    public void ToolTemplates_TeamLines_AreSyrian()
+    {
+        string[] lines = [ToolTemplates.DeptStarted(ToolTemplates.Span(40)), ToolTemplates.DeptStarted(ToolTemplates.Span(160)), ToolTemplates.DeptLocalOnly,
+            ToolTemplates.DeptHermesOff, ToolTemplates.TeamReady, ToolTemplates.TeamFailed, ToolTemplates.TeamStopped, ToolTemplates.ExamStarted,
+            ToolTemplates.ExamBusy, ToolTemplates.ExamDone(7), ToolTemplates.WrongNoted, ToolTemplates.NothingFound, ToolTemplates.MissingLine,
+            ToolTemplates.Question(Call("dept.exam", "{}")), ToolTemplates.Done(Call("dept.ask", """{"dept":"research","ask":"x"}"""))];
+        Assert.All(lines, l => Assert.True(Sahar.Core.Mind.Bench.DialectScore.Pass(l), l));
+    }
+
+    [Theory]
+    [InlineData(40, "40 دقيقة")]
+    [InlineData(60, "ساعة")]
+    [InlineData(120, "ساعتين")]
+    [InlineData(160, "3 ساعات")]
+    public void Span_Words(int minutes, string words) => Assert.Equal(words, ToolTemplates.Span(minutes));
+
     [Theory]
     [InlineData("شغّلت المؤقت", true)]
     [InlineData("تمام، حفظتها", true)]

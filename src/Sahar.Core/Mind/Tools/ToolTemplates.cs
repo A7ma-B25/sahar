@@ -146,6 +146,17 @@ public static class ToolTemplates
     /// <summary>2د: an exam is already running.</summary>
     public const string ExamBusy = "في امتحان شغّال هلق، استنى يخلص.";
 
+    /// <summary>2د Task 9: the head of the department's card (its summary lines follow).</summary>
+    public const string TeamReady = "خلص تقرير قسم البحث، هاد الملخص:";
+    /// <summary>2د: the run ended with nothing back from the department.</summary>
+    public const string TeamFailed = "ما زبط البحث، ولا شي رجع من القسم، فما كتبت تقرير.";
+    /// <summary>2د: his stop reached the department.</summary>
+    public const string TeamStopped = "تمام، وقّفت شغل قسم البحث.";
+    /// <summary>2د: the ten questions are over.</summary>
+    public static string ExamDone(int score) => $"خلص امتحان قسم البحث: {Num(score)} من 10.";
+    /// <summary>2د: his «في غلط» on a report was written down.</summary>
+    public const string WrongNoted = "تمام، سجّلت إنو في غلط.";
+
     /// <summary>How long, in words: «40 دقيقة» under an hour, else whole hours rounded up («ساعة»، «ساعتين»، «3 ساعات»).</summary>
     public static string Span(int minutes)
     {

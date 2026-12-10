@@ -23,7 +23,16 @@ public static partial class TeamHtml
     /// <summary>Only a name <see cref="ReportFiles.Write"/> could have made: no folder, no other extension.</summary>
     public static bool SafeName(string? name) => name is not null && Name().IsMatch(name);
 
-    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2} \d{4}( \(\d{1,2}\))?\.html$", RegexOptions.CultureInvariant)] private static partial Regex Name();
+    /// <summary>Task 9: the full path of a report to open — only a <see cref="SafeName"/> that resolves under <c>root\بحث\</c>; else null.</summary>
+    public static string? ReportPath(string root, string? name)
+    {
+        if (!SafeName(name)) return null;
+        var folder = Path.GetFullPath(Path.Combine(root, Folder)) + Path.DirectorySeparatorChar;
+        var path = Path.GetFullPath(Path.Combine(folder, name!));
+        return path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) ? path : null;
+    }
+
+    [GeneratedRegex(@"^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{4}( \([0-9]{1,2}\))?\.html\z", RegexOptions.CultureInvariant)] private static partial Regex Name();
 
     public static string Report(TeamReport r, string question, DateTime local)
     {

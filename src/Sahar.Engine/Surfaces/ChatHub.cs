@@ -155,6 +155,7 @@ internal sealed class ChatHub
                 case "open-folder": OpenFolder?.Invoke(); break;
                 case "research" when e.Value is { } rv: ResearchEvent(rv); break;
                 case "find" when e.Value is { } fv: FindEvent(fv); break;
+                case "team" when e.Value is { } tv: TeamEvent(tv); break;
                 case "brain" when e.Value is "online" or "local":
                     SetBrain?.Invoke(e.Value);
                     Log.Write($"chat: brain {e.Value}");
@@ -346,6 +347,32 @@ internal sealed class ChatHub
         ResearchAction?.Invoke(new ResearchClick(action, arg, card, change =>
         {
             _store.ReplaceAt(conv, index, x => x with { Data = Sahar.Core.Jobs.JobWire.Card(change(Sahar.Core.Jobs.JobWire.CardFrom(x.Data) ?? card)) });
+            if (_open) Push();
+        }));
+    }
+
+    // ---- 2د: the department's report card ----
+
+    /// <summary>A button on the department's card: <c>open</c> | <c>wrong</c> | <c>why</c> (arg: his words).</summary>
+    public Action<TeamClick>? TeamAction { get; set; }
+
+    /// <summary>The summary card (head, then his run's lines) in his latest conversation of his own; no window opens for it.</summary>
+    public void TeamCard(string head, Sahar.Core.Teams.TeamCardData card)
+    {
+        WriteOwn(new ChatEntry(_now(), ChatWho.Her, ChatLine.Team, head) { Data = Sahar.Core.Teams.TeamWire.Card(card) });
+        if (_open) Push();
+    }
+
+    private void TeamEvent(string value)
+    {
+        // m<index>:<action>:<arg> — the run and the file come from the stored card, never the page
+        if (_conv is not { } conv || value.Split(':', 3) is not [var mid, var action, var arg]
+            || !int.TryParse(mid.TrimStart('m'), NumberStyles.None, CultureInfo.InvariantCulture, out int index)) return;
+        var msgs = _store.Load(conv);
+        if (index >= msgs.Count || msgs[index].Kind != ChatLine.Team || Sahar.Core.Teams.TeamWire.CardFrom(msgs[index].Data) is not { } card) return;
+        TeamAction?.Invoke(new TeamClick(action, arg, card, change =>
+        {
+            _store.ReplaceAt(conv, index, x => x with { Data = Sahar.Core.Teams.TeamWire.Card(change(Sahar.Core.Teams.TeamWire.CardFrom(x.Data) ?? card)) });
             if (_open) Push();
         }));
     }
@@ -637,6 +664,10 @@ internal sealed class ChatHub
             case ChatLine.Research when Sahar.Core.Jobs.JobWire.CardFrom(m.Data) is { } card:
                 j.S("kind", "research").S("text", m.Text);
                 Sahar.Core.Jobs.ResearchCardView.Write(j, card, id);
+                break;
+            case ChatLine.Team when Sahar.Core.Teams.TeamWire.CardFrom(m.Data) is { } tc:
+                j.S("kind", "team").S("text", m.Text);
+                Sahar.Core.Teams.TeamCardView.Write(j, tc, id);
                 break;
             case ChatLine.Find when FindCardView.CardFrom(m.Data) is { } fc:
                 j.S("kind", "find").S("text", m.Text);

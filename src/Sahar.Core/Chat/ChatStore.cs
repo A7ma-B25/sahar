@@ -7,8 +7,8 @@ namespace Sahar.Core.Chat;
 public enum ChatWho { Me, Her }
 /// <summary>0.19: Tool = a tool's own (sanitized) words, shown as the tool's, not hers; Image / Voice = her picture or
 /// voice clip (the file name in Pictures\Sahar).</summary>
-/// <summary>0.27: <see cref="Research"/> = a research result card (its data in <see cref="ChatEntry.Data"/>). 0.32.1: <see cref="Find"/> = a web answer card.</summary>
-public enum ChatLine { Text, Draft, Ask, Receipt, Tool, Image, Voice, Research, Find }
+/// <summary>0.27: <see cref="Research"/> = a research result card (its data in <see cref="ChatEntry.Data"/>). 0.32.1: <see cref="Find"/> = a web answer card. 2د: <see cref="Team"/> = the department's summary card.</summary>
+public enum ChatLine { Text, Draft, Ask, Receipt, Tool, Image, Voice, Research, Find, Team }
 
 /// <summary>One line in a conversation. <see cref="Answer"/> (yes | no | timeout) only for an ask.</summary>
 public sealed record ChatEntry(DateTimeOffset At, ChatWho Who, ChatLine Kind, string Text)

@@ -141,6 +141,18 @@ public sealed class TeamHtmlTests : IDisposable
     [InlineData("..\\2026-12-11 1030.html", false)]
     [InlineData("2026-12-11 1030 (123).html", false)]
     [InlineData("2026-12-11 1030.md", false)]
+    [InlineData("2026-12-11 1030.html\n", false)]
+    [InlineData("٢٠٢٦-١٢-١١ ١٠٣٠.html", false)]
     [InlineData(null, false)]
     public void SafeName_RefusesPaths(string? name, bool ok) => Assert.Equal(ok, TeamHtml.SafeName(name));
+
+    [Fact]
+    public void ReportPath_OnlyUnderTheResearchFolder()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "sahar-root");
+        Assert.Equal(Path.Combine(root, TeamHtml.Folder, "2026-12-11 1030.html"), TeamHtml.ReportPath(root, "2026-12-11 1030.html"));
+        Assert.Null(TeamHtml.ReportPath(root, "..\\x.html"));
+        Assert.Null(TeamHtml.ReportPath(root, "2026-12-11 1030.html\n"));
+        Assert.Null(TeamHtml.ReportPath(root, null));
+    }
 }

@@ -241,6 +241,7 @@ internal sealed partial class MindEngine
             case "progress" when m.Progress is { } p: Progress(p); break;
             case "job": JobSeen(m); break;           // 0.27 Jarvis: a research job changed (MindEngine.Jobs.cs)
             case "job-result": JobEnded(m); break;   // 0.27: a job ended (ready → the card)
+            case "team": TeamSeen(m); break;         // 2د: the research department (MindEngine.Team.cs)
             case "hermes-status": _hermes = m.Data; break;   // 0.27 Task 19: the «هيرمز» page's facts (codes and numbers)
             case "bench-result" when m.Bench is { } b:
                 Log.Write($"mind: bench {b.TokPerSec:0.#} tok/s, tools {b.ToolPass}/{b.ToolTotal}");
@@ -322,6 +323,7 @@ internal sealed partial class MindEngine
     partial void ToolsSeen(ToolsInfo info);
     partial void JobSeen(MindMsg m);
     partial void JobEnded(MindMsg m);
+    partial void TeamSeen(MindMsg m);
 
     private OnlineInfo? _online;
     private int _onlineSeq;
