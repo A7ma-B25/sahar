@@ -461,6 +461,47 @@ public sealed class MeetingTests : IDisposable
     }
 
     [Fact]
+    public void Ask_TargetStoredSorted()
+    {
+        var s = MemStore(); var book = MemBook();
+        var a = s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); var b = s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
+        var (lo, hi) = string.CompareOrdinal(a.Id, b.Id) < 0 ? (a, b) : (b, a);
+        Assert.Equal(1, MemoryTidyBox.Ask([DupOf(hi, lo)], s, book, "m1"));   // the tidy's order is not the stored one
+        Assert.Equal(lo.Id + "|" + hi.Id, Assert.Single(book.Pending()).Target);
+    }
+
+    [Fact]
+    public void Ask_AnsweredReversedPair_NotAskedAgain()
+    {
+        var s = MemStore(); var book = MemBook();
+        var a = s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); var b = s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
+        var (lo, hi) = string.CompareOrdinal(a.Id, b.Id) < 0 ? (a, b) : (b, a);
+        Assert.Equal(1, MemoryTidyBox.Ask([DupOf(lo, hi)], s, book, "m1"));
+        Assert.True(book.Choose(Assert.Single(book.Pending()).Id, 2).First);   // «خلّين التنتين»
+        Assert.Equal(0, MemoryTidyBox.Ask([DupOf(hi, lo)], s, book, "m2"));   // the same two, the other way round: he already said
+        // an answer kept before the order was fixed: compared sorted too
+        var c = s.AddMemory("ساكن بحلب", MemoryKind.Fact, Sensitivity.None); var d = s.AddMemory("ساكن بحلب من زمان", MemoryKind.Fact, Sensitivity.None);
+        var (clo, chi) = string.CompareOrdinal(c.Id, d.Id) < 0 ? (c, d) : (d, c);
+        var (q, opts) = MemoryFix.Build(DupOf(clo, chi), s);
+        var old = book.AddFix(q, opts!, "m0", chi.Id + "|" + clo.Id)!;
+        Assert.True(book.Choose(old.Id, 2).First);
+        Assert.Equal(0, MemoryTidyBox.Ask([DupOf(clo, chi)], s, book, "m3"));
+    }
+
+    [Fact]
+    public void Ask_ExpiredUnanswered_AskedAgain()
+    {
+        var t = Now;
+        var s = MemStore();
+        var book = new ApprovalBook(new SecretBox(Path.Combine(_root, "box"), new TestKeyWrap()), () => t);
+        var a = s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); var b = s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
+        Assert.Equal(1, MemoryTidyBox.Ask([DupOf(a, b)], s, book, "m1"));
+        t += ApprovalBook.Question + TimeSpan.FromMinutes(1);   // a week passed with no answer
+        Assert.Equal(ApprovalState.Expired, Assert.Single(book.Recent()).State);
+        Assert.Equal(1, MemoryTidyBox.Ask([DupOf(b, a)], s, book, "m2"));   // not his answer: asked again, whatever the order
+    }
+
+    [Fact]
     public void EngineWiring_FixWriteFails_SettledFailedNotRefused()
     {
         var body = Between(Src("Sahar.Engine", "Mind", "MindEngine.Approvals.cs"), "public string? AnswerFixFromBox", "\n    }\n");

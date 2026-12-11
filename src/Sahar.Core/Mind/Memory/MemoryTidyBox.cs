@@ -16,12 +16,12 @@ public static class MemoryTidyBox
             .SelectMany(a => a.Target!.Split('|')).ToHashSet(StringComparer.Ordinal);
         var answered = book.Recent().Where(a => a.Kind is ApprovalKind.MemoryFix or ApprovalKind.Question && a.Target is not null
                 && a.State is ApprovalState.Done or ApprovalState.Refused)
-            .Select(a => a.Target!).ToHashSet(StringComparer.Ordinal);
+            .Select(a => Key(a.Target!)).ToHashSet(StringComparer.Ordinal);   // an answer kept before the order was fixed reads sorted too
         var asked = 0;
         foreach (var f in found)
         {
             if (open.Contains(f.A) || (f.B is not null && open.Contains(f.B))) continue;
-            var target = f.B is null ? f.A : f.A + "|" + f.B;   // ids only
+            var target = Key(f.B is null ? f.A : f.A + "|" + f.B);   // ids only, in one fixed order: the same two either way round
             if (answered.Contains(target)) continue;   // he already said, whatever he said
             var (question, options) = MemoryFix.Build(f, store);
             if (question.Length == 0) continue;
@@ -33,4 +33,6 @@ public static class MemoryTidyBox
         }
         return asked;
     }
+
+    private static string Key(string target) => string.Join('|', target.Split('|').Order(StringComparer.Ordinal));
 }
