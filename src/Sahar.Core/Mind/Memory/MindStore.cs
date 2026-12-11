@@ -292,6 +292,15 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
         return Read(MusicFile, MemoryJson.Default.MusicData, () => new MusicData()).Listens.Where(l => Shown(l, cut)).ToList();
     }
 
+    /// <summary>Every row on disk, struck or live (the full trial's proof that nothing was removed). Numbers only.</summary>
+    public RowCounts RowCounts()
+    {
+        var d = Read(StoreFile, MemoryJson.Default.StoreData, () => new StoreData());
+        return new RowCounts(d.Profile.Count, d.Memories.Count,
+            Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData()).Samples.Count,
+            Read(MusicFile, MemoryJson.Default.MusicData, () => new MusicData()).Listens.Count);
+    }
+
     // ---- forget, export ----
 
     public void ForgetAll() => box.ForgetAll();
@@ -503,6 +512,12 @@ public static class ConfidenceRule
 public static class Tokens
 {
     public static int Estimate(string? text) => string.IsNullOrEmpty(text) ? 0 : (text.Length + 2) / 3;
+}
+
+public readonly record struct RowCounts(int Profile, int Memories, int Samples, int Listens)
+{
+    /// <summary>The TestMode pipe's reply: <c>profile=n memories=n samples=n listens=n</c>.</summary>
+    public string Line() => $"profile={Profile} memories={Memories} samples={Samples} listens={Listens}";
 }
 
 public sealed class ProfileRow(ProfileItem item, List<string> hashes)

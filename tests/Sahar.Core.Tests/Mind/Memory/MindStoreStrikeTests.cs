@@ -67,6 +67,22 @@ public sealed class MindStoreStrikeTests : IDisposable
     }
 
     [Fact]
+    public void RowCounts_CountEveryRowStruckOrLive_AndMatchTheDisk_AndThePipeLine()
+    {
+        var s = Store();
+        Assert.Equal("profile=0 memories=0 samples=0 listens=0", s.RowCounts().Line());
+        var p = Propose(s, "بتحب القهوة");
+        s.AddMemory("بيحب الجبل", MemoryKind.Preference);
+        s.AddSamples(LearnSource.Chats, ["يلا تمام شو الأخبار اليوم"]);
+        s.AddListen("اغنية", _now);
+        var before = s.RowCounts();
+        Assert.Equal("profile=1 memories=1 samples=1 listens=1", before.Line());
+        Assert.True(s.Delete(p.Id));   // struck, not removed: the count does not move
+        Assert.Equal(before, s.RowCounts());
+        Assert.Equal(new[] { before.Profile, before.Memories, before.Samples, before.Listens }, Raw());
+    }
+
+    [Fact]
     public void Delete_Strikes_CountSame()
     {
         var s = Store();
