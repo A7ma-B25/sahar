@@ -32,7 +32,8 @@ public sealed record ChatInfo(string Id, string Title, DateTimeOffset Created, D
 /// older messages are kept and hidden past the days (gone only with «انسي كل شي»); a conversation with no messages at all
 /// disappears. A chat file that does not open (damaged) is moved aside with <c>KeepAside</c> (never deleted) and the chat
 /// goes on in a fresh file; one that cannot be read this moment (busy, locked) is never pruned nor written over, and what
-/// he says meanwhile waits in memory until it reads again.
+/// he says meanwhile waits in memory until it reads again. A chat file the index does not name (the index was damaged or
+/// missing) is never swept: it gets its row back at load.
 /// A box that refuses (locked / forgotten / busy) keeps the session going in memory with <see cref="Saving"/> false.
 /// Never logs; names carry no text.
 /// </summary>
@@ -46,7 +47,6 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     /// a failed read would orphan every older chat — and the read is tried again at most once a minute.</summary>
     private bool _loaded;
     private DateTimeOffset _lastTry = DateTimeOffset.MinValue;
-    private bool _indexDamaged;
     private bool _saving = true;
 
     /// <summary>False once the box refused a write this session, or while its index cannot be read (the list says
@@ -88,13 +88,12 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         {
             if (data is not null || box.Names().Contains(IndexName))
             {
-                // a damaged index: moved aside (never deleted), and no sweep of "orphan" chat files this session
+                // a damaged index: moved aside (never deleted); its chats are adopted back below
                 bool moved;
                 try { moved = box.KeepAside(IndexName); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { moved = false; }
                 if (!moved) return _all;
                 KeptAside?.Invoke();
-                _indexDamaged = true;
             }
             index = [];
         }
@@ -106,14 +105,36 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
             _all[row.Id] = new Conversation { Id = row.Id, Title = row.Title, Named = row.Named, Created = row.Created, Messages = messages, Pending = !loaded, LastTry = now() };
         }
         _loaded = true;
-        if (session.Count > 0)
-        {
-            foreach (var c in session) _all[c.Id] = c;
-            WriteIndex();
-            foreach (var c in session) Save(c, writeIndex: false);
-        }
+        bool adopted = Adopt();
+        foreach (var c in session) _all[c.Id] = c;
+        if (adopted || session.Count > 0) WriteIndex();
+        foreach (var c in session) Save(c, writeIndex: false);
         return _all;
     }
+
+    /// <summary>A chat file no index row names (the index was damaged or missing) gets its row back: never swept.</summary>
+    private bool Adopt()
+    {
+        bool any = false;
+        foreach (var name in box.Names())
+        {
+            if (!name.StartsWith("chat-", StringComparison.Ordinal) || _all!.ContainsKey(name["chat-".Length..])) continue;
+            var id = name["chat-".Length..];
+            bool loaded = TryLoadFile(id, out var messages);
+            var first = messages.FirstOrDefault(m => m.Who == ChatWho.Me && m.Kind == ChatLine.Text)
+                ?? messages.FirstOrDefault(m => m.Kind is ChatLine.Text or ChatLine.Research);
+            _all![id] = new Conversation
+            {
+                Id = id, Title = id == LinkId ? Sahar.Core.Link.LinkWords.ConversationTitle : first is null ? AdoptedTitle : Title(first.Text), Named = id == LinkId,
+                Created = messages.Count > 0 ? messages[0].At : now(), Messages = messages, Pending = !loaded, LastTry = now(),
+            };
+            any = true;
+        }
+        return any;
+    }
+
+    /// <summary>The title of an adopted chat whose words cannot be read now.</summary>
+    private const string AdoptedTitle = "محادثة";
 
     /// <summary>Called when a damaged chat file was moved aside (the owner logs a code, never an id or text).</summary>
     public Action? KeptAside { get; set; }
@@ -247,8 +268,8 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         WriteIndex();
     }
 
-    /// <summary>At start and once a day: drops empty conversations (a row whose file never got written too) and her chat
-    /// files no index row names. Never a message, old or not. Nothing while the index cannot be read.</summary>
+    /// <summary>At start and once a day: drops empty conversations (a row whose file never got written too). Never a
+    /// message, old or not, and never a chat file without a row (those are adopted at load). Nothing while the index cannot be read.</summary>
     public void Prune()
     {
         var all = All();
@@ -265,10 +286,6 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
             Try(() => box.Delete(FileName(c.Id)));
         }
         if (changed) WriteIndex();
-        if (_indexDamaged) return;
-        foreach (var name in box.Names())
-            if (name.StartsWith("chat-", StringComparison.Ordinal) && !all.ContainsKey(name["chat-".Length..]))
-                Try(() => box.Delete(name));
     }
 
     /// <summary>«انسي كل شي» shredded the box: the session copy goes too.</summary>

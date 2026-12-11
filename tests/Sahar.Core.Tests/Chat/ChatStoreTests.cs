@@ -218,10 +218,68 @@ public class ChatStoreTests
         var b = Store(box).Append(null, Me("تاني"));
         var bad = new byte[] { 9, 9, 9 };
         box.Files[ChatStore.IndexName] = bad;
-        Store(box).Prune();
+        int kept = 0;
+        var s = Store(box);
+        s.KeptAside = () => kept++;
+        s.Prune();
         Assert.True(box.Files.ContainsKey(ChatStore.FileName(a)));
         Assert.True(box.Files.ContainsKey(ChatStore.FileName(b)));
         Assert.Equal(bad, box.Files[ChatStore.IndexName + ".bad"]);
+        Assert.Equal(1, kept);
+    }
+
+    [Fact]
+    public void Restart_AfterDamagedIndex_OldChatsSurviveAndShowAgain()
+    {
+        var box = new Box();
+        var a = Store(box).Append(null, Me("أول حكي"));
+        _now = _now.AddMinutes(1);
+        var b = Store(box).Append(null, Me("تاني حكي"));
+        box.Files[ChatStore.IndexName] = [9, 9, 9];
+        Store(box).Prune();   // A: finds the damaged index
+        Store(box).Prune();   // B: after a restart
+        var c = Store(box);
+        c.Prune();
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(a)));
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(b)));
+        Assert.Equal([b, a], c.List().Select(x => x.Id));
+        Assert.Equal(["أول حكي"], c.Load(a).Select(m => m.Text));
+        Assert.Equal(["تاني حكي"], c.Load(b).Select(m => m.Text));
+    }
+
+    [Fact]
+    public void MissingIndex_ChatFilesAdopted_NotDeleted()
+    {
+        var box = new Box();
+        var a = Store(box).Append(null, Me("وين صرنا بالشغل اليوم يا سحر"));
+        _now = _now.AddMinutes(1);
+        var b = Store(box).Append(null, Me("هلا"));
+        box.Files.Remove(ChatStore.IndexName);
+        Store(box).Prune();
+        var s = Store(box);
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(a)));
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(b)));
+        Assert.Equal([b, a], s.List().Select(x => x.Id));
+        Assert.Equal("وين صرنا بالشغل اليوم", s.List().Single(x => x.Id == a).Title);
+        Assert.Contains(a, IndexText(box));
+        Assert.Contains(b, IndexText(box));
+    }
+
+    [Fact]
+    public void Prune_NeverDeletesUnlistedChatFile()
+    {
+        var box = new Box();
+        var a = Store(box).Append(null, Me("أول"));
+        var indexWithA = box.Files[ChatStore.IndexName];
+        _now = _now.AddMinutes(1);
+        var extra = Store(box).Append(null, Me("مو بالفهرس"));
+        var file = box.Files[ChatStore.FileName(extra)];
+        box.Files[ChatStore.IndexName] = indexWithA;   // the index lost its row
+        var s = Store(box);
+        s.Prune();
+        Assert.Equal(file, box.Files[ChatStore.FileName(extra)]);
+        Assert.Equal([extra, a], s.List().Select(x => x.Id));
+        Assert.Contains(extra, IndexText(box));
     }
 
     [Fact]
@@ -350,7 +408,7 @@ public class ChatStoreTests
     }
 
     [Fact]
-    public void Prune_DeletesOrphanFiles_AndRowsWithoutAFile()
+    public void Prune_DamagedUnlistedFile_KeptAside_AndRowsWithoutAFileDropped()
     {
         var box = new Box();
         var s = Store(box);
@@ -362,6 +420,7 @@ public class ChatStoreTests
         var t = Store(box);
         t.Prune();
         Assert.False(box.Files.ContainsKey(ChatStore.FileName("orphan01")));
+        Assert.Equal([1, 2], box.Files[ChatStore.FileName("orphan01") + ".bad"]);   // adopted, did not open: kept aside, never deleted
         Assert.True(box.Files.ContainsKey("memory-facts"));
         Assert.DoesNotContain(gone, IndexText(box));
         Assert.Contains(kept, IndexText(box));
