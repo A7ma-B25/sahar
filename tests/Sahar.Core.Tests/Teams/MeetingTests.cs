@@ -448,6 +448,27 @@ public sealed class MeetingTests : IDisposable
     }
 
     [Fact]
+    public void Ask_FixFailed_AskedAgain()
+    {
+        // her memory could not be written on his pick: nothing changed, so the question is not answered and comes back next week
+        var s = MemStore(); var book = MemBook();
+        var a = s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); var b = s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
+        Assert.Equal(1, MemoryTidyBox.Ask([DupOf(a, b)], s, book, "m1"));
+        var id = Assert.Single(book.Pending()).Id;
+        Assert.True(book.Choose(id, 0).First);
+        book.Settle(id, ApprovalState.Failed, "failed");   // what the engine does when the write throws
+        Assert.Equal(1, MemoryTidyBox.Ask([DupOf(a, b)], s, book, "m2"));
+    }
+
+    [Fact]
+    public void EngineWiring_FixWriteFails_SettledFailedNotRefused()
+    {
+        var body = Between(Src("Sahar.Engine", "Mind", "MindEngine.Approvals.cs"), "public string? AnswerFixFromBox", "\n    }\n");
+        Assert.Contains("_approvals.Settle(id, ApprovalState.Failed, \"failed\");", body);
+        Assert.DoesNotContain("ApprovalState.Refused, \"failed\"", body);
+    }
+
+    [Fact]
     public void Ask_SensitiveAnswered_NotAskedAgain()
     {
         var s = MemStore(); var book = MemBook();

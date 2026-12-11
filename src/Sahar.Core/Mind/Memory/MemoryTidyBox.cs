@@ -8,7 +8,8 @@ public static class MemoryTidyBox
     /// <summary>One question per finding (a fix with options, or for a sensitive one a plain question with no item text). A finding
     /// is skipped when its item is gone (empty question) or when A or B already has a question open in the box: unanswered, it must
     /// not come back every week. Answered (any answer) for the same ids, it does not come back either, for as long as the box keeps
-    /// the answer (<see cref="ApprovalBook.Keep"/>). Returns how many were asked.</summary>
+    /// the answer (<see cref="ApprovalBook.Keep"/>). One that Failed (her memory could not be written) or Expired was not answered: it is asked
+    /// again. Returns how many were asked.</summary>
     public static int Ask(IEnumerable<TidyFinding> found, IMindStore store, ApprovalBook book, string meetingId)
     {
         var open = book.Pending().Where(a => a.Kind is ApprovalKind.MemoryFix or ApprovalKind.Question && a.Target is not null)

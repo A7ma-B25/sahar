@@ -42,7 +42,7 @@ internal sealed partial class MindEngine
     /// question was built; the executor is <see cref="Sahar.Core.Mind.Memory.MemoryFix.Apply"/> on this engine's store, never a
     /// tool (nothing for the brain to call, no late run). Null when it was done; else the page's reason: "changed" (something it
     /// names moved since, nothing was changed) or "answered" (it did not move: answered, expired, bad pick) or "unavailable" (her memory is not open)
-    /// or "failed" (her memory could not be written: nothing was changed, and it is settled as Refused "failed", never "changed").</summary>
+    /// or "failed" (her memory could not be written: nothing was changed, and it is settled as Failed "failed", never Refused, so the tidy asks again).</summary>
     public string? AnswerFixFromBox(string id, int pick)
     {
         if (_approvals?.Pending().FirstOrDefault(r => r.Id == id) is not { InBox: true, Kind: ApprovalKind.MemoryFix }) return "answered";
@@ -58,7 +58,7 @@ internal sealed partial class MindEngine
         try { applied = Sahar.Core.Mind.Memory.MemoryFix.Apply(opt, _memory); }
         catch (Exception)   // the pick is already Done in the book: it must not stay Done when nothing was written
         {
-            _approvals.Settle(id, ApprovalState.Refused, "failed");
+            _approvals.Settle(id, ApprovalState.Failed, "failed");
             Log.Write("approval: fix failed");
             return "failed";
         }
