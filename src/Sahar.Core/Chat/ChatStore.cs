@@ -323,6 +323,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     {
         var all = All();
         if (!_loaded || !_saving || !all.TryGetValue(id, out var c) || c.StruckAt is null) return false;
+        DropLinkLeftover(id);
         if (!Remove(id)) return false;
         all.Remove(id);
         WriteIndex();
@@ -348,6 +349,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         bool failed = false;
         foreach (var c in gone)
         {
+            DropLinkLeftover(c.Id);
             if (!Remove(c.Id)) { failed = true; break; }
             all.Remove(c.Id);
             chats++;
@@ -378,6 +380,16 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
             if (keep.Count < c.Messages.Count) trim.Add((c, keep));
         }
         return (gone, trim);
+    }
+
+    /// <summary>Final review I2: an old Claude file whose emptying failed at strike time is hidden by Adopt only while its
+    /// struck copy exists; the copy going for good takes the leftover with it (emptied, as StrikeLink would have).</summary>
+    private void DropLinkLeftover(string id)
+    {
+        if (id == LinkId || _all!.ContainsKey(LinkId) || !TryLoadFile(id, out var mine) || mine.Count == 0) return;
+        if (!TryLoadFile(LinkId, out var left) || left.Count == 0 || left[0] != mine[0]) return;
+        try { box.Write(FileName(LinkId), JsonSerializer.SerializeToUtf8Bytes(new List<ChatEntry>(), ChatJson.Default.ListChatEntry)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or MindStoreException) { }
     }
 
     private bool Remove(string id)

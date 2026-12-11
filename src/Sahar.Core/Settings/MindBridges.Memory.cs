@@ -155,30 +155,32 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         return Ok(w => Five(w, m.Items, c.Chats, c.Messages, m.Samples, m.Listens));
     }
 
-    /// <summary>«فضّي الأرشيف»: her memory of him here, the conversations through a running engine (else on disk). failed =
-    /// a store refused (what went before stays gone, and is logged).</summary>
+    /// <summary>«فضّي الأرشيف»: the conversations first, through a running engine (its gate may refuse: then nothing went),
+    /// else on disk; then her memory of him here. busy = a Claude-door turn; failed = a store refused (what went is in the
+    /// reply and the log, and stays gone).</summary>
     private async Task<MindBridgeReply> PurgeAll()
     {
         var store = Store();
-        var m = store.Status == StoreStatus.Locked ? null : store.PurgeArchive();
+        if (store.Status == StoreStatus.Locked) return MindBridgeReply.Fail("failed");
         Sahar.Core.Chat.ChatPurge? c = null;
-        if (m is not null)
+        string? why = null;
+        if (ctx.Engine.Running)
         {
-            if (ctx.Engine.Running)
-            {
-                var said = await ctx.Engine.CommandAsync("chat-purge", new() { ["all"] = "true" });
-                if (said?.GetValueOrDefault("ok") == "true")
-                    c = new(Num(said.GetValueOrDefault("chats")), Num(said.GetValueOrDefault("messages")));
-            }
-            else
-            {
-                try { c = Chats().PurgeArchive(); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { c = null; }
-            }
+            var said = await ctx.Engine.CommandAsync("chat-purge", new() { ["all"] = "true" });
+            if (said?.GetValueOrDefault("ok") == "true") c = new(Num(said.GetValueOrDefault("chats")), Num(said.GetValueOrDefault("messages")));
+            else why = said?.GetValueOrDefault("why");
         }
-        int total = (m is null ? 0 : m.Items + m.Samples + m.Listens) + (c is null ? 0 : c.Chats + c.Messages);
+        else
+        {
+            try { c = Chats().PurgeArchive(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { c = null; }
+        }
+        if (c is null) return MindBridgeReply.Fail(why == "link" ? "busy" : "failed");
+        var m = store.PurgeArchive();
+        int total = c.Chats + c.Messages + (m is null ? 0 : m.Items + m.Samples + m.Listens);
         if (total > 0) await Purged("archive", total);
-        if (m is null || c is null) return MindBridgeReply.Fail("failed");
+        if (m is null)
+            return new MindBridgeReply(false, w => { w.WriteString("error", "failed"); Five(w, 0, c.Chats, c.Messages, 0, 0); });
         return new MindBridgeReply(true, w => Five(w, m.Items, c.Chats, c.Messages, m.Samples, m.Listens));
     }
 

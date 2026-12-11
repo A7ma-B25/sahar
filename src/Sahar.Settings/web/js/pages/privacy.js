@@ -88,7 +88,8 @@ export function render({ S, tx, set, ask, reload }) {
     const yes = dng(tx('purgeYes'), async () => {
       yes.disabled = true;
       const r = await ask('mind-purge-all');
-      kept.status.purgeAll = r.ok ? tx('purgeAllDone', { what: what(r) || '—' }) : tx('purgeFailed');
+      kept.status.purgeAll = r.ok ? tx('purgeAllDone', { what: what(r) || '—' })
+        : r.error === 'busy' ? tx('youPurgeBusy') : what(r) ? tx('purgePartial', { what: what(r) }) : tx('purgeFailed');
       purgeAllAsk();
       document.getElementById('purge-all-ask')?.focus();
     }, { id: 'purge-all-yes' });

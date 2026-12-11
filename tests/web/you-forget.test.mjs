@@ -97,3 +97,14 @@ test('purge-all: a failure says it could not', async () => {
   await tick();
   assert.equal(byId(roots, 'purge-all-status').textContent, strings.ar.purgeFailed);
 });
+
+test('purge-all: busy and a partial result say so', async () => {
+  let p = await purgeAll({ ok: true, items: 1, chats: 0, messages: 0, samples: 0, songs: 0 }, { ok: false, error: 'busy' });
+  byId(p.roots, 'purge-all-yes').fire('click');
+  await tick();
+  assert.equal(byId(p.roots, 'purge-all-status').textContent, strings.ar.youPurgeBusy);
+  p = await purgeAll({ ok: true, items: 1, chats: 2, messages: 0, samples: 0, songs: 0 }, { ok: false, error: 'failed', items: 0, chats: 2, messages: 0, samples: 0, songs: 0 });
+  byId(p.roots, 'purge-all-yes').fire('click');
+  await tick();
+  assert.match(byId(p.roots, 'purge-all-status').textContent, /مسحت بس: محادثات: (2|٢)/);
+});

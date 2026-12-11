@@ -517,6 +517,21 @@ public sealed class BridgeTests : IDisposable
         Assert.Equal("5", Told("archive")!["n"]);
     }
 
+    // final review I1: the engine refuses the chat half (a Claude-door turn) → nothing of his memory went either.
+    [Fact]
+    public async Task Bridge_PurgeAll_EngineRefuses_MemoryStays()
+    {
+        var store = Store();
+        var m = store.AddMemory("مشطوبة", MemoryKind.Fact);
+        store.DeleteMemory(m.Id);
+        _engine.Answer = n => n == "chat-purge" ? new() { ["ok"] = "false", ["why"] = "link" } : null;
+        var (ok, body) = await Ask("mind-purge-all");
+        Assert.False(ok);
+        Assert.Equal("busy", body.GetProperty("error").GetString());
+        Assert.Equal(1, Store().RowCounts().Memories);
+        Assert.DoesNotContain("privacy-purged", _engine.Commands);
+    }
+
     [Fact]
     public async Task Bridge_PurgeAll_Failed_SaysFailed()
     {

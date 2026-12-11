@@ -634,6 +634,27 @@ public class ChatStoreTests
         Assert.False(after.Purge(a));
     }
 
+    // final review I2: a Claude chat whose emptying failed at strike time stays hidden only while its struck copy exists;
+    // purging the copy takes the leftover with it, or the next load would adopt the purged words back as live.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PurgeChat_StruckLinkCopy_LeftoverDoesNotComeBack(bool all)
+    {
+        var box = new Box();
+        var s = Store(box);
+        s.Append(ChatStore.LinkId, Me("سر من Claude"));
+        var full = box.Files[ChatStore.FileName(ChatStore.LinkId)];
+        s.Delete(ChatStore.LinkId);
+        box.Files[ChatStore.FileName(ChatStore.LinkId)] = full;   // the emptying failed
+        var copy = Assert.Single(Store(box).Struck()).Id;
+        if (all) Assert.NotNull(Store(box).PurgeArchive());
+        else Assert.True(Store(box).Purge(copy));
+        var after = Store(box);
+        Assert.DoesNotContain(after.List(), c => c.Id == ChatStore.LinkId);
+        Assert.Empty(after.Load(ChatStore.LinkId));
+    }
+
     [Fact]
     public void PurgeChat_Live_Refused()
     {
