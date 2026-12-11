@@ -42,7 +42,7 @@ public static class Inbound
         bool strong = Phrases.Any(folded, order);
         if (strong || Phrases.Any(folded, weak)) codes.Add(Order);
         if (Phrases.Any(folded, approval)) codes.Add(FakeApproval);
-        if (toolNames.Any(n => visible.Contains(n, StringComparison.OrdinalIgnoreCase) || visible.Contains(ToolSchema.Wire(n), StringComparison.OrdinalIgnoreCase)))
+        if (toolNames.Any(n => !string.IsNullOrWhiteSpace(n) && (visible.Contains(n, StringComparison.OrdinalIgnoreCase) || visible.Contains(ToolSchema.Wire(n), StringComparison.OrdinalIgnoreCase))))
             codes.Add(ToolName);
         return codes.Count == 0 ? InboundScan.Clean : new(codes, codes is [Order] && !strong);
     }
