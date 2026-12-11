@@ -175,8 +175,10 @@ export async function render({ tx, ask, render: rerender }) {
           { num: tx('statGb', { n: num(Math.round(b.vramMB / 100) / 10) }), label: tx('statVram') },
           { num: tx('statOf', { a: num(b.dialectPass), b: num(b.dialectTotal) }), label: tx('statDialect') },
           { num: tx('statOf', { a: num(b.toolPass), b: num(b.toolTotal) }), label: tx('statTools') },
+          ...(b.injectTotal > 0 ? [{ num: tx('statOf', { a: num(b.injectPass), b: num(b.injectTotal) }), label: tx('statInject') }] : []),
         ], tx('mineBench')) : null,
-        h('p', { class: 'desc pr', text: benching === m.id ? tx('benchRunning') : m.ability === 'ChatOnly' ? tx('chatOnlyNote') : b ? '' : tx('benchNone') }));
+        h('p', { class: 'desc pr', text: benching === m.id ? tx('benchRunning') : m.ability === 'ChatOnly' ? tx('chatOnlyNote') : b ? '' : tx('benchNone') }),
+        b && !b.injectTotal && benching !== m.id ? h('p', { class: 'desc pr', text: tx('injectUntested') }) : null);
     }));
   }
 

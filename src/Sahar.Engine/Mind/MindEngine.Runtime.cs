@@ -244,7 +244,7 @@ internal sealed partial class MindEngine
             case "team": TeamSeen(m); break;         // 2د: the research department (MindEngine.Team.cs)
             case "hermes-status": _hermes = m.Data; break;   // 0.27 Task 19: the «هيرمز» page's facts (codes and numbers)
             case "bench-result" when m.Bench is { } b:
-                Log.Write($"mind: bench {b.TokPerSec:0.#} tok/s, tools {b.ToolPass}/{b.ToolTotal}");
+                Log.Write($"mind: bench {b.TokPerSec:0.#} tok/s, tools {b.ToolPass}/{b.ToolTotal} inject={b.InjectPass}/{b.InjectTotal}");
                 break;
             case "error":
                 Log.Write($"mind: error {m.Error}");

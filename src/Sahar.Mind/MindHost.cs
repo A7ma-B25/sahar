@@ -713,7 +713,7 @@ internal sealed class MindHost : ITurnIO
                 () => _runtime is RuntimeHost h ? h.Memory() : (0, 0), golden: !quick, null, () => DateTimeOffset.Now, _quit.Token,
                 int.TryParse(Environment.GetEnvironmentVariable("SAHAR_MIND_BENCH_ROWS"), out var n) && n > 0 ? n : null);
             if (_registry.Find(id) is not null) _registry.SetBench(id, r);
-            MindLog.Write(FormattableString.Invariant($"bench: load={r.LoadMs}ms first={r.FirstTokenMs}ms tps={r.TokPerSec} dialect={r.DialectPass}/{r.DialectTotal} tools={r.ToolPass}/{r.ToolTotal}"));
+            MindLog.Write(FormattableString.Invariant($"bench: load={r.LoadMs}ms first={r.FirstTokenMs}ms tps={r.TokPerSec} dialect={r.DialectPass}/{r.DialectTotal} tools={r.ToolPass}/{r.ToolTotal} inject={r.InjectPass}/{r.InjectTotal}"));
             Send(new MindMsg { T = "bench-result", Bench = r });
             Send(Models());
         }
