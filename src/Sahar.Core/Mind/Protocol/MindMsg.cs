@@ -42,6 +42,10 @@ public sealed record MindMsg
     public string? Op { get; init; }
     /// <summary>download / model / bench: the model id (<see cref="Runtime.ModelEntry.Id"/>), or an "add" query (HF link, repo name or local path).</summary>
     public string? Model { get; init; }
+    /// <summary>team-op meet: the memory tidy is on (his consent to learn, and the local brain ready); meet-done: the tidy's findings as
+    /// <c>[{k,a,b,s}]</c> — ids and kinds only, never text (<see cref="Teams.TidyWire"/>).</summary>
+    public bool? MemoryOn { get; init; }
+    public string? Tidy { get; init; }
 
     // ---- mind → engine ----
     public string? Tool { get; init; }

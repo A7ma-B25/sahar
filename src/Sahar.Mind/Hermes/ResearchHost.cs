@@ -557,12 +557,14 @@ internal sealed class ResearchHost : IDisposable
                 TeamTold(new TeamEvent("exam", s.RunId ?? "", Code: s.Code));
                 break;
             case "meet" when Interlocked.CompareExchange(ref _meeting, 1, 0) == 0:   // Data = last week's answers, Ok = Hermes is set up (the research part); one meeting at a time
-                _ = TeamAsync(ct => MeetAsync(m.Data ?? "[]", m.Ok == true, ct));
+                _ = TeamAsync(ct => MeetAsync(m.Data ?? "[]", m.Ok == true, m.MemoryOn == true, ct));
                 break;
         }
     }
 
     private int _meeting;
+    /// <summary>2هـ-2: his memory store, for the meeting's weekly tidy (read only).</summary>
+    public Func<Sahar.Core.Mind.Memory.IMindStore>? Store { get; init; }
     /// <summary>2هـ-1: the security tally's days for the meeting's «الأمن» section (null = unreadable; the same box as the counters).</summary>
     public Func<IReadOnlyList<Sahar.Core.Security.SecurityDay>?>? SecurityDays { get; init; }
     // 1 while an exam is being started (either department) or the security exam runs. HandleTeam is called from MindHost's message
@@ -603,13 +605,20 @@ internal sealed class ResearchHost : IDisposable
 
     /// <summary>2د: the leaders' meeting on her own local runtime — never the online brain, never Hermes. A summary and suggestions
     /// as text only: nothing here starts a job or changes a setting. <c>meet-done</c> (Data = the suggestions, a JSON array) or <c>meet-failed</c>.</summary>
-    private async Task MeetAsync(string answers, bool researchOn, CancellationToken ct)
+    private async Task MeetAsync(string answers, bool researchOn, bool memoryOn, CancellationToken ct)
     {
         try
         {
             var runner = new MeetingRunner(_book, MeetBrainAsync, WriteMeeting, () => DateTimeOffset.UtcNow) { Log = MindLog.Write };
-            var r = await runner.RunAsync(answers, researchOn, SecurityDays?.Invoke(), ct);   // no file (file-failed, or the book unreadable) = meet-failed
-            _send(new MindMsg { T = "team", Op = r.File is null ? "meet-failed" : "meet-done", Data = r.File is null ? null : r.SuggestionsJson(), Error = r.Code });
+            IReadOnlyList<Sahar.Core.Mind.Memory.TidyFinding>? tidy = null;   // null = memory off (or unreadable): no section, no questions
+            if (memoryOn && Store is { } store)
+            {
+                try { tidy = await MeetingTidy.FindAsync(store(), MeetBrainAsync, () => DateTimeOffset.Now, ct, MindLog.Write); }   // her local brain only
+                catch (Exception e) when (e is not OperationCanceledException) { MindLog.Write("meet: memory failed"); }
+            }
+            var r = await runner.RunAsync(answers, researchOn, SecurityDays?.Invoke(), ct, tidy);   // no file (file-failed, or the book unreadable) = meet-failed
+            _send(new MindMsg { T = "team", Op = r.File is null ? "meet-failed" : "meet-done", Data = r.File is null ? null : r.SuggestionsJson(), Error = r.Code,
+                Tidy = r.File is null || r.Tidy is null ? null : TidyWire.Json(r.Tidy) });
         }
         finally { Interlocked.Exchange(ref _meeting, 0); }
     }

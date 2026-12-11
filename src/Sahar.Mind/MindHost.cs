@@ -66,6 +66,7 @@ internal sealed class MindHost : ITurnIO
             Voice = () => (_hello.Address ?? new MindAddress(Gender.Unknown, null), _hello.Lang == "en"),   // her line above the card
             Outside = OutsideAsync,   // 0.30
             PageSeen = PageSeen,      // 2هـ-1: the pages her research reads are counted
+            Store = () => Store,
             SecurityDays = () => Tally.Days(),   // 2هـ-1: the meeting's «الأمن» section
         };
         _online = new OnlineHost(Settings, Send);

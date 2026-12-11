@@ -55,7 +55,7 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
     }
 
     /// <summary>2د: a meeting's suggestion, as text only, in the box for seven days. Null when the box cannot be written.</summary>
-    public Approval? Suggest(string text, string meetingId)
+    public Approval? Suggest(string text, string meetingId, string? target = null)
     {
         lock (_gate)
         {
@@ -67,7 +67,7 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
             var at = now();
             var turn = new ApprovalTurn(meetingId, "meeting", ActSource.Self, false, null, false);
             var r = new Approval(id, ApprovalPrint.Of(SuggestTool, args, turn.Source, turn.TurnId, id), ApprovalKind.Question, ApprovalState.Pending,
-                SuggestTool, ApprovalPrint.Canonical(args), turn, text, at, at + Question, InBox: true);
+                SuggestTool, ApprovalPrint.Canonical(args), turn, text, at, at + Question, InBox: true, Target: target);
             f.Items.Add(r);
             return Save(f) ? r : null;
         }
@@ -75,7 +75,7 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
 
     /// <summary>2هـ-2: a memory fix, in the box for seven days. Every label and id (and what each item looked like) is in the
     /// sealed args. Null when the box cannot be written.</summary>
-    public Approval? AddFix(string question, IReadOnlyList<FixOption> options, string meetingId)
+    public Approval? AddFix(string question, IReadOnlyList<FixOption> options, string meetingId, string? target = null)
     {
         lock (_gate)
         {
@@ -85,7 +85,7 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
             var at = now();
             var turn = new ApprovalTurn(meetingId, "meeting", ActSource.Self, false, null, false);
             var r = new Approval(id, ApprovalPrint.Of(FixTool, args, turn.Source, turn.TurnId, id), ApprovalKind.MemoryFix, ApprovalState.Pending,
-                FixTool, ApprovalPrint.Canonical(args), turn, question, at, at + Question, InBox: true, Options: options);
+                FixTool, ApprovalPrint.Canonical(args), turn, question, at, at + Question, InBox: true, Target: target, Options: options);
             f.Items.Add(r);
             return Save(f) ? r : null;
         }

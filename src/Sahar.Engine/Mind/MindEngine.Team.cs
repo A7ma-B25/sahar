@@ -108,7 +108,8 @@ internal sealed partial class MindEngine
         var last = MeetingLast();
         if (!now && !MeetingClock.Due(at.LocalDateTime, s.MeetingOn, (DayOfWeek)s.MeetingDay, last is { } l ? DateOnly.FromDateTime(l.LocalDateTime) : null, Idle.Away, OnBattery())) return false;
         var data = MeetingInput.Answers(_approvals.Recent(), last ?? at.AddDays(-7));
-        if (!Send(new MindMsg { T = "team-op", Op = "meet", Data = data, Ok = Sahar.Core.Jobs.Hermes.HermesProfiles.SetUpOnDisk() })) return false;
+        if (!Send(new MindMsg { T = "team-op", Op = "meet", Data = data, Ok = Sahar.Core.Jobs.Hermes.HermesProfiles.SetUpOnDisk(),
+            MemoryOn = Sahar.Core.Mind.Memory.LearnConsent.From(s).Any })) return false;
         _meetAsked = at;
         Log.Write("meet: asked");
         return true;
@@ -119,21 +120,23 @@ internal sealed partial class MindEngine
     {
         var made = 0;
         var written = 0;
+        var meetingId = "m" + DateTimeOffset.Now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);   // carries no text
         try
         {
             using var doc = System.Text.Json.JsonDocument.Parse(m.Data ?? "[]");
             if (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array)
             {
-                var id = "m" + DateTimeOffset.Now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);   // carries no text
                 foreach (var e in doc.RootElement.EnumerateArray())
                 {
                     if (e.ValueKind != System.Text.Json.JsonValueKind.String || e.GetString() is not { Length: > 0 } text) continue;
                     made++;
-                    if (_approvals.Suggest(text, id) is not null) written++;
+                    if (_approvals.Suggest(text, meetingId) is not null) written++;
                 }
             }
         }
         catch (System.Text.Json.JsonException) { }
+        if (m.Tidy is not null && _memory is not null && Sahar.Core.Mind.Memory.LearnConsent.From(Settings()).Any)   // 2هـ-2: ids and kinds in, his own store read here; the box lines are built from it
+            Log.Write("meet: memory asked=" + Sahar.Core.Mind.Memory.MemoryTidyBox.Ask(Sahar.Core.Teams.TidyWire.Parse(m.Tidy), _memory, _approvals, meetingId).ToString(CultureInfo.InvariantCulture));
         try { _box.Write(MeetingFile, Encoding.UTF8.GetBytes(DateTimeOffset.Now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture))); }
         catch (Exception) { Log.Write("meet: not kept"); }
         Log.Write("meet: done suggestions=" + written.ToString(CultureInfo.InvariantCulture));

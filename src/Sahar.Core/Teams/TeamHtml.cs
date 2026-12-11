@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Sahar.Core.Jobs;
+using Sahar.Core.Mind.Memory;
 using Sahar.Core.Security;
 
 namespace Sahar.Core.Teams;
@@ -75,7 +76,8 @@ public static partial class TeamHtml
 
     /// <summary>2د spec §4.6: the meeting's page through the same shell: the research numbers and summary (both absent without Hermes),
     /// the security week (2هـ-1: always there; numbers only, each against last week) and the suggestions. Every text is encoded.</summary>
-    public static string Meeting(MeetingFacts? research, SecurityWeek? week, SecurityWeek? lastWeek, string? summary, IReadOnlyList<string> suggestions, DateTime local)
+    public static string Meeting(MeetingFacts? research, SecurityWeek? week, SecurityWeek? lastWeek, string? summary, IReadOnlyList<string> suggestions, DateTime local,
+        IReadOnlyList<TidyFinding>? tidy = null)
     {
         var inv = CultureInfo.InvariantCulture;
         var b = new StringBuilder();
@@ -101,6 +103,14 @@ public static partial class TeamHtml
                 b.Append("</li>\n");
             }
             b.Append("</ul>\n");
+        }
+        if (tidy is not null)   // 2هـ-2: the memory department's section, only when it works; numbers only, never a word of his memory
+        {
+            b.Append("<h2>الذاكرة</h2>\n<p>").Append(E(tidy.Count == 0 ? MemoryLines.WeekNone : MemoryLines.WeekAsked(tidy.Count))).Append("</p>\n");
+            if (tidy.Count > 0)
+                b.Append("<ul>\n<li>مكرّرات: ").Append(tidy.Count(f => f.Kind == TidyKind.Dup).ToString(inv))
+                    .Append("</li>\n<li>متناقضات: ").Append(tidy.Count(f => f.Kind == TidyKind.Contra).ToString(inv))
+                    .Append("</li>\n<li>قديمة: ").Append(tidy.Count(f => f.Kind == TidyKind.Stale).ToString(inv)).Append("</li>\n</ul>\n");
         }
         if (suggestions.Count > 0)
         {

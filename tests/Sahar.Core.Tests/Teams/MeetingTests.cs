@@ -343,4 +343,142 @@ public sealed class MeetingTests : IDisposable
         var busy = host[host.IndexOf("public bool Busy", StringComparison.Ordinal)..];
         Assert.Contains("Volatile.Read(ref _meeting)", busy[..busy.IndexOf('}')]);
     }
+
+    // ---- 2هـ-2 Task 6: the weekly memory tidy inside the meeting ----
+
+    private MindStore MemStore() => new(new SecretBox(Path.Combine(_root, "mind"), new TestKeyWrap()), () => Now, () => new LearnConsent(true, true, true, true), () => 30);
+    private ApprovalBook MemBook() => new(new SecretBox(Path.Combine(_root, "box"), new TestKeyWrap()), () => Now);
+    private static TidyFinding DupOf(MemoryItem a, MemoryItem b, bool sens = false) => new(TidyKind.Dup, a.Id, b.Id, sens);
+
+    private static string MemorySection(string html)
+    {
+        var from = html.IndexOf("<h2>الذاكرة</h2>", StringComparison.Ordinal);
+        Assert.True(from >= 0, "the «الذاكرة» section is there");
+        var to = html.IndexOf("<h2>", from + 5, StringComparison.Ordinal);
+        return html[from..(to < 0 ? html.Length : to)];
+    }
+
+    [Fact]
+    public async Task Meeting_MemoryOn_SectionAndFindingsReturned()
+    {
+        TidyFinding[] found = [new(TidyKind.Dup, "a1", "b1", false), new(TidyKind.Stale, "c1", null, false)];
+        var r = await Runner(Brain(Reply)).RunAsync("[]", false, [], CancellationToken.None, found);
+        Assert.Equal(found, r.Tidy);
+        var sec = MemorySection(Assert.Single(_html));
+        Assert.Contains(MemoryLines.WeekAsked(2), sec);
+
+        _html.Clear();
+        var none = await Runner(Brain(Reply)).RunAsync("[]", false, [], CancellationToken.None, []);
+        Assert.Empty(none.Tidy!);
+        Assert.Contains(MemoryLines.WeekNone, MemorySection(Assert.Single(_html)));
+    }
+
+    [Fact]
+    public async Task Meeting_MemoryOff_NoTidyNoSection()
+    {
+        var r = await Runner(Brain(Reply)).RunAsync("[]", false, [], CancellationToken.None);
+        Assert.Null(r.Tidy);
+        Assert.DoesNotContain("الذاكرة", Assert.Single(_html));
+    }
+
+    [Fact]
+    public void Meeting_Html_MemoryNumbersOnly()
+    {
+        string Sec(params TidyFinding[] f) => MemorySection(TeamHtml.Meeting(null, null, null, null, [], Now.LocalDateTime, f));
+        var a = Sec(new(TidyKind.Dup, "SECRETAAA", "SECRETBBB", false), new(TidyKind.Stale, "SECRETCCC", null, true));
+        var b = Sec(new(TidyKind.Dup, "x", "y", false), new(TidyKind.Dup, "z", "w", false), new(TidyKind.Contra, "u", "v", false));
+        Assert.DoesNotContain("SECRET", a);
+        Assert.Equal(Regex.Replace(a, "[0-9]+", "#"), Regex.Replace(b, "[0-9]+", "#"));
+        Assert.DoesNotMatch("[A-Za-z]", Regex.Replace(a, "<[^>]*>", ""));
+    }
+
+    [Fact]
+    public void MeetingDone_Findings_FixesInBox()
+    {
+        var s = MemStore(); var book = MemBook();
+        var a = s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); var b = s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
+        Assert.Equal(1, MemoryTidyBox.Ask([DupOf(a, b)], s, book, "m1"));
+        var p = Assert.Single(book.Pending());
+        Assert.Equal(ApprovalKind.MemoryFix, p.Kind);
+        Assert.Equal(MemoryLines.Dup("بحب القهوة", "بحب القهوة كتير"), p.Question);
+        Assert.Equal(2, p.Options!.Count);
+    }
+
+    [Fact]
+    public void MeetingDone_SensitiveFinding_QuestionWithoutText()
+    {
+        var s = MemStore(); var book = MemBook();
+        var a = s.AddMemory("عندي مرض سرّي", MemoryKind.Fact, Sensitivity.Health); var b = s.AddMemory("عندي مرض سرّي كتير", MemoryKind.Fact, Sensitivity.Health);
+        Assert.Equal(1, MemoryTidyBox.Ask([DupOf(a, b, sens: true)], s, book, "m1"));
+        var p = Assert.Single(book.Pending());
+        Assert.Equal(ApprovalKind.Question, p.Kind);
+        Assert.Equal(MemoryLines.SensitiveDup, p.Question);
+        Assert.DoesNotContain("سرّي", p.Question + p.Args);
+        Assert.Null(p.Options);
+    }
+
+    [Fact]
+    public void MeetingDone_SameFindingTwice_OneQuestionOnly()
+    {
+        var s = MemStore(); var book = MemBook();
+        var a = s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); var b = s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
+        var c = s.AddMemory("ساكن بحلب", MemoryKind.Fact, Sensitivity.None);
+        Assert.Equal(1, MemoryTidyBox.Ask([DupOf(a, b)], s, book, "m1"));
+        Assert.Equal(0, MemoryTidyBox.Ask([DupOf(a, b)], s, book, "m2"));                          // the same pair a week later: still unanswered
+        Assert.Equal(0, MemoryTidyBox.Ask([new(TidyKind.Stale, b.Id, null, false)], s, book, "m3"));   // one of its ids has an open question
+        Assert.Equal(1, MemoryTidyBox.Ask([new(TidyKind.Stale, c.Id, null, false)], s, book, "m4"));
+        Assert.Equal(2, book.Pending().Count);
+        // sensitive ones too: no text, but the ids are known
+        var x = s.AddMemory("سرّ", MemoryKind.Fact, Sensitivity.Health);
+        Assert.Equal(1, MemoryTidyBox.Ask([new(TidyKind.Stale, x.Id, null, true)], s, book, "m5"));
+        Assert.Equal(0, MemoryTidyBox.Ask([new(TidyKind.Stale, x.Id, null, true)], s, book, "m6"));
+    }
+
+    [Fact]
+    public void MeetingDone_VanishedTarget_NothingAsked()
+    {
+        var s = MemStore(); var book = MemBook();
+        Assert.Equal(0, MemoryTidyBox.Ask([new(TidyKind.Stale, "gone", null, false)], s, book, "m1"));
+        Assert.Empty(book.Pending());
+    }
+
+    [Fact]
+    public void Wire_FindingsTravelAsIdsAndKindsOnly()
+    {
+        TidyFinding[] f = [new(TidyKind.Dup, "a1", "b1", false), new(TidyKind.Contra, "a2", "b2", true), new(TidyKind.Stale, "a3", null, false)];
+        var json = TidyWire.Json(f);
+        Assert.Equal(f, TidyWire.Parse(json));
+        Assert.Equal("[{\"k\":\"dup\",\"a\":\"a1\",\"b\":\"b1\",\"s\":false},{\"k\":\"contra\",\"a\":\"a2\",\"b\":\"b2\",\"s\":true},{\"k\":\"stale\",\"a\":\"a3\",\"s\":false}]", json);
+        Assert.Empty(TidyWire.Parse("not json"));
+        Assert.Empty(TidyWire.Parse("[{\"k\":\"zap\",\"a\":\"a\"}]"));
+        Assert.Empty(TidyWire.Parse(null));
+    }
+
+    private sealed class Counts(string answer) : ILlm
+    {
+        public int Calls;
+        public Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
+        {
+            Calls++;
+            return Task.FromResult(new LlmReply(answer, 0, 0, TimeSpan.Zero, TimeSpan.Zero));
+        }
+    }
+
+    [Fact]
+    public async Task Meeting_TidyUsesLocalBrainOnly()
+    {
+        // the only way a brain gets in is the Mind's local source; a Hermes / online source has no parameter to arrive through
+        Assert.Equal([typeof(IMindStore), typeof(Func<CancellationToken, Task<ILlm?>>), typeof(Func<DateTimeOffset>), typeof(CancellationToken), typeof(Action<string>)],
+            typeof(MeetingTidy).GetMethod(nameof(MeetingTidy.FindAsync))!.GetParameters().Select(p => p.ParameterType));
+        var s = MemStore();
+        s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
+        var local = new Counts("same");
+        Func<CancellationToken, Task<ILlm?>> online = _ => throw new InvalidOperationException("an online brain was asked");
+        var logs = new List<string>();
+        var found = await MeetingTidy.FindAsync(s, _ => Task.FromResult<ILlm?>(local), () => Now, CancellationToken.None, logs.Add);
+        Assert.Equal(1, local.Calls);
+        Assert.Equal(TidyKind.Dup, Assert.Single(found).Kind);
+        Assert.NotNull(online);
+        Assert.Equal(["memory: tidy dup=1 contra=0 stale=0"], logs);
+    }
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Sahar.Core.Mind.Approvals;
+using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Runtime;
 using Sahar.Core.Mind.Turn;
 using Sahar.Core.Security;
@@ -111,7 +112,7 @@ public static class MeetingInput
     }
 }
 
-public sealed record MeetingResult(string? File, IReadOnlyList<string> Suggestions, string Code)
+public sealed record MeetingResult(string? File, IReadOnlyList<string> Suggestions, string Code, IReadOnlyList<TidyFinding>? Tidy = null)
 {
     /// <summary>The suggestions as a JSON array of strings (what the Mind hands the engine).</summary>
     public string SuggestionsJson()
@@ -119,6 +120,69 @@ public sealed record MeetingResult(string? File, IReadOnlyList<string> Suggestio
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms)) { w.WriteStartArray(); foreach (var s in Suggestions) w.WriteStringValue(s); w.WriteEndArray(); }
         return Encoding.UTF8.GetString(ms.ToArray());
+    }
+}
+
+/// <summary>2هـ-2 Task 6: the weekly memory tidy for the meeting. Its only brain is the Mind's local source: it has no parameter a Hermes
+/// or online brain could come through. Writes nothing.</summary>
+public static class MeetingTidy
+{
+    public static async Task<IReadOnlyList<TidyFinding>> FindAsync(IMindStore store, Func<CancellationToken, Task<ILlm?>> localBrain,
+        Func<DateTimeOffset> now, CancellationToken ct, Action<string>? log = null)
+    {
+        ILlm? llm = null;
+        try { llm = await localBrain(ct); }
+        catch (Exception) when (!ct.IsCancellationRequested) { }   // no local brain: the code-only finds (exact duplicates, stale) still work
+        return await MemoryTidy.FindAsync(store, llm, now, ct, log);
+    }
+}
+
+/// <summary>The findings on the Mind pipe: <c>[{"k":"dup|contra|stale","a":id,"b":id,"s":sensitive}]</c> — ids and kinds, never text.</summary>
+public static class TidyWire
+{
+    private static string K(TidyKind k) => k switch { TidyKind.Dup => "dup", TidyKind.Contra => "contra", _ => "stale" };
+
+    public static string Json(IReadOnlyList<TidyFinding> found)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartArray();
+            foreach (var f in found)
+            {
+                w.WriteStartObject();
+                w.WriteString("k", K(f.Kind));
+                w.WriteString("a", f.A);
+                if (f.B is not null) w.WriteString("b", f.B);
+                w.WriteBoolean("s", f.Sensitive);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    /// <summary>Whatever does not fit is dropped (a wrong kind, no id, a pair kind without its B); never throws.</summary>
+    public static IReadOnlyList<TidyFinding> Parse(string? json)
+    {
+        var all = new List<TidyFinding>();
+        try
+        {
+            using var doc = JsonDocument.Parse(json ?? "[]");
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return all;
+            foreach (var e in doc.RootElement.EnumerateArray())
+            {
+                if (e.ValueKind != JsonValueKind.Object) continue;
+                string? S(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 and <= 64 } t ? t : null;
+                var kind = S("k") switch { "dup" => TidyKind.Dup, "contra" => TidyKind.Contra, "stale" => TidyKind.Stale, _ => (TidyKind?)null };
+                if (kind is not { } k || S("a") is not { } a) continue;
+                var b = S("b");
+                if ((k == TidyKind.Stale) != (b is null)) continue;
+                all.Add(new TidyFinding(k, a, b, e.TryGetProperty("s", out var sv) && sv.ValueKind == JsonValueKind.True));
+            }
+        }
+        catch (JsonException) { }
+        return all;
     }
 }
 
@@ -146,7 +210,8 @@ public sealed class MeetingRunner(TeamBook book, Func<CancellationToken, Task<IL
     /// unreadable): the «الأمن» section is always in the report, this week and last week as of today, and a spike adds
     /// <see cref="SecurityWeek.SpikeQuestion"/> after the leader's suggestions. Only her stop throws.
     /// </summary>
-    public async Task<MeetingResult> RunAsync(string answersJson, bool researchOn, IReadOnlyList<SecurityDay>? securityDays, CancellationToken ct)
+    public async Task<MeetingResult> RunAsync(string answersJson, bool researchOn, IReadOnlyList<SecurityDay>? securityDays, CancellationToken ct,
+        IReadOnlyList<TidyFinding>? tidy = null)
     {
         ct.ThrowIfCancellationRequested();   // R17: a stop already asked writes nothing
         var at = now();
@@ -167,11 +232,11 @@ public sealed class MeetingRunner(TeamBook book, Func<CancellationToken, Task<IL
         var lastWeek = securityDays is null ? null : SecurityWeek.Of(securityDays, today.AddDays(-7));
         if (securityDays is not null && SecurityWeek.Spike(securityDays, today)) suggestions = [.. suggestions, SecurityWeek.SpikeQuestion];
         ct.ThrowIfCancellationRequested();   // R17: a stop that landed while the report was being built
-        var file = writeHtml(TeamHtml.Meeting(f is null ? null : MeetingInput.Facts(f, at), week, lastWeek, summary, suggestions, at.LocalDateTime));
+        var file = writeHtml(TeamHtml.Meeting(f is null ? null : MeetingInput.Facts(f, at), week, lastWeek, summary, suggestions, at.LocalDateTime, tidy));
         if (file is null) { Log?.Invoke("meet: file-failed"); return new MeetingResult(null, [], "file-failed"); }
-        if (noBrain) { Log?.Invoke("meet: no-brain"); return new MeetingResult(file, suggestions, "no-brain"); }
+        if (noBrain) { Log?.Invoke("meet: no-brain"); return new MeetingResult(file, suggestions, "no-brain", tidy); }
         Log?.Invoke("meet: done suggestions=" + suggestions.Count.ToString(CultureInfo.InvariantCulture));
-        return new MeetingResult(file, suggestions, "done");
+        return new MeetingResult(file, suggestions, "done", tidy);
     }
 
     /// <summary>The summary and suggestions, or null when the brain is not there, fails, is late or does not answer the schema.
