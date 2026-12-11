@@ -149,7 +149,7 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         if (string.IsNullOrWhiteSpace(text)) return Fail("bad-text");
         var kind = Enum.TryParse<MemoryKind>(Str(r, "kind"), ignoreCase: true, out var k) ? k : MemoryKind.Fact;
         var store = Store();
-        store.AddMemory(text, kind, Mind.Safety.Sensitive.Check(text));   // he wrote it himself: his yes is the add
+        store.AddMemory(text, kind, Mind.Safety.Sensitive.Check(text), ItemSourceKind.ByHand);   // he wrote it himself: his yes is the add
         return Ok(w => Memories(w, store, null));
     }
 

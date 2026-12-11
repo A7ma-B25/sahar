@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Sahar.Core.Mind.Memory;
 
 /// <summary>Her two voices (spec §7.1): complementary (default) is Sahar herself; Self drafts as he would write.</summary>
@@ -21,15 +23,31 @@ public sealed record ItemSource(LearnSource Kind, DateTimeOffset At, string? Sni
 /// <see cref="Sources"/> (count, independence, recency), never from the model.</summary>
 public sealed record ProfileItem(
     string Id, string Text, ProfileCategory Category, IReadOnlyList<ItemSource> Sources, Confidence Confidence,
-    ItemStatus Status, Sensitivity Sensitive, DateTimeOffset CreatedAt, DateTimeOffset? ConfirmedAt = null)
+    ItemStatus Status, Sensitivity Sensitive, DateTimeOffset CreatedAt, DateTimeOffset? ConfirmedAt = null,
+    DateTimeOffset? StruckAt = null, StruckBy? StruckBy = null)
 {
     public bool ShapesHer => Status is ItemStatus.Confirmed or ItemStatus.Edited;
+    /// <summary>2هـ-2: nothing is removed, it is struck (dated); a row is live until then.</summary>
+    [JsonIgnore] public bool IsLive => StruckAt is null;
 }
+
+/// <summary>Who struck a row: he did, the tidy-up (his word), or the days passed (his «خلّي حكينا» / the sample caps).</summary>
+public enum StruckBy { Him, Tidy, Days }
+
+/// <summary>Spec §5.1: where a memory came from.</summary>
+public enum ItemSourceKind { Chat, Import, Example, ByHand }
+
+/// <summary>A struck item in the archive, newest strike first.</summary>
+public sealed record ArchivedItem(string Id, string Text, bool IsMemory, DateTimeOffset StruckAt, StruckBy By, bool WasRejected);
 
 public enum MemoryKind { Fact, Preference, Goal, Event }
 
 /// <summary>A confirmed memory (from a proposal he accepted, or added by hand).</summary>
-public sealed record MemoryItem(string Id, string Text, MemoryKind Kind, DateTimeOffset At, Sensitivity Sensitive = Sensitivity.None);
+public sealed record MemoryItem(string Id, string Text, MemoryKind Kind, DateTimeOffset At, Sensitivity Sensitive = Sensitivity.None,
+    DateTimeOffset? StruckAt = null, StruckBy? StruckBy = null, ItemSourceKind? Source = null, DateTimeOffset? ConfirmedAt = null)
+{
+    [JsonIgnore] public bool IsLive => StruckAt is null;
+}
 
 /// <summary>His writing style in plain words (spec §7.1) plus the counts behind it.</summary>
 public sealed record StyleCard(string SummaryAr, int Samples, int FromImports, int FromExamples);
@@ -39,6 +57,8 @@ public sealed record StyleCard(string SummaryAr, int Samples, int FromImports, i
 public sealed record LearnConsent(bool Chats = false, bool Imports = false, bool Examples = false, bool Music = false)
 {
     public static LearnConsent From(Settings.SaharSettings s) => new(s.MindLearnChats, s.MindLearnImports, s.MindLearnExamples, s.MindLearnMusic);
+
+    public bool Any => Chats || Imports || Examples || Music;
 
     public bool Allows(LearnSource s) => s switch
     {
@@ -65,11 +85,17 @@ public interface IMindStore
     bool Edit(string id, string text);
     bool Reject(string id);
     bool Delete(string id);
+    /// <summary>2هـ-2: strikes a live profile item or memory (dated, kept in <see cref="Archive"/>); false when none live has the id.</summary>
+    bool Strike(string id, StruckBy by);
+    /// <summary>Brings a struck item back: a rejected one as a proposal with its block lifted, the rest as they were.</summary>
+    bool Restore(string id);
+    /// <summary>Everything struck (profile items and memories), newest strike first.</summary>
+    IReadOnlyList<ArchivedItem> Archive();
     /// <summary>The confirmed items for a turn, most relevant to <paramref name="line"/> first, within a token budget.</summary>
     IReadOnlyList<ProfileItem> ForPrompt(string line, int maxTokens);
 
     IReadOnlyList<MemoryItem> Memories(string? search = null);
-    MemoryItem AddMemory(string text, MemoryKind kind, Sensitivity sensitive = Sensitivity.None);
+    MemoryItem AddMemory(string text, MemoryKind kind, Sensitivity sensitive = Sensitivity.None, ItemSourceKind? source = null);
     bool DeleteMemory(string id);
 
     StyleCard Style();

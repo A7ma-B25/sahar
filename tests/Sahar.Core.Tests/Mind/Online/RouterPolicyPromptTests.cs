@@ -226,9 +226,12 @@ public sealed class RouterPolicyPromptTests
         public bool Edit(string id, string text) => false;
         public bool Reject(string id) => false;
         public bool Delete(string id) => false;
+        public bool Strike(string id, StruckBy by) => false;
+        public bool Restore(string id) => false;
+        public IReadOnlyList<ArchivedItem> Archive() => [];
         public IReadOnlyList<ProfileItem> ForPrompt(string line, int maxTokens) => [];
         public IReadOnlyList<MemoryItem> Memories(string? search = null) => [];
-        public MemoryItem AddMemory(string text, MemoryKind kind, Sensitivity sensitive = Sensitivity.None) => throw new NotSupportedException();
+        public MemoryItem AddMemory(string text, MemoryKind kind, Sensitivity sensitive = Sensitivity.None, ItemSourceKind? source = null) => throw new NotSupportedException();
         public bool DeleteMemory(string id) => false;
         public StyleCard Style() => new("", 0, 0, 0);
         public int AddSamples(LearnSource source, IEnumerable<string> lines) => 0;

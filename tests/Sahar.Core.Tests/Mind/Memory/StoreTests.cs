@@ -77,7 +77,7 @@ public sealed class StoreTests : IDisposable
         var store = Store();
         var p = store.Propose("بتحب القهوة بلا سكر", ProfileCategory.Likes, Chat(), Sensitivity.None)!;
         Assert.True(store.Reject(p.Id));
-        Assert.Empty(store.Profile());
+        Assert.Empty(store.Profile());   // struck, not gone
         Assert.Null(store.Propose("بتحب القهوة بلا سكر", ProfileCategory.Likes, Chat(), Sensitivity.None));
         Assert.Null(store.Propose("  بتحب  القهوة بلا سكر. ", ProfileCategory.Likes, Chat(1), Sensitivity.None));   // same words, other spacing
         // Kept as a hash only: the words are nowhere in the store.
@@ -312,7 +312,7 @@ public sealed class StoreTests : IDisposable
             store.Propose($"اقتراح رقم {i}", ProfileCategory.Likes, Chat(), Sensitivity.None);
         }
         var all = store.Profile();
-        Assert.Equal(MindStore.MaxProfile, all.Count);
+        Assert.Equal(MindStore.MaxProfile, all.Count(i => i.Status == ItemStatus.Proposed));   // 2هـ-2: only proposals count
         Assert.Contains(all, i => i.Id == keep.Id);                    // the confirmed one stays
         Assert.DoesNotContain(all, i => i.Text == "اقتراح رقم 0");      // the oldest proposals went first
         Assert.Contains(all, i => i.Text == $"اقتراح رقم {MindStore.MaxProfile + 4}");
@@ -330,7 +330,7 @@ public sealed class StoreTests : IDisposable
         store.AddSamples(LearnSource.Examples, ["هلا والله"]);
         _now = _now.AddDays(8);
         store.AddMemory("بعد أسبوع", MemoryKind.Event);   // any write applies the rule
-        Assert.Null(Assert.Single(store.Profile()).Sources[0].Snippet);
+        Assert.Equal("طلعت مشيت ساعة", Assert.Single(store.Profile()).Sources[0].Snippet);   // 2هـ-2: snippets are kept, not nulled
         Assert.Equal(["هلا والله"], store.Samples("", 10));
     }
 

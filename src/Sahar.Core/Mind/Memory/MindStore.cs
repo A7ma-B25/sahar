@@ -28,7 +28,7 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
     // ---- the profile ----
 
     public IReadOnlyList<ProfileItem> Profile() =>
-        Read(StoreFile, MemoryJson.Default.StoreData, () => new StoreData()).Profile.Select(r => r.Item).OrderByDescending(i => i.CreatedAt).ToList();
+        Read(StoreFile, MemoryJson.Default.StoreData, () => new StoreData()).Profile.Select(r => r.Item).Where(i => i.IsLive).OrderByDescending(i => i.CreatedAt).ToList();
 
     public ProfileItem? Propose(string text, ProfileCategory category, ItemSource source, Sensitivity sensitive)
     {
@@ -41,6 +41,7 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
             if (d.Rejected.Contains(hash)) return null;
             var at = now();
             var src = source with { Snippet = sensitive == Sensitivity.None && source.Snippet is { } s ? Clip(Clean(Import.Scrub.Clean(s), MaxSnippet)) : null };
+            if (d.Profile.Any(r => !r.Item.IsLive && r.Hashes.Contains(hash))) return null;   // struck: no silent comeback, he restores it
             var row = d.Profile.FirstOrDefault(r => r.Hashes.Contains(hash));
             if (row is null)
             {
@@ -61,7 +62,20 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
         });
     }
 
-    public bool Confirm(string id) => Update(id, (r, at) => r.Item = r.Item with { Status = ItemStatus.Confirmed, ConfirmedAt = at });
+    public bool Confirm(string id) =>
+        Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d =>
+        {
+            var at = now();
+            if (d.Profile.FirstOrDefault(r => r.Item.Id == id && r.Item.IsLive) is { } row)
+            {
+                row.Item = row.Item with { Status = ItemStatus.Confirmed, ConfirmedAt = at };
+                return true;
+            }
+            int i = d.Memories.FindIndex(m => m.Id == id && m.IsLive);   // «إي، لسّا»
+            if (i < 0) return false;
+            d.Memories[i] = d.Memories[i] with { ConfirmedAt = at };
+            return true;
+        });
 
     public bool Edit(string id, string text)
     {
@@ -75,11 +89,52 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
         });
     }
 
-    /// <summary>«لا»: gone, and its words kept as a hash only so she never proposes them again.</summary>
-    public bool Reject(string id) => Remove(id);
+    /// <summary>«لا»: struck (kept in the archive), and its words stay blocked so she never proposes them again.</summary>
+    public bool Reject(string id) =>
+        Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d =>
+        {
+            var row = d.Profile.FirstOrDefault(r => r.Item.Id == id && r.Item.IsLive);
+            if (row is null) return false;
+            row.Item = row.Item with { Status = ItemStatus.Rejected };
+            foreach (var h in row.Hashes) if (!d.Rejected.Contains(h)) d.Rejected.Add(h);
+            if (d.Rejected.Count > 5000) d.Rejected.RemoveRange(0, d.Rejected.Count - 5000);
+            return StrikeIn(d, id, StruckBy.Him, now());
+        });
 
-    /// <summary>Deleting an item he once kept: Ruling (B1) — the same as «لا», she does not propose it again.</summary>
-    public bool Delete(string id) => Remove(id);
+    /// <summary>Deleting an item he once kept: struck, dated, restorable; her proposing it again is blocked by <see cref="Propose"/>.</summary>
+    public bool Delete(string id) => Strike(id, StruckBy.Him);
+
+    public bool Strike(string id, StruckBy by) =>
+        Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d => StrikeIn(d, id, by, now()));
+
+    public bool Restore(string id) =>
+        Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d =>
+        {
+            if (d.Profile.FirstOrDefault(r => r.Item.Id == id && !r.Item.IsLive) is { } row)
+            {
+                var back = row.Item with { StruckAt = null, StruckBy = null };
+                if (back.Status == ItemStatus.Rejected)
+                {
+                    back = back with { Status = ItemStatus.Proposed };   // «بيرجع اقتراح وبينشال المنع»
+                    d.Rejected.RemoveAll(row.Hashes.Contains);
+                }
+                row.Item = back;
+                return true;
+            }
+            int i = d.Memories.FindIndex(m => m.Id == id && !m.IsLive);
+            if (i < 0) return false;
+            d.Memories[i] = d.Memories[i] with { StruckAt = null, StruckBy = null };
+            return true;
+        });
+
+    public IReadOnlyList<ArchivedItem> Archive()
+    {
+        var d = Read(StoreFile, MemoryJson.Default.StoreData, () => new StoreData());
+        return d.Profile.Select(r => r.Item).Where(i => !i.IsLive)
+            .Select(i => new ArchivedItem(i.Id, i.Text, false, i.StruckAt!.Value, i.StruckBy ?? StruckBy.Him, i.Status == ItemStatus.Rejected))
+            .Concat(d.Memories.Where(m => !m.IsLive).Select(m => new ArchivedItem(m.Id, m.Text, true, m.StruckAt!.Value, m.StruckBy ?? StruckBy.Him, false)))
+            .OrderByDescending(a => a.StruckAt).ToList();
+    }
 
     public IReadOnlyList<ProfileItem> ForPrompt(string line, int maxTokens)
     {
@@ -104,33 +159,31 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
 
     public IReadOnlyList<MemoryItem> Memories(string? search = null)
     {
-        var all = Read(StoreFile, MemoryJson.Default.StoreData, () => new StoreData()).Memories.OrderByDescending(m => m.At);
+        var all = Read(StoreFile, MemoryJson.Default.StoreData, () => new StoreData()).Memories.Where(m => m.IsLive).OrderByDescending(m => m.At);
         if (string.IsNullOrWhiteSpace(search)) return all.ToList();
         var want = ChatCommands.Normalize(search);
         var words = Words(search);
         return all.Where(m => ChatCommands.Normalize(m.Text).Contains(want, StringComparison.Ordinal) || Overlap(words, Words(m.Text)) > 0).ToList();
     }
 
-    public MemoryItem AddMemory(string text, MemoryKind kind, Sensitivity sensitive = Sensitivity.None)
+    public MemoryItem AddMemory(string text, MemoryKind kind, Sensitivity sensitive = Sensitivity.None, ItemSourceKind? source = null)
     {
-        var item = new MemoryItem(NewId(), Clean(text, MaxItemChars), kind, now(), sensitive);
+        var item = new MemoryItem(NewId(), Clean(text, MaxItemChars), kind, now(), sensitive, Source: source);
         Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d =>
         {
-            d.Memories.Add(item);
-            while (d.Memories.Count > MaxMemories) d.Memories.Remove(d.Memories.MinBy(m => m.At)!);
+            d.Memories.Add(item);   // never trimmed: a memory of him is only ever struck by him (MaxMemories is no longer a cap)
             return true;
         });
         return item;
     }
 
-    public bool DeleteMemory(string id) =>
-        Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d => d.Memories.RemoveAll(m => m.Id == id) > 0);
+    public bool DeleteMemory(string id) => Strike(id, StruckBy.Him);
 
     // ---- his style ----
 
     public StyleCard Style()
     {
-        var samples = Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData()).Samples;
+        var samples = Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData()).Samples.Where(s => s.IsLive).ToList();
         return StyleSummary.Card(samples);
     }
 
@@ -153,14 +206,14 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
                 d.Samples.Add(new SampleRow(source, line, at, h));
                 added++;
             }
-            if (d.Samples.Count > MaxSamples) d.Samples.RemoveRange(0, d.Samples.Count - MaxSamples);   // oldest first
+            StrikeOldest(d.Samples.Where(s => s.IsLive).ToList(), MaxSamples, x => d.Samples[d.Samples.IndexOf(x)] = x with { StruckAt = at, StruckBy = Memory.StruckBy.Days });
             return added;
         });
     }
 
     public IReadOnlyList<string> Samples(string topic, int count)
     {
-        var samples = Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData()).Samples;
+        var samples = Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData()).Samples.Where(s => s.IsLive).ToList();
         var want = Words(topic);
         return samples
             .Select((s, i) => (s.Text, Score: Overlap(want, Words(s.Text)), Order: i))
@@ -179,12 +232,12 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
         return Change(MusicFile, MemoryJson.Default.MusicData, () => new MusicData(), d =>
         {
             d.Listens.Add(new ListenRow(title, at));
-            if (d.Listens.Count > MaxListens) d.Listens.RemoveRange(0, d.Listens.Count - MaxListens);
+            StrikeOldest(d.Listens.Where(l => l.IsLive).ToList(), MaxListens, x => d.Listens[d.Listens.IndexOf(x)] = x with { StruckAt = now(), StruckBy = Memory.StruckBy.Days });
             return true;
         });
     }
 
-    public IReadOnlyList<ListenRow> Listens() => Read(MusicFile, MemoryJson.Default.MusicData, () => new MusicData()).Listens;
+    public IReadOnlyList<ListenRow> Listens() => Read(MusicFile, MemoryJson.Default.MusicData, () => new MusicData()).Listens.Where(l => l.IsLive).ToList();
 
     // ---- forget, export ----
 
@@ -194,6 +247,7 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
     {
         var d = Read(StoreFile, MemoryJson.Default.StoreData, () => new StoreData());
         var style = Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData());
+        style = new StyleData { Samples = style.Samples.Where(x => x.IsLive).ToList() };
         var music = Read(MusicFile, MemoryJson.Default.MusicData, () => new MusicData());
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
@@ -202,7 +256,7 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
             w.WriteString("exportedAt", now());
             w.WriteString("note", "ذاكرة سحر عنك. هالملف مش مقفول: خليه بمكان أمين.");
             w.WriteStartArray("profile");
-            foreach (var i in d.Profile.Select(r => r.Item))
+            foreach (var i in d.Profile.Select(r => r.Item).Where(i => i.IsLive))
             {
                 w.WriteStartObject();
                 w.WriteString("text", i.Text);
@@ -226,7 +280,7 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
             }
             w.WriteEndArray();
             w.WriteStartArray("memories");
-            foreach (var m in d.Memories)
+            foreach (var m in d.Memories.Where(m => m.IsLive))
             {
                 w.WriteStartObject();
                 w.WriteString("text", m.Text);
@@ -246,7 +300,7 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
             }
             w.WriteEndArray();
             w.WriteStartArray("listened");
-            foreach (var l in music.Listens)
+            foreach (var l in music.Listens.Where(x => x.IsLive))
             {
                 w.WriteStartObject();
                 w.WriteString("title", l.Title);
@@ -264,32 +318,38 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
     private bool Update(string id, Action<ProfileRow, DateTimeOffset> change) =>
         Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d =>
         {
-            var row = d.Profile.FirstOrDefault(r => r.Item.Id == id);
+            var row = d.Profile.FirstOrDefault(r => r.Item.Id == id && r.Item.IsLive);
             if (row is null) return false;
             change(row, now());
             return true;
         });
 
-    private bool Remove(string id) =>
-        Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d =>
+    private static bool StrikeIn(StoreData d, string id, StruckBy by, DateTimeOffset at)
+    {
+        if (d.Profile.FirstOrDefault(r => r.Item.Id == id && r.Item.IsLive) is { } row)
         {
-            var row = d.Profile.FirstOrDefault(r => r.Item.Id == id);
-            if (row is null) return false;
-            d.Profile.Remove(row);
-            foreach (var h in row.Hashes) if (!d.Rejected.Contains(h)) d.Rejected.Add(h);
-            if (d.Rejected.Count > 5000) d.Rejected.RemoveRange(0, d.Rejected.Count - 5000);
+            row.Item = row.Item with { StruckAt = at, StruckBy = by };
             return true;
-        });
+        }
+        int i = d.Memories.FindIndex(m => m.Id == id && m.IsLive);
+        if (i < 0) return false;
+        d.Memories[i] = d.Memories[i] with { StruckAt = at, StruckBy = by };
+        return true;
+    }
 
-    /// <summary>Unconfirmed first, oldest first (spec §7.3).</summary>
+    /// <summary>The ONE removal left (R3, spec §5.1): over the cap, only live suggestions he has not accepted go, oldest first.
+    /// Only live proposals count against the cap; confirmed, edited and struck rows never count and never go.
+    /// ponytail: a store with no proposals grows without bound; a size cap with his word if it ever matters.</summary>
     private static void PruneProfile(StoreData d)
     {
-        while (d.Profile.Count > MaxProfile)
-        {
-            var victim = d.Profile.Where(r => r.Item.Status == ItemStatus.Proposed).MinBy(r => r.Item.CreatedAt)
-                ?? d.Profile.MinBy(r => r.Item.CreatedAt)!;
-            d.Profile.Remove(victim);
-        }
+        while (d.Profile.Count(r => r.Item.IsLive && r.Item.Status == ItemStatus.Proposed) > MaxProfile)
+            d.Profile.Remove(d.Profile.Where(r => r.Item.IsLive && r.Item.Status == ItemStatus.Proposed).MinBy(r => r.Item.CreatedAt)!);
+    }
+
+    /// <summary>Strikes (<see cref="StruckBy.Days"/>) the oldest of <paramref name="live"/> (oldest first) beyond <paramref name="max"/>.</summary>
+    private static void StrikeOldest<T>(List<T> live, int max, Action<T> strike)
+    {
+        for (int i = 0; i < live.Count - max; i++) strike(live[i]);
     }
 
     private T Read<T>(string name, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info, Func<T> empty)
@@ -326,18 +386,16 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
     {
         int days = Math.Clamp(episodeDays?.Invoke() ?? 30, 1, 3650);
         var cut = now().AddDays(-days);
+        var at = now();
         switch (data)
         {
-            case StoreData d:
-                foreach (var r in d.Profile)
-                    if (r.Item.Sources.Any(s => s.Snippet is not null && s.At < cut))
-                        r.Item = r.Item with { Sources = r.Item.Sources.Select(s => s.At < cut ? s with { Snippet = null } : s).ToList() };
-                break;
-            case StyleData s:
-                s.Samples.RemoveAll(x => x.Source == LearnSource.Chats && x.At < cut);
+            case StyleData s:   // struck, never removed; profile snippets stay (whoever shows them hides those past the days)
+                for (int i = 0; i < s.Samples.Count; i++)
+                    if (s.Samples[i] is { IsLive: true, Source: LearnSource.Chats } x && x.At < cut) s.Samples[i] = x with { StruckAt = at, StruckBy = Memory.StruckBy.Days };
                 break;
             case MusicData m:
-                m.Listens.RemoveAll(x => x.At < cut);
+                for (int i = 0; i < m.Listens.Count; i++)
+                    if (m.Listens[i] is { IsLive: true } x && x.At < cut) m.Listens[i] = x with { StruckAt = at, StruckBy = Memory.StruckBy.Days };
                 break;
         }
     }
@@ -420,14 +478,20 @@ public sealed class StoreData
     public List<MemoryItem> Memories { get; set; } = [];
 }
 
-public sealed record SampleRow(LearnSource Source, string Text, DateTimeOffset At, string Hash);
+public sealed record SampleRow(LearnSource Source, string Text, DateTimeOffset At, string Hash, DateTimeOffset? StruckAt = null, StruckBy? StruckBy = null)
+{
+    [JsonIgnore] public bool IsLive => StruckAt is null;
+}
 
 public sealed class StyleData
 {
     public List<SampleRow> Samples { get; set; } = [];
 }
 
-public sealed record ListenRow(string Title, DateTimeOffset At);
+public sealed record ListenRow(string Title, DateTimeOffset At, DateTimeOffset? StruckAt = null, StruckBy? StruckBy = null)
+{
+    [JsonIgnore] public bool IsLive => StruckAt is null;
+}
 
 public sealed class MusicData
 {
