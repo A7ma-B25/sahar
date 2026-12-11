@@ -50,6 +50,7 @@ internal sealed class MindHost : ITurnIO
     private readonly Eyes.EyesHost _eyes;      // 0.24: her eyes (a window the engine checked, seen by her local brain)
     private readonly Hermes.ResearchHost _research;   // 0.27 Jarvis: research handed to Hermes, verified here
     private readonly Learn.StudyHost _study;          // 0.28 «مهاراتي»: her library, what she studies, what he teaches her
+    private readonly MemoryMeaning _meaning;          // «شو بتعرفي عن…» / «انسي إنو…» by meaning: her search model, words without it
     private readonly Sahar.Core.Mind.Learn.Teach _teach;
     private readonly Find.FindHost _find;   // 0.32.1 «دوّري»: one find turn (E3)
     private Tier? _tier;                    // the running brain's tier (its context size), from its last «ready»
@@ -79,6 +80,8 @@ internal sealed class MindHost : ITurnIO
         if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
         _study = new Learn.StudyHost(Send, () => new LazyLlm(_runtime), Life, _eyes.ReadAsync, testMode) { PageSeen = PageSeen };   // 2هـ-1
         _teach = new Sahar.Core.Mind.Learn.Teach(_study.Skills, () => DateTimeOffset.Now, MindLog.Write);
+        _meaning = new(_study.Embed.Chat, _study.Embed.Study);   // his line under 4 s (a cold start: words this time); his items filled by the waiting one
+        _research.ExamMeaning = () => _study.Embed.Ready ? new MemoryMeaning(_study.Embed.Study) : null;   // the exam waits for the model
     }
 
     private (bool Ready, bool On) EyesNow() => (_eyes.ProjectorReady && _eyes.Fits, _eyes.On);
@@ -112,6 +115,7 @@ internal sealed class MindHost : ITurnIO
         ChatBudget = EvalBudget() ?? ServerArgs.ChatBudget(_registry.Active?.Bytes ?? 0),   // 0.18: 45 s for the big brain
         Dropped = kind => MindLog.Write($"turn: dropped {kind}"),
         Log = MindLog.Write,
+        Meaning = _meaning,         // by meaning: her search model, words without it (the online brain's caller comes from here too)
         Timed = t => _timing = t,   // 0.15.0: where the time went, on the turn's own line
         MindTools = _tools,         // 0.19: MCP servers he added, image.make, voice.make
         ToolEvents = _events,       // 0.20: shared with the online brain

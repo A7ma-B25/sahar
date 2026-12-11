@@ -69,6 +69,9 @@ internal sealed class ResearchHost : IDisposable
     private readonly SemaphoreSlim _bigGate = new(1, 1);
     private RuntimeHost? _research;   // the research-only big runtime (null until a local job needs it)
 
+    /// <summary>The memory exam's meaning (her search model, waiting for it); null when the model is not here: q8 asks by words.</summary>
+    public Func<Sahar.Core.Mind.Memory.MemoryMeaning?>? ExamMeaning { get; set; }
+
     public ResearchHost(Func<SaharSettings> settings, Action<MindMsg> send, IMindRuntime runtime, ModelRegistry registry, Action used, bool testMode = false)
     {
         var test = TestHosts.FromEnvironment(testMode);
@@ -616,8 +619,10 @@ internal sealed class ResearchHost : IDisposable
         {
             _used();
             if (!_runtime.Loaded) await _runtime.WarmAsync(ct);
+            var meaning = ExamMeaning?.Invoke();
+            MindLog.Write($"exam: memory meaning={(meaning is null ? 0 : 1)}");   // q8 by meaning or by words
             var score = await MemoryExam.RunAsync(new UsedLlm(new HerLlm(_runtime), _used), () => DateTimeOffset.Now,
-                () => Path.Combine(Path.GetTempPath(), "sahar-memexam-" + Guid.NewGuid().ToString("N")), ct, MindLog.Write);
+                () => Path.Combine(Path.GetTempPath(), "sahar-memexam-" + Guid.NewGuid().ToString("N")), ct, MindLog.Write, meaning: meaning);
             if (!MemoryExam.Counts(score)) { MindLog.Write("exam: memory no-brain"); MemTold("no-brain"); return; }   // the model died on the way: no mark, no 0/10
             _book.Change(f => f with { Memory = score });   // the mark is kept; a book that cannot be written still gets her line
             MindLog.Write($"exam: memory {score.Score}/{MemoryExam.Questions.Count}");

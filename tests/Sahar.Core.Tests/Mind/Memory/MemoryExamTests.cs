@@ -29,8 +29,8 @@ public sealed class MemoryExamTests
 
     private static string Root() => Path.Combine(Path.GetTempPath(), "sahar-memexam-test-" + Guid.NewGuid().ToString("N"));
 
-    private static Task<TeamScore> Run(ILlm llm, string? root = null) =>
-        MemoryExam.RunAsync(llm, () => At, () => root ?? Root(), TestContext.Current.CancellationToken);
+    private static Task<TeamScore> Run(ILlm llm, string? root = null, MemoryMeaning? meaning = null) =>
+        MemoryExam.RunAsync(llm, () => At, () => root ?? Root(), TestContext.Current.CancellationToken, meaning: meaning);
 
     [Fact]
     public void Questions_TenKinds()
@@ -200,5 +200,52 @@ public sealed class MemoryExamTests
         Assert.Equal("خلص امتحان قسم الذاكرة: 7 من 10.", MemoryLines.ExamDone(7));
         foreach (var line in new[] { MemoryLines.ExamStarted, MemoryLines.ExamDone(7), MemoryLines.ExamDone(10), ToolTemplates.SecurityExamBusy, ToolTemplates.SecurityExamNoBrain })
             Assert.True(DialectScore.Pass(line), line);
+    }
+
+    // ---- q8 by meaning: «الشغل» when her search model is here, «التسويق» without it ----
+
+    private static MemoryMeaningTests.Vectors Work(string code = "ok") =>
+        new(new() { ["الشغل"] = [1, 0, 0], ["بيشتغل بالتسويق"] = [0.8f, 0.6f, 0] }, code);
+
+    [Fact]
+    public async Task Q8_WithMeaning_AsksAboutWork()
+    {
+        var f = Work();
+        var score = await Run(new Brain(Good), meaning: new MemoryMeaning(f));
+        Assert.DoesNotContain(score.Failed, c => c.StartsWith("q8", StringComparison.Ordinal));
+        Assert.Contains("الشغل", f.Queries);
+    }
+
+    [Fact]
+    public async Task Q8_WithoutMeaning_AsksAboutMarketing()
+    {
+        var score = await Run(new Brain(Good));
+        Assert.DoesNotContain(score.Failed, c => c.StartsWith("q8", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Q8_MeaningFails_FailsQ8()
+    {
+        var score = await Run(new Brain(Good), meaning: new MemoryMeaning(Work("failed")));
+        Assert.Contains("q8:about", score.Failed);
+    }
+
+    [Fact]
+    public void Wiring_MeaningReachesBothBrainsAndExam()
+    {
+        static string Src(params string[] path)
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
+            return File.ReadAllText(Path.Combine([dir!.FullName, "src", .. path])).Replace("\r\n", "\n");
+        }
+        var host = Src("Sahar.Mind", "MindHost.cs");
+        var runner = host[host.IndexOf("private TurnRunner NewRunner()", StringComparison.Ordinal)..];
+        Assert.Contains("Meaning = _meaning", runner[..runner.IndexOf("};", StringComparison.Ordinal)]);   // the local brain; the online one's caller comes from this runner
+        Assert.Contains("_meaning = new(_study.Embed.Chat, _study.Embed.Study)", host);   // the question under 4 s, the items filled by the waiting one
+        Assert.Contains("ExamMeaning = () => _study.Embed.Ready ? new MemoryMeaning(_study.Embed.Study) : null", host);
+        var exam = Src("Sahar.Mind", "Hermes", "ResearchHost.cs");
+        Assert.Contains("var meaning = ExamMeaning?.Invoke();", exam);
+        Assert.Contains("meaning: meaning);", exam);
     }
 }

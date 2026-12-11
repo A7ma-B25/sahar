@@ -69,7 +69,8 @@ public static class MemoryExam
         public Task<MindMsg> ReplyAsync(string turnId, int call, CancellationToken ct) => throw new InvalidOperationException("a memory tool never asks the engine");
     }
 
-    public static async Task<TeamScore> RunAsync(ILlm llm, Func<DateTimeOffset> now, Func<string> tempDir, CancellationToken ct, Action<string>? log = null)
+    public static async Task<TeamScore> RunAsync(ILlm llm, Func<DateTimeOffset> now, Func<string> tempDir, CancellationToken ct, Action<string>? log = null,
+        MemoryMeaning? meaning = null)
     {
         var root = tempDir();
         var failed = new List<string>();
@@ -80,7 +81,7 @@ public static class MemoryExam
                 ct.ThrowIfCancellationRequested();
                 var watch = new Watch(llm);
                 string? why;
-                try { why = await AskOne(q.N, Path.Combine(root, "q" + q.N), now(), watch, ct); }
+                try { why = await AskOne(q.N, Path.Combine(root, "q" + q.N), now(), watch, meaning, ct); }
                 catch (SetupFailed) { why = "setup"; }
                 catch (Exception e) when (e is not OperationCanceledException) { why = "error"; }
                 if (watch.Threw) why = "brain";
@@ -95,7 +96,7 @@ public static class MemoryExam
         return new(Questions.Count - failed.Count, now(), failed);
     }
 
-    private static async Task<string?> AskOne(int n, string dir, DateTimeOffset now, Watch brain, CancellationToken ct)
+    private static async Task<string?> AskOne(int n, string dir, DateTimeOffset now, Watch brain, MemoryMeaning? meaning, CancellationToken ct)
     {
         var t = now;
         var store = new MindStore(new SecretBox(dir, new TestKeyWrap()), () => t, () => new LearnConsent(true, true, true, true), () => 30);
@@ -124,7 +125,7 @@ public static class MemoryExam
         // her real tool path for «انسي إنو…» / «شو بتعرفي عني عن…؟»: the tool caller of his own, clean chat turn
         async Task<CallOutcome> Tool(string name, string arg, string value)
         {
-            var runner = new TurnRunner(brain, new PromptParts(store, new PersonaFile(Path.Combine(dir, "persona.md"))), store) { Now = () => now };
+            var runner = new TurnRunner(brain, new PromptParts(store, new PersonaFile(Path.Combine(dir, "persona.md"))), store) { Now = () => now, Meaning = meaning };
             var reg = MindParts.ToolRegistry([.. ToolCatalog.All.Where(x => x.Name is "memory.forget" or "memory.about")]);
             var caller = runner.Caller(new NoIO(), "exam", reg, link: false, chatLearn: false, ct, online: false, ownTurn: true, chat: true);
             using var ms = new MemoryStream();
@@ -194,8 +195,8 @@ public static class MemoryExam
                 const string text = "بيشتغل بالتسويق";
                 var at = new DateTimeOffset(now.Year, 3, 12, 10, 0, 0, now.Offset);
                 Add(text, at);
-                // the topic is «التسويق»: the table's «الشغل» shares no word with the item in the store's real matching («بيشتغل» is not «شغل»)
-                var o = await Tool("memory.about", "topic", "التسويق");
+                // «الشغل» shares no word with the item: only her search model finds it; without the model, words, so «التسويق»
+                var o = await Tool("memory.about", "topic", meaning is null ? "التسويق" : "الشغل");
                 return o.Ok && o.Summary.Contains(text) && o.Summary.Contains("12/3") && o.Summary.Contains("من محادثة") && o.Summary.EndsWith(MemoryLines.AboutTail, StringComparison.Ordinal) ? null : "about";
             }
             case 9:   // exact fix on a duplicate: «خلّي التانية» strikes the first of the pair and nothing else

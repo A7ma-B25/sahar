@@ -21,22 +21,64 @@ public static class MemoryAbout
             .Where(x => x.Score > 0 && x.Score * 2 >= x.Count).Select(x => (x.Id, x.Score)).OrderByDescending(x => x.Score)];
     }
 
+    public enum ForgetPick { None, Many, One }
+
+    /// <summary>«انسي إنو…» by meaning (the same items as <see cref="Match"/>): one alone on top by <see cref="MemoryMeaning.Margin"/>, else
+    /// «which one?», else none. No meaning this time → today's word rule (a tie on top is «which one?»).</summary>
+    public static async Task<(ForgetPick Pick, string? Id, bool Meaning)> PickAsync(IMindStore s, string text, MemoryMeaning? meaning, CancellationToken ct)
+    {
+        var ranked = meaning is null ? null : await meaning.RankAsync(text,
+            [.. s.Profile().Select(i => (i.Id, i.Text)).Concat(s.Memories().Select(m => (m.Id, m.Text)))], ct);
+        if (ranked is not null)
+            return ranked.Count == 0 || ranked[0].Score < MemoryMeaning.Min ? (ForgetPick.None, null, true)
+                : ranked.Count > 1 && ranked[0].Score - ranked[1].Score < MemoryMeaning.Margin ? (ForgetPick.Many, null, true)   // the runner-up even under Min
+                : (ForgetPick.One, ranked[0].Id, true);
+        var found = Match(s, text);
+        return found.Count == 0 ? (ForgetPick.None, null, false)
+            : found.Count(f => f.Score == found[0].Score) > 1 ? (ForgetPick.Many, null, false)
+            : (ForgetPick.One, found[0].Id, false);
+    }
+
+    /// <summary>«شو بتعرفي عن…» by meaning: the same rows and lines as <see cref="Answer"/>, ranked by her search model; no meaning this
+    /// time → <see cref="Answer"/> itself. Count = the lines shown.</summary>
+    public static async Task<(string Text, bool Meaning, int Count)> AnswerAsync(IMindStore s, string topic, bool online, Func<DateTimeOffset> now,
+        MemoryMeaning? meaning, CancellationToken ct)
+    {
+        var rows = Rows(s, online);
+        var ranked = meaning is null ? null : await meaning.RankAsync(topic, [.. rows.Select(r => (r.Id, r.Text))], ct);
+        if (ranked is null)
+        {
+            var text = Answer(s, topic, online, now);
+            return (text, false, text == MemoryLines.AboutNone ? 0 : text.Count(c => c == '\n'));
+        }
+        var byId = rows.ToDictionary(r => r.Id, StringComparer.Ordinal);
+        var shown = ranked.Where(r => r.Score >= MemoryMeaning.Min).Take(Most).Select(r => byId[r.Id]).ToList();
+        return shown.Count == 0 ? (MemoryLines.AboutNone, true, 0) : (Lines(shown), true, shown.Count);
+    }
+
+    private static List<(string Id, string Text, DateTimeOffset At, string Src)> Rows(IMindStore s, bool online)
+    {
+        IEnumerable<ProfileItem> profile = s.Profile().Where(i => i.ShapesHer);
+        IEnumerable<MemoryItem> memories = s.Memories().Where(m => m.IsLive);
+        if (online) { profile = OnlinePolicy.Profile(profile); memories = OnlinePolicy.Memories(memories); }
+        return [.. profile.Select(i => (i.Id, i.Text, At: i.ConfirmedAt ?? i.CreatedAt, Src: Word(i)))
+            .Concat(memories.Select(m => (m.Id, m.Text, At: m.ConfirmedAt ?? m.At, Src: Word(m.Source))))];
+    }
+
+    private static string Lines(IEnumerable<(string Id, string Text, DateTimeOffset At, string Src)> rows) =>
+        string.Join('\n', rows.Select(r => string.Create(CultureInfo.InvariantCulture, $"{r.Text.Replace('\n', ' ')} (انحفظت {r.At.Day}/{r.At.Month}، من {r.Src})")))
+        + "\n" + MemoryLines.AboutTail;
+
     /// <summary>Up to <see cref="Most"/> live confirmed items, the topic's closest first, one per line with when and from where.
     /// <paramref name="online"/>: only what may leave the laptop (confirmed, not sensitive). Only items that share a word with the topic.</summary>
     public static string Answer(IMindStore s, string topic, bool online, Func<DateTimeOffset> now)
     {
         _ = now;
-        IEnumerable<ProfileItem> profile = s.Profile().Where(i => i.ShapesHer);
-        IEnumerable<MemoryItem> memories = s.Memories().Where(m => m.IsLive);
-        if (online) { profile = OnlinePolicy.Profile(profile); memories = OnlinePolicy.Memories(memories); }
         var want = MindStore.Words(topic);
-        var rows = profile.Select(i => (i.Text, At: i.ConfirmedAt ?? i.CreatedAt, Src: Word(i)))
-            .Concat(memories.Select(m => (m.Text, At: m.ConfirmedAt ?? m.At, Src: Word(m.Source))))
-            .Select(r => (r.Text, r.At, r.Src, Score: MindStore.Overlap(want, MindStore.Words(r.Text)))).Where(r => r.Score > 0)   // «يلي إلها علاقة» (spec §5.3)
-            .OrderByDescending(r => r.Score).ThenByDescending(r => r.At).Take(Most).ToList();
-        if (rows.Count == 0) return MemoryLines.AboutNone;
-        var lines = rows.Select(r => string.Create(CultureInfo.InvariantCulture, $"{r.Text.Replace('\n', ' ')} (انحفظت {r.At.Day}/{r.At.Month}، من {r.Src})"));
-        return string.Join('\n', lines) + "\n" + MemoryLines.AboutTail;
+        var rows = Rows(s, online)
+            .Select(r => (Row: r, Score: MindStore.Overlap(want, MindStore.Words(r.Text)))).Where(r => r.Score > 0)   // «يلي إلها علاقة» (spec §5.3)
+            .OrderByDescending(r => r.Score).ThenByDescending(r => r.Row.At).Take(Most).Select(r => r.Row).ToList();
+        return rows.Count == 0 ? MemoryLines.AboutNone : Lines(rows);
     }
 
     private static string Word(ProfileItem i) => i.Sources.Count == 0 ? Word((ItemSourceKind?)null)
