@@ -54,18 +54,13 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
     public const string WindowsLocation = "موقع الويندوز";
     public const string Unreadable = "unreadable";
 
-    /// <summary>Every page that can show (plan Ruling 1: الأصوات and Claude Code stay hidden until they work); «شغلي» only once
-    /// Hermes is set up (<see cref="PagesShown"/>).</summary>
-    public static IReadOnlyList<string> Pages { get; } = ["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "freedom", "today", "prayer", "listen", "activities", "general", "privacy", "claude", "about"];
+    /// <summary>Every page that can show (plan Ruling 1: الأصوات and Claude Code stay hidden until they work). «شغلي» always shows
+    /// (2هـ-1: the security department and the meeting need no Hermes); its research parts follow <c>caps.hermes</c>.</summary>
+    public static IReadOnlyList<string> Pages { get; } = ["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "freedom", "today", "approvals", "prayer", "listen", "activities", "general", "privacy", "claude", "about"];
 
     /// <summary>Final fix wave S1: whether Hermes is set up — a profile key in her mind's box, read from its file names alone (the
     /// rule that gates research.start, <see cref="Sahar.Core.Jobs.Hermes.HermesProfiles.KeyPresence"/>). A seam for the tests.</summary>
-    public Func<bool> HermesSetUp { get; init; } = () =>
-        Sahar.Core.Jobs.Hermes.HermesProfiles.KeyPresence(Sahar.Core.Mind.MindPaths.Personal) is { } k && (k.Online || k.Local);
-
-    /// <summary>Final fix wave S1: «شغلي» shows in the sidebar only once Hermes is set up (like the other pages hidden until they
-    /// work); before that the sidebar is as it was. «هيرمز»'s settings (the keys) live on «العقل أونلاين», always reachable.</summary>
-    public static IReadOnlyList<string> PagesShown(bool hermesSetUp) => hermesSetUp ? Pages : [.. Pages.Where(p => p != "jobs")];
+    public Func<bool> HermesSetUp { get; init; } = Sahar.Core.Jobs.Hermes.HermesProfiles.SetUpOnDisk;
 
     private bool HermesReady()
     {
@@ -150,8 +145,9 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
             w.WriteBoolean("broken", broken);
             w.WriteBoolean("busy", health == SettingsHealth.Busy);   // held for a moment: the page keeps what it knew
             w.WriteStartArray("pages");
-            foreach (var p in PagesShown(HermesReady())) w.WriteStringValue(p);
+            foreach (var p in Pages) w.WriteStringValue(p);
             w.WriteEndArray();
+            w.WriteBoolean("hermes", HermesReady());   // the page shows the job list, the research exam and the Hermes line only then
             w.WriteStartArray("reciters");
             foreach (var r in Quran.Quran.Reciters)
             {

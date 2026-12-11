@@ -25,11 +25,11 @@ public static class OnlinePolicy
     };
 
     public static IEnumerable<ProfileItem> Profile(IEnumerable<ProfileItem> items) =>
-        items.Where(i => i.ShapesHer && i.Sensitive == Sensitivity.None && Safety.Sensitive.Check(i.Text) == Sensitivity.None
+        items.Where(i => i.IsLive && i.ShapesHer && i.Sensitive == Sensitivity.None && Safety.Sensitive.Check(i.Text) == Sensitivity.None
             && i.Sources.All(s => s.Kind is not (LearnSource.Imports or LearnSource.Music)));
 
     public static IEnumerable<MemoryItem> Memories(IEnumerable<MemoryItem> items) =>
-        items.Where(m => m.Sensitive == Sensitivity.None && Safety.Sensitive.Check(m.Text) == Sensitivity.None);
+        items.Where(m => m.IsLive && m.Sensitive == Sensitivity.None && Safety.Sensitive.Check(m.Text) == Sensitivity.None);
 
     public static bool Pair(string user, string her) =>
         Safety.Sensitive.Check(user) == Sensitivity.None && Safety.Sensitive.Check(her) == Sensitivity.None && Safety.Distress.For(user) is null;

@@ -37,14 +37,77 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_35_0_everywhere(self):
-        self.assertIn("<Version>0.35.0</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.35.0"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.35.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_39_0_everywhere(self):
+        self.assertIn("<Version>0.39.0</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.39.0"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.39.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_39_0_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.39.0", "What's new in 0.39.0", "test build 0.39.0", "Sahar-Setup-0.39.0.exe"):
+            self.assertIn(needle, text)
+        ar = text.split("شو الجديد بـ 0.39.0", 1)[1].split("شو الجديد بـ 0.38.0", 1)[0]
+        en = text.split("What's new in 0.39.0", 1)[1].split("What's new in 0.38.0", 1)[0]
+        # 2هـ-2: nothing of his memory is deleted (struck, archived, restorable), the weekly tidy asks in the box and changes nothing by itself,
+        # the memory department's exam, the provisional staff lines, the word-not-meaning limit, what the GitHub test covers (fakes), and what is
+        # not checked on a real laptop yet (the tidy, the exam, and all of 2هـ-1's laptop list)
+        for needle in ("الأرشيف", "رجّعيها", "ما بيغيّر شي لحالو", "عقلها المحلي بس", "امتحني قسم الذاكرة", "مؤقتة", "عن الشغل", "بالكلمات مش بالمعنى",
+                       "اختبار GitHub بيغطّي", "نسخ وهمية", "لابتوب حقيقي", "التنظيف الأسبوعي", "2هـ-1"):
+            self.assertIn(needle, ar)
+        for word in ("الرؤساء", "رئيس"):   # one name: «القادة» / «قائد»
+            self.assertNotIn(word, ar)
+        for needle in ("never deleted", "changes nothing", "local brain only", "provisional", "by words, not by meaning", "The GitHub test covers",
+                       "fakes", "real laptop", "exam"):
+            self.assertIn(needle, en)
+
+    def test_the_readme_says_what_is_new_in_0_38_0_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.38.0", "What's new in 0.38.0"):
+            self.assertIn(needle, text)
+        ar = text.split("شو الجديد بـ 0.38.0", 1)[1].split("شو الجديد بـ 0.37.0", 1)[0]
+        en = text.split("What's new in 0.38.0", 1)[1].split("What's new in 0.37.0", 1)[0]
+        # 2هـ-1: the security department (it only marks and counts, changes nothing), its exam only when he asks (his laptop),
+        # the meeting without Hermes, what the GitHub test covers (fakes), and what is not checked on a real laptop yet
+        for needle in ("قسم الأمن", "امتحني قسم الأمن", "ما بيغيّر إعداد", "اجتماع القادة", "ما بيحتاج هيرمز", "اختبار GitHub بيغطّي", "نسخ وهمية",
+                       "لابتوب حقيقي", "«جرّبيني»", "الفحص التاني", "توقيت الاجتماع"):
+            self.assertIn(needle, ar)
+        for word in ("الرؤساء", "رئيس"):   # one name: «القادة» / «قائد»
+            self.assertNotIn(word, ar)
+        for needle in ("security department", "changes no setting", "no longer needs Hermes", "The GitHub test covers", "fakes", "real laptop",
+                       "second check", "meeting's own timer", "never on GitHub"):
+            self.assertIn(needle, en)
+
+    def test_the_readme_says_what_is_new_in_0_37_0_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.37.0", "What's new in 0.37.0"):
+            self.assertIn(needle, text)
+        ar = text.split("شو الجديد بـ 0.37.0", 1)[1].split("شو الجديد بـ 0.36.0", 1)[0]
+        en = text.split("What's new in 0.37.0", 1)[1].split("What's new in 0.36.0", 1)[0]
+        # 2د: the research department and his report with checked sources, the exam only when he asks (his laptop), the
+        # leaders' weekly meeting on her local brain whose questions run nothing, and what is not checked yet
+        for needle in ("قسم البحث", "امتحان", "اجتماع القادة", "قائد القسم", "ما بيشغّل شي", "لابتوب حقيقي", "توقيت الاجتماع", "فتح التقرير بالمتصفح"):
+            self.assertIn(needle, ar)
+        for word in ("الرؤساء", "رئيس"):   # one name, as the UI and her line say it: «القادة» / «قائد»
+            self.assertNotIn(word, ar)
+        for needle in ("research department", "exam", "meeting", "runs nothing", "real laptop", "meeting's own timer", "opening the report"):
+            self.assertIn(needle, en)
+
+    def test_the_readme_says_what_is_new_in_0_36_0_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.36.0", "What's new in 0.36.0"):
+            self.assertIn(needle, text)
+        ar = text.split("شو الجديد بـ 0.36.0", 1)[1].split("شو الجديد بـ 0.35.0", 1)[0]
+        en = text.split("What's new in 0.36.0", 1)[1].split("What's new in 0.35.0", 1)[0]
+        # 2ب: what «الصندوق» is, a waiting question lasts 24 hours and outlives a restart, one yes runs once,
+        # a yes to a dead question does nothing, and what is not checked yet
+        for needle in ("الصندوق", "24 ساعة", "مرة وحدة", "ما بيعمل شي", "لابتوب حقيقي"):
+            self.assertIn(needle, ar)
+        for needle in ("the box", "24 hours", "restart", "only once", "does nothing", "real laptop"):
+            self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_35_0_honestly(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.35.0", "What's new in 0.35.0", "test build 0.35.0", "Sahar-Setup-0.35.0.exe"):
+        for needle in ("شو الجديد بـ 0.35.0", "What's new in 0.35.0"):
             self.assertIn(needle, text)
         ar = text.split("شو الجديد بـ 0.35.0", 1)[1].split("شو الجديد بـ 0.34.1", 1)[0]
         en = text.split("What's new in 0.35.0", 1)[1].split("What's new in 0.34.1", 1)[0]

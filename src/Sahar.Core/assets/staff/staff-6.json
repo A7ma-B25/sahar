@@ -1,0 +1,1 @@
+{"id": 6, "name": "عالم النفس", "dept": "البحث", "line": "بيفهم ليش الناس بيتصرفوا هيك، من دوافعهم وشخصياتهم وطريقة تفكيرهم.", "leader": false, "tools": ["research"], "source": {"project": "msitarzewski/agency-agents", "file": "academic/academic-psychologist.md", "license": "MIT"}}

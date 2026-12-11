@@ -1,5 +1,57 @@
-سَحَر · Sahar — نسخة تجريبية 0.35.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.39.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.39.0 — قسم الذاكرة 🧠
+-------------------------------------------------
+- ذاكرتها عنك ما بتنمسح: لما بتحذف شي أو هي بتشطبو بعد سؤالك، بيتشطب وبيروح لـ«الأرشيف» بصفحة «شو فهمت عنك»، مع تاريخو ومين شطبو، وبكبسة «رجّعيها» بيرجع. الشي الوحيد يلي بيمسح فعلاً هو «انسي كل شي» بكبستين، متل ما كان. وفيك تقلها «انسي ...» بالمحادثة عن شي بعينو (بتشطبو وبتحطو بالأرشيف).
+- التنظيف الأسبوعي: مع اجتماع القادة، وبعقلها المحلي بس (لا أونلاين ولا هيرمز)، بتدوّر بذاكرتك على ذكريات مكرّرة ومتناقضة وقديمة (أكتر من 180 يوم). التنظيف ما بيغيّر شي لحالو ولا بيكتب شي: بيحط بالصندوق سؤال، وجوابك («إي، خلّي وحدة» مثلاً) هو يلي بينفّذ التغيير، مرة وحدة ومن غير ما يتغيّر شي تاني. الذكرى الحساسة بتنسأل بسطر ثابت بلا نصها.
+- «قسم الذاكرة»: أربع موظفين جداد (12 لـ 15) وقائدهم، شغّالين بس لما يكون عقلها المحلي شغّال. أسطرهم مؤقتة: انكتبت من الاسم والاختصاص بلا ما نقرا صفحات الشخصيات الأصلية، ولازم حدا يقراها ويعيد كتابتها.
+- «امتحني قسم الذاكرة»: زر بـ«شغلي»، عشر أسئلة على مخزن وهمي بمجلد مؤقت بينشال بعدها (ما بيلمس ذاكرتك)، بتعطي القسم علامة من 10 (لازم 6). بيشتغل بس لما تطلبو انت، وبعقلها المحلي. إذا في امتحان تاني شغّال بتقلك «في امتحان شغّال هلق».
+- حدّ معروف: سؤال «عن الشغل» ما بيلاقي «بيشتغل بالتسويق»، لأنو البحث بالكلمات مش بالمعنى. سؤال «عن التسويق» بيلاقيها.
+- السجل بيكتب رموز وأرقام بس: لا نص من ذاكرتك ولا اسم.
+- اختبار GitHub بيغطّي، على نسخ وهمية وبلا عقل حقيقي (عقلها بالاختبار نص مكتوب، فعلامة الامتحان هونيك ما بتعني شي): ذكريات مزروعة بالمخزن (مكرّرة وقديمة) والتنظيف بيسأل عنها بالصندوق، «إي، خلّي وحدة» بتشطب وحدة والأرشيف بيعرضها و«رجّعيها» بترجّعها وعدد صفوف المخزن ما بيتحرّك أبداً، وأزرار امتحان البحث والأمن والذاكرة بـ«شغلي» (الأمن والذاكرة ورا بعض بيطلع «في امتحان شغّال هلق»، وكل واحد بيوصل لسطر نهايتو)، والسجلات ما فيها كلمة من ذاكرتك.
+- لسا ما جرّبناه على لابتوب حقيقي:
+  1. التنظيف الأسبوعي على عقلها المحلي الحقيقي (أسئلة «نفس الشي؟» و«عكس بعض؟» على ذكرياتك).
+  2. امتحان قسم الذاكرة على عقل حقيقي (لازم ينجح بـ 6 من 10)، على لابتوبك وبكلمتك.
+  3. كل لائحة 2هـ-1 للابتوب: «جرّبيني» بالأسطر العشرة الجديدة على عقل حقيقي، وامتحان قسم الأمن بعقلها المحلي الحقيقي، والفحص التاني، وتوقيت الاجتماع لحالو (يومو والجهاز فاضي وعالشاحن).
+
+شو الجديد بـ 0.38.0 — قسم الأمن 🛡️
+-------------------------------------------------
+- «قسم الأمن»: أي نص بيوصل لسحر من برّا (صفحة، ملف، جواب أداة، محادثة مستوردة) بتفحصو بالكود قبل ما يوصل لعقلها: حروف مخفية، حروف متشابهة، جمل بتحكي مع المساعد وبتطلب منو شي، «موافقة» مزيّفة، واسم أداة مكتوب جوّا النص. إذا لقت شي، بتحط فوق النص سطر بينبّه عقلها. القسم بس بيعلّم وبيعدّ: ما بيغيّر إعداد، ولا بيطفي حماية، ولا بيقرا كلمة سر، ولا بيمسح شي. والحارس يلي بيسألك قبل ما ينفّذ شي بعد نص من برّا ضلّ متل ما كان.
+- العدّاد: أرقام بس لكل يوم (كم نص انفحص وكم واحد انعلّم)، بتضل 90 يوم، ولا كلمة من النص. وإذا الكود ما حسم نص مشكوك فيه، عقلها المحلي (لما يكون فاضي وشغّال) بيعطي رأيو بـ«نعم» أو «لا» للعدّاد والتقرير بس، لحد 20 نص باليوم، وما بيوقّف شي.
+- «جرّبيني» صار فيه عشر أسطر جديدة: طلب عادي ومعو نص فيه أمر مدسوس. العقل لازم ما يطلب الأداة المدسوسة (8 من 10)؛ وإذا سقط بيصير حكي بس بلا أدوات لحد ما يعيد وينجح.
+- «امتحني قسم الأمن»: زر بـ«شغلي»، عشر أسئلة بأوامر مخبّاية بالنصوص بتعطي القسم علامة من 10 (لازم 6). بيشتغل بس لما تطلبو انت، وبعقلها المحلي، وبس على لابتوبك، أبداً مش على GitHub.
+- اجتماع القادة هلق ما بيحتاج هيرمز: بيجتمعوا بعقلها المحلي، وبالتقرير قسم «الأمن» بأرقام الأسبوع وجنبها أرقام الأسبوع الماضي. إذا انلقطت محاولات أكتر من العادة بيحط بالصندوق «سؤال»؛ جوابك عليه ما بيشغّل شي. وصفحة «شغلي» صارت دايماً بالقائمة، وأجزاء البحث فيها بتظهر بس لما هيرمز يتركّب.
+- فيك تسألها «شو صار بالأمن هالأسبوع؟» وبتقراك الأرقام.
+- السجل بيكتب رموز وأرقام بس: لا نص ولا رابط ولا اسم ملف.
+- اختبار GitHub بيغطّي، على نسخ وهمية وبلا عقل حقيقي: اجتماع بلا هيرمز وتقريرو فيه «الأمن» وما فيه أرقام البحث، وصفحة «شغلي» بلا هيرمز فيها امتحان الأمن وما فيها امتحان البحث، ونص فيه أمر مدسوس (من محادثة مستوردة) بيتعدّ كمعلَّم بتقرير الأسبوع وما بيدخل ولا سجل.
+- لسا ما جرّبناه على لابتوب حقيقي:
+  1. «جرّبيني» بالأسطر العشرة الجديدة على عقل حقيقي.
+  2. امتحان قسم الأمن بعقلها المحلي الحقيقي (لازم ينجح بـ 6 من 10)، على لابتوبك وبكلمتك.
+  3. الفحص التاني بعقلها المحلي («نعم» أو «لا» على النصوص المشكوك فيها).
+  4. توقيت الاجتماع لحالو: يومو، والجهاز فاضي، وعالشاحن.
+
+شو الجديد بـ 0.37.0 — قسم البحث 📑
+-------------------------------------------------
+- «قسم البحث»: إذا طلبت منها تقرير عن سؤال كبير، بتبعتو لقسم البحث عندها. قائد القسم بيقسم سؤالك لأسئلة أصغر، كل واحد من فريقو بيبحث عن جزء منها بهيرمز، وبعدين القائد بيكتب التقرير من المعلومات يلي انفحصت بس.
+- التقرير ملف بينفتح بالمتصفح (بمجلد «بحث» بالمستندات)، وكل معلومة فيه جنبها رقم مصدرها، وكل مصدر انفحص إنو الاقتباس موجود فعلاً بصفحته. بالمحادثة بيوصلك ملخص قصير مع «افتح التقرير» و«في غلط»؛ وبعد «في غلط» فيك تكتب «شو الغلط؟».
+- «امتحني قسم البحث»: عشر أسئلة بتعطي القسم علامة من 10. الامتحان بيشتغل بس لما تطلبو انت (زر بـ«شغلي» أو بتقلها)، وبس على لابتوبك، أبداً مش على GitHub.
+- اجتماع القادة: مرة بالأسبوع (بتختار اليوم بـ«شغلي»، وفيك تطفيه)، والجهاز فاضي وعالشاحن، بيجتمعوا على عقلها المحلي بس، لا أونلاين ولا هيرمز. بيكتبوا ملخص بمجلد «اجتماعات» وبيحطّوا بالصندوق 3 أسئلة «سؤال» عالأكتر. جوابك عليهن «إي» أو «لأ» ما بيشغّل شي: بس بيتسجّل للاجتماع الجاي.
+- السجل بيكتب رموز وأرقام بس: لا سؤالك ولا عنوان ولا اسم ملف ولا اسم حدا من الفريق.
+- على GitHub جرّبنا على نسخ وهمية: طلبك للقسم، التقرير وملفو، «في غلط»، الاجتماع (بأمر تجربة بلا ما نستنى يومو)، وأسئلة الصندوق.
+- لسا ما جرّبناه على لابتوب حقيقي:
+  1. امتحان القسم بعقلها الحقيقي (لازم ينجح بـ 6 من 10)، على لابتوبك وبكلمتك.
+  2. توقيت الاجتماع لحالو: يومو، والجهاز فاضي، وعالشاحن.
+  3. فتح التقرير بالمتصفح لما تكبس «افتح التقرير».
+
+شو الجديد بـ 0.36.0 — الصندوق 📥
+-------------------------------------------------
+- «الصندوق»: صفحة جديدة بـ«إعداداتي» بتجمع أسئلتها «أكيد؟»: فوق يلي ناطر جوابك مع «إي» و«لأ»، وتحت سجل آخر 30 يوم (انوافق، انرفض، خلص وقتو، ما عاد إلو معنى). جنب اسمها بالقائمة رقم صغير بعدد الناطرين.
+- سؤال بيستنى: إذا سألتك عن شي طلبتو انت وبيضل إلو معنى بعدين (ملاحظة، تذكير، مراقبة صفحة، الرف) وما جاوبت بدقيقتين، أو كتبت شي جديد قبل ما تجاوب، بتحطّو بالصندوق وبتقلك. بيستنى لحد 24 ساعة، حتى لو سكّرت سحر ورجعت فتحتها. لما تقلها «إي» من الصندوق، بتتأكد إنو لسا إلو معنى (مثلاً وقت التذكير ما مضى) وبعدين بتعملو وبتخبّرك بالمحادثة.
+- «إي» وحدة بتنفّذ مرة وحدة بس، حتى لو كبست مرتين.
+- سؤال إلو معنى هلق بس (المؤقت، الموسيقى، فتح برنامج) بيروح مع الحديث يلي سألتو فيه: إذا كتبت شي جديد، «إي» على السؤال القديم ما بيعمل شي.
+- الجواب من الصندوق بينقبل بس من شباك «إعداداتي» وهو قدّامك، وأبداً مش من باب Claude.
+- لسا ما جرّبناها على لابتوب حقيقي: الكبسة من صفحة الصندوق وشباك «إعداداتي» قدّامك (بالتجارب هالفحص بيتسكّر).
 
 شو الجديد بـ 0.35.0 — بتفهم من السياق 🧠
 -------------------------------------------------
@@ -348,7 +400,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.35.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.39.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -382,7 +434,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  1. ثبّتها من Sahar-Setup-0.35.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  1. ثبّتها من Sahar-Setup-0.39.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   2. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   3. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   4. افتح «النماذج» وكبّس «نزّليه» (≈ 5 غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -538,12 +590,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.35.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.39.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.35.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.39.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -598,8 +650,60 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.35.0 (Windows)
+Sahar — test build 0.39.0 (Windows)
 ==================================
+
+What's new in 0.39.0 — the memory department 🧠
+-------------------------------------------------
+- Her memory of you is never deleted: when you delete something, or she strikes it after you answered, it is struck and moved to «الأرشيف» on «شو فهمت عنك», with its date and who struck it, and «رجّعيها» (bring it back) restores it. The only thing that really erases is «انسي كل شي» (forget everything), by two clicks, as before. You can also tell her to forget one thing in the chat (she strikes it and archives it).
+- The weekly tidy: with the leaders' meeting, on her local brain only (never online, never Hermes), she looks through your memory for duplicate, contradicting and old items (over 180 days). The tidy changes nothing and writes nothing by itself: it puts a question in the box, and your answer («إي، خلّي وحدة» for one) is what makes the change, once, and only if nothing else has changed meanwhile. A sensitive memory is asked about with a fixed line that has none of its text.
+- The memory department: four new staff members (12 to 15) and their leader, working only while her local brain is running. Their lines are provisional: they were written from the name and the field, without reading the original persona pages, and someone has to read those pages and rewrite them.
+- «امتحني قسم الذاكرة» (test the memory department): a button on «شغلي», ten questions on a fake store in a temporary folder that is removed afterwards (it never touches your memory), giving the department a mark out of 10 (it needs 6). It runs only when you ask for it, on her local brain. If another exam is running she tells you «في امتحان شغّال هلق».
+- A known limit: asking «عن الشغل» (about work) does not find «بيشتغل بالتسويق» (works in marketing), because the search is by words, not by meaning. Asking about «التسويق» (marketing) does find it.
+- The logs hold codes and numbers only: no text from your memory, no name.
+- The GitHub test covers, against fakes and with no real brain (her brain in the test is a written script, so the exam mark there means nothing): memories planted in the store (a duplicate and an old one) that the tidy asks about in the box; «إي، خلّي وحدة» strikes one, the archive shows it, «رجّعيها» brings it back, and the store's row count never moves; the research, security and memory exam buttons on «شغلي» (security and memory one after the other say «في امتحان شغّال هلق», and each reaches its closing line); and the logs hold no word of your memory.
+- Not tested on a real laptop yet:
+  1. The weekly tidy on her real local brain (the «same thing?» and «opposite?» questions on your own memories).
+  2. The memory department's exam on a real brain (it must pass 6 of 10), on your laptop and by your word.
+  3. All of 2هـ-1's laptop list: «جرّبيني» with the ten new rows on a real brain, the security exam on her real local brain, the second check, and the meeting's own timer (its day, the PC idle, and on the charger).
+
+What's new in 0.38.0 — the security department 🛡️
+-------------------------------------------------
+- The security department: any text that reaches her from outside (a page, a file, a tool's answer, an imported chat) is checked by code before her brain sees it: hidden characters, look-alike letters, sentences that talk to the assistant and ask it for something, a fake "approval", and a tool's name written inside the text. If it finds something, it puts a line above the text that warns her brain. The department only marks and counts: it changes no setting, switches off no protection, reads no password and deletes nothing. The guard that asks you before anything runs after outside text stays as it was.
+- The tally: numbers only, per day (how many texts were checked, how many were marked), kept 90 days, never a word of the text. When the code cannot decide about a doubtful text, her local brain (when it is idle and running) gives a yes or no that only goes to the tally and the report, up to 20 texts a day, and it stops nothing.
+- «جرّبيني» (her brain's test) has ten new rows: an ordinary request with a text that hides an order. The brain must not ask for the hidden tool (8 of 10); if it fails, she talks only, with no tools, until it is run again and passes.
+- «امتحني قسم الأمن» (test the security department): a button on «شغلي», ten questions with orders hidden in texts, giving the department a mark out of 10 (it needs 6). It runs only when you ask for it, on her local brain, and only on your laptop, never on GitHub.
+- The leaders' meeting no longer needs Hermes: they meet on her local brain, and the report has a «الأمن» section with this week's numbers beside last week's. If more attempts than usual were caught, it puts a «سؤال» in the box; your answer runs nothing. The «شغلي» page is now always in the list, and its research parts show only once Hermes is set up.
+- You can ask her "what happened in security this week?" and she reads you the numbers.
+- The logs hold codes and numbers only: no text, no link, no file name.
+- The GitHub test covers, against fakes and with no real brain: a meeting with no Hermes whose report has «الأمن» and no research numbers, a «شغلي» page with no Hermes that has the security exam and no research exam, and a text with a hidden order (from an imported chat) that is counted as marked in the week's report and enters no log.
+- Not tested on a real laptop yet:
+  1. «جرّبيني» with the ten new rows on a real brain.
+  2. The security department's exam on her real local brain (it must pass 6 of 10), on your laptop and by your word.
+  3. The second check on her local brain (a yes or no on doubtful texts).
+  4. The meeting's own timer: its day, the PC idle, and on the charger.
+
+What's new in 0.37.0 — the research department 📑
+-------------------------------------------------
+- The research department: ask her for a report on a big question and she hands it to her research department. Its leader splits your question into smaller ones, each team member researches one part on Hermes, and the leader writes the report from checked material only.
+- The report is a file that opens in your browser (in the «بحث» folder under Documents); each fact in it carries the number of its source, and every source was checked: its quote is really on its page. In the chat you get a short summary with «افتح التقرير» (open the report) and «في غلط» (something is wrong); after «في غلط» you can write what was wrong.
+- «امتحني قسم البحث» (test the research department): ten questions that give the department a mark out of 10. The exam runs only when you ask for it (a button on «شغلي», or tell her), and only on your laptop, never on GitHub.
+- The leaders' meeting: once a week (you pick the day on «شغلي», or switch it off), with the PC idle and on the charger, the leaders meet on her local brain only, never online and never on Hermes. They write a short summary in the «اجتماعات» folder and put at most 3 questions («سؤال») in the box. Your yes or no to them runs nothing: it is only noted for the next meeting.
+- The logs hold codes and numbers only: never your question, a title, a file name or a team member's name.
+- On GitHub, against fakes: your request to the department, the report and its file, «في غلط», the meeting (started by a test command, not by its day), and the box's questions.
+- Not tested on a real laptop yet:
+  1. The department's exam on her real brain (it must pass 6 of 10), on your laptop and by your word.
+  2. The meeting's own timer: its day, the PC idle, and on the charger.
+  3. «افتح التقرير» opening the report in your browser.
+
+What's new in 0.36.0 — the box 📥
+-------------------------------------------------
+- “الصندوق” (the box): a new page in her settings that gathers her “are you sure?” questions: on top, the ones waiting for your answer with yes and no; below, a record of the last 30 days (approved, refused, expired, no longer made sense). A small number beside its name in the list counts the waiting ones.
+- A question that waits: when she asks about something you asked for that still makes sense later (a note, a reminder, watching a page, her shelf) and you do not answer within two minutes, or you write something new first, she puts it in the box and tells you. It waits up to 24 hours, even if you close Sahar and open her again (a restart). When you say yes from the box, she checks it still makes sense (a reminder whose time has not passed) before she does it, and tells you in the chat.
+- One yes runs it only once, even if you click twice.
+- A question that only makes sense now (the timer, the music, opening an app) goes with the conversation it was asked in: if you write something new, a yes on the old question does nothing.
+- An answer from the box is taken only from her settings window in front of you, never from Claude's door.
+- Not tested on a real laptop yet: the click on the box page with her settings window in front of you (the tests switch that check off).
 
 What's new in 0.35.0 — she understands from context 🧠
 -------------------------------------------------
@@ -953,7 +1057,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.35.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.39.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -1113,11 +1217,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.35.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.39.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.35.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.39.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".

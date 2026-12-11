@@ -1,0 +1,1 @@
+{"id": 7, "name": "الإحصائي", "dept": "البحث", "line": "بيفحص الأرقام والادّعاءات وبيفرّق بين الإشارة الحقيقية والصدفة والتحيّز.", "leader": false, "tools": ["research"], "source": {"project": "msitarzewski/agency-agents", "file": "academic/academic-statistician.md", "license": "MIT"}}

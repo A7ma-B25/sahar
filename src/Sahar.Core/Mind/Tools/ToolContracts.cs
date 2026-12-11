@@ -17,11 +17,13 @@ public sealed record ArgSpec(string Name, ArgType Type, bool Required = true, in
 /// <summary>A tool she may propose (spec §3.4): <c>{name, description_ar, args, class, readOnly, undo}</c>.
 /// <see cref="Class"/> can depend on the arguments (settings.set: A or B by key): see <see cref="IToolRegistry.ClassOf"/>.
 /// 2ج <see cref="HisContent"/> (spec §6ب.3): its output is his (page, screen, clipboard, his files, his day): it never goes to
-/// an online brain; her local brain answers from it.</summary>
+/// an online brain; her local brain answers from it.
+/// 2ب <see cref="Waits"/>: his request for it may wait in the approval book up to a day (spec §2.1).</summary>
 public sealed record ToolSpec(string Name, string DescriptionAr, IReadOnlyList<ArgSpec> Args, ActionClass Class,
     bool ReadOnly = false, bool Undoable = false,
     ToolSource Source = ToolSource.Builtin, string? ServerId = null, string? DescriptorHash = null, bool Sensitive = false,
-    ToolGrant Grant = ToolGrant.Ask, bool HisContent = false)
+    ToolGrant Grant = ToolGrant.Ask, bool HisContent = false,
+    bool Waits = false)
 {
     /// <summary>0.19: an MCP or media tool runs in the Mind after the engine's yes (the engine only validates, decides, shows).</summary>
     [JsonIgnore] public bool MindSide => Source != ToolSource.Builtin;

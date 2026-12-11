@@ -37,9 +37,9 @@ const sleep = () => new Promise((r) => setTimeout(r, 0));
 const job = (id, state, extra = {}) => ({ id, state, brain: 'online', steps: 7, used: 9, reserved: 12, minutes: 10, confirmed: 0, options: 0, error: null, question: 'أحسن لابتوب للبرمجة؟', ...extra });
 const STATUS = { ok: true, engine: true, mind: true, facts: true, enabled: true, budget: 25, used: 12, check: 'ok', keys: { online: true, local: false } };
 
-async function draw({ jobs = [], status = STATUS, value = { hermesEnabled: true, hermesDailyBudget: 25 }, reply = {} } = {}) {
+async function draw({ jobs = [], status = STATUS, value = { hermesEnabled: true, hermesDailyBudget: 25 }, reply = {}, caps } = {}) {
   const asks = [];
-  const S = { value: { ...value } };
+  const S = { value: { ...value }, ...(caps ? { caps } : {}) };
   const ask = async (type, body) => {
     asks.push([type, body]);
     if (reply[type]) return reply[type](body, S);
@@ -117,6 +117,15 @@ test('jobs page: only the buttons that mean something for the state', async () =
   assert.deepEqual(buttons(7), ['stop', 'open']);         // paused-quota (the «بكرا؟» card)
 });
 
+test('jobs page: an open department run (team=1) is its label and «وقّف» only — no numbers, no brain, no «اكتب يلي عندك» (final fix wave F1)', async () => {
+  const run = { id: 'abcdef012345', state: 'running', brain: null, steps: 0, used: 0, reserved: 0, minutes: 0, confirmed: 0, options: 0, error: null, question: 'قسم البحث — عم يشتغل', team: 1 };
+  const { roots, asks } = await draw({ jobs: [run] });
+  assert.equal(text(byId(roots, 'jb-q-abcdef012345')), 'قسم البحث — عم يشتغل');
+  for (const k of ['finish', 'open', 'steps', 'req', 'time']) assert.equal(byId(roots, `jb-${k}-abcdef012345`), undefined, k);
+  await byId(roots, 'jb-stop-abcdef012345').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.stop'), [['jobs.stop', { job: 'abcdef012345' }]]);
+});
+
 test('jobs page: a failed job names its code in her words, never Hermes text', async () => {
   const { roots } = await draw({ jobs: [job('aaaaaaaaaaaa', 'failed', { error: 'key-bad' })] });
   assert.equal(text(byId(roots, 'jb-why-aaaaaaaaaaaa')), tx('hmCheck_key-bad'));
@@ -144,6 +153,7 @@ test('jobs strings: ar and en mirror each other, no Arabic-Indic digits', async 
   assert.ok(ar.length > 20);
   assert.deepEqual(ar, en);
   for (const k of ar) { assert.doesNotMatch(strings.ar[k], INDIC, k); assert.doesNotMatch(strings.en[k], INDIC, k); }
+  for (const k of ar) assert.doesNotMatch(strings.ar[k], /ينطبق/, k);   // final fix wave F6: his Syrian, not «ينطبق»
 });
 
 test('mind asleep: no list means «unknown», never «no jobs»', async () => {
@@ -213,3 +223,139 @@ test('M1: her Mind up but its list answer lost — asked again with refresh, at 
   await tick(9000);
   assert.equal(refreshes(), afterWake + 1);          // answered: no more asks
 }));
+
+// ---- 2د: the leaders' meeting rows and the exam button ----
+const sw = (roots, key) => all(roots).find((e) => e.dataset?.key === key);
+
+test('meeting: the switch is on and the day is Friday by default; seven Arabic day names, values 0-6', async () => {
+  const { roots } = await draw();
+  assert.equal(sw(roots, 'meetingOn').attrs['aria-checked'], 'true');
+  const day = byId(roots, 'jb-meet-day');
+  assert.equal(day.value, '5');
+  const opts = day.children.map((o) => [o.attrs.value, text(o)]);
+  assert.deepEqual(opts, [['0', 'الأحد'], ['1', 'الاثنين'], ['2', 'الثلاثاء'], ['3', 'الأربعاء'], ['4', 'الخميس'], ['5', 'الجمعة'], ['6', 'السبت']]);
+  assert.doesNotMatch(whole(roots), INDIC);
+});
+
+test('meeting: the stored values show, the switch and the day write meetingOn / meetingDay', async () => {
+  const sets = [];
+  const S = { value: { meetingOn: false, meetingDay: 2 } };
+  const roots = await page.render({ S, tx, ask: async (t) => (t === 'jobs.list' ? { ok: true, engine: true, mind: true, listed: true, jobs: [] } : { ok: true }), set: async (k, v) => { sets.push([k, v]); return { ok: true }; }, render: () => {} });
+  page.leave();
+  assert.equal(sw(roots, 'meetingOn').attrs['aria-checked'], 'false');
+  assert.equal(byId(roots, 'jb-meet-day').value, '2');
+  await sw(roots, 'meetingOn').click();
+  assert.deepEqual(sets.at(-1), ['meetingOn', true]);
+  const day = byId(roots, 'jb-meet-day');
+  day.value = '6';
+  await day.fire('change');
+  assert.deepEqual(sets.at(-1), ['meetingDay', 6]);
+});
+
+test('exam: the button asks jobs.exam with nothing else; the note says asked, or failed', async () => {
+  const { roots, asks } = await draw();
+  await byId(roots, 'jb-exam').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.exam'), [['jobs.exam', undefined]]);
+  assert.equal(text(byId(roots, 'jb-exam-note')), tx('jbExamAsked'));
+  const bad = await draw({ reply: { 'jobs.exam': () => ({ ok: false, error: 'engine-off' }) } });
+  await byId(bad.roots, 'jb-exam').click();
+  assert.equal(text(byId(bad.roots, 'jb-exam-note')), tx('jbExamFailed'));
+});
+
+test('jobs: security exam button sends dept', async () => {
+  const { roots, asks } = await draw();
+  assert.ok(text(roots.find((r) => text(r) === tx('jbSecSection'))), 'the section «قسم الأمن» is there');
+  assert.equal(text(byId(roots, 'jb-sec-exam')), tx('jbSecExam'));
+  assert.equal(tx('jbSecExam'), 'امتحني قسم الأمن');
+  await byId(roots, 'jb-sec-exam').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.exam'), [['jobs.exam', { dept: 'security' }]]);
+  assert.equal(text(byId(roots, 'jb-sec-note')), tx('jbExamAsked'));
+  // the research button is untouched: still nothing else
+  await byId(roots, 'jb-exam').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.exam').at(-1), ['jobs.exam', undefined]);
+  const bad = await draw({ reply: { 'jobs.exam': () => ({ ok: false, error: 'engine-off' }) } });
+  await byId(bad.roots, 'jb-sec-exam').click();
+  assert.equal(text(byId(bad.roots, 'jb-sec-note')), tx('jbExamFailed'));
+});
+
+test('jobs: memory exam button sends dept', async () => {
+  const { roots, asks } = await draw();
+  assert.ok(roots.some((r) => text(r) === tx('jbMemSection')), 'the section «قسم الذاكرة» is there');
+  assert.equal(text(byId(roots, 'jb-mem-exam')), tx('jbMemExam'));
+  assert.equal(tx('jbMemExam'), 'امتحني قسم الذاكرة');
+  await byId(roots, 'jb-mem-exam').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.exam'), [['jobs.exam', { dept: 'memory' }]]);
+  assert.equal(text(byId(roots, 'jb-mem-note')), tx('jbExamAsked'));
+  // the other two buttons are untouched: each sends only its own department
+  await byId(roots, 'jb-sec-exam').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.exam').at(-1), ['jobs.exam', { dept: 'security' }]);
+  await byId(roots, 'jb-exam').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.exam').at(-1), ['jobs.exam', undefined]);
+  const bad = await draw({ reply: { 'jobs.exam': () => ({ ok: false, error: 'engine-off' }) } });
+  await byId(bad.roots, 'jb-mem-exam').click();
+  assert.equal(text(byId(bad.roots, 'jb-mem-note')), tx('jbExamFailed'));
+});
+
+test('jobs: the last memory mark shows only when there is one, as n/10 in Western digits', async () => {
+  const none = await draw();
+  assert.equal(text(byId(none.roots, 'jb-mem-score')), '');
+  const withScore = await draw({ reply: { 'jobs.list': () => ({ ok: true, engine: true, mind: true, listed: true, jobs: [], memoryScore: 6, securityScore: 9 }) } });
+  assert.equal(tx('jbMemScore', { n: 6 }), 'آخر علامة: 6/10');
+  assert.equal(text(byId(withScore.roots, 'jb-mem-score')), 'آخر علامة: 6/10');
+  assert.equal(text(byId(withScore.roots, 'jb-sec-score')), 'آخر علامة: 9/10');   // separate marks
+  assert.doesNotMatch(text(byId(withScore.roots, 'jb-mem-score')), INDIC);
+  const noHermes = await draw({ caps: { hermes: false } });
+  assert.ok(byId(noHermes.roots, 'jb-mem-exam'), 'the memory department stays without Hermes (it needs only her local brain)');
+});
+
+test('jobs: the last security mark shows only when there is one, as n/10 in Western digits', async () => {
+  const none = await draw();
+  assert.equal(text(byId(none.roots, 'jb-sec-score')), '');
+  const withScore = await draw({ reply: { 'jobs.list': () => ({ ok: true, engine: true, mind: true, listed: true, jobs: [], securityScore: 7 }) } });
+  assert.equal(tx('jbSecScore', { n: 7 }), 'آخر علامة: 7/10');
+  assert.equal(text(byId(withScore.roots, 'jb-sec-score')), 'آخر علامة: 7/10');
+  assert.doesNotMatch(text(byId(withScore.roots, 'jb-sec-score')), INDIC);
+});
+
+test('jobs: no hermes hides research exam', async () => {
+  const { roots } = await draw({ caps: { hermes: false } });
+  assert.equal(byId(roots, 'jb-exam'), undefined);
+  assert.equal(byId(roots, 'jb-exam-note'), undefined);
+  assert.equal(byId(roots, 'jb-list'), undefined);
+  assert.equal(byId(roots, 'jb-note'), undefined);
+  assert.doesNotMatch(whole(roots), /العقل أونلاين/);   // jbHermesWhere
+  assert.ok(byId(roots, 'jb-sec-exam'), 'the security department stays');
+  const on = await draw({ caps: { hermes: true } });
+  assert.ok(byId(on.roots, 'jb-exam'));
+  assert.ok(byId(on.roots, 'jb-list'));
+  assert.match(whole(on.roots), /العقل أونلاين/);
+});
+
+test('jobs: meeting switch shown without hermes', async () => {
+  const { roots } = await draw({ caps: { hermes: false } });
+  assert.ok(all(roots).some((e) => text(e).includes(tx('jbMeetOn'))), 'the meeting switch');
+  assert.ok(byId(roots, 'jb-meet-day'), 'its day');
+  assert.ok(roots.some((r) => text(r) === tx('jbMeetSection')));
+  assert.ok(roots.some((r) => text(r) === tx('jbSecSection')), '«قسم الأمن»');
+  assert.ok(byId(roots, 'jb-sec-score'));
+});
+
+// Ahmed's decision 7: under «قسم الذاكرة», one line only when it stands still — learning off, or no brain on the computer.
+test('jobs: the memory department says why it stands still, and its exam stays', async () => {
+  const list = (memoryState) => ({ 'jobs.list': () => ({ ok: true, engine: true, mind: true, listed: true, jobs: [], memoryState }) });
+  const learning = await draw({ reply: list('off-learning') });
+  assert.equal(text(byId(learning.roots, 'jb-mem-state')), 'واقف هلق: التعلّم مطفي');
+  assert.equal(strings.en.jbMemOffLearning, 'Stopped for now: learning is off');
+  const brain = await draw({ reply: list('off-brain') });
+  assert.equal(text(byId(brain.roots, 'jb-mem-state')), 'واقف هلق: ما في عقل على الجهاز');
+  assert.equal(strings.en.jbMemOffBrain, 'Stopped for now: there is no brain on this computer');
+  const order = brain.roots.map((r) => r.id ?? text(r));
+  assert.equal(order.indexOf('jb-mem-state'), order.indexOf(tx('jbMemSection')) + 1, 'right under the section name');
+  await byId(brain.roots, 'jb-mem-exam').click();   // the exam stays: it runs on made-up memories
+  assert.deepEqual(brain.asks.filter((a) => a[0] === 'jobs.exam'), [['jobs.exam', { dept: 'memory' }]]);
+  for (const s of ['on', 'unknown', undefined]) {
+    const on = await draw({ reply: list(s) });
+    assert.equal(text(byId(on.roots, 'jb-mem-state')), '', `no line when ${s}`);
+    assert.equal(byId(on.roots, 'jb-mem-state').hidden, true);
+  }
+});

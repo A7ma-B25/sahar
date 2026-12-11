@@ -17,6 +17,9 @@ internal sealed unsafe class Power
     /// <summary>0.13: the battery for her card and moments — percent, charging, low now, plugged in now.</summary>
     public event Action<int, bool, bool, bool>? Changed;
 
+    /// <summary>2د: on battery now (no battery counts as the charger).</summary>
+    public bool OnBattery => _charging == false;
+
     /// <summary>Call at start and on WM_POWERBROADCAST.</summary>
     public void Check()
     {

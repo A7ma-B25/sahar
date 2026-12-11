@@ -2,7 +2,7 @@
 // النتيجة», each its own op by job id). Final fix wave S1: the page is in the sidebar only once Hermes is set up, and «هيرمز»'s
 // settings (switch, keys, budget, the check) live on «العقل أونلاين» (js/hermes-ui.js), reachable before that; a line here says
 // where. Western digits; text via textContent only; nothing Hermes wrote is ever shown.
-import { h, title, sub, section, note, ghost } from '../controls.js';
+import { h, title, sub, section, note, ghost, switchRow, select, row } from '../controls.js';
 import { card, chip, meta } from '../mind-ui.js';
 import { getLang } from '../i18n.js';
 import { shown } from '../digits.js';
@@ -22,7 +22,7 @@ const OPENABLE = new Set(['ready', 'decided', 'failed', 'paused-quota']);
 const ERRORS = new Set(['loop', 'velocity', 'approval', 'killed', 'interrupted', 'bad-report', 'bad-output', 'timeout', 'local-failed', 'quota', 'local-only', 'no-brain', 'local-busy']);
 const HELD = new Set(['local-only', 'no-brain', 'local-busy']);   // a waiting job says why when no brain may take it
 
-export async function render({ S, tx, ask }) {
+export async function render({ S, tx, ask, set }) {
   leave();
   const myGen = gen;
   let jobs = await ask('jobs.list', { refresh: 'true' });   // once: her Mind sends every job again
@@ -30,6 +30,9 @@ export async function render({ S, tx, ask }) {
   // ---- the jobs ----
   const list = h('div', { class: 'jb-list', id: 'jb-list' });
   const jobNote = h('p', { class: 'jb-note', id: 'jb-note', role: 'status', 'aria-live': 'polite' });
+  const secScore = h('p', { class: 'jb-note', id: 'jb-sec-score' });   // 2هـ-1: the last mark of the security department, when there is one
+  const memScore = h('p', { class: 'jb-note', id: 'jb-mem-score' });   // 2هـ-2: the same for the memory department
+  const memState = h('p', { class: 'note', id: 'jb-mem-state' });   // Ahmed's decision 7: why it stands still (only then)
 
   const act = (op, id) => async () => {
     jobNote.textContent = '';
@@ -47,10 +50,11 @@ export async function render({ S, tx, ask }) {
     const id = j.id;
     const buttons = [];
     if (STOPPABLE.has(j.state)) buttons.push(ghost(tx('jbStop'), act('stop', id), { id: `jb-stop-${id}` }));
-    if (j.state === 'running') buttons.push(ghost(tx('jbFinish'), act('finish', id), { id: `jb-finish-${id}` }));
+    if (j.state === 'running' && !j.team) buttons.push(ghost(tx('jbFinish'), act('finish', id), { id: `jb-finish-${id}` }));
     if (OPENABLE.has(j.state)) buttons.push(ghost(tx('jbOpen'), act('open', id), { id: `jb-open-${id}` }));
     const stateKey = `jbState_${j.state}`;
-    const facts = h('div', { class: 'jb-facts' },
+    // final fix wave F1: a department run (team) is its label and «وقّف» only — its parts and numbers stay hidden
+    const facts = j.team ? null : h('div', { class: 'jb-facts' },
       meta(tx('jbSteps', { n: num(j.steps ?? 0) }), { id: `jb-steps-${id}` }),
       meta(tx('jbReq', { n: num(j.used ?? 0) }), { id: `jb-req-${id}` }),
       meta(tx('jbTime', { n: num(j.minutes ?? 0) }), { id: `jb-time-${id}` }));
@@ -77,6 +81,11 @@ export async function render({ S, tx, ask }) {
       else kids.push(h('p', { class: 'note', id: 'jb-empty', text: jobs.ok && jobs.engine === false ? tx('jbEngineOff') : tx('jbEmpty') }));
     }
     list.replaceChildren(...kids);
+    secScore.textContent = jobs.ok && Number.isInteger(jobs.securityScore) ? tx('jbSecScore', { n: String(jobs.securityScore) }) : '';
+    memScore.textContent = jobs.ok && Number.isInteger(jobs.memoryScore) ? tx('jbMemScore', { n: String(jobs.memoryScore) }) : '';
+    const why = jobs.ok ? { 'off-learning': 'jbMemOffLearning', 'off-brain': 'jbMemOffBrain' }[jobs.memoryState] : undefined;
+    memState.textContent = why ? tx(why) : '';
+    memState.hidden = !why;
   }
   drawJobs();
 
@@ -101,7 +110,40 @@ export async function render({ S, tx, ask }) {
   }
   if (myGen === gen) startPoll('jobs', refresh, 3000);
 
+  // ---- 2د: the leaders' meeting and the exam (existing page, no new one) ----
+  const meetOn = switchRow(tx('jbMeetOn'), tx('jbMeetOnHint'), S.value.meetingOn !== false, async (on) => { const r = await set('meetingOn', on); if (!r.ok) meetOn.set(!on); }, 'meetingOn');
+  const meetDay = select('jb-meet-day', [0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), tx(`jbDay_${d}`)]), String(S.value.meetingDay ?? 5), async (v) => { await set('meetingDay', Number(v)); });
+  const examNote = h('p', { class: 'jb-note', id: 'jb-exam-note', role: 'status', 'aria-live': 'polite' });
+  const exam = ghost(tx('jbExam'), async () => {
+    examNote.textContent = '';
+    const r = await ask('jobs.exam');   // her line comes from the department's own answer, in the chat
+    examNote.textContent = r.ok ? tx('jbExamAsked') : tx('jbExamFailed');
+  }, { id: 'jb-exam' });
+
+  // 2هـ-1: the security department's exam — the same ask, with the department named; her line comes in the chat
+  const secNote = h('p', { class: 'jb-note', id: 'jb-sec-note', role: 'status', 'aria-live': 'polite' });
+  const secExam = ghost(tx('jbSecExam'), async () => {
+    secNote.textContent = '';
+    const r = await ask('jobs.exam', { dept: 'security' });
+    secNote.textContent = r.ok ? tx('jbExamAsked') : tx('jbExamFailed');
+  }, { id: 'jb-sec-exam' });
+
+  // 2هـ-2: the memory department's exam — the same ask with its own department; her line comes in the chat
+  const memNote = h('p', { class: 'jb-note', id: 'jb-mem-note', role: 'status', 'aria-live': 'polite' });
+  const memExam = ghost(tx('jbMemExam'), async () => {
+    memNote.textContent = '';
+    const r = await ask('jobs.exam', { dept: 'memory' });
+    memNote.textContent = r.ok ? tx('jbExamAsked') : tx('jbExamFailed');
+  }, { id: 'jb-mem-exam' });
+
+  // 2هـ-1 Task 7: the page is always there; the research parts (the job list, its exam, the Hermes line) only once Hermes is set up
+  // (caps.hermes; unknown shows them). The meeting switch, its day and «قسم الأمن» always show.
+  const research = S.caps?.hermes !== false;
   return [title(tx('pageJobs')), sub(tx('jbSub')),
-    section(tx('jbList')), list, jobNote,
-    note(tx('jbHermesWhere'))];
+    ...(research ? [section(tx('jbList')), list, jobNote] : []),
+    section(tx('jbMeetSection')), meetOn, row(tx('jbMeetDay'), meetDay, { forId: 'jb-meet-day' }),
+    ...(research ? [row(tx('jbExam'), exam, { desc: tx('jbExamHint') }), examNote] : []),
+    section(tx('jbSecSection')), row(tx('jbSecExam'), secExam, { desc: tx('jbSecExamHint') }), secScore, secNote,
+    section(tx('jbMemSection')), memState, row(tx('jbMemExam'), memExam, { desc: tx('jbMemExamHint') }), memScore, memNote,
+    ...(research ? [note(tx('jbHermesWhere'))] : [])];
 }

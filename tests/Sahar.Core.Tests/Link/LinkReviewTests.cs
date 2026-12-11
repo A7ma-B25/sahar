@@ -47,6 +47,17 @@ public sealed class LinkReviewTests
         Assert.Equal(ToolCatalog.All.Count, LinkTurns.Tools(ToolCatalog.All, link: false).Count);
     }
 
+    /// <summary>2د spec §2 (non-goal «طلب شغل من باب Claude»): Claude never sees a department run or the exam; research.start stays as it was.</summary>
+    [Fact]
+    public void LinkTurn_NoDepartmentTools()
+    {
+        IReadOnlyList<ToolSpec> all = [ResearchTool.Spec, DeptTools.For([Sahar.Core.Teams.StaffRegistry.Research])!, DeptTools.Exam];
+        var tools = LinkTurns.Tools(all, link: true);
+        Assert.DoesNotContain(tools, t => t.Name is DeptTools.Name or DeptTools.ExamName);
+        Assert.Contains(tools, t => t.Name == ResearchTool.Name);
+        Assert.Equal(3, LinkTurns.Tools(all, link: false).Count);
+    }
+
     [Fact]
     public void LinkTurn_NoMcp_MediaAlwaysAsks()
     {

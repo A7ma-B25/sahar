@@ -85,7 +85,7 @@ internal sealed class ChatHub
 
     private readonly DispatcherQueueTimer _prune;
 
-    private ChatStore NewStore() => new(_box(), _now, () => _settings().MindEpisodeDays);
+    private ChatStore NewStore() => new(_box(), _now, () => _settings().MindEpisodeDays) { KeptAside = () => Log.Write("chat: kept aside") };
 
     // ---- opening ----
 
@@ -144,10 +144,12 @@ internal sealed class ChatHub
                 case "open" when e.Value is { } id: _conv = id; _view = "thread"; Push(); break;
                 case "rename" when e.Value is { } v && v.Split('\n', 2) is [var rid, var title]: _store.Rename(rid, title); Push(); break;
                 case "delete" when e.Value is { } did:
-                    _store.Delete(did);
-                    if (_conv == did) _conv = null;
-                    Cleared?.Invoke();
-                    Log.Write("chat: conversation deleted");
+                    if (_store.Delete(did))   // review M2: not struck (it cannot be read this moment) = the window keeps it
+                    {
+                        if (_conv == did) _conv = null;
+                        Cleared?.Invoke();
+                        Log.Write("chat: conversation deleted");
+                    }
                     Push();
                     break;
                 case "copy" when e.Value is { } mid && int.TryParse(mid.TrimStart('m'), out int i): CopyDraft(i); break;
@@ -155,6 +157,7 @@ internal sealed class ChatHub
                 case "open-folder": OpenFolder?.Invoke(); break;
                 case "research" when e.Value is { } rv: ResearchEvent(rv); break;
                 case "find" when e.Value is { } fv: FindEvent(fv); break;
+                case "team" when e.Value is { } tv: TeamEvent(tv); break;
                 case "brain" when e.Value is "online" or "local":
                     SetBrain?.Invoke(e.Value);
                     Log.Write($"chat: brain {e.Value}");
@@ -333,8 +336,13 @@ internal sealed class ChatHub
         if (_open) Push();
     }
 
-    /// <summary>His conversation the job lines go to: the one shown (never «تجربة Claude 🔗»), else his latest.</summary>
-    private void WriteOwn(ChatEntry m) => _store.Append(_conv is { } c && c != ChatStore.LinkId ? c : _store.LastOwn()?.Id, m);
+    /// <summary>His conversation the job lines go to: the one shown (never «تجربة Claude 🔗»); his window open on a new, empty one —
+    /// that one, so he sees it; else his latest.</summary>
+    private void WriteOwn(ChatEntry m)
+    {
+        if (_open && _view == "thread" && _conv is null) { _conv = _store.Append(null, m); return; }   // 2هـ-2 CI: the line went to an old one he was not looking at
+        _store.Append(_conv is { } c && c != ChatStore.LinkId ? c : _store.LastOwn()?.Id, m);
+    }
 
     private void ResearchEvent(string value)
     {
@@ -346,6 +354,32 @@ internal sealed class ChatHub
         ResearchAction?.Invoke(new ResearchClick(action, arg, card, change =>
         {
             _store.ReplaceAt(conv, index, x => x with { Data = Sahar.Core.Jobs.JobWire.Card(change(Sahar.Core.Jobs.JobWire.CardFrom(x.Data) ?? card)) });
+            if (_open) Push();
+        }));
+    }
+
+    // ---- 2د: the department's report card ----
+
+    /// <summary>A button on the department's card: <c>open</c> | <c>wrong</c> | <c>why</c> (arg: his words).</summary>
+    public Action<TeamClick>? TeamAction { get; set; }
+
+    /// <summary>The summary card (head, then his run's lines) in his latest conversation of his own; no window opens for it.</summary>
+    public void TeamCard(string head, Sahar.Core.Teams.TeamCardData card)
+    {
+        WriteOwn(new ChatEntry(_now(), ChatWho.Her, ChatLine.Team, head) { Data = Sahar.Core.Teams.TeamWire.Card(card) });
+        if (_open) Push();
+    }
+
+    private void TeamEvent(string value)
+    {
+        // m<index>:<action>:<arg> — the run and the file come from the stored card, never the page
+        if (_conv is not { } conv || value.Split(':', 3) is not [var mid, var action, var arg]
+            || !int.TryParse(mid.TrimStart('m'), NumberStyles.None, CultureInfo.InvariantCulture, out int index)) return;
+        var msgs = _store.Load(conv);
+        if (index >= msgs.Count || msgs[index].Kind != ChatLine.Team || Sahar.Core.Teams.TeamWire.CardFrom(msgs[index].Data) is not { } card) return;
+        TeamAction?.Invoke(new TeamClick(action, arg, card, change =>
+        {
+            _store.ReplaceAt(conv, index, x => x with { Data = Sahar.Core.Teams.TeamWire.Card(change(Sahar.Core.Teams.TeamWire.CardFrom(x.Data) ?? card)) });
             if (_open) Push();
         }));
     }
@@ -430,7 +464,7 @@ internal sealed class ChatHub
             var t = _ui.CreateTimer();
             t.IsRepeating = false;
             t.Interval = after;
-            t.Tick += (_, _) => { if (_ask == ask) { AskEnded(timedOut: true); answer(false); } };
+            t.Tick += (_, _) => { if (_ask == ask) { AskEnded("timeout"); answer(false); } };
             t.Start();
         }
         return true;
@@ -448,14 +482,24 @@ internal sealed class ChatHub
         a.Answer(yes);
     }
 
-    /// <summary>The ask ended without a tap (a timeout is «لا»: «ما جاوبت، فما عملت شي»).</summary>
-    public void AskEnded(bool timedOut)
+    /// <summary>The ask ended without a tap: <paramref name="how"/> timeout («لا»: «ما جاوبت، فما عملت شي»), box (2ب: it
+    /// waits in «الصندوق»), dropped (2ب: its turn ended) or closed («لا»).</summary>
+    public void AskEnded(string how)
     {
         if (_ask is not { } a) return;
         _ask = null;
-        Log.Write(ChatAsks.EndLine(timedOut ? "timeout" : "closed"));
-        _store.ReplaceAt(a.Conv, a.Index, m => m with { Answer = timedOut ? "timeout" : "no" });
+        Log.Write(ChatAsks.EndLine(how));
+        _store.ReplaceAt(a.Conv, a.Index, m => m with { Answer = how is "timeout" or ChatAsks.Box or ChatAsks.Dropped ? how : "no" });
         if (_open) Push();
+    }
+
+    /// <summary>Ahmed's decision 2: «رجّعيها» on «عنك» brings a struck conversation back into the list (this store holds
+    /// the list, so the settings app asks here). false = not struck.</summary>
+    public bool Restore(string id)
+    {
+        if (!_store.Restore(id)) return false;
+        if (_open) Push();
+        return true;
     }
 
     /// <summary>«انسي كل شي», first half: nothing more is written until the box is new.</summary>
@@ -581,8 +625,8 @@ internal sealed class ChatHub
             .End().End();
         // the list
         int days = Math.Clamp(_settings().MindEpisodeDays, 1, 3650);
-        j.O("list").S("title", "حكينا").S("sure", "أكيد؟").S("deleteYes", "إي، امسحه").S("no", "لا").S("rename", "سمّيه").S("del", "امسحه").T("unsaved", !_store.Saving)
-            .S("footer", _store.Saving ? Num($"محفوظ عندك بس، ومقفول. بينمسح لحاله بعد {days} يوم.") : "ما قدرت احفظ الحكي هلق.");
+        j.O("list").S("title", "حكينا").S("sure", "أكيد؟").S("deleteYes", "إي، شيله").S("no", "لا").S("rename", "سمّيه").S("del", "شيله").T("unsaved", !_store.Saving)
+            .S("footer", _store.Saving ? Num($"محفوظ عندك بس، ومقفول. بعد {days} يوم بخبّيه عن عيني، بس بيضل محفوظ لحتى تقلّي \"انسي كل شي\".") : "ما قدرت احفظ الحكي هلق.");
         j.A("sections");
         var today = _now().ToLocalTime().Date;
         foreach (var group in _store.List().GroupBy(c => c.Last.ToLocalTime().Date == today ? 0 : c.Last.ToLocalTime().Date > today.AddDays(-7) ? 1 : 2))
@@ -618,12 +662,10 @@ internal sealed class ChatHub
                 var answer = m.Answer ?? (live ? null : "timeout");
                 j.S("kind", "ask").S("text", m.Text).O("ask").S("yes", _askLabels.Yes).S("no", _askLabels.No).T("answered", answer is not null).End();
                 if (answer is { } a)
-                    j.O("receipt").S("icon", a == "yes" ? "check" : "x").S("text", a switch
-                    {
-                        "yes" => Address.ToYou("سمحتلها") + " · " + Clock(m.At, false),
-                        "timeout" => Address.ToYou("ما جاوبت، فما عملت شي"),
-                        _ => Address.ToYou("ما سمحتلها"),
-                    }).End();
+                {
+                    var (icon, said) = ChatAsks.Receipt(a);
+                    j.O("receipt").S("icon", icon).S("text", Address.ToYou(said) + (a == "yes" ? " · " + Clock(m.At, false) : "")).End();
+                }
                 break;
             case ChatLine.Tool:
                 var label = m.Tool is { } tn && tn.StartsWith("mcp.", StringComparison.Ordinal) ? Sahar.Core.Mind.Tools.ToolTemplates.McpParts(tn).Tool : m.Tool ?? "";
@@ -638,6 +680,10 @@ internal sealed class ChatHub
             case ChatLine.Research when Sahar.Core.Jobs.JobWire.CardFrom(m.Data) is { } card:
                 j.S("kind", "research").S("text", m.Text);
                 Sahar.Core.Jobs.ResearchCardView.Write(j, card, id);
+                break;
+            case ChatLine.Team when Sahar.Core.Teams.TeamWire.CardFrom(m.Data) is { } tc:
+                j.S("kind", "team").S("text", m.Text);
+                Sahar.Core.Teams.TeamCardView.Write(j, tc, id);
                 break;
             case ChatLine.Find when FindCardView.CardFrom(m.Data) is { } fc:
                 j.S("kind", "find").S("text", m.Text);

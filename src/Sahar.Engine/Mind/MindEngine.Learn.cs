@@ -75,7 +75,12 @@ internal sealed partial class MindEngine
 
     private void OnLearn(MindMsg m)
     {
-        if (m.T == "tainted" && m.Id is { } id) { _tainted.Add(id); return; }
+        if (m.T == "tainted" && m.Id is { } id)
+        {
+            _tainted.Add(id);
+            if (m.Op == "flagged") _flagged.Add(id);   // 2هـ-1: outside text with orders in it reached a brain this turn
+            return;
+        }
         if (m.T != "learn") return;
         switch (m.Op)
         {

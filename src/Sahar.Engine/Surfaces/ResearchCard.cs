@@ -8,6 +8,9 @@ namespace Sahar.Engine.Surfaces;
 /// the stored card (his choice, saved) and redraws it.</summary>
 internal sealed record ResearchClick(string Action, string Arg, ResearchCardData Card, Action<Func<ResearchCardData, ResearchCardData>> Update);
 
+/// <summary>2د: a tap on the department's card: <see cref="Action"/> open | wrong | why, <see cref="Arg"/> his words (why); <see cref="Update"/> changes the stored card.</summary>
+internal sealed record TeamClick(string Action, string Arg, Sahar.Core.Teams.TeamCardData Card, Action<Func<Sahar.Core.Teams.TeamCardData, Sahar.Core.Teams.TeamCardData>> Update);
+
 /// <summary>
 /// 0.27 the research result card in the chat window (spec §1.4, §5.5, §11). The card itself is drawn by the chat page from
 /// <see cref="ResearchCardView"/> (the same card style as her tool and draft cards); this side keeps what touches his PC:

@@ -16,7 +16,10 @@ public static class HtmlText
     private static readonly HashSet<string> Inline = new(StringComparer.OrdinalIgnoreCase)
         { "a", "b", "i", "u", "em", "strong", "span", "font", "mark", "small", "sub", "sup", "code", "abbr", "cite", "q", "s" };
 
-    public static string From(string html)
+    public static string From(string html) => ToolOutput.Visible(WithInvisible(html));
+
+    /// <summary>The page's text as <see cref="From"/> makes it, but before the unseen letters are dropped (the security scan counts them).</summary>
+    public static string WithInvisible(string html)
     {
         var sb = new StringBuilder(html.Length);
         var hidden = HtmlHidden.Ranges(html);
@@ -65,7 +68,7 @@ public static class HtmlText
             if (space) { o.Append(' '); space = false; }
             o.Append(c);
         }
-        return ToolOutput.Visible(o.ToString());
+        return o.ToString();
     }
 
     private static string TagName(string s, int from, int end)

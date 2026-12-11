@@ -21,7 +21,7 @@ public static class ToolCatalog
     ];
 
     /// <summary>The tools handled inside the Mind (proposals into its store); the engine never runs them.</summary>
-    public static IReadOnlySet<string> MindLocal { get; } = new HashSet<string>(StringComparer.Ordinal) { "memory.remember", "goal.add" };
+    public static IReadOnlySet<string> MindLocal { get; } = new HashSet<string>(StringComparer.Ordinal) { "memory.remember", "goal.add", "memory.forget", "memory.about" };
 
     private static ArgSpec Int(string n, int min, int max, bool req = true) => new(n, ArgType.Int, req, min, max);
     private static ArgSpec Str(string n, int max, bool req = true) => new(n, ArgType.String, req, MaxLength: max);
@@ -48,8 +48,8 @@ public static class ToolCatalog
             [Int("minutes", 0, 600, false), Int("seconds", 0, 3600, false), Str("label", 40, false)], ActionClass.A, Undoable: true),
         new("timer.cancel", "وقّفي المؤقت", [], ActionClass.A),
         new("reminder.set", "ذكّريه بشي: بعد كم دقيقة أو بساعة محددة", [Int("inMinutes", 1, 1440, false), new("at", ArgType.Time, false), Str("text", 80)],
-            ActionClass.A, Undoable: true),
-        new("note.save", "احفظي ملاحظة (كلامه هو، قصير)", [Str("text", 300)], ActionClass.A, Undoable: true),
+            ActionClass.A, Undoable: true, Waits: true),
+        new("note.save", "احفظي ملاحظة (كلامه هو، قصير)", [Str("text", 300)], ActionClass.A, Undoable: true, Waits: true),
         new("note.open", "افتحي الملاحظات", [], ActionClass.A),
         new("hush.on", "اسكتي (بلا تعليقات) لمدة أو لحد ما يقلّك", [Int("minutes", 1, 600, false)], ActionClass.A, Undoable: true),
         new("hush.off", "رجعي احكي", [], ActionClass.A),
@@ -60,6 +60,7 @@ public static class ToolCatalog
         new("move.play", MoveDescription, [En("move", true, [.. Moves])], ActionClass.A),
         new("prayer.next", "شو الصلاة الجاية وبعد قديش", [], ActionClass.Read, ReadOnly: true),
         new("prayer.open", "افتحي أوقات الصلاة", [], ActionClass.A),
+        new("security.week", "شو صار بالأمن هالأسبوع (أرقام بس)", [], ActionClass.Read, ReadOnly: true),
         new("music.now", "شو عم يشتغل هلق", [], ActionClass.Read, ReadOnly: true),
         new("music.control", "تحكّمي بالموسيقى", [En("op", true, "toggle", "next", "prev", "pause")], ActionClass.A, Undoable: true),
         new("quran.open", "افتحي القرآن", [], ActionClass.A),
@@ -67,10 +68,13 @@ public static class ToolCatalog
         new("settings.set", "غيّري إعداد من إعداداتي", [new("key", ArgType.Enum, Values: [.. SettingsA, .. SettingsB]), new("value", ArgType.String)],
             ActionClass.A, Undoable: true),
         new("memory.remember", "اقترحي شي تتذكّريه عنه (هو بيأكّده)", [Str("text", 200), En("kind", true, "fact", "preference", "goal", "event")], ActionClass.A),
+        // 2هـ-2: his memory is struck by him, never deleted; and he can ask what she knows, since when, from where
+        new("memory.forget", "انسي شغلة عنو (بتنشطب وبتروح عالأرشيف)", [Str("text", 200)], ActionClass.A),
+        new("memory.about", "شو بتعرف عنو بموضوع، مع إيمت ومن وين", [Str("topic", 100)], ActionClass.Read, ReadOnly: true),
         // 0.30 a page he asks her to watch
-        new("watch.add", "راقبي صفحة https وخبّريه إذا نزل عليها شي جديد (label = اسم قصير إلها)", [Str("url", 500), Str("label", 60)], ActionClass.A, Undoable: true),
+        new("watch.add", "راقبي صفحة https وخبّريه إذا نزل عليها شي جديد (label = اسم قصير إلها)", [Str("url", 500), Str("label", 60)], ActionClass.A, Undoable: true, Waits: true),
         new("watch.list", "شو الصفحات يلي عم تراقبيها", [], ActionClass.Read, ReadOnly: true, HisContent: true),
-        new("watch.stop", "وقّفي مراقبة صفحة (n = رقمها من watch.list)", [Int("n", 1, 10)], ActionClass.A, Undoable: true),
+        new("watch.stop", "وقّفي مراقبة صفحة (n = رقمها من watch.list)", [Int("n", 1, 10)], ActionClass.A, Undoable: true, Waits: true),
         new("goal.add", "اقترحي هدف (هو بيأكّده)", [Str("text", 120), En("checkEvery", false, "day", "week"), Str("until", 10, false)], ActionClass.A),
     ];
 
@@ -85,8 +89,8 @@ public static class ToolCatalog
         new("day.summary", "شو عملتي اليوم (من سجلّك)", [], ActionClass.Read, ReadOnly: true, HisContent: true),
         new("clock.now", "قديش الساعة وشو اليوم", [], ActionClass.Read, ReadOnly: true),
         new("shelf.open", "افتحي رفّي", [], ActionClass.A),
-        new("shelf.tidy", "رتّبي رفّي", [], ActionClass.A),
-        new("shelf.clear", "فضّي رفّي", [], ActionClass.B),
+        new("shelf.tidy", "رتّبي رفّي", [], ActionClass.A, Waits: true),
+        new("shelf.clear", "فضّي رفّي", [], ActionClass.B, Waits: true),
     ];
 
     public static IReadOnlyList<ToolSpec> All { get; } = [.. Core, .. Activities, .. Hands.HandsCatalog.All];

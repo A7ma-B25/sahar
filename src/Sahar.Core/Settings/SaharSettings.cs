@@ -186,9 +186,15 @@ public sealed record SaharSettings
     public bool HermesEnabled { get; set; } = true;
     /// <summary>0.27 «حصة هيرمز باليوم» (spec §7): the Hermes requests a UTC day may use (5–50).</summary>
     public int HermesDailyBudget { get; set; } = 25;
+    /// <summary>2د «مين أول بالبحث»: false = online first (today's order); true = her big local brain first, online after it.</summary>
+    public bool ResearchLocalFirst { get; set; }
     /// <summary>0.30 «بتوصلني من برا»: he may write to her from Telegram and she may write to him there (through Hermes). Off until
     /// he turns it on; written only by the «هيرمز» page's own op.</summary>
     public bool ReachEnabled { get; set; }
+    /// <summary>2د «اجتماع القادة»: the weekly meeting of her department leaders, when he is away and she is on the charger.</summary>
+    public bool MeetingOn { get; set; } = true;
+    /// <summary>2د: the meeting's day, <see cref="DayOfWeek"/> numbering (0 = Sunday … 6 = Saturday); 5 = Friday.</summary>
+    public int MeetingDay { get; set; } = 5;
     /// <summary>Hermes' own switch comes first: with it off nothing reaches her or leaves her. 0.32: «محلي فقط» closes it too.</summary>
     public bool ReachOn() => ReachEnabled && HermesEnabled && MindEnabled && !MindLocalOnly;
 }

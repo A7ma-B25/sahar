@@ -43,6 +43,7 @@ p, .pr { text-wrap: pretty; }
   font-size: 14px; font-weight: 500; text-align: start; color: var(--ink); background: transparent;
 }
 .nav-item svg { flex: none; }
+.nav-count { margin-inline-start: auto; min-inline-size: 20px; block-size: 20px; padding: 0 6px; border-radius: 10px; font-size: 13px; line-height: 20px; text-align: center; color: var(--accent-ink); background: var(--accent-soft); }
 .nav-item[aria-current=page] { color: var(--accent-ink); background: var(--accent-soft); }
 .nav-about {
   margin-block-start: auto; block-size: 36px; padding: 0 10px; border: 0; border-radius: 10px; display: flex; align-items: center;
@@ -58,8 +59,8 @@ p, .pr { text-wrap: pretty; }
 @media (max-height: 760px) {
   .nav { padding-block: 16px; }
   .brand { padding-block-end: 12px; }
-  .nav-group { gap: 1px; margin-block-end: 6px; }
-  .nav-about { block-size: 28px; }
+  .nav-group { gap: 1px; margin-block-end: 4px; }   /* 2ب: «الصندوق» took the last 11 px: groups 6 to 4, «عن سحر» 28 to 24 */
+  .nav-about { block-size: 24px; }
   .nav-item { block-size: 24px; }   /* 0.31: «استقلاليتي» — the floor; another page needs the sidebar redesigned; 0.28: «مهاراتي» one more; 0.27: «شغلي» cut «عن سحر» by 37 px at 28; 0.19: «الأدوات» made it 2 px too tall at 680; 0.21: «باب Claude» 15 px; 0.22: «قلبي» 26 px at 32; 0.26: «دفتري» 26 px at 30 */
 }
 .page.enter { animation: page-in .14s ease; }

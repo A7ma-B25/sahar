@@ -68,6 +68,7 @@ internal sealed partial class MindEngine
             Log.Write("mind: forgot everything");
             _box = MindParts.SecretBox(MindPaths.Personal);   // 0.32: the old box works again once a new key exists; nothing of it is written any more
             _log = MindParts.ActionLog(_box, name => _tools.Get(name), () => DateTimeOffset.Now);
+            NewApprovals();   // 2ب: the book went with the box
             (_doneDay, _doneToday) = (default, 0);   // review M12: the header's «اليوم» count went with the log
             _tools.ForgetReminders(_box);
             ForgetJobs();
@@ -82,6 +83,13 @@ internal sealed partial class MindEngine
             if (Settings().MindOnlineKeys.Count > 0) Save(x => x with { MindOnlineKeys = [] });   // 0.17: the sealed keys went with the box
             Speech.Say(Address.ToYou("نسيت كل شي… مرحبا من جديد 🌙"));
             return new PipeReply(true, "ok=true");
+        });
+
+        // Ahmed's decision 2: a deleted conversation is struck; «رجّعيها» on «عنك» brings it back here, where the list lives.
+        Pipe.Register("chat-restore", r =>
+        {
+            bool ok = r.Args?.GetValueOrDefault("item") is { Length: > 0 } id && Chat?.Restore(id) == true;
+            return new PipeReply(true, ok ? "ok=true" : "ok=false");
         });
 
         // A draft in his voice (Ruling 6): shown with «بصوتك» and one tap to copy. She never sends it anywhere.
@@ -108,9 +116,17 @@ internal sealed partial class MindEngine
                 int days = int.TryParse(r.Args?.GetValueOrDefault("daysAgo"), out var d) ? d : 0;
                 if (text is null) return new PipeReply(false, "no-text");
                 var item = _memory!.Propose(text, cat, new ItemSource(LearnSource.Chats, DateTimeOffset.Now.AddDays(-days)), Sensitivity.None);
-                if (item is not null && r.Args?.GetValueOrDefault("confirm") == "true") _memory!.Confirm(item.Id);
-                return new PipeReply(true, $"ok={(item is null ? "false" : "true")} id={item?.Id ?? ""}");
+                bool good = item is not null;
+                if (item is not null && int.TryParse(r.Args?.GetValueOrDefault("confirmDaysAgo"), out var ago) && ago > 0)
+                    // the full trial's «confirmed 200 days ago»: the same store and box with a clock set back, for this one confirm
+                    good &= new MindStore(_memory!.Box, () => DateTimeOffset.Now.AddDays(-ago), () => LearnConsent.From(Settings()), () => Settings().MindEpisodeDays).Confirm(item.Id);
+                else if (item is not null && r.Args?.GetValueOrDefault("confirm") == "true") good &= _memory!.Confirm(item.Id);
+                // a duplicate cannot be proposed (the same words merge): its way in is his own edit, as the exam does
+                if (item is not null && Text(r.Args?.GetValueOrDefault("editTo64")) is { } editTo) good &= _memory!.Edit(item.Id, editTo);
+                return new PipeReply(true, $"ok={(good ? "true" : "false")} id={item?.Id ?? ""}");   // false also when a confirm or an edit did not take
             });
+            // The full trial counts every row (struck ones too): after a strike and a restore the numbers must be the same.
+            Pipe.Register("debug-mind-count", _ => new PipeReply(true, _memory!.RowCounts().Line()));
             Pipe.Register("debug-mind-memory", _ =>
                 new PipeReply(true, $"listens={_memory!.Listens().Count} files={(Directory.Exists(MindPaths.Personal) ? Directory.EnumerateFileSystemEntries(MindPaths.Personal).Count() : 0)}"));
         }

@@ -287,6 +287,86 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         Assert.Equal("0a1b2c3d4e5f", args["job"]);
     }
 
+    [Fact]
+    public async Task JobsExam_AsksTheEngine()
+    {
+        var r = await Ask("""{"id":1,"type":"jobs.exam"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        var (name, args) = _engine.Calls.Single();
+        Assert.Equal("team-op", name);
+        Assert.Equal("exam", args!["op"]);
+        Assert.Single(args);
+    }
+
+    [Fact]
+    public async Task Bridge_JobsExam_SecurityDept_SendsDept()
+    {
+        var r = await Ask("""{"id":1,"type":"jobs.exam","dept":"security"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        var (name, args) = _engine.Calls.Single();
+        Assert.Equal("team-op", name);
+        Assert.Equal(new Dictionary<string, string> { ["op"] = "exam", ["dept"] = "security" }, args);
+    }
+
+    [Fact]
+    public async Task Bridge_JobsExam_MemoryDept_SendsDept()
+    {
+        var r = await Ask("""{"id":1,"type":"jobs.exam","dept":"memory"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        var (name, args) = _engine.Calls.Single();
+        Assert.Equal("team-op", name);
+        Assert.Equal(new Dictionary<string, string> { ["op"] = "exam", ["dept"] = "memory" }, args);
+    }
+
+    [Fact]
+    public async Task List_CarriesTheMemoryScore_WhenThereIsOne()
+    {
+        var r = await Ask("""{"id":1,"type":"jobs.list"}""");
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("memoryScore").ValueKind);
+        _engine.Replies["jobs-list"] = new() { ["json64"] = Convert.ToBase64String("[]"u8.ToArray()), ["mind"] = "true", ["listed"] = "true", ["mem"] = "6" };
+        r = await Ask("""{"id":2,"type":"jobs.list"}""");
+        Assert.Equal(6, r.GetProperty("memoryScore").GetInt32());
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("securityScore").ValueKind);   // the two marks are separate
+        _engine.Replies["jobs-list"]["mem"] = "60";   // not a mark out of ten: never shown
+        r = await Ask("""{"id":3,"type":"jobs.list"}""");
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("memoryScore").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("research")] [InlineData("الأمن")] [InlineData("Memory")] [InlineData("الذاكرة")] [InlineData("")] [InlineData("../x")]
+    public async Task JobsExam_AnyOtherDept_IsRefused_NothingSent(string dept)
+    {
+        var r = await Ask($$"""{"id":1,"type":"jobs.exam","dept":"{{dept}}"}""");
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal("bad-request", r.GetProperty("error").GetString());
+        Assert.Empty(_engine.Calls);
+    }
+
+    [Fact]
+    public async Task List_CarriesTheSecurityScore_WhenThereIsOne()
+    {
+        var r = await Ask("""{"id":1,"type":"jobs.list"}""");
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("securityScore").ValueKind);
+        _engine.Replies["jobs-list"] = new() { ["json64"] = Convert.ToBase64String("[]"u8.ToArray()), ["mind"] = "true", ["listed"] = "true", ["sec"] = "7" };
+        r = await Ask("""{"id":2,"type":"jobs.list"}""");
+        Assert.Equal(7, r.GetProperty("securityScore").GetInt32());
+        _engine.Replies["jobs-list"]["sec"] = "70";   // not a mark out of ten: never shown
+        r = await Ask("""{"id":3,"type":"jobs.list"}""");
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("securityScore").ValueKind);
+    }
+
+    [Fact]
+    public async Task JobsExam_EngineOff_Says()
+    {
+        _engine.Running = false;
+        var r = await Ask("""{"id":1,"type":"jobs.exam"}""");
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal("engine-off", r.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public void MeetingSettings_Defaults() { var s = new SaharSettings(); Assert.True(s.MeetingOn); Assert.Equal(5, s.MeetingDay); }
+
     [Theory]
     [InlineData("")] [InlineData("short")] [InlineData("0a1b2c3d4e5f0")] [InlineData("../../etc/pass")] [InlineData("0A1B2C3D4E5F")] [InlineData("zzzzzzzzzzzz")]
     public async Task JobOps_BadId_Refused(string job)

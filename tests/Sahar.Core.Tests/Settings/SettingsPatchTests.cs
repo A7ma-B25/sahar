@@ -69,6 +69,7 @@ public class SettingsPatchTests
         ("allowCapture", "true"),
         ("mindLocalOnly", "true"),
         ("mindWebUnderLocalOnly", "true"),   // 0.32 «اسمحيلي افتح صفحات الويب»
+        ("researchLocalFirst", "true"),      // 2د «مين أول بالبحث»
         ("mindOnlineConsent", "true"),
         ("mindOnlineChain", "[\"openrouter\",\"groq\"]"),
         ("mindGroqModel", "\"llama-3.3-70b-versatile\""),
@@ -80,6 +81,7 @@ public class SettingsPatchTests
         ("voiceHotkey", "\"Ctrl+Alt+V\""),
         ("voiceFollow", "true"),
         ("voiceMic", "\"Microphone (Realtek)\""),
+        ("meetingOn", "false"), ("meetingDay", "2"),   // 2د «اجتماع القادة»
         ("eyesOn", "true"), ("eyesEveryMinutes", "1"), ("eyesBlockedApps", "[\"whatsapp\"]"), ("eyesOnlineModel", "\"google/gemma-3-27b-it:free\""),   // 0.24
     ];
 
@@ -94,6 +96,10 @@ public class SettingsPatchTests
     [InlineData("voiceHotkey", "\"Ctrl+Alt+S\"")]   // the menu's own shortcut
     [InlineData("voiceMic", "5")]
     [InlineData("mindOnlineKeys", "[\"groq\"]")]
+    [InlineData("meetingOn", "1")]
+    [InlineData("meetingDay", "7")]
+    [InlineData("meetingDay", "-1")]
+    [InlineData("meetingDay", "\"5\"")]
     public void Online_BadValues_Refused(string key, string json)
     {
         var from = new SaharSettings();
@@ -125,6 +131,19 @@ public class SettingsPatchTests
         Assert.False(Apply("mindLocalOnly", "true", out _, new SaharSettings { MindWebUnderLocalOnly = true }).MindWebUnderLocalOnly);
         Assert.False(new SaharSettings().MindWebUnderLocalOnly);
         Assert.DoesNotContain("mindWebUnderLocalOnly", ToolCatalog.SettingsA.Concat(ToolCatalog.SettingsB));
+    }
+
+    [Fact]
+    public void ResearchLocalFirst_BoolOnly()
+    {
+        Assert.False(new SaharSettings().ResearchLocalFirst);
+        Assert.True(Apply("researchLocalFirst", "true", out var e1).ResearchLocalFirst);
+        Assert.Null(e1);
+        Assert.False(Apply("researchLocalFirst", "false", out _, new SaharSettings { ResearchLocalFirst = true }).ResearchLocalFirst);
+        var from = new SaharSettings { ResearchLocalFirst = true };
+        var s = Apply("researchLocalFirst", "\"yes\"", out var e2, from);
+        Assert.NotNull(e2);
+        Assert.True(s.ResearchLocalFirst);
     }
 
     public static TheoryData<string, string> Valid

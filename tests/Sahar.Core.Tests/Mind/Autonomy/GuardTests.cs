@@ -97,4 +97,31 @@ public sealed class GuardTests
     [InlineData("find", true)]
     [InlineData("chat", false)]
     public void TurnRefuses(string? kind, bool refused) => Assert.Equal(refused, Guard.TurnRefuses(kind));
+
+    // 2د spec §4.3 step 1: dept.ask passes the same guard as research.start; his line starts it, her own turns cannot.
+    [Theory]
+    [InlineData(ActSource.User, false, Verdict.Act, null)]
+    [InlineData(ActSource.Self, false, Verdict.Refuse, "self-tool")]
+    [InlineData(ActSource.User, true, Verdict.Ask, "tainted")]
+    public void DeptAsk_SameVerdictAsResearchStart(ActSource source, bool tainted, Verdict expected, string? reason)
+    {
+        var reg = new ToolRegistry([ResearchTool.Spec, DeptTools.For(["البحث"])!]);
+        var policy = Sahar.Core.Mind.MindParts.Policy();
+        var research = Guard.Check(reg, policy, Call(ResearchTool.Name, """{"question":"سؤال"}"""), In(source) with { Tainted = tainted });
+        var dept = Guard.Check(reg, policy, Call(DeptTools.Name, """{"dept":"البحث","ask":"سؤال"}"""), In(source) with { Tainted = tainted });
+        Assert.Equal((expected, reason), (research.Verdict, research.Reason));
+        Assert.Equal((research.Verdict, research.Reason), (dept.Verdict, dept.Reason));
+    }
+
+    [Fact]
+    public void DeptExam_HisLineAsks_HersRefused()
+    {
+        var reg = new ToolRegistry([DeptTools.Exam]);
+        var policy = Sahar.Core.Mind.MindParts.Policy();
+        var call = Call(DeptTools.ExamName, """{"dept":"البحث"}""");
+        Assert.Equal((Verdict.Ask, "b-class"), Row2(Guard.Check(reg, policy, call, In(ActSource.User))));
+        Assert.Equal((Verdict.Refuse, "self-tool"), Row2(Guard.Check(reg, policy, call, In(ActSource.Self))));
+    }
+
+    private static (Verdict, string?) Row2(GuardResult r) => (r.Verdict, r.Reason);
 }

@@ -16,9 +16,13 @@ public sealed record CallOutcome(string Tool, bool Ok, string Summary, string? D
 /// after the engine's yes. The local and the online brain both call through this. Never logs text.
 /// </summary>
 public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IMindStore store, IPromptParts prompts, IMindTools? mindTools,
-    ToolEvents? events, TimeSpan replyWait, Func<DateTimeOffset> now, Action<string>? dropped, bool link, bool chatLearn, CancellationToken ct)
+    ToolEvents? events, TimeSpan replyWait, Func<DateTimeOffset> now, Action<string>? dropped, bool link, bool chatLearn, CancellationToken ct,
+    bool online, bool ownTurn, bool chat, Action<string>? log = null)
 {
     private int _calls, _mindRuns;
+    /// <summary>Set once something untrusted was read in this turn (the engine's own list, <see cref="Hands.HandsCatalog.ReadsUntrusted"/>, or
+    /// a Mind-side tool's text, as the engine taints on): his memory is then not struck by words that may be someone else's.</summary>
+    private volatile bool _tainted;
 
     public IToolRegistry Registry => registry;
 
@@ -49,11 +53,13 @@ public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IM
             return new(call.Tool, false, r.Text is { Length: > 0 } t ? t : r.Error == "asked-no" ? ToolTemplates.AskedNo : ToolTemplates.Failed, null, false);
         if (mindTools is not { } tools || ++_mindRuns > TurnRunner.MaxMindRuns) { dropped?.Invoke("tool-limit"); return new(call.Tool, false, ToolTemplates.Failed, null, false, Stop: true); }
         var res = await tools.RunAsync(call, line => io.Send(new MindMsg { T = "say", Id = id, Text = line, Final = false, Kind = "note", Brain = "local" }), ct);
+        if (res.Ok && res.Kind == "text" && res.Text is { Length: > 0 }) _tainted = true;
         io.Send(new MindMsg { T = "tool-out", Id = id, Call = n, Tool = call.Tool, Ok = res.Ok, Kind = res.Kind, Text = res.Text, Data = res.File, Error = res.Ok ? null : res.Error ?? "failed" });
         if (!link) events?.Add(call.Tool, res.Ok, res.Ok ? null : res.Error ?? "failed");   // 0.21 review M2: Claude's are not his events
         bool media = res.Ok && res.Kind is "image" or "voice";
         // 0.27 spec §10: research's line is her fixed words («بعتتها لهيرمز…»), never the model's «تم» before anything was found.
-        bool research = call.Tool == ResearchTool.Name;
+        // 2د: a department request and the exam too (how long it takes, «رح امتحن»): nothing is done yet when the call returns.
+        bool research = call.Tool is ResearchTool.Name or DeptTools.Name or DeptTools.ExamName;
         // 0.20: after a picture or a clip her line is the past-tense template, never the model's words from before it ran.
         var summary = media ? ToolTemplates.MindDone(spec) : res.Say.Length > 0 ? res.Say : res.Ok ? ToolTemplates.MindDone(spec) : ToolTemplates.ToolFailed;
         return new(call.Tool, res.Ok, summary, null, false, res.Ok && res.Kind == "text" && res.Text is { Length: > 0 } ? res.Text : null, Stop: !res.Ok, Fixed: media || research);
@@ -68,16 +74,35 @@ public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IM
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new(call.Tool, false, ToolTemplates.NoAnswer, null, read); }
         if (r.T == "answer") return new(call.Tool, false, ToolTemplates.AskedNo, null, read);   // a yes comes as the tool-result of the run
         bool ok = r.Ok == true;
+        if (ok && Hands.HandsCatalog.ReadsUntrusted(call.Tool)) _tainted = true;
         var summary = r.Text is { Length: > 0 } t ? t
             : ok ? ToolTemplates.Done(call, r.Data)
             : r.Error switch { "asked-no" => ToolTemplates.AskedNo, "unavailable" => ToolTemplates.Unavailable, _ => ToolTemplates.Failed };
         return new(call.Tool, ok, summary, r.Data, read);
     }
 
+    /// <summary>2هـ-2: «انسي إنو…» strikes the one live item that fits (nothing is removed, he can bring it back); «شو بتعرفي عني عن…؟»
+    /// says what, since when and from where. Her lines are fixed; only his own turn (not a Claude link).</summary>
+    private CallOutcome Memory(ToolCall call, string text)
+    {
+        if (link || text.Trim().Length == 0) return new(call.Tool, false, ToolTemplates.Failed, null, false);
+        // Spec §2: only his own words in a clean chat turn change his memory (not a page, a file, outside text, reflection, initiative).
+        if (call.Tool == "memory.forget" && (!ownTurn || _tainted))   // not the learning switch: he forgets exactly when he limited her learning
+            return chat ? new(call.Tool, false, MemoryLines.OutsideText, null, false, Fixed: true) : new(call.Tool, false, "", null, false);
+        if (call.Tool == "memory.about") return new(call.Tool, true, MemoryAbout.Answer(store, text, online, now), null, false, Fixed: true);
+        var found = MemoryAbout.Match(store, text);
+        if (found.Count == 0) return new(call.Tool, true, MemoryLines.ForgetNone, null, false, Fixed: true);
+        if (found.Count(f => f.Score == found[0].Score) > 1) return new(call.Tool, true, MemoryLines.ForgetMany, null, false, Fixed: true);
+        if (!store.Strike(found[0].Id, StruckBy.Him)) return new(call.Tool, false, ToolTemplates.Failed, null, false);
+        log?.Invoke("memory: struck by=him");
+        return new(call.Tool, true, MemoryLines.Forgot, null, false, Fixed: true);
+    }
+
     /// <summary>memory.remember / goal.add: proposals into the store, for his review on «عنك»; never the engine's.</summary>
     private CallOutcome Local(ToolCall call)
     {
         string S(string k) => call.Args.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+        if (call.Tool is "memory.forget" or "memory.about") return Memory(call, S(call.Tool == "memory.forget" ? "text" : "topic"));
         if (!chatLearn) return new(call.Tool, false, ToolTemplates.Failed, null, false);
         var goal = call.Tool == "goal.add";
         var text = S("text");

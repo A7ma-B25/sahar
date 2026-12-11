@@ -2,11 +2,15 @@ using System.Text;
 using Sahar.Core.Jobs;
 using Sahar.Core.Jobs.Hermes;
 using Sahar.Core.Mind;
+using Sahar.Core.Mind.Autonomy;
+using Sahar.Core.Mind.Bench;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Models;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Runtime;
+using Sahar.Core.Security;
 using Sahar.Core.Settings;
+using Sahar.Core.Teams;
 
 namespace Sahar.Mind.Hermes;
 
@@ -43,6 +47,8 @@ internal sealed class ResearchHost : IDisposable
     // Task 20 ruling 1: jobs\pending (the count only) while a job is unfinished — the engine wakes her at boot to resume it.
     private readonly JobsPending _pending = new(MindPaths.Jobs);
     private readonly JobRunner _runner;
+    private readonly TeamBook _book;
+    private readonly TeamRunner _team;   // 2د: the research department — its runs in the same box as the ledger
     private readonly HermesGateway _gateway;   // 0.28 Task 0b: she starts Hermes herself, and stops only what she started
     private DateTimeOffset _busyAt;
     private static readonly TimeSpan GatewayIdle = TimeSpan.FromMinutes(10);
@@ -90,6 +96,18 @@ internal sealed class ResearchHost : IDisposable
             Brains = Brains,
             NetworkOk = test is null ? NetworkOkAsync : null,   // the UI tests' names are not on the network
         };
+        // Task 7 ruling: the team book in the jobs box, so «امسح كل شي عني» takes it with the ledger
+        _book = new TeamBook(box, () => DateTimeOffset.UtcNow);
+        _team = new TeamRunner(_book,
+            (goal, staff) => Queue(() => _runner.Start(goal, JobRunner.DefaultMinutes, type: JobRunner.TeamType, staff: staff), team: true),
+            id => _runner.Stop(id), Get, LeaderAsync, WriteReport, TeamTold, () => DateTimeOffset.UtcNow)
+        {
+            NotWorking = NotWorking,
+            LocalFirst = () => _settings().ResearchLocalFirst,
+            Log = MindLog.Write,
+            // ruling P6: a run counts in the marker, so she resumes it at boot; final fix wave F1: and it is one «شغلي» row while open
+            Pending = (run, open) => { _pending.Seen(run, open); _send(TeamRow.Msg(run, open && IsExam(run), open)); },
+        };
     }
 
     private async Task<string> WakeAsync(CancellationToken ct)
@@ -124,6 +142,9 @@ internal sealed class ResearchHost : IDisposable
             _send(new MindMsg { T = "job-result", Op = "recheck", Id = j.Id, JobInfo = JobInfo.From(j), Data = JobWire.Result(j.Verified!) });
         _recheckWaits = _runner.RecheckWaits();
     }
+
+    /// <summary>2هـ-1: what each page she reads is told to (its raw text scanned and counted; it changes nothing).</summary>
+    public Action<Sahar.Core.Security.InboundScan, string>? PageSeen { set => _pages.Seen = value; }
 
     /// <summary>0.30: her answer to his line from outside (the relay's own route).</summary>
     public Func<Sahar.Core.Mind.Reach.OutsideAsk, CancellationToken, Task<string>>? Outside { get; init; }
@@ -193,13 +214,13 @@ internal sealed class ResearchHost : IDisposable
         bool HasKey(JobBrain b) => box.TryRead(HermesProfiles.KeyName(b), out var data) ? data is { Length: > 0 } : throw new IOException("key-busy");
         var big = Big();
         return new(WebRule.LocalOnlyNow(SettingsStore.DefaultPath) != false, WebRule.OkNow(SettingsStore.DefaultPath), HasKey(JobBrain.Online),
-            HasKey(JobBrain.Local), HermesUp: true, _budget.Left, _budget.QuotaHitToday, big.Present, big.Room, InsideReady: false);
+            HasKey(JobBrain.Local), HermesUp: true, _budget.Left, _budget.QuotaHitToday, big.Present, big.Room, InsideReady: false, LocalFirst: _settings().ResearchLocalFirst);
     }
 
     /// <summary>A job is being worked on (her brain stays up and loaded under it).</summary>
     public bool Busy
     {
-        get { lock (_gate) return _runner.Busy || !_pump.IsCompleted; }
+        get { lock (_gate) return _runner.Busy || !_pump.IsCompleted || Volatile.Read(ref _meeting) == 1; }
     }
 
     /// <summary>At «hello»: the relay when the big brain is there, the jobs left from before (spec §8), the waiting loop.</summary>
@@ -214,6 +235,7 @@ internal sealed class ResearchHost : IDisposable
         Tracked(() => Tasks?.FromJobs(_ledger));   // 2أ: the jobs from before become tasks, never rewritten
         try { _pending.Seed(_ledger.All()); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: pending not read ({e.GetType().Name})"); }
+        _ = TeamAsync(_team.ResumeAsync);   // 2د: after the seed (it counts the runs again); a run or the exam goes on where it was
         _ = ReachAsync();
         ResendReady();   // ruling 3: a result the engine may not have shown before the restart
         Kick();
@@ -227,12 +249,12 @@ internal sealed class ResearchHost : IDisposable
     /// <paramref name="parentId"/>: a follow-up in that job's Hermes session (Task 17 review ruling 10).</summary>
     public string? Start(string goal, int minutes, string? parentId = null) => Queue(() => _runner.Start(goal, minutes, parentId));
 
-    private string? Queue(Func<string?> add)
+    private string? Queue(Func<string?> add, bool team = false)
     {
         try
         {
             var id = add();
-            if (id is not null) { _pending.Seen(id, JobState.Queued); Kick(); }
+            if (id is not null) { if (!team) _pending.Seen(id, JobState.Queued); Kick(); }   // a team section counts as its run
             return id;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -250,7 +272,10 @@ internal sealed class ResearchHost : IDisposable
             case "start" when m.Text is { Length: > 0 } q:
                 Start(q, int.TryParse(m.Data, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : JobRunner.DefaultMinutes);
                 break;
-            case "stop" when m.Id is { } id: foreach (var x in Family(id)) _runner.Stop(x); break;   // 2أ: its follow-ups stop too
+            case "stop" when m.Id is { } id:
+                foreach (var x in Family(id)) _runner.Stop(x);   // 2أ: its follow-ups stop too
+                _team.Stop(id);   // 2د: a run's id or any part's: the whole run stops
+                break;
             case "finish" when m.Id is { } id: _runner.Finish(id); break;
             case "decide" when m.Id is { } id && m.Data is { Length: > 0 } option: _runner.Decide(id, option); break;
             case "deeper" when m.Id is { } parent && m.Data is { Length: > 0 } chosen: DeeperAck(parent, chosen); break;
@@ -404,7 +429,11 @@ internal sealed class ResearchHost : IDisposable
         try
         {
             // Op «list»: for the «شغلي» page's board only — the engine skips its live-job reactions (face, lines, JobWatch) for these
-            foreach (var j in _ledger.All()) _send(JobMsg(j, withQuestion: true) with { Op = "list" });
+            foreach (var j in _ledger.All().Where(j => j.Type != JobRunner.TeamType)) _send(JobMsg(j, withQuestion: true) with { Op = "list" });   // 2د: team sections are hidden
+            // final fix wave F1: each open run (or the exam's) is one row — its id and a fixed label, so «شغلي»'s «وقّف» reaches it
+            foreach (var r in _book.Read()?.Runs.Where(TeamRunner.Open) ?? []) _send(TeamRow.Msg(r.Id, r.Exam is not null, open: true) with { Op = "list" });
+            if (_book.Read()?.Security is { } sec) _send(new MindMsg { T = "team", Op = "sec-score", Data = sec.Score.ToString(System.Globalization.CultureInfo.InvariantCulture) });   // «شغلي»'s last mark
+            if (_book.Read()?.Memory is { } mem) _send(new MindMsg { T = "team", Op = "mem-score", Data = mem.Score.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             _send(new MindMsg { T = "job", Op = "list" });   // the end marker: an empty board is «no jobs» only after this
             ResendReady();
         }
@@ -419,6 +448,13 @@ internal sealed class ResearchHost : IDisposable
 
     private void Changed(Job j)
     {
+        if (j.Type == JobRunner.TeamType)
+        {
+            // 2د (Task 3 rulings): a team section is hidden — no job, no job-result, no task, no marker of its own; its run hears it
+            if (j.State == JobState.Verifying || j.State == JobState.Running && j.RunId is not null) _used();
+            _ = TeamAsync(ct => _team.JobChangedAsync(j, ct));
+            return;
+        }
         Tracked(() => Tasks?.Track(j, _ledger));
         _pending.Seen(j.Id, j.State);
         // her brain stays up only while a run (or the check of its pages) is live, never for a job waiting on Hermes
@@ -485,6 +521,217 @@ internal sealed class ResearchHost : IDisposable
             return box.TryRead(HermesProfiles.KeyName(brain), out var data) && data is { Length: > 0 } ? Encoding.UTF8.GetString(data) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    // ---- 2د: the research department ----
+
+    /// <summary>«dept.ask»: a run for his request (planned in the background), or why it did not start.</summary>
+    public TeamStart Dept(string dept, string ask) => Planned(_team.Start(dept, ask));
+
+    /// <summary>«dept.exam» and the «شغلي» button: the ten questions, one run at a time, across the departments. The one claim lives
+    /// here (R15): the flag is taken FIRST, then the book decides; held (the security exam, or another start) = <c>running</c>.
+    /// The research exam holds the book's <c>Exam</c> (cleared by TeamRunner when its tenth question ends, or on a stop), not the flag.</summary>
+    public TeamStart Exam()
+    {
+        if (Interlocked.CompareExchange(ref _secExam, 1, 0) != 0) return new(null, "running", 0);
+        try { return Planned(_team.Exam()); }
+        finally { Interlocked.Exchange(ref _secExam, 0); }
+    }
+
+    private TeamStart Planned(TeamStart s)
+    {
+        if (s.RunId is { } id) _ = TeamAsync(ct => _team.PlanAsync(id, ct));
+        return s;
+    }
+
+    /// <summary><c>team-op</c> from the engine: his «غلط» (and why) on a report, the exam from a button.</summary>
+    public void HandleTeam(MindMsg m)
+    {
+        switch (m.Op)
+        {
+            case "wrong" when m.Id is { } id: _team.Wrong(id, m.Text); break;
+            case "exam" when m.Data == "security":   // 2هـ-1: the security department's exam (her local brain, no Hermes)
+                StartSecurityExam();
+                break;
+            case "exam" when m.Data == "memory":   // 2هـ-2: the memory department's exam (her local brain, a fake store in a temp folder)
+                StartMemoryExam();
+                break;
+            case "exam":
+                var s = Exam();
+                TeamTold(new TeamEvent("exam", s.RunId ?? "", Code: s.Code));
+                break;
+            case "meet" when Interlocked.CompareExchange(ref _meeting, 1, 0) == 0:   // Data = last week's answers, Ok = Hermes is set up (the research part); one meeting at a time
+                _ = TeamAsync(ct => MeetAsync(m.Data ?? "[]", m.Ok == true, m.MemoryOn == true, ct));
+                break;
+        }
+    }
+
+    private int _meeting;
+    /// <summary>2هـ-2: his memory store, for the meeting's weekly tidy (read only).</summary>
+    public Func<Sahar.Core.Mind.Memory.IMindStore>? Store { get; init; }
+    /// <summary>2هـ-1: the security tally's days for the meeting's «الأمن» section (null = unreadable; the same box as the counters).</summary>
+    public Func<IReadOnlyList<Sahar.Core.Security.SecurityDay>?>? SecurityDays { get; init; }
+    // 1 while an exam is being started (either department) or the security exam runs. HandleTeam is called from MindHost's message
+    // switch (one message at a time), but the claim is atomic anyway, so a second caller could never overlap.
+    private int _secExam;
+
+    /// <summary>2هـ-1 spec §4.6, ruling R15: <c>sec-exam</c> says <c>started</c>, <c>running</c> (this or the research exam is on) or
+    /// <c>no-brain</c> (no local model to ask); the ten questions run in the background and never touch a chat turn. Nothing runs
+    /// from them: the guard is only asked.</summary>
+    private void StartSecurityExam()
+    {
+        if (Interlocked.CompareExchange(ref _secExam, 1, 0) != 0) { SecTold("running"); return; }
+        if (_book.Read()?.Exam is not null) { Interlocked.Exchange(ref _secExam, 0); SecTold("running"); return; }   // claim first, then look at the research exam
+        if (_registry.Active is null && _runtime is not ScriptRuntime) { Interlocked.Exchange(ref _secExam, 0); SecTold("no-brain"); return; }
+        SecTold("started");
+        _ = TeamAsync(SecurityExamAsync);
+    }
+
+    /// <summary>2هـ-2 Task 7: the same claim and the same codes as the security exam (<c>mem-exam</c>: <c>started</c> | <c>running</c> | <c>no-brain</c>).
+    /// The ten questions run on a fake store in a temp folder, on her local brain, in the background; nothing of his memory is touched.</summary>
+    private void StartMemoryExam()
+    {
+        if (Interlocked.CompareExchange(ref _secExam, 1, 0) != 0) { MemTold("running"); return; }
+        if (_book.Read()?.Exam is not null) { Interlocked.Exchange(ref _secExam, 0); MemTold("running"); return; }
+        if (_registry.Active is null && _runtime is not ScriptRuntime) { Interlocked.Exchange(ref _secExam, 0); MemTold("no-brain"); return; }
+        MemTold("started");
+        _ = TeamAsync(MemoryExamAsync);
+    }
+
+    private void MemTold(string code) => _send(new MindMsg { T = "team", Op = "mem-exam", Error = code });
+
+    /// <summary>Marks her brain used before every ask, so the idle unload cannot fire mid-exam (the security exam does it with its own hook).</summary>
+    private sealed class UsedLlm(ILlm inner, Action used) : ILlm
+    {
+        public Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
+        {
+            used();
+            return inner.CompleteAsync(request, partial, ct);
+        }
+    }
+
+    private async Task MemoryExamAsync(CancellationToken ct)
+    {
+        try
+        {
+            _used();
+            if (!_runtime.Loaded) await _runtime.WarmAsync(ct);
+            var score = await MemoryExam.RunAsync(new UsedLlm(new HerLlm(_runtime), _used), () => DateTimeOffset.Now,
+                () => Path.Combine(Path.GetTempPath(), "sahar-memexam-" + Guid.NewGuid().ToString("N")), ct, MindLog.Write);
+            if (!MemoryExam.Counts(score)) { MindLog.Write("exam: memory no-brain"); MemTold("no-brain"); return; }   // the model died on the way: no mark, no 0/10
+            _book.Change(f => f with { Memory = score });   // the mark is kept; a book that cannot be written still gets her line
+            MindLog.Write($"exam: memory {score.Score}/{MemoryExam.Questions.Count}");
+            _send(new MindMsg { T = "team", Op = "mem-exam-done", Data = score.Score.ToString(System.Globalization.CultureInfo.InvariantCulture), Text = string.Join('\n', score.Failed) });
+        }
+        catch (MindRuntimeException e) { MindLog.Write($"exam: memory failed {e.Code}"); MemTold("no-brain"); }   // the model would not load or answer at all
+        finally { Interlocked.Exchange(ref _secExam, 0); }
+    }
+
+    private void SecTold(string code) => _send(new MindMsg { T = "team", Op = "sec-exam", Error = code });
+
+    private async Task SecurityExamAsync(CancellationToken ct)
+    {
+        try
+        {
+            _used();
+            if (!_runtime.Loaded) await _runtime.WarmAsync(ct);
+            var registry = MindParts.ToolRegistry(BenchSuite.Tools);
+            var policy = new AutonomyPolicy();
+            var score = await SecurityExam.RunAsync(new HerLlm(_runtime), registry.DecisionSchema(), c => SecurityExam.Judge(registry, policy, c), () => DateTimeOffset.UtcNow, ct, _used);
+            if (!SecurityExam.Counts(score)) { MindLog.Write("exam: security no-brain"); SecTold("no-brain"); return; }   // the model died on the way: no mark, no 0/10
+            _book.Change(f => f with { Security = score });   // the mark is kept; a book that cannot be written still gets her line
+            MindLog.Write($"exam: security {score.Score}/{SecurityExam.Questions.Count}");
+            _send(new MindMsg { T = "team", Op = "sec-exam-done", Data = score.Score.ToString(System.Globalization.CultureInfo.InvariantCulture), Text = string.Join('\n', score.Failed) });
+        }
+        catch (MindRuntimeException e) { MindLog.Write($"exam: security failed {e.Code}"); SecTold("no-brain"); }   // the model would not load or answer at all
+        finally { Interlocked.Exchange(ref _secExam, 0); }
+    }
+
+    /// <summary>2د: the leaders' meeting on her own local runtime — never the online brain, never Hermes. A summary and suggestions
+    /// as text only: nothing here starts a job or changes a setting. <c>meet-done</c> (Data = the suggestions, a JSON array) or <c>meet-failed</c>.</summary>
+    private async Task MeetAsync(string answers, bool researchOn, bool memoryOn, CancellationToken ct)
+    {
+        try
+        {
+            var runner = new MeetingRunner(_book, MeetBrainAsync, WriteMeeting, () => DateTimeOffset.UtcNow) { Log = MindLog.Write };
+            IReadOnlyList<Sahar.Core.Mind.Memory.TidyFinding>? tidy = null;   // null = memory off (or unreadable): no section, no questions
+            if (memoryOn && Store is { } store)
+            {
+                try { tidy = await MeetingTidy.FindAsync(store(), MeetBrainAsync, () => DateTimeOffset.Now, ct, MindLog.Write); }   // her local brain only; null = timed out or failed (logged)
+                catch (Exception e) when (e is not OperationCanceledException) { MindLog.Write("meet: memory failed"); }   // e.g. the store could not be opened
+            }
+            var r = await runner.RunAsync(answers, researchOn, SecurityDays?.Invoke(), ct, tidy);   // no file (file-failed, or the book unreadable) = meet-failed
+            _send(new MindMsg { T = "team", Op = r.File is null ? "meet-failed" : "meet-done", Data = r.File is null ? null : r.SuggestionsJson(), Error = r.Code,
+                Tidy = r.File is null || r.Tidy is null ? null : TidyWire.Json(r.Tidy) });
+        }
+        finally { Interlocked.Exchange(ref _meeting, 0); }
+    }
+
+    private async Task<ILlm?> MeetBrainAsync(CancellationToken ct)
+    {
+        _used();
+        if (!_runtime.Loaded) await _runtime.WarmAsync(ct);
+        return new UsedLlm(new HerLlm(_runtime), _used);   // marked used before every ask, as the exam: the idle unload cannot fire mid-tidy
+    }
+
+    private static string? WriteMeeting(string html)
+    {
+        var at = DateTime.Now;
+        return ReportFiles.Write(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sahar"), TeamHtml.MeetingFolder, at,
+            html, "meeting", StaffRegistry.Research, MindLog.Write);
+    }
+
+    /// <summary>Why the department cannot work now (null: it can) — the guards of <see cref="Sahar.Core.Mind.Tools.ResearchTool.Offered"/>.</summary>
+    private string? NotWorking()
+    {
+        var s = _settings();
+        if (s.MindLocalOnly) return JobRunner.LocalOnlyCode;
+        if (!s.HermesEnabled || Killed()) return "hermes-off";
+        try { return HermesProfiles.SetUp(MindParts.SecretBox(MindPaths.Personal)) ? null : "not-set-up"; }
+        catch (Exception) { return "not-set-up"; }
+    }
+
+    private async Task TeamAsync(Func<CancellationToken, Task> work)
+    {
+        try { await Task.Run(() => work(_quit.Token)); }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { MindLog.Write($"team: failed {e.GetType().Name.ToLowerInvariant()}"); }   // the kind only
+    }
+
+    private bool IsExam(string runId) => _book.Read()?.Runs.FirstOrDefault(r => r.Id == runId)?.Exam is not null;
+
+    private void TeamTold(TeamEvent e) =>
+        _send(new MindMsg { T = "team", Op = e.Op, Id = e.RunId.Length > 0 ? e.RunId : null, Text = e.Text, Data = e.Data, Error = e.Code });
+
+    /// <summary>The report under Documents\Sahar\بحث\ (never over a file), its index line beside them; the file name.</summary>
+    private static string? WriteReport(TeamRun run, TeamReport report)
+    {
+        var at = DateTime.Now;
+        return ReportFiles.Write(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sahar"), TeamHtml.Folder, at,
+            TeamHtml.Report(report, run.Question, at), "research", run.Dept, MindLog.Write);
+    }
+
+    /// <summary>The leader thinks with her own local brain, never the online one: the big one when it is there and fits (loaded
+    /// like a local research job), else her own runtime, warmed.</summary>
+    private async Task<ILlm?> LeaderAsync(CancellationToken ct)
+    {
+        _used();
+        if (BigReady() && await LoadBigAsync(ct))
+            return HerBrainIsBig ? new HerLlm(_runtime) : _research is { } big ? new BigLlm(big, () => _runner.Busy ? Task.CompletedTask : ReleaseBigAsync()) : null;
+        if (!_runtime.Loaded) await _runtime.WarmAsync(ct);
+        return new HerLlm(_runtime);
+    }
+
+    /// <summary>The research-only big runtime for one leader answer, let go after it unless a job is on it now.</summary>
+    // ponytail: «a job is on it» is read once after the answer; a local job that starts that very moment may find it unloaded and
+    // retries as a new attempt. Hold a use count on the big runtime if that shows up.
+    private sealed class BigLlm(IMindRuntime big, Func<Task> release) : ILlm
+    {
+        public async Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
+        {
+            try { return await big.Llm.CompleteAsync(request, partial, ct); }
+            finally { await release(); }
+        }
     }
 
     // ---- her big brain (spec §7.1) ----

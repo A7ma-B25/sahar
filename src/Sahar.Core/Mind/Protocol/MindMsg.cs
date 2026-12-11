@@ -42,6 +42,10 @@ public sealed record MindMsg
     public string? Op { get; init; }
     /// <summary>download / model / bench: the model id (<see cref="Runtime.ModelEntry.Id"/>), or an "add" query (HF link, repo name or local path).</summary>
     public string? Model { get; init; }
+    /// <summary>team-op meet: the memory tidy is on (his consent to learn, and the local brain ready); meet-done: the tidy's findings as
+    /// <c>[{k,a,b,s}]</c> — ids and kinds only, never text (<see cref="Teams.TidyWire"/>).</summary>
+    public bool? MemoryOn { get; init; }
+    public string? Tidy { get; init; }
 
     // ---- mind → engine ----
     public string? Tool { get; init; }
@@ -148,6 +152,9 @@ public static class MindTypes
         // 0.30 a page he watches: Id, Text = its link (never logged); the reply «watch»: Ok, Data = its lines' fingerprints.
         "watch",
         // 0.32.1 «دوّري»: a find is a "turn" with Op find, Kind hers | chrome | page | deeper, Text = his question.
+        // 2د a department run — Op wrong (Id = the run, Text = his why or none: a correction) | exam (the ten questions; answered by
+        // a "team" Op exam, Error = the code) | meet (the leaders' meeting).
+        "team-op",
     };
     public static readonly IReadOnlySet<string> ToEngine = new HashSet<string>
     {
@@ -182,6 +189,10 @@ public static class MindTypes
         // reach-status: the last line sent to him out there (Data = a code: ok | no-hermes | not-set | failed | timeout).
         "outside", "reach-status",
         "watch",
+        // 2د a department run — Id = the run; Op ready (Text = the summary lines, never logged; Data = the report's file name) |
+        // failed (Error = the code) | stopped | exam (Error = the code: ok | running | local-only | hermes-off | not-set-up) |
+        // exam-done (Data = the score, Text = the failed questions' codes). Exam runs send no ready.
+        "team",
     };
 }
 

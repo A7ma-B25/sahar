@@ -74,7 +74,7 @@ public sealed class SettingsBridgeTests : IDisposable
         var caps = r.GetProperty("caps");
         Assert.True(caps.GetProperty("engine").GetBoolean());
         Assert.False(caps.GetProperty("broken").GetBoolean());
-        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "freedom", "today", "prayer", "listen", "activities", "general", "privacy", "claude", "about"],
+        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "freedom", "today", "approvals", "prayer", "listen", "activities", "general", "privacy", "claude", "about"],
             caps.GetProperty("pages").EnumerateArray().Select(p => p.GetString()!));
         Assert.Equal(6, caps.GetProperty("reciters").GetArrayLength());
         Assert.Equal("ar.alafasy", caps.GetProperty("reciters")[0].GetProperty("id").GetString());
@@ -87,33 +87,31 @@ public sealed class SettingsBridgeTests : IDisposable
         Assert.Contains(r.GetProperty("pairs").EnumerateArray(), p => p[0].GetString() == "اكتب" && p[1].GetString() == "اكتبي");
     }
 
-    /// <summary>Final fix wave S1: «شغلي» is in the sidebar only once Hermes is set up (a profile key in her box — the rule that
-    /// gates research.start); before that the sidebar is the 0.26 one. «هيرمز»'s key fields stay on «العقل أونلاين».</summary>
+    /// <summary>2هـ-1 Task 7: «شغلي» is always in the sidebar (the security department needs no Hermes); <c>caps.hermes</c> tells the page
+    /// whether Hermes is set up, so it shows the job list, the research exam and the Hermes line only then.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Get_JobsPage_OnlyOnceHermesIsSetUp(bool setUp)
+    public async Task Get_NoHermes_ListsJobs_HermesFalse(bool setUp)
     {
         _hermesSetUp = setUp;
-        var pages = (await Ask("""{"id":1,"type":"get"}""")).GetProperty("caps").GetProperty("pages").EnumerateArray().Select(p => p.GetString()!).ToList();
-        Assert.Equal(setUp, pages.Contains("jobs"));
-        Assert.Equal(setUp ? 21 : 20, pages.Count);
+        var caps = (await Ask("""{"id":1,"type":"get"}""")).GetProperty("caps");
+        var pages = caps.GetProperty("pages").EnumerateArray().Select(p => p.GetString()!).ToList();
+        Assert.Equal(22, pages.Count);   // 2ب: «الصندوق»
+        Assert.Equal(pages.IndexOf("tools") + 1, pages.IndexOf("jobs"));
         Assert.Contains("online", pages);
-        if (setUp) Assert.Equal(pages.IndexOf("tools") + 1, pages.IndexOf("jobs"));
+        Assert.Equal(setUp, caps.GetProperty("hermes").GetBoolean());
     }
 
     [Fact]
-    public async Task Get_HermesUnreadable_JobsHidden_NeverAThrow()
+    public async Task Get_HermesUnreadable_JobsStay_HermesFalse_NeverAThrow()
     {
         var bridge = new SettingsBridge(PathOf, _engine, _locator, () => _now, _dir) { HermesSetUp = () => throw new IOException("box busy") };
         var r = JsonDocument.Parse(await bridge.HandleAsync("""{"id":1,"type":"get"}""")).RootElement;
         Assert.Equal("settings", r.GetProperty("type").GetString());
-        Assert.DoesNotContain("jobs", r.GetProperty("caps").GetProperty("pages").EnumerateArray().Select(p => p.GetString()));
+        Assert.Contains("jobs", r.GetProperty("caps").GetProperty("pages").EnumerateArray().Select(p => p.GetString()));
+        Assert.False(r.GetProperty("caps").GetProperty("hermes").GetBoolean());
     }
-
-    [Fact]
-    public void PagesShown_DropsOnlyJobs() =>
-        Assert.Equal(SettingsBridge.Pages.Where(p => p != "jobs"), SettingsBridge.PagesShown(hermesSetUp: false));
 
     [Fact]
     public async Task Get_UnreadableFile_SaysBroken_AndShowsDefaults()
@@ -374,7 +372,7 @@ public sealed class SettingsBridgeTests : IDisposable
 
     [Fact]
     public void Pages_ActivitiesAfterListening() =>
-        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "freedom", "today", "prayer", "listen", "activities", "general", "privacy", "claude", "about"], SettingsBridge.Pages);   // 0.14: her brain's four after the menu; 0.16: «شخصية سحر» after «عقلي»
+        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "freedom", "today", "approvals", "prayer", "listen", "activities", "general", "privacy", "claude", "about"], SettingsBridge.Pages);   // 0.14: her brain's four after the menu; 0.16: «شخصية سحر» after «عقلي»
 
     [Fact]
     public async Task Claude_LinkStatusUnlink()

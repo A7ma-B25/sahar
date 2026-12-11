@@ -1,0 +1,1 @@
+{"id": 4, "name": "عالم الأنثروبولوجيا", "dept": "البحث", "line": "بيفسّر عادات الشعوب وطقوسهم ومعتقداتهم، وليش كل عادة إلها سبب عند أهلها.", "leader": false, "tools": ["research"], "source": {"project": "msitarzewski/agency-agents", "file": "academic/academic-anthropologist.md", "license": "MIT"}}

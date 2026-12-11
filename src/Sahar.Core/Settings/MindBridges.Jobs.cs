@@ -17,7 +17,8 @@ public static partial class MindBridges
 
     /// <summary>Which request types the Mind-page table answers (one rule for the router and its test).</summary>
     public static bool Routes(string type) =>
-        type.StartsWith("mind-", StringComparison.Ordinal) || type.StartsWith("jobs.", StringComparison.Ordinal) || type.StartsWith("hermes.", StringComparison.Ordinal);
+        type.StartsWith("mind-", StringComparison.Ordinal) || type.StartsWith("jobs.", StringComparison.Ordinal) || type.StartsWith("hermes.", StringComparison.Ordinal)
+        || type is "approvals" or "approvals-answer";   // 2ب «الصندوق»
 
     /// <summary>Which profiles have a key, from the box's names alone (no decryption, no Mind needed); null = it cannot be read.
     /// A seam so tests need no box.</summary>
@@ -31,6 +32,23 @@ public static partial class MindBridges
 
     public const int MinBudget = 5, MaxBudget = 50, MaxKey = 512;
 
+    /// <summary>Ahmed's decision 7: the memory department's state on «شغلي» — off-learning (no learning source on, the
+    /// meeting's tidy skips it), off-brain (no local brain on the computer: the tidy runs on it only), else on. A settings
+    /// file that cannot be read says nothing about learning: unknown (the page shows no line).</summary>
+    private static string MemoryState(MindBridgeContext ctx)
+    {
+        SaharSettings s;
+        try
+        {
+            if (!SettingsStore.Readable(ctx.SettingsPath)) return "unknown";
+            s = SettingsStore.Load(ctx.SettingsPath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "unknown"; }
+        if (!Sahar.Core.Mind.Memory.LearnConsent.From(s).Any) return "off-learning";
+        try { return new Sahar.Core.Mind.Models.ModelRegistry(ModelsFolder()).Active is null ? "off-brain" : "on"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "off-brain"; }
+    }
+
     static partial void AddJobs(Dictionary<string, Handler> t, MindBridgeContext ctx)
     {
         // {refresh?: "true"} → {engine, jobs:[{id, state, brain, steps, used, reserved, minutes, confirmed, options, error, question}]}.
@@ -39,13 +57,21 @@ public static partial class MindBridges
         {
             var kv = await ctx.Engine.CommandAsync("jobs-list", new() { ["refresh"] = Str(req, "refresh") == "true" ? "true" : "false" });
             string json = Json64(kv) is { } j && IsArray(j) ? j : "[]";
+            var memoryState = MemoryState(ctx);
             return new MindBridgeReply(true, w =>
             {
+                w.WriteString("memoryState", memoryState);   // Ahmed's decision 7: why the memory department stands still
                 w.WriteBoolean("engine", kv is not null);
                 w.WriteBoolean("mind", kv?.GetValueOrDefault("mind") == "true");   // false: her Mind sleeps — an empty list is then «unknown»
                 w.WriteBoolean("listed", kv?.GetValueOrDefault("listed") == "true");   // true: her Mind's list answer arrived (an empty list is then «none»)
                 w.WritePropertyName("jobs");
                 w.WriteRawValue(json);
+                // 2هـ-1: the last mark of the security exam (out of ten), when there is one
+                if (kv?.GetValueOrDefault("sec") is { } sec && int.TryParse(sec, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var mark) && mark <= 10) w.WriteNumber("securityScore", mark);
+                else w.WriteNull("securityScore");
+                // 2هـ-2: the same for the memory department's exam
+                if (kv?.GetValueOrDefault("mem") is { } mem && int.TryParse(mem, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var memMark) && memMark <= 10) w.WriteNumber("memoryScore", memMark);
+                else w.WriteNull("memoryScore");
             });
         };
         // {job} → the engine tells the Mind (stop / finish), or brings the result card to the front (open)
@@ -108,6 +134,20 @@ public static partial class MindBridges
                 }
                 else w.WriteNull("keys");
             });
+        };
+        // {} → «امتحني قسم البحث»; {dept:"security"} → «امتحني قسم الأمن» (2هـ-1); {dept:"memory"} → «امتحني قسم الذاكرة» (2هـ-2): the engine tells the Mind (nothing else from the
+        // request travels); her line comes from the Mind's answer. Any other dept is refused here, never passed on.
+        t["jobs.exam"] = async req =>
+        {
+            Dictionary<string, string> args = new() { ["op"] = "exam" };
+            if (req.TryGetProperty("dept", out var d))
+            {
+                var dept = d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+                if (dept is not ("security" or "memory")) return MindBridgeReply.Fail("bad-request");
+                args["dept"] = dept;
+            }
+            var kv = await ctx.Engine.CommandAsync("team-op", args);
+            return kv is null ? MindBridgeReply.Fail(EngineOff) : kv.GetValueOrDefault("ok") == "true" ? new MindBridgeReply(true, _ => { }) : MindBridgeReply.Fail("no-mind");
         };
         // {value: bool} → the kill switch. The only place HermesEnabled is written; her runner reads it every second.
         t["hermes.enabled"] = req =>

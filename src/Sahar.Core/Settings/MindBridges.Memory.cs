@@ -47,6 +47,9 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         t.Add("mind-import-preview", Preview);
         t.Add("mind-import-save", Save);
         t.Add("mind-forget", Forget);
+        t.Add("mind-archive", _ => Ok(Archive));
+        t.Add("mind-restore", r => Str(r, "item") is { } c && c.StartsWith(ChatPrefix, StringComparison.Ordinal)
+            ? RestoreChat(c[ChatPrefix.Length..]) : Item(r, (s, id, _) => s.Restore(id), reply: w => Archive(w)));
         t.Add("mind-export", _ => Ok(w => w.WriteString("json", Store().Export())));
     }
 
@@ -62,7 +65,7 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
 
     // ---- handlers ----
 
-    private Task<MindBridgeReply> Item(JsonElement r, Func<MindStore, string, string?, bool> change, bool needsText = false)
+    private Task<MindBridgeReply> Item(JsonElement r, Func<MindStore, string, string?, bool> change, bool needsText = false, Action<Utf8JsonWriter>? reply = null)
     {
         var id = Str(r, "item");   // never "id": that is the page's request id
         var text = Str(r, "text");
@@ -70,11 +73,70 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         if (needsText && string.IsNullOrWhiteSpace(text)) return Fail("bad-text");
         var store = Store();
         if (store.Status == StoreStatus.Locked) return Fail("store-locked");
-        return change(store, id, text) ? Ok(w => Profile(w, store)) : Fail("not-found");
+        return change(store, id, text) ? Ok(reply ?? (w => Profile(w, store))) : Fail("not-found");
+    }
+
+    /// <summary>Ahmed's decision 2: a struck conversation's archive id («chat:» + its id; memory ids never hold a colon).</summary>
+    private const string ChatPrefix = "chat:";
+
+    private Sahar.Core.Chat.ChatStore Chats() => new(new SecretBox(personal, KeyWrap.Default), ctx.Now, () => Settings().MindEpisodeDays);
+
+    /// <summary>His struck conversations; none when the chats box cannot be read this moment.</summary>
+    private IReadOnlyList<Sahar.Core.Chat.StruckChat> StruckChats()
+    {
+        try { return Chats().Struck(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { return []; }
+    }
+
+    /// <summary>«رجّعيها» on a conversation: a running engine does it (her chat window holds the list and would write
+    /// its own copy over ours); when she is not running, the box directly.</summary>
+    private async Task<MindBridgeReply> RestoreChat(string id)
+    {
+        bool ok;
+        if (id.Length == 0) return MindBridgeReply.Fail("bad-request");
+        if (ctx.Engine.Running)
+            ok = await ctx.Engine.CommandAsync("chat-restore", new() { ["item"] = id }) is { } said && said.GetValueOrDefault("ok") == "true";
+        else
+        {
+            try { ok = Chats().Restore(id); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { ok = false; }
+        }
+        return ok ? new MindBridgeReply(true, Archive) : MindBridgeReply.Fail("not-found");
+    }
+
+    /// <summary>2هـ-2: what was struck (nothing is removed), newest first, and what the days hide (R4: hidden, not struck).
+    /// Ahmed's decision 2: his deleted conversations too, by their title.</summary>
+    private void Archive(Utf8JsonWriter w)
+    {
+        var store = Store();
+        var chats = StruckChats().Select(c => (Item: new ArchivedItem(ChatPrefix + c.Id, c.Title, false, c.StruckAt, StruckBy.Him, false), Chat: true));
+        w.WriteStartArray("items");
+        foreach (var (a, chat) in store.Archive().Select(a => (Item: a, Chat: false)).Concat(chats).OrderByDescending(x => x.Item.StruckAt))
+        {
+            w.WriteStartObject();
+            w.WriteString("id", a.Id);
+            if (chat) w.WriteBoolean("chat", true);
+            w.WriteString("text", a.Text);
+            w.WriteBoolean("memory", a.IsMemory);
+            w.WriteString("struckAt", a.StruckAt);
+            w.WriteString("by", Camel(a.By.ToString()));
+            w.WriteBoolean("rejected", a.WasRejected);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteNumber("oldSamples", store.OldSamples());
+        w.WriteNumber("oldListens", store.OldListens());
+        // his chats past the days (kept, hidden): left out when the chats box cannot be read, and the page shows no line
+        try
+        {
+            if (Chats().OldCount() is > 0 and var n) w.WriteNumber("oldChats", n);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { }
     }
 
     private void Profile(Utf8JsonWriter w) => Profile(w, Store());
 
+    // Source snippets (kept in the store, hidden past the days at read time) are never written here: the page shows kind and date.
     private void Profile(Utf8JsonWriter w, MindStore store)
     {
         var all = store.Profile();
@@ -149,7 +211,7 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         if (string.IsNullOrWhiteSpace(text)) return Fail("bad-text");
         var kind = Enum.TryParse<MemoryKind>(Str(r, "kind"), ignoreCase: true, out var k) ? k : MemoryKind.Fact;
         var store = Store();
-        store.AddMemory(text, kind, Mind.Safety.Sensitive.Check(text));   // he wrote it himself: his yes is the add
+        store.AddMemory(text, kind, Mind.Safety.Sensitive.Check(text), ItemSourceKind.ByHand);   // he wrote it himself: his yes is the add
         return Ok(w => Memories(w, store, null));
     }
 
@@ -210,7 +272,12 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         if (ChatImport.Parse(content, Str(r, "name")) is not { } chat) return Fail("not-a-chat");
         if (string.IsNullOrEmpty(me) || chat.Senders.All(s => (s.Id ?? s.Name) != me)) return Fail("bad-sender");
         var store = Store();
-        int kept = store.AddSamples(LearnSource.Imports, chat.His(me));
+        var his = chat.His(me);
+        // 2هـ-1: each line kept is counted by the department (numbers only); a flagged line is kept all the same.
+        var tally = new Sahar.Core.Security.SecurityTally(new SecretBox(_jobs, KeyWrap.Default), ctx.Now);
+        try { tally.SeenAll(his.Select(line => Sahar.Core.Security.Inbound.Scan(line, []))); }   // one write for all of them
+        catch (Exception) { }   // a counter that fails never costs the import
+        int kept = store.AddSamples(LearnSource.Imports, his);
         return Ok(w => { w.WriteNumber("kept", kept); Style(w, store.Style()); });
     }
 

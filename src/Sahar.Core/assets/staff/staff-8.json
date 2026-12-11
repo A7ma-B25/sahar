@@ -1,0 +1,1 @@
+{"id": 8, "name": "مهندس الأمن", "dept": "الأمن", "line": "بيرسم كيف بينحمى النظام من الأساس: وين ممكن يتنكسر، وكيف بيضل واقف إذا انكسر شي منو.", "leader": true, "tools": ["report"], "source": {"project": "msitarzewski/agency-agents", "file": "security/security-architect.md", "license": "MIT"}}

@@ -1,3 +1,4 @@
+using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Protocol;
 
 namespace Sahar.Core.Tests.Protocol;
@@ -41,5 +42,14 @@ public class ProtocolTests
         var back = ProtocolJson.ParseReply(ProtocolJson.Write(new PipeReply(true, State: st)));
         Assert.True(back.Ok);
         Assert.Equal(st, back.State);
+    }
+
+    /// <summary>2د Task 8: the team rows of the Mind pipe — his «غلط» and the run's events.</summary>
+    [Fact]
+    public void TeamTypes_RoundTrip()
+    {
+        Assert.NotNull(MindWire.Decode(MindWire.Encode(new MindMsg { T = "team-op", Op = "wrong", Id = "abc123abc123", Text = "لأنو" })));
+        var ready = MindWire.Decode(MindWire.Encode(new MindMsg { T = "team", Op = "ready", Id = "abc123abc123", Text = "ملخص", Data = "2026-12-11 1030.html" }));
+        Assert.Equal(("team", "ready", "2026-12-11 1030.html"), (ready!.T, ready.Op, ready.Data));
     }
 }

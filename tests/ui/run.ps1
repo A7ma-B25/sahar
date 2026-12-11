@@ -4112,7 +4112,11 @@ function Stage-Face {
 $script:SettingsFile = Join-Path $env:APPDATA 'Sahar\settings.json'
 function Write-Settings([string]$json) {
     New-Item -ItemType Directory -Force -Path (Split-Path $script:SettingsFile) | Out-Null
-    Set-Content -Path $script:SettingsFile -Value $json -Encoding UTF8
+    # Her processes read it at any moment (a reload makes the Mind read it, CI run 48643294696): a sharing violation is "not yet".
+    for ($i = 1; ; $i++) {
+        try { Set-Content -Path $script:SettingsFile -Value $json -Encoding UTF8 -ErrorAction Stop; return }
+        catch [System.IO.IOException] { if ($i -ge 30) { throw }; Start-Sleep -Milliseconds 100 }
+    }
 }
 function Settings-Json {
     # Read while the page may be writing it (two quick saves): a sharing violation is "not yet", and the wait goes on.
@@ -4582,7 +4586,7 @@ function Stage-Settings {
         Reload-Settings | Out-Null
         Start-SettingsApp | Out-Null
         [Mouse]::Move([int]$Work.Right - 2, [int]$Work.Bottom - 2)   # no hover in the owner's pictures
-        $titles = [ordered]@{ sahar = 'سحورة'; menu = 'القائمة'; brain = 'عقلي'; persona = 'شخصية سحر'; heart = 'قلبها'; journal = 'دفتري'; skills = 'مهاراتي'; online = 'العقل أونلاين'; tools = 'الأدوات'; models = 'النماذج'; you = 'شو فهمت عنك'; freedom = 'استقلاليتي'; today = 'شو عملت اليوم'; prayer = 'الصلاة'; listen = 'الاستماع'; activities = 'النشاطات'; general = 'عام'; privacy = 'الخصوصية'; claude = 'باب Claude'; about = 'عن سحر' }
+        $titles = [ordered]@{ sahar = 'سحورة'; menu = 'القائمة'; brain = 'عقلي'; persona = 'شخصية سحر'; heart = 'قلبها'; journal = 'دفتري'; skills = 'مهاراتي'; online = 'العقل أونلاين'; tools = 'الأدوات'; jobs = 'شغلي'; models = 'النماذج'; you = 'شو فهمت عنك'; freedom = 'استقلاليتي'; today = 'شو عملت اليوم'; approvals = 'الصندوق'; prayer = 'الصلاة'; listen = 'الاستماع'; activities = 'النشاطات'; general = 'عام'; privacy = 'الخصوصية'; claude = 'باب Claude'; about = 'عن سحر' }
         $order = @(Js "[...document.querySelectorAll('.nav-item, .nav-about')].map(e => e.dataset.page).join(',')") -split ','
         if (($order -join ',') -ne ($titles.Keys -join ',')) { throw "sidebar order: $($order -join ',')" }
         foreach ($theme in 'light', 'dark') {
@@ -4674,7 +4678,8 @@ function Stage-Settings {
         SNav 'sahar'
         SOk 'eval' ('{"code64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("document.activeElement?.blur(); true")) + '"}')
         $seen = @()
-        foreach ($i in 1..23) {   # 0.14: four more sidebar entries (her brain's pages) before the page's controls; 0.17: «العقل أونلاين»; 0.22: «قلبي»; 0.26: «دفتري»; 0.28: «مهاراتي»; 0.31: «استقلاليتي»
+        $navCount = [int](Js "document.querySelectorAll('.nav-item, .nav-about').length")   # 2هـ-1: follows the sidebar (22 now); +3 as it was (20 entries, 23 Tabs)
+        foreach ($i in 1..($navCount + 3)) {   # 0.14: four more sidebar entries (her brain's pages) before the page's controls; 0.17: «العقل أونلاين»; 0.22: «قلبي»; 0.26: «دفتري»; 0.28: «مهاراتي»; 0.31: «استقلاليتي»
             SKey 'Tab'
             $f = Text64 (SKv 'state').focus64
             if ($f -eq 'body' -or -not $f) { throw "Tab $i reached the body" }
@@ -4841,12 +4846,12 @@ function Stage-Settings {
             $r = SSend ('{"type":"cmd","name":"nav","args":{"page":"' + $page + '"}}')
             if ($r.ok) { throw "the hidden page '$page' opened" }
         }
-        # 0.27 final fix wave S1: «شغلي» shows only once Hermes is set up (a profile key saved; the jarvis stage proves it shows)
-        if ((Js "!!document.getElementById('nav-jobs')") -eq 'true') { throw '«شغلي» is in the sidebar before Hermes is set up' }
+        # 2هـ-1: «شغلي» is always in the sidebar and opens (the security department needs no Hermes; its research parts follow caps.hermes, the jarvis stage proves both)
+        if ((Js "!!document.getElementById('nav-jobs')") -ne 'true') { throw '«شغلي» is not in the sidebar' }
         $r = SSend '{"type":"cmd","name":"nav","args":{"page":"jobs"}}'
-        if ($r.ok) { throw '«شغلي» opened before Hermes is set up' }
+        if (-not $r.ok) { throw '«شغلي» did not open' }
         $n = [int](Js "document.querySelectorAll('.nav-item, .nav-about').length")
-        if ($n -ne 20) { throw "the sidebar has $n entries" }   # 0.13: «النشاطات»; 0.14: her brain's four; 0.16: «شخصية سحر»; 0.17: «العقل أونلاين»; 0.19: «الأدوات»; 0.21: «باب Claude»; 0.22: «قلبي»; 0.26: «دفتري»; 0.31: «استقلاليتي»
+        if ($n -ne 22) { throw "the sidebar has $n entries" }   # 0.13: «النشاطات»; 0.14: her brain's four; 0.16: «شخصية سحر»; 0.17: «العقل أونلاين»; 0.19: «الأدوات»; 0.21: «باب Claude»; 0.22: «قلبي»; 0.26: «دفتري»; 0.31: «استقلاليتي»; 2ب: «الصندوق»; 2هـ-1: «شغلي» always (22 = SettingsBridge.Pages)
         if ((Text64 (SKv 'state').title64) -ne 'إعدادات سَحَر') { throw 'window title' }
         SNav 'about'
         if ((Text64 (SKv 'state').h1_64) -ne 'عن سحر') { throw 'the last page is not «عن سحر»' }

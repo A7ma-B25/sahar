@@ -36,10 +36,14 @@ public sealed record LibraryContext(IReadOnlyList<Found> Found, string? Note, bo
         return (null, false);
     }
 
-    /// <summary>The block for the model, best piece first, cut to <see cref="BlockChars"/>; "" without pieces.</summary>
-    public string Block()
+    /// <summary>The block for the model, best piece first, cut to <see cref="BlockChars"/>; "" without pieces. 2هـ-1: a
+    /// flagged scan of <see cref="Body"/> puts the warning line first inside.</summary>
+    public string Block(Security.InboundScan? scan = null) => !Any ? "" :
+        PromptBuilder.Data("من مكتبتك (شي درستيه)", (scan?.Flagged == true ? Security.Inbound.Warning + "\n" : "") + Body()) + "\n" + Rule;
+
+    /// <summary>The pieces' words as the block shows them (the text the turn puts in front of the brain).</summary>
+    public string Body()
     {
-        if (!Any) return "";
         var b = new StringBuilder();
         foreach (var f in Found)
         {
@@ -48,7 +52,7 @@ public sealed record LibraryContext(IReadOnlyList<Found> Found, string? Note, bo
             var text = f.Text.Length <= left ? f.Text : f.Text[..left];
             b.Append('[').Append(Where(f)).Append("]\n").Append(text).Append("\n\n");
         }
-        return PromptBuilder.Data("من مكتبتك (شي درستيه)", b.ToString().TrimEnd()) + "\n" + Rule;
+        return b.ToString().TrimEnd();
     }
 
     public const string Rule = "إذا جوابك من مكتبتك، قولي من وين (اسم المصدر والصفحة أو الدقيقة). إذا الجواب مو مكتوب فيها، جاوبي عادي وما تنسبيه إلها.";

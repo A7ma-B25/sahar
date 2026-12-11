@@ -42,7 +42,7 @@ public sealed class TaskStore(ISecretBox box)
         var ids = all.Select(j => j.Id).ToHashSet(StringComparer.Ordinal);
         var firstOf = new Dictionary<string, string>(StringComparer.Ordinal);
         int added = 0;
-        foreach (var j in all)
+        foreach (var j in all.Where(j => j.Type != JobRunner.TeamType))   // 2د: a team section is hidden, never a task
         {
             string? parent = null;
             if (j.SessionId is { } s)

@@ -18,6 +18,26 @@ public static class ToolTemplates
     public const string Failed = "ما زبطت معي هلق.";
     /// <summary>0.23 bug 18: his «لا», or no answer in time — never «ما زبط» (nothing failed: he did not agree).</summary>
     public const string AskedNo = "ما وافقت، تمام.";
+    /// <summary>2ب: a waiting ask nobody answered in two minutes went to the approval book (the brain's turn ends with this).</summary>
+    public const string ToBox = "حطّيتها بالصندوق، وبعملها بس توافق.";
+    /// <summary>2ب: a waiting ask whose turn ended went to the book (<paramref name="what"/>: what the tool touches, in her words).</summary>
+    public static string ToBoxNamed(string what) => $"حطّيت سؤال {what} بالصندوق، وبعملها بس توافق.";
+    /// <summary>2ب: what a waiting tool's ask is about, for <see cref="ToBoxNamed"/> («سؤال الملاحظة»).</summary>
+    public static string Thing(string tool) => tool switch
+    {
+        "note.save" => "الملاحظة",
+        "reminder.set" => "التذكير",
+        "watch.add" or "watch.stop" => "المراقبة",
+        "shelf.tidy" or "shelf.clear" => "الرف",
+        _ => "هالشغلة",
+    };
+    /// <summary>2ب: his late yes ran; <paramref name="summary"/> is what the tool said it did.</summary>
+    public static string LateDone(string summary, DateTimeOffset askedAt) =>
+        $"{summary.TrimEnd('.', ' ')}، هاد يلي سألتك عنو الساعة {askedAt.ToString("HH:mm", CultureInfo.InvariantCulture)}.";
+    /// <summary>2ب: his late yes came after the request lost its meaning (time passed, the page is gone).</summary>
+    public const string Stale = "ما عاد إلها معنى هلق، فما عملتها.";
+    /// <summary>2ب: his yes landed just after the question's two minutes ended: nothing ran, and it is not «ما وافقت».</summary>
+    public const string TooLate = "خلص وقت السؤال قبل ما توصل موافقتك، فما عملتها. اطلبها مني كمان مرة.";
     public const string NothingDone = "ما عملت شي لسا.";
     public const string Unavailable = "هاد مو موجود عندي هلق.";
     public const string NoAnswer = AskedNo;
@@ -111,6 +131,62 @@ public static class ToolTemplates
     public const string ResearchUnverified = "خلصت بس ما قدرت اتأكد";
     /// <summary>Spec §12: said aloud (through the initiative gate) when a report is ready.</summary>
     public const string ResearchDone = "خلصت البحث";
+    /// <summary>2د spec §4.3 step 6: a team report with no checked material at all (the summary, and what she says).</summary>
+    public const string NothingFound = "ما لقيت شي متأكدة منو عن هالسؤال.";
+    /// <summary>2د spec §4.3 step 6: one line in «الناقص» per small question that failed or has nothing checked.</summary>
+    public const string MissingLine = "ما لقينا شي متأكدين منو لواحد من الأسئلة.";
+    /// <summary>2د spec §4.3 step 2: «dept.ask» started a run (<paramref name="span"/>: <see cref="Span"/>).</summary>
+    public static string DeptStarted(string span) => $"بعتت طلبك لقسم البحث، رح ياخد لحد {span}، وبخبرك لما يخلص.";
+    /// <summary>2د: the department cannot start: «محلي فقط» is on.</summary>
+    public const string DeptLocalOnly = "قسم البحث مو شغّال هلق: «محلي فقط» مشغّل.";
+    /// <summary>2د: the department cannot start: Hermes is off or not set up.</summary>
+    public const string DeptHermesOff = "قسم البحث مو شغّال هلق لأنو هيرمز مو جاهز.";
+    /// <summary>2د spec §4.4: «dept.exam» started the ten questions.</summary>
+    public const string ExamStarted = "تمام، رح امتحن قسم البحث هلق، وبياخد وقت.";
+    /// <summary>2د: an exam is already running.</summary>
+    public const string ExamBusy = "في امتحان شغّال هلق، استنى يخلص.";
+
+    /// <summary>2د Task 9: the head of the department's card (its summary lines follow).</summary>
+    public const string TeamReady = "خلص تقرير قسم البحث، هاد الملخص:";
+    /// <summary>2د: the run ended with nothing back from the department.</summary>
+    public const string TeamFailed = "ما زبط البحث، ولا شي رجع من القسم، فما كتبت تقرير.";
+    /// <summary>2د final fix wave F5: the research came back but its report file could not be written — the head of the card that
+    /// still carries the summary (no «افتح التقرير»).</summary>
+    public const string TeamFileFailed = "خلص البحث بس ما قدرت احفظ ملف التقرير، هاد الملخص:";
+    /// <summary>2د final fix wave F5: a run's failure code in her words — the reason it really ended.</summary>
+    public static string TeamFailedLine(string? code) => code switch
+    {
+        "local-only" => DeptLocalOnly,
+        "hermes-off" or "not-set-up" => DeptHermesOff,
+        "file" => TeamFileFailed,
+        _ => TeamFailed,
+    };
+    /// <summary>2د: his stop reached the department.</summary>
+    public const string TeamStopped = "تمام، وقّفت شغل قسم البحث.";
+    /// <summary>2د: the ten questions are over.</summary>
+    public static string ExamDone(int score) => $"خلص امتحان قسم البحث: {Num(score)} من 10.";
+    /// <summary>2هـ-1 Task 6: his button started the security department's ten questions (her own local brain, a few minutes).</summary>
+    public const string SecurityExamStarted = "تمام، رح امتحن قسم الأمن هلق، بياخد كم دقيقة.";
+    /// <summary>2هـ-1 Task 6: another exam (research or security) is already running.</summary>
+    public const string SecurityExamBusy = "في امتحان شغّال هلق، استنى يخلص.";
+    /// <summary>2هـ-1 Task 6: the security exam runs on her local brain only, and none is ready.</summary>
+    public const string SecurityExamNoBrain = "هلق ما في عقل محلي جاهز للامتحان.";
+    /// <summary>2هـ-1 Task 6: the security exam is over.</summary>
+    public static string SecurityExamDone(int score) => $"خلص امتحان قسم الأمن: {Num(score)} من 10.";
+    /// <summary>2د spec §4.6: the leaders' meeting is over; <paramref name="written"/> of its <paramref name="made"/> suggestions reached the box.</summary>
+    public static string MeetingLine(int written, int made) => written == made
+        ? $"خلص اجتماع القادة، في {Num(written)} اقتراحات بالصندوق"
+        : "خلص اجتماع القادة، بس ما قدرت حط الاقتراحات بالصندوق، هيّاهن بتقرير الاجتماع.";
+    /// <summary>2د: his «في غلط» on a report was written down.</summary>
+    public const string WrongNoted = "تمام، سجّلت إنو في غلط.";
+
+    /// <summary>How long, in words: «40 دقيقة» under an hour, else whole hours rounded up («ساعة»، «ساعتين»، «3 ساعات»).</summary>
+    public static string Span(int minutes)
+    {
+        if (minutes < 60) return $"{Num(minutes)} دقيقة";
+        var hours = (minutes + 59) / 60;
+        return hours switch { 1 => "ساعة", 2 => "ساعتين", _ => $"{Num(hours)} ساعات" };
+    }
     /// <summary>Spec §7: the online quota ran out inside the job and the local brain could not take it.</summary>
     public const string ResearchPaused = "خلصت حصة اليوم المجانية، بكمّل بكرا إذا بدك";
     /// <summary>Spec §7.1: the big brain could not load for a local job — «منرجع لـ بكرا، وبتقلّه ليش».</summary>
@@ -263,10 +339,12 @@ public static class ToolTemplates
             "settings.set" => Setting(S("key"), a),
             "memory.remember" => "سجّلتها لتأكّدها إنت بـ«عنك»",
             "goal.add" => "حطّيت الهدف لتأكّده إنت بـ«عنك»",
+            "memory.forget" => "تمام، شطبتها وحطيتها بالأرشيف",
+            "memory.about" => "قلتلك شو بعرف",
             "shelf.open" => "فتحت رفّي",
             "shelf.tidy" => "رتّبت رفّي",
             "shelf.clear" => "فضّيت رفّي",
-            "prayer.next" or "music.now" or "weather.now" or "claude.status" or "watch.list" => data is null ? "شفت" : Digits.Shown(data),
+            "prayer.next" or "music.now" or "weather.now" or "claude.status" or "watch.list" or "security.week" => data is null ? "شفت" : Digits.Shown(data),
             // 0.23 hands (the engine's own summary names what really opened; these are the fallbacks and the log's words)
             "app.open" => $"فتحتلك {Iso(S("name") ?? "البرنامج")}",
             "web.search" => "فتحتلك البحث 🔎",
@@ -295,6 +373,7 @@ public static class ToolTemplates
             "image.make" => "رسمتلك صورة",
             "voice.make" => "عملتلك ملف صوتي",
             ResearchTool.Name => "بعتت سؤال بحث لهيرمز 🔎",
+            DeptTools.Name => "بعتت طلب لقسم البحث، رح يوصلك تقرير 📑",
             _ when call.Tool.StartsWith("mcp.", StringComparison.Ordinal) => $"شغّلت {Iso(McpParts(call.Tool).Tool)}",
             _ => "عملتها",
         };
@@ -313,8 +392,10 @@ public static class ToolTemplates
         _ => "نطّيت",
     };
 
-    /// <summary>Her Ask question («إي» / «لا»), e.g. «شغّل الطقس؟».</summary>
-    public static string Question(ToolCall call)
+    /// <summary>Her Ask question («إي» / «لا»), e.g. «شغّل الطقس؟». 2ب: a waiting tool's question says what it will do with
+    /// its content, clipped to <see cref="BoxValueMax"/> (it is the line in «الصندوق», where two notes must read apart);
+    /// <paramref name="page"/> is the label of the page a <c>watch.stop</c> number points at.</summary>
+    public static string Question(ToolCall call, string? page = null)
     {
         var a = call.Args;
         if (call.Tool == "settings.set" && a.ValueKind == JsonValueKind.Object && a.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String)
@@ -335,7 +416,13 @@ public static class ToolTemplates
             "system.lock" => "بقفل الجهاز؟",
             "system.sleep" => "بحطّ الجهاز بوضع النوم؟",
             "web.open" => $"هالرابط مو إنت يلي بعتّه، بفتحه؟\n{Iso(Clip(S("url") ?? "", 120))}",
-            "watch.add" => $"هالرابط مو إنت يلي بعتّه، براقبه؟\n{Iso(Clip(S("url") ?? "", 120))}",
+            "watch.add" => $"هالرابط مو إنت يلي بعتّه، براقب «{Iso(Short(S("label") ?? "الصفحة"))}»؟\n{Iso(Clip(S("url") ?? "", BoxValueMax))}",
+            "watch.stop" => page is null ? "بوقّف مراقبة الصفحة؟" : $"بوقّف مراقبة «{Iso(Short(page))}»؟",
+            "note.save" => $"بحفظ هالملاحظة: «{Iso(Short(S("text") ?? ""))}»؟",
+            "reminder.set" => $"{line.Replace("رح ذكّرك", "بذكّرك")}: «{Iso(Short(S("text") ?? ""))}»؟",
+            "memory.forget" => $"بنسى «{Iso(Short(S("text") ?? ""))}» هلق؟ (بتنشطب وبتروح عالأرشيف)",
+            "memory.about" => $"بقلّك شو بعرف عن «{Iso(Short(S("topic") ?? ""))}»؟",
+            "shelf.tidy" => "برتّب رفّي؟",
             "watch.list" => "بشوف شو الصفحات يلي عم راقبهن؟",
             "shelf.clear" => "فضّي رفّي؟",
             "hush.on" => "بسكت شوي؟",
@@ -343,6 +430,7 @@ public static class ToolTemplates
             "quran.open" => "بفتحلك القرآن؟",
             "note.open" => "بفتحلك الملاحظات؟",
             "prayer.next" => "بشوف إيمتى الصلاة الجاية؟",
+            "security.week" => "بشوف شو صار بالأمن هالأسبوع؟",
             "music.now" => "بشوف شو عم يشتغل هلق؟",
             "weather.now" => "بشوف الطقس؟",
             "claude.status" => "بشوف حالة Claude Code؟",
@@ -353,9 +441,15 @@ public static class ToolTemplates
             "system.network" => "بشوف إذا النت شغّال؟",
             "web.search" => $"ببحث بالمتصفح؟\n«{Clip(ToolOutput.Sanitize(S("query") ?? "").Replace('\n', ' '), 120)}»",
             "app.open" => $"بفتحلك {Iso(S("name") ?? "")}؟",
+            DeptTools.ExamName => "بدك امتحن قسم البحث هلق؟ رح ياخد ساعات وبيصرف من حصة هيرمز.",
             _ => $"بعمل هيك؟ ({line})",
         };
     }
+
+    public const int BoxValueMax = 60;
+
+    /// <summary>His content inside her question: one clean line, at most <see cref="BoxValueMax"/> characters.</summary>
+    private static string Short(string s) => Clip(ToolOutput.Sanitize(s).Replace('\n', ' ').Replace('\t', ' ').Trim(), BoxValueMax);
 
     private static string Clip(string s, int max) => s.Length <= max ? s : s[..(char.IsHighSurrogate(s[max - 2]) ? max - 2 : max - 1)] + "…";
 

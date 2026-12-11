@@ -53,7 +53,7 @@ public sealed partial record ResearchReport(IReadOnlyList<ReportOption> Options,
         return null;
     }
 
-    private static IEnumerable<string> Candidates(string text)
+    internal static IEnumerable<string> Candidates(string text)
     {
         var t = text.Trim();
         var open = t.IndexOf("```", StringComparison.Ordinal);
@@ -115,21 +115,26 @@ public sealed partial record ResearchReport(IReadOnlyList<ReportOption> Options,
         foreach (var s in arr.EnumerateArray())
         {
             if (s.ValueKind != JsonValueKind.Object) continue;
-            var url = Str(s, "url")?.Trim();
-            var quote = Str(s, "quote")?.Trim();
-            if (url is null || quote is null) continue;
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps) continue;
-            var words = quote.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-            if (words < MinQuoteWords || quote.Length > MaxQuoteChars) continue;
-            list.Add(new ReportSource(url, quote));
+            if (Source(Str(s, "url"), Str(s, "quote")) is { } ok) list.Add(ok);
         }
         return list;
     }
 
-    private static string? Str(JsonElement o, string name) =>
+    /// <summary>A source that passes the rules (an https link, a quote of 6 words … 300 chars), trimmed; else null.</summary>
+    internal static ReportSource? Source(string? url, string? quote)
+    {
+        url = url?.Trim();
+        quote = quote?.Trim();
+        if (url is null || quote is null) return null;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps) return null;
+        var words = quote.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        return words < MinQuoteWords || quote.Length > MaxQuoteChars ? null : new ReportSource(url, quote);
+    }
+
+    internal static string? Str(JsonElement o, string name) =>
         o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    private static List<string> Strings(JsonElement o, string name)
+    internal static List<string> Strings(JsonElement o, string name)
     {
         var list = new List<string>();
         if (o.TryGetProperty(name, out var arr) && arr.ValueKind == JsonValueKind.Array)

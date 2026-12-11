@@ -31,6 +31,12 @@ public sealed class BrainChooserTests
         Assert.Equal(JobBrain.Inside, BrainChooser.Choose(All with { LocalOnly = true, WebUnderLocalOnly = true, InsideReady = true, BigModelPresent = false }));
     }
 
+    [Fact] public void LocalFirst_BigReady_TakesLocal_WithOnlineLeft() => Assert.Equal(JobBrain.Local, BrainChooser.Choose(All with { LocalFirst = true }));
+    [Fact] public void LocalFirst_NoBigModel_FallsToOnline() => Assert.Equal(JobBrain.Online, BrainChooser.Choose(All with { LocalFirst = true, BigModelPresent = false }));
+    [Fact] public void LocalFirst_QuotaShort_StillLocal() => Assert.Equal(JobBrain.Local, BrainChooser.Choose(All with { LocalFirst = true, OnlineLeft = 3 }));
+    [Fact] public void OnlineFirst_IsTodaysOrder() => Assert.Equal(JobBrain.Online, BrainChooser.Choose(All with { LocalFirst = false, OnlineLeft = 25 }));
+    [Fact] public void LocalFirst_LocalOnly_StillWins() => Assert.Null(BrainChooser.Choose(All with { LocalFirst = true, LocalOnly = true }));
+
     [Fact]
     public void Why_Table()
     {

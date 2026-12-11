@@ -29,8 +29,10 @@ Control (no key; for the stage and the tests):
   GET  /_stats                  {"scenario","hold","runs":[...],"counts":{...},"denied":n,"unauthorized":n}
   POST /_scenario?name=<s>      switch the scenario (FAKE_HERMES sets the first one)
   POST /_hold?on=1|0            while on, an ok run keeps its stream open after its steps and does not complete
-Scenarios (env FAKE_HERMES=ok|loop|quota|unknown|extra-tool|approval, default ok):
+Scenarios (env FAKE_HERMES=ok|loop|quota|unknown|extra-tool|approval|section, default ok):
   ok          two tool steps, then a valid report (spec §5.3)
+  section     2د: as ok, but the output is one research-department section (TeamSection's JSON): two claims quoting the
+              page word for word (both verify); every run's instructions' first line is kept («instr» in /_stats)
   loop        the same web_search call, 5 times in a row (her 5th identical start must stop the run)
   quota       POST runs is 429 (today's free quota is spent)
   unknown     attempt 1 (Idempotency-Key ending «-1») never ends; once its stream drops (she restarted) its status is «unknown»
@@ -40,7 +42,7 @@ Scenarios (env FAKE_HERMES=ok|loop|quota|unknown|extra-tool|approval, default ok
   extra-tool  the profile also has «terminal» (her fixed check refuses before any run)
   approval    the run asks an approval (approval.request; status waiting_for_approval) and waits; a deny ends it
 Nothing is written to disk. A run keeps its input only to compare an Idempotency-Key's body; /_stats never returns a body,
-an input or a key — ids, keys' job parts, counts and times (ms since the epoch) only.
+an input or a key — ids, keys' job parts, counts, times (ms since the epoch) and the instructions' first line (fixed in her code) only.
 """
 import argparse
 import json
@@ -51,7 +53,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-SCENARIOS = ("ok", "loop", "quota", "unknown", "extra-tool", "approval")
+SCENARIOS = ("ok", "loop", "quota", "unknown", "extra-tool", "approval", "section")
 PROFILES = ("sahar-research", "sahar-research-local")
 STEP_GAP = 0.3       # seconds between two events
 KEEPALIVE = 0.5      # seconds between keepalives while a run waits
@@ -113,12 +115,22 @@ def report():
     }, ensure_ascii=False)
 
 
+def section():
+    """2د: one staff member's section (TeamSection.Instructions' shape): two claims, each quoting the page word for word."""
+    claim = lambda text, q: {"text": text, "url": page_url(), "quote": q}  # noqa: E731
+    return json.dumps({
+        "title": "مايكات للبث",
+        "paragraphs": [{"claims": [claim("المايك الأول صوتو واضح وسعرو منيح", QUOTE_A), claim("التاني نضيف للبودكاست", QUOTE_B)]}],
+        "gaps": [],
+    }, ensure_ascii=False)
+
+
 def done(tool):
     """tool.completed as the docs list it: tool, duration (s), error, and a short result preview."""
     return {"tool": tool, "duration": 0.3, "error": False, "preview": "ok"}
 
 
-def new_run(profile, key, session, body):
+def new_run(profile, key, session, body, instr=""):
     """The run's script is fixed when it starts (a later /_scenario does not change a run already going)."""
     scenario = STATE["scenario"]
     if scenario == "unknown" and not key.endswith("-1"):
@@ -138,7 +150,7 @@ def new_run(profile, key, session, body):
         "id": rid, "profile": profile, "key": key, "session": session, "body": body, "scenario": scenario,
         "status": "running", "events": events, "delivered": 0, "started": now_ms(), "stops": [], "streams": 0,
         "dropped": False, "pending": [], "denied": [], "output": None,
-        "admission": "adm_" + rid, "generation": 1, "resolved": False,
+        "admission": "adm_" + rid, "generation": 1, "resolved": False, "instr": instr,
     }
     RUNS[rid] = run
     BY_KEY[key] = rid
@@ -155,7 +167,7 @@ def blocked(run):
 def public(run):
     """What /_stats tells about a run: ids, the key (sahar-<job>-<attempt>[-tag]), the session, counts, times. Never the input."""
     return {k: run[k] for k in ("id", "profile", "key", "session", "scenario", "status", "delivered", "started", "stops", "streams", "dropped",
-                                "denied", "resolved")}
+                                "denied", "resolved", "instr")}
 
 
 def status_of(run):
@@ -269,10 +281,10 @@ class Hermes(BaseHTTPRequestHandler):
                         run["delivered"] += 1
                         if ev[0].startswith("approval"):
                             run["pending"] = [{"prompt_id": ev[1]["prompt_id"], "execution_generation": ev[1]["execution_generation"]}]
-                    finish = (not held and not pending and status == "running" and run["scenario"] in ("ok",) and not STATE["hold"])
+                    finish = (not held and not pending and status == "running" and run["scenario"] in ("ok", "section") and not STATE["hold"])
                     if finish:
                         run["status"] = "completed"
-                        run["output"] = report()
+                        run["output"] = section() if run["scenario"] == "section" else report()
                 if status != "running":   # ended meanwhile (another stream completed it, a stop, a deny)
                     end = "run.completed" if status == "completed" else "run.interrupted"
                     self._write(f"event: {end}\ndata: {{\"type\": \"{end}\"}}\n\n")
@@ -399,7 +411,8 @@ class Hermes(BaseHTTPRequestHandler):
                     TALLY["conflicts"] += 1
                     return self._send(409, {"error": {"code": "idempotency_key_conflict"}})
                 return self._send(200, {"run_id": old["id"], "status": status_of(old)})
-            run = new_run(profile, key or "none", req.get("session_id"), body)
+            instr = req.get("instructions") if isinstance(req.get("instructions"), str) else ""
+            run = new_run(profile, key or "none", req.get("session_id"), body, instr.split("\n", 1)[0])
             CHANGED.notify_all()
         self._send(202, {"run_id": run["id"], "status": "started"})
 

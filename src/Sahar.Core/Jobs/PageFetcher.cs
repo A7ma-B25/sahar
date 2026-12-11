@@ -27,6 +27,9 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
     /// <summary>Final fix wave I4: a fixed, browser-like User-Agent (fewer bot blocks on the pages he will read); no token names her.</summary>
     public const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+    /// <summary>2هـ-1: what the Mind host wants told about each page's raw text (scanned before the tags are stripped; it only counts).</summary>
+    public Action<Sahar.Core.Security.InboundScan, string>? Seen { get; set; }
+
     public Task<string?> TextAsync(string url, CancellationToken ct) => TwiceAsync(url, MaxBytes, Timeout, study: false, ct);
 
     /// <summary>0.28 Task 4: the page as it is, for her article reader — the same walls, 5 MB, Arabic Windows pages too.</summary>
@@ -73,7 +76,11 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
             var body = await ReadCappedAsync(res.Content, max, ct).ConfigureAwait(false);
             if (body is null) return null;
             if (DecodeBody(body, res.Content.Headers.ContentType?.CharSet) is not { } decoded) return null;   // a charset it cannot read: ⚠
-            var text = study ? decoded : HtmlText.From(decoded);
+            // R29: scan what the page says (tags, head and scripts dropped, entities decoded), hidden letters still in it
+            var pageText = HtmlText.WithInvisible(decoded);
+            try { Seen?.Invoke(Sahar.Core.Security.Inbound.Scan(pageText, []), pageText); }
+            catch (Exception) { }   // a counter that fails never costs the page
+            var text = study ? decoded : Sahar.Core.Mind.Tools.ToolOutput.Visible(pageText);
             return string.IsNullOrWhiteSpace(text) ? null : text;
         }
     }

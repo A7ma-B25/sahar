@@ -28,9 +28,10 @@ public static class SettingsPatch
         "mindEnabled", "mindUnloadMinutes", "mindInitiative", "mindSelfActions", "mindTrustTime", "mindTrustMusic", "mindTrustPlay", "mindTrustNotes", "mindVoice", "mindBackend", "mindUseGpu",
         "mindLearnChats", "mindLearnImports", "mindLearnExamples", "mindLearnMusic", "mindEpisodeDays", "mindLifeMinutes",
         "allowCapture",
-        "mindLocalOnly", "mindWebUnderLocalOnly", "mindOnlineConsent", "mindOnlineChain", "mindGroqModel", "mindOpenRouterModel", "mindCustomUrl", "mindCustomModel", "mindChatBrain",
+        "researchLocalFirst", "mindLocalOnly", "mindWebUnderLocalOnly", "mindOnlineConsent", "mindOnlineChain", "mindGroqModel", "mindOpenRouterModel", "mindCustomUrl", "mindCustomModel", "mindChatBrain",
         "voiceWake", "voiceFollow", "voiceHotkey", "voiceMic",
         "eyesOn", "eyesEveryMinutes", "eyesBlockedApps", "eyesOnlineModel",
+        "meetingOn", "meetingDay",
     ];
 
     /// <summary>«فرّغي عقلي بعد» choices, and how long chat episodes are kept (spec §8, §7.3).</summary>
@@ -112,6 +113,7 @@ public static class SettingsPatch
             // 0.32: the web switch under it starts off every time it changes
             "mindLocalOnly" => Bool(value) is { } o1 ? s with { MindLocalOnly = o1, MindWebUnderLocalOnly = s.MindWebUnderLocalOnly && s.MindLocalOnly == o1 } : null,
             "mindWebUnderLocalOnly" => Bool(value) is { } o3 ? s with { MindWebUnderLocalOnly = o3 } : null,
+            "researchLocalFirst" => Bool(value) is { } rl ? s with { ResearchLocalFirst = rl } : null,
             "mindOnlineConsent" => Bool(value) is { } o2 ? s with { MindOnlineConsent = o2 } : null,
             "mindOnlineChain" => Chain(value) is { } chain ? s with { MindOnlineChain = chain } : null,
             "mindGroqModel" => ModelId(value) is { } gm ? s with { MindGroqModel = gm.Length == 0 ? null : gm } : null,
@@ -129,6 +131,8 @@ public static class SettingsPatch
                 ? s with { VoiceMic = mic.Length == 0 ? null : mic } : null,
             // 0.24 «عيوني»: on/off, every 1 or 2 minutes, his blocklist (program names), the online vision model id.
             "eyesOn" => Bool(value) is { } eo ? s with { EyesOn = eo } : null,
+            "meetingOn" => Bool(value) is { } mo ? s with { MeetingOn = mo } : null,
+            "meetingDay" => Int(value) is { } md and >= 0 and <= 6 ? s with { MeetingDay = md } : null,
             "eyesEveryMinutes" => Int(value) is { } em && em is 1 or 2 ? s with { EyesEveryMinutes = em } : null,
             "eyesBlockedApps" => AppNames(value) is { } apps ? s with { EyesBlockedApps = apps } : null,
             "eyesOnlineModel" => ModelId(value) is { } vm ? s with { EyesOnlineModel = vm.Length == 0 ? null : vm } : null,

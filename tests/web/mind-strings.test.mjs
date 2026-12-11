@@ -15,3 +15,10 @@ test('mind strings: the three streams load side by side, ar and en mirror each o
   assert.equal(strings.ar.dlBlockedTitle, 'ما قدرت وصل لـ Hugging Face');
   assert.match(strings.ar.dlBlockedNote, /VPN/);
 });
+
+// Ahmed's decision 1: the keep-days hint says the words are hidden, kept until «انسي كل شي».
+test('mind strings: youKeepHint is the approved line', async () => {
+  await import('../../src/Sahar.Settings/web/js/strings/mind-memory.js');
+  assert.equal(strings.ar.youKeepHint, 'بعدها بخبّي الكلام عن عيني، بس بيضل محفوظ لحتى تقلّي "انسي كل شي".');
+  assert.equal(strings.en.youKeepHint, 'After that I hide the words from sight, but they stay saved until you tell me "Forget everything".');
+});

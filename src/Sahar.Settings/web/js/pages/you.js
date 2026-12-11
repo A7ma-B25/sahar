@@ -28,6 +28,7 @@ export async function render({ S, tx, set, ask, render: rerender }) {
   const r = await ask('mind-profile');
   const data = r.ok ? r : { proposed: [], confirmed: [], style: { summary: '', samples: 0, fromImports: 0, fromExamples: 0 } };
   const redraw = () => rerender(true);
+  const archive = await ask('mind-archive');   // 2هـ-2: nothing is removed, it is struck; he can bring it back
 
   function date(iso) {
     const d = new Date(iso);
@@ -113,6 +114,22 @@ export async function render({ S, tx, set, ask, render: rerender }) {
       h('button', { class: 'm-icon-btn hv', type: 'button', id: `${id}-del`, 'aria-label': tx('youDelete'), onclick: () => act('mind-profile-delete', { item: c.id }) }, hand(HAND.trash))));
   });
 
+  // ---- الأرشيف ----
+  const dayMonth = (iso) => { const d = new Date(iso); return `${num(d.getDate())}/${num(d.getMonth() + 1)}`; };
+  const archiveBox = h('div', { class: 'm-list', id: 'you-archive' });
+  const struck = archive.ok ? archive.items ?? [] : [];
+  if (!archive.ok) archiveBox.append(h('p', { class: 'mm-empty', id: 'you-archive-failed', text: tx('youFailed') }));   // could not read: not «empty»
+  else if (!struck.length) archiveBox.append(h('p', { class: 'mm-empty', id: 'you-archive-none', text: tx('youArchiveNone') }));
+  struck.forEach((a, i) => archiveBox.append(h('div', { class: 'm-item', id: `you-archive-row-${i}`, 'data-id': a.id },
+    h('span', { class: 'm-text' },
+      h('span', { class: 'label', text: a.text, dir: 'auto' }),   // his words: text only, never HTML
+      chips(a.chat ? chip(tx('youSrcChats')) : null,   // a deleted conversation (its title is the label)
+        meta(`${dayMonth(a.struckAt)} · ${tx({ him: 'youByHim', tidy: 'youByTidy', days: 'youByDays' }[a.by] || 'youByHim')}`))),
+    ghost(tx('youRestore'), () => act('mind-restore', { item: a.id }), { id: `you-restore-${a.id}` }))));
+  if (archive.ok && (archive.oldSamples > 0 || archive.oldListens > 0))
+    archiveBox.append(h('p', { class: 'note', id: 'you-archive-old', text: tx('youArchiveOld', { n: num(archive.oldSamples), m: num(archive.oldListens), d: num(S.value.mindEpisodeDays ?? 30) }) }));
+  if (archive.ok && archive.oldChats > 0)
+    archiveBox.append(h('p', { class: 'note', id: 'you-archive-old-chats', text: tx('youArchiveOldChats', { n: num(archive.oldChats), d: num(S.value.mindEpisodeDays ?? 30) }) }));
   // ---- طريقتك بالحكي ----
   const st = data.style;
   const styleRow = h('div', { class: 'm-item', id: 'style-card' },
@@ -281,6 +298,8 @@ export async function render({ S, tx, set, ask, render: rerender }) {
     proposed,
     section(tx('youConfirmed')),
     confirmed,
+    section(tx('youArchive')),
+    archiveBox,
     section(tx('youBirthdaySection')),
     group(birthdayRow, h('div', { class: 'row-error' }, bdayError)),
     section(tx('youStyle')),

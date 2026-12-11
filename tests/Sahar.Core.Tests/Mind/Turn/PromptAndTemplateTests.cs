@@ -69,6 +69,40 @@ public sealed class PromptAndTemplateTests
     [InlineData("shelf.clear", """{}""", "فضّي رفّي؟")]
     public void Templates_Question(string tool, string args, string q) => Assert.Equal(q, ToolTemplates.Question(Call(tool, args)));
 
+    [Fact]
+    public void MeetingLine_AllWritten_SpecWords()
+    {
+        Assert.Equal("خلص اجتماع القادة، في 2 اقتراحات بالصندوق", ToolTemplates.MeetingLine(2, 2));
+        Assert.True(Sahar.Core.Mind.Bench.DialectScore.Pass(ToolTemplates.MeetingLine(0, 0)));
+        Assert.Contains("0 اقتراحات", ToolTemplates.MeetingLine(0, 0));
+    }
+
+    [Fact]
+    public void MeetingLine_NoneWritten_SaysReport()
+    {
+        var line = ToolTemplates.MeetingLine(0, 3);
+        Assert.Contains("بتقرير الاجتماع", line);
+        Assert.True(Sahar.Core.Mind.Bench.DialectScore.Pass(line), line);
+        Assert.True(Sahar.Core.Mind.Bench.DialectScore.Pass(ToolTemplates.MeetingLine(2, 2)));
+    }
+
+    [Fact]
+    public void ToolTemplates_TeamLines_AreSyrian()
+    {
+        string[] lines = [ToolTemplates.DeptStarted(ToolTemplates.Span(40)), ToolTemplates.DeptStarted(ToolTemplates.Span(160)), ToolTemplates.DeptLocalOnly,
+            ToolTemplates.DeptHermesOff, ToolTemplates.TeamReady, ToolTemplates.TeamFailed, ToolTemplates.TeamFileFailed, ToolTemplates.TeamStopped, ToolTemplates.ExamStarted,
+            ToolTemplates.ExamBusy, ToolTemplates.ExamDone(7), ToolTemplates.WrongNoted, ToolTemplates.NothingFound, ToolTemplates.MissingLine,
+            ToolTemplates.Question(Call("dept.exam", "{}")), ToolTemplates.Done(Call("dept.ask", """{"dept":"research","ask":"x"}"""))];
+        Assert.All(lines, l => Assert.True(Sahar.Core.Mind.Bench.DialectScore.Pass(l), l));
+    }
+
+    [Theory]
+    [InlineData(40, "40 دقيقة")]
+    [InlineData(60, "ساعة")]
+    [InlineData(120, "ساعتين")]
+    [InlineData(160, "3 ساعات")]
+    public void Span_Words(int minutes, string words) => Assert.Equal(words, ToolTemplates.Span(minutes));
+
     [Theory]
     [InlineData("شغّلت المؤقت", true)]
     [InlineData("تمام، حفظتها", true)]
@@ -126,4 +160,20 @@ public sealed class SyrianExamplesTests
     [Fact]
     public void Prefix_WithoutTools_HasNoToolExample() =>
         Assert.DoesNotContain("timer.start", PromptBuilder.Prefix("P", []));
+
+    /// <summary>2ب: her lines about the approval book are Syrian and carry no Latin letters.</summary>
+    [Fact]
+    public void ToolTemplates_ApprovalLines_AreSyrian()
+    {
+        var late = ToolTemplates.LateDone("حفظت الملاحظة", new DateTimeOffset(2026, 12, 10, 15, 0, 0, TimeSpan.FromHours(3)));
+        Assert.Contains("15:00", late);
+        Assert.StartsWith("حفظت الملاحظة", late);
+        Assert.Contains("سؤال الملاحظة", ToolTemplates.ToBoxNamed(ToolTemplates.Thing("note.save")));
+        Assert.All(ToolCatalog.All.Where(t => t.Waits), t => Assert.NotEqual("هالشغلة", ToolTemplates.Thing(t.Name)));
+        foreach (var line in new[] { ToolTemplates.ToBox, ToolTemplates.ToBoxNamed("الملاحظة"), late, ToolTemplates.Stale })
+        {
+            Assert.True(Sahar.Core.Mind.Bench.DialectScore.Pass(line), line);
+            Assert.DoesNotContain(line, char.IsAsciiLetter);
+        }
+    }
 }

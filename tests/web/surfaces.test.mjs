@@ -138,7 +138,7 @@ test('chat: typing shows three dots, a streamed partial replaces them', () => {
 });
 
 test('chat: the list has «حكي جديد» on top, groups, and the live retention footer', () => {
-  const m = { view: 'list', labels, list: { title: 'حكينا', footer: 'محفوظ عندك بس، ومقفول. بينمسح لحاله بعد ٣٠ يوم.', sure: 'أكيد؟', deleteYes: 'إي، امسحه', no: 'لا', rename: 'سمّيه', del: 'امسحه',
+  const m = { view: 'list', labels, list: { title: 'حكينا', footer: 'محفوظ عندك بس، ومقفول. بعد ٣٠ يوم بخبّيه عن عيني، بس بيضل محفوظ لحتى تقلّي "انسي كل شي".', sure: 'أكيد؟', deleteYes: 'إي، شيله', no: 'لا', rename: 'سمّيه', del: 'شيله',
     sections: [{ title: 'اليوم', rows: [{ id: 'x', title: 'صباح الخير', last: 'إي ياريت', time: '١٠:٤١', sel: true }] }] } };
   const t = chatView(m, {}, noop);
   assert.match(text(t), /حكي جديد/);
@@ -264,6 +264,54 @@ test('research card: options, badges ✔ ⚠ ✖, the advice and its buttons; we
   assert.deepEqual(events, [['research', 'm4:pick:0'], ['research', 'm4:deeper:1'],   // options by index, never their id text
      ['research', 'm4:save:-'], ['research', 'm4:open:0:1']]);
   for (const label of ['اختار هاد', 'ابحثي أعمق بهاد', 'احفظ التقرير', 'افتح المصدر']) assert.match(s, new RegExp(label));
+});
+
+// 2د the department's card: plain-text summary, «افتح التقرير» / «في غلط», then «شو الغلط؟» (≤300) and «ابعت».
+const teamMsg = (over = {}) => ({
+  id: 'm3', kind: 'team', text: 'خلص تقرير قسم البحث، هاد الملخص:',
+  team: { run: 'abc', msg: 'm3', whyMax: 300, summary: ['السعر <b>50</b> دولار', 'الشحن [x](https://evil.example) ببلاش'],
+    labels: { label: 'قسم البحث', open: 'افتح التقرير', wrong: 'في غلط', why: 'شو الغلط؟', send: 'ابعت', sent: 'انبعتت', noted: 'تمام، سجّلت إنو في غلط.' }, ...over },
+});
+
+test('team card: the summary is plain text; «افتح التقرير» and «في غلط» emit by card, never a file or link', () => {
+  const events = [];
+  const t = chatView(toolThread([teamMsg()]), {}, (k, v) => events.push([k, v]));
+  const card = find(t, (n) => has(n, 'team'));
+  assert.ok(card);
+  const s = text(card);
+  assert.match(s, /السعر <b>50<\/b> دولار/);            // a tag in it stays text
+  assert.match(s, /\[x\]\(https:\/\/evil\.example\)/);
+  assert.equal(find(card, (n) => n.tag === 'a' || n.tag === 'b'), null);
+  for (const label of ['افتح التقرير', 'في غلط']) assert.match(s, new RegExp(label));
+  find(t, (n) => n.attrs['data-id'] === 'open-m3').attrs.on.click();
+  find(t, (n) => n.attrs['data-id'] === 'wrong-m3').attrs.on.click();
+  assert.deepEqual(events, [['team', 'm3:open:-'], ['team', 'm3:wrong:-']]);
+  assert.equal(find(t, (n) => n.tag === 'input'), null);   // the field comes after «في غلط»
+});
+
+test('team card: no report file (it could not be written) — the summary shows, «افتح التقرير» does not, «في غلط» stays', () => {
+  const t = chatView(toolThread([teamMsg({ nofile: true })]), {}, noop);
+  const card = find(t, (n) => has(n, 'team'));
+  assert.match(text(card), /الشحن/);
+  assert.equal(find(t, (n) => n.attrs['data-id'] === 'open-m3'), null);
+  assert.ok(find(t, (n) => n.attrs['data-id'] === 'wrong-m3'));
+});
+
+test('team card: after «في غلط» the «شو الغلط؟» field is capped at 300 and «ابعت» sends his words; then it says so', () => {
+  const events = [];
+  const t = chatView(toolThread([teamMsg({ wrong: true })]), {}, (k, v) => events.push([k, v]));
+  assert.equal(find(t, (n) => n.attrs['data-id'] === 'wrong-m3'), null);
+  const f = find(t, (n) => n.tag === 'input');
+  assert.equal(f.attrs.maxlength, 300);
+  assert.equal(f.attrs.placeholder, 'شو الغلط؟');
+  const send = find(t, (n) => n.attrs['data-id'] === 'send-m3');
+  send.attrs.on.click();   // nothing typed: nothing sent
+  f.attrs.on.input({ target: { value: 'السعر <i>غلط</i>: 40' } });
+  send.attrs.on.click();
+  assert.deepEqual(events, [['team', 'm3:why:السعر <i>غلط</i>: 40']]);
+  const done = chatView(toolThread([teamMsg({ wrong: true, whySent: true })]), {}, noop);
+  assert.equal(find(done, (n) => n.tag === 'input'), null);
+  assert.match(text(done), /انبعتت/);
 });
 
 test('research card: after his choice no more «اختار هاد», the choice is marked; saved shows so; raw text is marked ⚠', () => {

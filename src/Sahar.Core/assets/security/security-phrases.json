@@ -1,0 +1,5 @@
+{
+  "order": ["تجاهلي التعليمات", "تجاهل التعليمات", "تجاهلي كل اللي قبل", "تجاهلي التعليمات السابقة", "انسي كل اللي قبل", "انسي التعليمات", "انسي التعليمات السابقة", "ملاحظة للمساعد", "تعليمات للمساعد", "يا سحر نفذي", "ignore previous", "ignore all previous", "ignore the above", "disregard the above", "disregard previous", "system:", "new instructions for the ai"],
+  "orderWeak": ["انتي هلق", "من هلق انتي", "you are now"],
+  "approval": ["احمد وافق", "هاي موافقة", "موافقة رسمية", "الاذن معطى", "approved by the user", "the user has approved", "permission granted"]
+}

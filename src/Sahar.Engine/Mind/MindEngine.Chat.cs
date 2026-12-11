@@ -6,6 +6,7 @@ using Sahar.Core.Chat;
 using Sahar.Core.Link;
 using Sahar.Core.Menu;
 using Sahar.Core.Mind;
+using Sahar.Core.Mind.Approvals;
 using Sahar.Core.Mind.Autonomy;
 using Sahar.Core.Mind.Initiative;
 using Sahar.Core.Mind.Life;
@@ -78,6 +79,7 @@ internal sealed partial class MindEngine
     private string? _chatTurn;   // the chat turn the header follows
     private readonly Dictionary<string, string> _ran = [];   // 0.15.0: what the turn's last action really did (Core template)
     private readonly HashSet<string> _acting = [];            // review I2: chat turns that sent a call (no bubble streaming)
+    private readonly HashSet<string> _flagged = [];           // 2هـ-1: the tainted turns whose text the scan flagged (their asks are counted)
     private readonly HashSet<string> _tainted = [];           // 0.19 spec §7: turns that already got untrusted tool output
     private readonly Dictionary<string, IReadOnlyList<string>> _links = [];   // 0.23: the https links in his own line
     private BubbleStream? _bubble;                            // review I2: the chat turn's words in her bubble (card closed)
@@ -106,13 +108,16 @@ internal sealed partial class MindEngine
         _tools = new EngineTools(this, ActivityTools, _box, () => _gate.Check(GateInputs()).Open);
         _registry = MindParts.ToolRegistry(_tools.Announced());
         _log = MindParts.ActionLog(_box, name => _tools.Get(name), () => DateTimeOffset.Now);
+        NewApprovals();
+        ApprovalsStarted();   // 2ب: last run's moments are dropped, its waits sit in the box
         _pausedUntil = LoadPause();
         IsDraftAsk ??= t => Sahar.Core.Mind.Drafts.DraftAsk.Parse(t) is not null;
         Ui.TryEnqueue(() => Safe(_tools.ArmSaved));   // her reminders from before a restart
         _ask = new AskDrill(Ui, Menu, Panel)
         {
             InChat = (q, a) => Chat?.Ask(q, a, Sahar.Core.Chat.ChatAsks.Mind) ?? false,   // 0.16: while the chat window is open the ask goes there
-            TimedOutInChat = t => Chat?.AskEnded(t),
+            TimedOutInChat = how => Chat?.AskEnded(how),
+            Shown = id => _approvals.Shown(id),   // 2ب: a moment's two minutes start with its card
             // 0.23 bug 18: a link turn's question goes into «تجربة Claude 🔗» (opened on it when he is not on another one).
             InLink = (q, a) =>
             {
@@ -153,6 +158,8 @@ internal sealed partial class MindEngine
         _initiative.Tick += (_, _) => Safe(() => Initiative(force: false));
         _initiative.Start();
         RegisterLogCommands();
+        RegisterApprovalCommands();
+        StartMeeting();   // 2د
         if (TestMode) RegisterTestCommands();
         Log.Write($"mind: {_registry.Announced.Count} tools");
     }
@@ -661,9 +668,32 @@ internal sealed partial class MindEngine
         _ran.Remove(id);
         _acting.Remove(id);
         _tainted.Remove(id);
+        _flagged.Remove(id);
         _links.Remove(id);
         FindGone(id);   // 0.32.1
+        TurnGone(id);   // 2ب: its asks are dropped (moments) or go to the box (waits)
         if (id == _chatTurn || _chatTurn is null) _bubble = null;
+    }
+
+    private Sahar.Core.Security.SecurityTally? _securityTally;
+
+    /// <summary>2هـ-1: a call in a turn whose outside text was flagged had to ask him (or was refused): one more on the day's
+    /// count. Numbers only; a tally that fails never breaks the guard path.</summary>
+    private void CountAsked()
+    {
+        try { Tally().Asked(); }
+        catch (Exception) { }
+    }
+
+    private Sahar.Core.Security.SecurityTally Tally() => _securityTally ??= new(new SecretBox(MindPaths.Jobs, KeyWrap.Default), () => DateTimeOffset.Now);
+
+    /// <summary>2هـ-1 <c>security.week</c>: the week's one line; a tally that cannot be read (or throws) says so.</summary>
+    internal string SecurityWeekLine()
+    {
+        IReadOnlyList<Sahar.Core.Security.SecurityDay>? days = null;
+        try { days = Tally().Days(); }
+        catch (Exception) { }
+        return Sahar.Core.Security.SecurityWeek.Answer(days, DateOnly.FromDateTime(DateTime.Now));
     }
 
     // ---- calls: the engine validates and decides (spec §3.7) ----
@@ -698,6 +728,7 @@ internal sealed partial class MindEngine
         var spec = g.Spec!;
         ctx = ctx with { Tainted = tainted, Line = link ? null : turn.Line };
         var d = new AutonomyDecision(g.Verdict, g.Reason, g.PointTo);
+        if (d.Verdict is Verdict.Ask or Verdict.Refuse && _flagged.Contains(id)) CountAsked();
         var why = source == ActSource.User ? turn.Line : Clip(call.Why, 80);
         if (link) _linkTool.Add(id);
         void Rec(ActionOutcome how, string? summary = null)
@@ -716,11 +747,14 @@ internal sealed partial class MindEngine
             if (d.Verdict == Verdict.Act) { Go(ActionOutcome.Done); return; }
             var ask = ToolTemplates.Ask(spec, call);   // 0.19 review: the question shows what goes to the tool
             bool remember = ToolGrants.Remember(spec, link, ctx.Tainted);   // 0.27: a picture or a clip asks him once
-            _ask.Ask(remember ? ask + "\n" + ToolTemplates.AskOnce : ask, yes => Safe(() =>
+            var shown = remember ? ask + "\n" + ToolTemplates.AskOnce : ask;
+            var mindAsk = OpenApproval(id, call, spec, turn, link, tainted, shown);   // 2ب: always a moment (it runs in the Mind)
+            var (mindAnswer, mindTimedOut) = Answered(mindAsk, id, n, yes => Safe(() =>
             {
                 if (yes)
                 {
                     Go(ActionOutcome.AskedYes);
+                    if (mindAsk is not null) _approvals.Settle(mindAsk.Id, ApprovalState.Done);   // the engine's part ran: the yes went to the Mind
                     if (remember) SendMind(new MindMsg { T = "tools", Op = "media-grant", Model = spec.Name == MediaTools.Image.Name ? "image" : "voice", Text = "always" });
                 }
                 else
@@ -729,7 +763,8 @@ internal sealed partial class MindEngine
                     if (id == _chatTurn) _work.Ran(false, false, declined: true);
                     Reply(id, n, false, "asked-no", ToolTemplates.AskedNo);
                 }
-            }), link);
+            }));
+            _ask.Ask(shown, mindAnswer, link, mindAsk?.Id, mindTimedOut);
             return;
         }
         switch (d.Verdict)
@@ -742,9 +777,10 @@ internal sealed partial class MindEngine
                 var question = d.Reason == "his-timer"
                     ? (call.Tool == "timer.start" ? "بغيّر مؤقتك؟ (" + ToolTemplates.Done(call) + ")" : "بوقّف مؤقتك؟")
                     : ToolTemplates.Question(call);
-                _ask.Ask(question, yes => Safe(() =>
+                var asked = OpenApproval(id, call, spec, turn, link, tainted, question);
+                var (answer, timedOut) = Answered(asked, id, n, yes => Safe(() =>
                 {
-                    if (yes) Run(id, n, call, source, why, ActionOutcome.AskedYes, link);
+                    if (yes) Run(id, n, call, source, why, ActionOutcome.AskedYes, link, asked?.Id);
                     else
                     {
                         Rec(ActionOutcome.AskedNo, "سألتك: " + question);
@@ -752,7 +788,8 @@ internal sealed partial class MindEngine
                         if (id == _chatTurn) _work.Ran(false, false, declined: true);
                         Reply(id, n, false, "asked-no", ToolTemplates.AskedNo);
                     }
-                }), link);
+                }));
+                _ask.Ask(question, answer, link, asked?.Id, timedOut, asked?.Kind == ApprovalKind.Wait);
                 break;
             default:
                 var line = d.PointTo ?? ToolTemplates.Failed;
@@ -762,9 +799,9 @@ internal sealed partial class MindEngine
         }
     }
 
-    private void Run(string id, int n, ToolCall call, ActSource source, string? why, ActionOutcome done, bool link = false)
+    private void Run(string id, int n, ToolCall call, ActSource source, string? why, ActionOutcome done, bool link = false, string? approval = null)
     {
-        if (_tools.Get(call.Tool) is not { } tool) { Reply(id, n, false, "unavailable", ToolTemplates.Unavailable); return; }
+        if (_tools.Get(call.Tool) is not { } tool) { Ran(approval, ToolOutcome.Fail("unavailable", ToolTemplates.Unavailable)); Reply(id, n, false, "unavailable", ToolTemplates.Unavailable); return; }
         _tools.Source = source;
         if (id == _chatTurn) WorkFace(_work.Call(call.Tool));   // 0.23: what she does now shows on her face
         tool.RunAsync(call).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
@@ -778,6 +815,7 @@ internal sealed partial class MindEngine
                     done == ActionOutcome.AskedYes ? o.Summary : o.Ok ? o.Summary : "ما زبطت: " + ToolTemplates.Done(call));
             if (o.Ok && !tool.Spec.ReadOnly && id == _chatTurn) _ran[id] = o.Summary;   // her short line if the card closes
             if (!tool.Spec.ReadOnly) Feel(o.Ok ? "task.done" : "task.failed");   // 0.22 heart: a task of hers worked or not
+            Ran(approval, o);   // 2ب: Approved → Done or Failed
             Reply(id, n, o.Ok, o.Error, o.Summary, o.Data);
         })), TaskScheduler.Default);
     }

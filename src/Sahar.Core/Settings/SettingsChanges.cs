@@ -42,7 +42,8 @@ public static class SettingsChanges
         if (a.VoiceWake != b.VoiceWake || a.VoiceHotkey != b.VoiceHotkey || a.VoiceMic != b.VoiceMic || a.VoiceFollow != b.VoiceFollow) list.Add("voice");   // 0.23 «صوتها»
         if (a.EyesOn != b.EyesOn || a.EyesEveryMinutes != b.EyesEveryMinutes || a.EyesPausedUntil != b.EyesPausedUntil
             || !SameItems(a.EyesBlockedApps, b.EyesBlockedApps) || a.EyesOnlineModel != b.EyesOnlineModel) list.Add("eyes");   // 0.24 «عيوني»
-        if (a.HermesEnabled != b.HermesEnabled || a.HermesDailyBudget != b.HermesDailyBudget || a.ReachEnabled != b.ReachEnabled
+        if (a.HermesEnabled != b.HermesEnabled || a.HermesDailyBudget != b.HermesDailyBudget || a.ResearchLocalFirst != b.ResearchLocalFirst || a.ReachEnabled != b.ReachEnabled
+            || a.MeetingOn != b.MeetingOn || a.MeetingDay != b.MeetingDay
             || a.MindLocalOnly != b.MindLocalOnly || a.MindWebUnderLocalOnly != b.MindWebUnderLocalOnly) list.Add("hermes");   // 0.27 «هيرمز»; 0.32: «محلي فقط» stops or frees the research
         return list;
     }

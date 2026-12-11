@@ -14,11 +14,25 @@ public class ChatStoreTests
         /// <summary>Reads fail (the mutex is held elsewhere), writes still work: the review I5 case.</summary>
         public bool Busy;
         public readonly List<string> Writes = [];
-        public byte[]? Read(string name) => Locked || Busy ? null : Files.TryGetValue(name, out var b) ? b : null;
-        public bool TryRead(string name, out byte[]? data) { data = Read(name); return !Locked && !Busy; }
-        public IReadOnlyList<string> Names() => [.. Files.Keys];
-        public void Write(string name, ReadOnlySpan<byte> data) { if (Locked) throw new MindStoreException("locked"); Files[name] = data.ToArray(); Writes.Add(name); }
-        public void Delete(string name) { if (Locked) throw new MindStoreException("locked"); Files.Remove(name); }
+        /// <summary>Files that are there but do not open (damaged): Read is null, TryRead still true.</summary>
+        public readonly HashSet<string> Damaged = [];
+        /// <summary>Files that cannot be read this moment (busy, locked): TryRead is false.</summary>
+        public readonly HashSet<string> BusyFiles = [];
+        public byte[]? Read(string name) => Locked || Busy || Damaged.Contains(name) || BusyFiles.Contains(name) ? null : Files.TryGetValue(name, out var b) ? b : null;
+        public readonly List<string> TryReads = [];
+        public bool TryRead(string name, out byte[]? data) { TryReads.Add(name); data = Read(name); return !Locked && !Busy && !BusyFiles.Contains(name); }
+        public IReadOnlyList<string> Names() => [.. Files.Keys.Where(k => !k.EndsWith(".bad", StringComparison.Ordinal))];
+        public bool KeepAside(string name)
+        {
+            if (Locked || BusyFiles.Contains(name) || !Files.Remove(name, out var b)) return false;
+            Files[name + ".bad"] = b;
+            Damaged.Remove(name);
+            return true;
+        }
+        /// <summary>Names whose write or delete fails (a disk error on that one file).</summary>
+        public readonly HashSet<string> FailNames = [];
+        public void Write(string name, ReadOnlySpan<byte> data) { if (Locked) throw new MindStoreException("locked"); if (FailNames.Contains(name)) throw new IOException("disk"); Files[name] = data.ToArray(); Writes.Add(name); }
+        public void Delete(string name) { if (Locked) throw new MindStoreException("locked"); if (FailNames.Contains(name)) throw new IOException("disk"); Files.Remove(name); }
     }
 
     private DateTimeOffset _now = new(2026, 11, 20, 9, 30, 0, TimeSpan.FromHours(3));
@@ -72,12 +86,172 @@ public class ChatStoreTests
         Assert.Empty(s.Load(b));
     }
 
+    // Ahmed's decision 2: deleting a conversation strikes it (2هـ-2): gone from the list, its file kept, in the archive.
     [Fact]
-    public void Prune_DropsMessagesPastTheDays_AndEmptyConversationsDisappear()
+    public void Delete_StrikesNotRemoves()
     {
         var box = new Box();
         var s = Store(box);
-        var old = s.Append(null, Me("قديم"));
+        var a = s.Append(null, Me("أول سطر عن الشغل"));
+        var b = s.Append(null, Me("تاني"));
+        _now = _now.AddMinutes(3);
+        s.Delete(a);
+        Assert.Equal([b], s.List().Select(c => c.Id));
+        Assert.Empty(s.Load(a));
+        Assert.Contains(ChatStore.FileName(a), box.Files.Keys);   // the file is never removed
+        var fresh = Store(box);   // the strike is in the index, so a new process sees it too
+        Assert.Equal([b], fresh.List().Select(c => c.Id));
+        var struck = Assert.Single(fresh.Struck());
+        Assert.Equal((a, "أول سطر عن الشغل", _now), (struck.Id, struck.Title, struck.StruckAt));
+        Assert.Equal(0, fresh.OldCount());
+        _now = _now.AddDays(40);
+        Store(box).Prune();
+        Assert.Contains(ChatStore.FileName(a), box.Files.Keys);   // nor by the days
+    }
+
+    [Fact]
+    public void Restore_ChatBack()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("رجّعيها"));
+        s.Append(a, Her("أكيد"));
+        s.Delete(a);
+        Assert.False(s.Restore("nope"));
+        Assert.True(Store(box).Restore(a));
+        var back = Store(box);
+        Assert.Equal([a], back.List().Select(c => c.Id));
+        Assert.Equal(2, back.Load(a).Count);
+        Assert.Empty(back.Struck());
+        Assert.False(back.Restore(a));   // already live
+    }
+
+    [Fact]
+    public void Delete_ThenNewLine_GoesToAFreshConversation_TheStruckOneKept()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("قديمة"));
+        s.Delete(a);
+        var b = s.Append(a, Her("جواب متأخر"));
+        Assert.NotEqual(a, b);
+        Assert.Single(Store(box).Struck());
+        Assert.Single(Store(box).Load(b));
+    }
+
+    // Review ruling: a struck Claude conversation goes to the archive under an id of its own; Claude's next line starts a
+    // fresh one; it never comes back unless he asks («رجّعيها»).
+    [Fact]
+    public void Strike_LinkChat_NextLinkLineStartsFresh_OldStaysInArchive()
+    {
+        var box = new Box();
+        var s = Store(box);
+        s.Append(ChatStore.LinkId, Me("من Claude"));
+        s.Append(ChatStore.LinkId, Her("أهلين"));
+        s.Delete(ChatStore.LinkId);
+        Assert.Empty(s.Load(ChatStore.LinkId));
+        var old = Assert.Single(Store(box).Struck());
+        Assert.NotEqual(ChatStore.LinkId, old.Id);
+        Assert.Contains(ChatStore.FileName(old.Id), box.Files.Keys);   // its words moved under its own id, nothing lost
+        // review M4: before Claude's next line, the old link file is gone or holds nothing
+        Assert.True(!box.Files.TryGetValue(ChatStore.FileName(ChatStore.LinkId), out var left) || Encoding.UTF8.GetString(left) == "[]");
+        s.Append(ChatStore.LinkId, Me("جلسة جديدة"));
+        var fresh = Store(box);
+        Assert.Equal(["جلسة جديدة"], fresh.Load(ChatStore.LinkId).Select(m => m.Text));
+        Assert.Equal(old.Id, Assert.Single(fresh.Struck()).Id);   // still in the archive
+        Assert.DoesNotContain(fresh.List(), c => c.Id == old.Id);
+    }
+
+    // Review I1: the old link file left behind (its clean-up failed, or a crash came first) never comes back as a live
+    // Claude conversation with the old words; the struck copy stays in the archive.
+    [Fact]
+    public void Strike_LinkChat_OrphanLinkFileAfterReload_DoesNotComeBack()
+    {
+        var box = new Box();
+        var s = Store(box);
+        s.Append(ChatStore.LinkId, Me("من Claude"));
+        s.Append(ChatStore.LinkId, Her("أهلين"));
+        var oldFile = box.Files[ChatStore.FileName(ChatStore.LinkId)];
+        s.Delete(ChatStore.LinkId);
+        box.Files[ChatStore.FileName(ChatStore.LinkId)] = oldFile;   // the clean-up never happened
+        var after = Store(box);
+        Assert.Empty(after.Load(ChatStore.LinkId));
+        Assert.DoesNotContain(after.List(), c => c.Id == ChatStore.LinkId);
+        var old = Assert.Single(after.Struck());
+        Assert.True(after.Restore(old.Id));
+        Assert.Equal(2, Store(box).Load(old.Id).Count);
+    }
+
+    // Review M1: the old link file that cannot be cleaned stops nothing else: what is said next is still saved.
+    [Fact]
+    public void Strike_LinkChat_CleanUpFails_SavingGoesOn()
+    {
+        var box = new Box();
+        var s = Store(box);
+        s.Append(ChatStore.LinkId, Me("من Claude"));
+        box.FailNames.Add(ChatStore.FileName(ChatStore.LinkId));
+        Assert.True(s.Delete(ChatStore.LinkId));
+        Assert.True(s.Saving);
+        var b = s.Append(null, Me("بعدها"));
+        Assert.Single(Store(box).Load(b));
+        Assert.Empty(Store(box).Load(ChatStore.LinkId));
+        Assert.Single(Store(box).Struck());
+    }
+
+    // Review M2: a link chat that cannot be read this moment is not struck, and Delete says so (the window keeps it).
+    [Fact]
+    public void Delete_UnreadableLinkChat_NotStruck_SaysFalse()
+    {
+        var box = new Box();
+        Store(box).Append(ChatStore.LinkId, Me("من Claude"));
+        box.BusyFiles.Add(ChatStore.FileName(ChatStore.LinkId));
+        var s = Store(box);
+        Assert.False(s.Delete(ChatStore.LinkId));
+        Assert.Empty(s.Struck());
+        var a = s.Append(null, Me("عادية"));
+        Assert.True(s.Delete(a));
+        Assert.False(s.Delete(a));   // already struck
+        Assert.False(s.Delete("nope"));
+    }
+
+    [Fact]
+    public void Restore_StruckLinkChat_ComesBackWithItsMessages()
+    {
+        var box = new Box();
+        var s = Store(box);
+        s.Append(ChatStore.LinkId, Me("من Claude"));
+        s.Append(ChatStore.LinkId, Her("أهلين"));
+        s.Delete(ChatStore.LinkId);
+        s.Append(ChatStore.LinkId, Me("جلسة جديدة"));
+        var old = Assert.Single(Store(box).Struck());
+        Assert.True(Store(box).Restore(old.Id));
+        var back = Store(box);
+        Assert.Equal(["من Claude", "أهلين"], back.Load(old.Id).Select(m => m.Text));
+        Assert.Single(back.Load(ChatStore.LinkId));   // the new session's conversation is its own
+        Assert.Empty(back.Struck());
+    }
+
+    // Review minor 8: the daily prune never removes a struck conversation that has messages, nor its file.
+    [Fact]
+    public void Prune_KeepsStruckChatsWithMessages()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("محذوفة بس محفوظة"));
+        s.Delete(a);
+        _now = _now.AddDays(400);
+        Store(box).Prune();
+        Assert.Contains(ChatStore.FileName(a), box.Files.Keys);
+        Assert.Equal(a, Assert.Single(Store(box).Struck()).Id);
+        Assert.True(Store(box).Restore(a));
+    }
+
+    [Fact]
+    public void Prune_PastCut_KeptButHidden()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var old = s.Append(null, Me("OLDMARK"));
         _now = _now.AddDays(20);
         var mixed = s.Append(null, Me("بالنص"));
         _now = _now.AddDays(11);   // the first is now 31 days old, the second 11
@@ -88,7 +262,232 @@ public class ChatStoreTests
         _now = _now.AddDays(20);   // «بالنص» is 31 days old now, «جديد» 20
         s.Prune();
         Assert.Equal(["جديد"], s.Load(mixed).Select(m => m.Text));
-        Assert.False(box.Files.ContainsKey(ChatStore.FileName(old)));
+        Assert.Empty(s.Load(old));
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(old)));   // kept in the box
+        Assert.Contains("OLDMARK", Encoding.UTF8.GetString(box.Files[ChatStore.FileName(old)]));
+        Assert.Equal(2, System.Text.Json.JsonDocument.Parse(box.Files[ChatStore.FileName(mixed)]).RootElement.GetArrayLength());
+    }
+
+    [Fact]
+    public void Save_PastCut_KeptButHidden()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var id = s.Append(null, Me("OLDMARK"));
+        _now = _now.AddDays(31);
+        s.Append(id, Her("جديد"));   // Save runs on every append
+        Assert.Equal(["جديد"], s.Load(id).Select(m => m.Text));
+        Assert.Contains("OLDMARK", Encoding.UTF8.GetString(box.Files[ChatStore.FileName(id)]));
+    }
+
+    [Fact]
+    public void ReplaceAt_IndexIsWhatLoadShowed_HiddenOldLinesAreNotCounted()
+    {
+        var s = Store(new Box());
+        var id = s.Append(null, Me("OLDMARK"));
+        _now = _now.AddDays(31);
+        s.Append(id, new ChatEntry(_now, ChatWho.Her, ChatLine.Ask, "بتسمحلي؟"));
+        s.ReplaceAt(id, 0, m => m with { Answer = "yes" });
+        Assert.Equal("yes", s.Load(id)[0].Answer);
+        _days = 90;
+        Assert.Null(s.Load(id)[0].Answer);
+    }
+
+    [Fact]
+    public void Prune_UnreadableChatFile_IsNeverDeleted()
+    {
+        var box = new Box();
+        var id = Store(box).Append(null, Me("هلا"));
+        box.Files[ChatStore.FileName(id)] = [1, 2, 3];   // garbage that decrypts to no JSON
+        Store(box).Prune();
+        Assert.Equal([1, 2, 3], box.Files[ChatStore.FileName(id) + ".bad"]);
+    }
+
+    [Fact]
+    public void Prune_DamagedChatFile_KeptAsideNotDeleted()
+    {
+        var box = new Box();
+        var id = Store(box).Append(null, Me("OLDMARK"));
+        var old = box.Files[ChatStore.FileName(id)];
+        box.Damaged.Add(ChatStore.FileName(id));
+        Store(box).Prune();
+        Assert.Equal(old, box.Files[ChatStore.FileName(id) + ".bad"]);
+    }
+
+    [Fact]
+    public void Append_ToDamagedChat_KeptAsideAndNewLineSaved()
+    {
+        var box = new Box();
+        var id = Store(box).Append(null, Me("OLDMARK"));
+        var old = box.Files[ChatStore.FileName(id)];
+        box.Damaged.Add(ChatStore.FileName(id));
+        Store(box).Append(id, Me("جديد"));
+        Assert.Equal(["جديد"], Store(box).Load(id).Select(m => m.Text));
+        Assert.Equal(old, box.Files[ChatStore.FileName(id) + ".bad"]);
+    }
+
+    [Fact]
+    public void Prune_BusyChat_NotDeleted()
+    {
+        var box = new Box();
+        var id = Store(box).Append(null, Me("OLDMARK"));
+        var old = box.Files[ChatStore.FileName(id)];
+        box.BusyFiles.Add(ChatStore.FileName(id));
+        Store(box).Prune();
+        Assert.Equal(old, box.Files[ChatStore.FileName(id)]);
+        Assert.Contains(id, IndexText(box));
+    }
+
+    [Fact]
+    public void Append_ToBusyChat_WrittenWhenReadable()
+    {
+        var box = new Box();
+        var id = Store(box).Append(null, Me("قبل"));
+        box.BusyFiles.Add(ChatStore.FileName(id));
+        var s = Store(box);
+        s.Append(id, Me("بعد"));
+        box.BusyFiles.Clear();
+        _now = _now.AddMinutes(2);
+        s.Prune();   // the file reads again: his line is written next to what was there
+        Assert.Equal(["قبل", "بعد"], Store(box).Load(id).Select(m => m.Text));
+    }
+
+    [Fact]
+    public void Heal_WaitsItsTurn_OneTryPerWindow()
+    {
+        var box = new Box();
+        var id = Store(box).Append(null, Me("قبل"));
+        var file = ChatStore.FileName(id);
+        box.BusyFiles.Add(file);
+        var s = Store(box);
+        box.TryReads.Clear();
+        s.Append(id, Me("1"));   // loads the chat: one try, busy
+        s.Append(id, Me("2"));
+        s.Append(id, Me("3"));
+        Assert.Equal(1, box.TryReads.Count(n => n == file));
+        box.BusyFiles.Clear();
+        _now = _now.AddMinutes(2);
+        s.Append(id, Me("4"));   // the window passed: tried again, healed, written
+        Assert.Equal(2, box.TryReads.Count(n => n == file));
+        Assert.Equal(["قبل", "1", "2", "3", "4"], Store(box).Load(id).Select(m => m.Text));
+    }
+
+    [Fact]
+    public void Prune_DamagedIndex_NeverSweepsTheChats_AndIsKeptAside()
+    {
+        var box = new Box();
+        var a = Store(box).Append(null, Me("أول"));
+        var b = Store(box).Append(null, Me("تاني"));
+        var bad = new byte[] { 9, 9, 9 };
+        box.Files[ChatStore.IndexName] = bad;
+        int kept = 0;
+        var s = Store(box);
+        s.KeptAside = () => kept++;
+        s.Prune();
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(a)));
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(b)));
+        Assert.Equal(bad, box.Files[ChatStore.IndexName + ".bad"]);
+        Assert.Equal(1, kept);
+    }
+
+    [Fact]
+    public void Restart_AfterDamagedIndex_OldChatsSurviveAndShowAgain()
+    {
+        var box = new Box();
+        var a = Store(box).Append(null, Me("أول حكي"));
+        _now = _now.AddMinutes(1);
+        var b = Store(box).Append(null, Me("تاني حكي"));
+        box.Files[ChatStore.IndexName] = [9, 9, 9];
+        Store(box).Prune();   // A: finds the damaged index
+        Store(box).Prune();   // B: after a restart
+        var c = Store(box);
+        c.Prune();
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(a)));
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(b)));
+        Assert.Equal([b, a], c.List().Select(x => x.Id));
+        Assert.Equal(["أول حكي"], c.Load(a).Select(m => m.Text));
+        Assert.Equal(["تاني حكي"], c.Load(b).Select(m => m.Text));
+    }
+
+    [Fact]
+    public void MissingIndex_ChatFilesAdopted_NotDeleted()
+    {
+        var box = new Box();
+        var a = Store(box).Append(null, Me("وين صرنا بالشغل اليوم يا سحر"));
+        _now = _now.AddMinutes(1);
+        var b = Store(box).Append(null, Me("هلا"));
+        box.Files.Remove(ChatStore.IndexName);
+        Store(box).Prune();
+        var s = Store(box);
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(a)));
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(b)));
+        Assert.Equal([b, a], s.List().Select(x => x.Id));
+        Assert.Equal("وين صرنا بالشغل اليوم", s.List().Single(x => x.Id == a).Title);
+        Assert.Contains(a, IndexText(box));
+        Assert.Contains(b, IndexText(box));
+    }
+
+    [Fact]
+    public void Prune_NeverDeletesUnlistedChatFile()
+    {
+        var box = new Box();
+        var a = Store(box).Append(null, Me("أول"));
+        var indexWithA = box.Files[ChatStore.IndexName];
+        _now = _now.AddMinutes(1);
+        var extra = Store(box).Append(null, Me("مو بالفهرس"));
+        var file = box.Files[ChatStore.FileName(extra)];
+        box.Files[ChatStore.IndexName] = indexWithA;   // the index lost its row
+        var s = Store(box);
+        s.Prune();
+        Assert.Equal(file, box.Files[ChatStore.FileName(extra)]);
+        Assert.Equal([extra, a], s.List().Select(x => x.Id));
+        Assert.Contains(extra, IndexText(box));
+    }
+
+    [Fact]
+    public void RaiseDays_ShowsKeptAgain()
+    {
+        var s = Store(new Box());
+        var id = s.Append(null, Me("قديم"));
+        _now = _now.AddDays(31);
+        s.Prune();
+        Assert.Empty(s.List());
+        _days = 90;
+        Assert.Equal(["قديم"], s.Load(id).Select(m => m.Text));
+    }
+
+    [Fact]
+    public void OldCount_CountsHiddenConversations()
+    {
+        var s = Store(new Box());
+        s.Append(null, Me("قديم 1"));
+        s.Append(null, Me("قديم 2"));
+        _now = _now.AddDays(20);
+        var mixed = s.Append(null, Me("بالنص"));
+        _now = _now.AddDays(11);
+        s.Append(mixed, Her("جديد"));   // «بالنص» is hidden, but «جديد» keeps the conversation alive
+        Assert.Equal(2, s.OldCount());
+        _days = 90;
+        Assert.Equal(0, s.OldCount());
+    }
+
+    [Fact]
+    public void ForgetAll_StillDeletesOldChats()
+    {
+        var dir = Directory.CreateTempSubdirectory("chatold").FullName;
+        try
+        {
+            var box = new SecretBox(dir, new TestKeyWrap());
+            var s = new ChatStore(box, () => _now, () => _days);
+            var id = s.Append(null, Me("SENTINEL قديم"));
+            _now = _now.AddDays(31);
+            s.Prune();
+            Assert.Equal(1, s.OldCount());
+            box.ForgetAll();
+            Assert.Equal(0, new ChatStore(new SecretBox(dir, new TestKeyWrap()), () => _now, () => 3650).OldCount());
+            Assert.Empty(new ChatStore(new SecretBox(dir, new TestKeyWrap()), () => _now, () => 3650).Load(id));
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 
     [Fact]
@@ -171,7 +570,7 @@ public class ChatStoreTests
     }
 
     [Fact]
-    public void Prune_DeletesOrphanFiles_AndRowsWithoutAFile()
+    public void Prune_DamagedUnlistedFile_KeptAside_AndRowsWithoutAFileDropped()
     {
         var box = new Box();
         var s = Store(box);
@@ -183,6 +582,7 @@ public class ChatStoreTests
         var t = Store(box);
         t.Prune();
         Assert.False(box.Files.ContainsKey(ChatStore.FileName("orphan01")));
+        Assert.Equal([1, 2], box.Files[ChatStore.FileName("orphan01") + ".bad"]);   // adopted, did not open: kept aside, never deleted
         Assert.True(box.Files.ContainsKey("memory-facts"));
         Assert.DoesNotContain(gone, IndexText(box));
         Assert.Contains(kept, IndexText(box));
@@ -240,6 +640,22 @@ public class ChatStoreRealBoxTests : IDisposable
         box.ForgetAll();
         Assert.Equal(SecretBox.KeyFile, order[0]);   // the key goes first (crypto-shred)
         Assert.Empty(new ChatStore(new SecretBox(_dir, new TestKeyWrap()), () => now).List());
+    }
+
+    [Fact]
+    public void ForgetAll_StillErasesStruckChats()
+    {
+        var box = new SecretBox(_dir, new TestKeyWrap());
+        var now = DateTimeOffset.Now;
+        var s = new ChatStore(box, () => now);
+        var id = s.Append(null, new ChatEntry(now, ChatWho.Me, ChatLine.Text, "SENTINEL محذوفة"));
+        s.Delete(id);
+        Assert.Contains(ChatStore.FileName(id), box.Names());   // struck, kept
+        box.ForgetAll();
+        var after = new ChatStore(new SecretBox(_dir, new TestKeyWrap()), () => now, () => 3650);
+        Assert.Empty(after.Struck());
+        Assert.Empty(after.Load(id));
+        Assert.DoesNotContain(ChatStore.FileName(id), new SecretBox(_dir, new TestKeyWrap()).Names());
     }
 
     [Fact]

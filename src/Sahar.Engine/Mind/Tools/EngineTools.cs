@@ -174,6 +174,7 @@ internal sealed class EngineTools
             var data = $$"""{"prayer":"{{p.Prayer.ToString().ToLowerInvariant()}}","inMinutes":{{minutes}}}""";
             return new ToolOutcome(true, Digits.Shown($"{PrayerNames.Arabic(p.Prayer)} بعد {PrayerText.Duration(p.Left)}"), data);
         });
+        Add("security.week", _ => new ToolOutcome(true, _m.SecurityWeekLine()));
         Add("prayer.open", c => { _m.Menu.Close(); _m.Prayer.Open(); return Ok(c); });
         Add("music.now", c => new ToolOutcome(true, _m.Media.MusicPlaying ? "في شي عم يشتغل" : MusicTool.NothingPlaying,
             $$"""{"playing":{{(_m.Media.MusicPlaying ? "true" : "false")}}}"""), runAsync: MusicNowAsync);

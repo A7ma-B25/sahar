@@ -38,7 +38,7 @@ export async function render({ S, tx, set, ask, render: rerender, reload }) {
   const myGen = gen;
   const v = S.value;
   let st = await ask('mind-online-status', { refresh: 'true' });
-  const hermes = await hermesSection({ S, tx, ask, reload });   // the last section on every branch
+  const hermes = await hermesSection({ S, tx, ask, reload, set });   // the last section on every branch
   const info = () => (st.ok && st.info ? st.info : null);
   const prov = (id) => (info()?.providers || []).find((p) => p.id === id) || { id, key: (v.mindOnlineKeys || []).includes(id), used: 0 };
   const usable = () => !v.mindLocalOnly && v.mindOnlineConsent && (v.mindOnlineKeys || []).length > 0;

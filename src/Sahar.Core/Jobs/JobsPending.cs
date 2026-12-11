@@ -30,17 +30,20 @@ public sealed class JobsPending(string folder)
         lock (_gate)
         {
             _open.Clear();
-            foreach (var j in jobs) if (Open(j.State)) _open.Add(j.Id);
+            foreach (var j in jobs) if (Open(j.State) && j.Type != JobRunner.TeamType) _open.Add(j.Id);   // 2د: a team section counts as its run
             Write();
         }
     }
 
     /// <summary>One job moved (or was queued); the marker follows.</summary>
-    public void Seen(string id, JobState state)
+    public void Seen(string id, JobState state) => Seen(id, Open(state));
+
+    /// <summary>Ruling P6 (2د): a team run (its id) opened or ended — counted like a job, never its parts.</summary>
+    public void Seen(string id, bool open)
     {
         lock (_gate)
         {
-            bool changed = Open(state) ? _open.Add(id) : _open.Remove(id);
+            bool changed = open ? _open.Add(id) : _open.Remove(id);
             if (changed || (_open.Count > 0) != File.Exists(FilePath)) Write();   // also mends a marker removed from outside
         }
     }

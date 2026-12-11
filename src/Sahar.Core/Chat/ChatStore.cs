@@ -7,8 +7,8 @@ namespace Sahar.Core.Chat;
 public enum ChatWho { Me, Her }
 /// <summary>0.19: Tool = a tool's own (sanitized) words, shown as the tool's, not hers; Image / Voice = her picture or
 /// voice clip (the file name in Pictures\Sahar).</summary>
-/// <summary>0.27: <see cref="Research"/> = a research result card (its data in <see cref="ChatEntry.Data"/>). 0.32.1: <see cref="Find"/> = a web answer card.</summary>
-public enum ChatLine { Text, Draft, Ask, Receipt, Tool, Image, Voice, Research, Find }
+/// <summary>0.27: <see cref="Research"/> = a research result card (its data in <see cref="ChatEntry.Data"/>). 0.32.1: <see cref="Find"/> = a web answer card. 2د: <see cref="Team"/> = the department's summary card.</summary>
+public enum ChatLine { Text, Draft, Ask, Receipt, Tool, Image, Voice, Research, Find, Team }
 
 /// <summary>One line in a conversation. <see cref="Answer"/> (yes | no | timeout) only for an ask.</summary>
 public sealed record ChatEntry(DateTimeOffset At, ChatWho Who, ChatLine Kind, string Text)
@@ -26,10 +26,17 @@ public sealed record ChatEntry(DateTimeOffset At, ChatWho Who, ChatLine Kind, st
 /// <summary>A conversation in the list: its title and last line are content too (encrypted like the rest).</summary>
 public sealed record ChatInfo(string Id, string Title, DateTimeOffset Created, DateTimeOffset Last, int Count, string LastLine);
 
+/// <summary>2هـ-2 (Ahmed's decision 2): a conversation he deleted is struck, never removed: its title and when.</summary>
+public sealed record StruckChat(string Id, string Title, DateTimeOffset StruckAt);
+
 /// <summary>
 /// Chat history (0.15 spec §6; owner ruling 2): <c>chats-index</c> and <c>chat-&lt;id&gt;</c> in the Mind's personal
 /// SecretBox (AES-GCM, DPAPI key, cross-process mutex). Retention follows MindEpisodeDays (clamped 1–3650, default 30):
-/// older messages never show and go at the next write or <see cref="Prune"/>; an empty conversation disappears.
+/// older messages are kept and hidden past the days (gone only with «انسي كل شي»); a conversation with no messages at all
+/// disappears. A chat file that does not open (damaged) is moved aside with <c>KeepAside</c> (never deleted) and the chat
+/// goes on in a fresh file; one that cannot be read this moment (busy, locked) is never pruned nor written over, and what
+/// he says meanwhile waits in memory until it reads again. A chat file the index does not name (the index was damaged or
+/// missing) is never swept: it gets its row back at load.
 /// A box that refuses (locked / forgotten / busy) keeps the session going in memory with <see cref="Saving"/> false.
 /// Never logs; names carry no text.
 /// </summary>
@@ -61,6 +68,11 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         public bool Named { get; set; }
         public DateTimeOffset Created { get; set; }
         public List<ChatEntry> Messages { get; set; } = [];
+        /// <summary>The file could not be read this moment: not pruned, not written over; Messages hold only what was said since.</summary>
+        public bool Pending { get; set; }
+        public DateTimeOffset LastTry { get; set; }
+        /// <summary>2هـ-2: he deleted it (struck, kept in the box, hidden from every reader until he brings it back).</summary>
+        public DateTimeOffset? StruckAt { get; set; }
     }
 
 
@@ -76,22 +88,97 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         try { ok = box.TryRead(IndexName, out data); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ok = false; data = null; }
         if (!ok) return _all;
-        var index = Parse(data, ChatJson.Default.ListChatIndexRow) ?? [];
+        var index = Parse(data, ChatJson.Default.ListChatIndexRow);
+        if (index is null)
+        {
+            if (data is not null || box.Names().Contains(IndexName))
+            {
+                // a damaged index: moved aside (never deleted); its chats are adopted back below
+                bool moved;
+                try { moved = box.KeepAside(IndexName); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { moved = false; }
+                if (!moved) return _all;
+                KeptAside?.Invoke();
+            }
+            index = [];
+        }
         var session = _all.Values.ToList();   // what he said while the box could not be read
         _all = [];
         foreach (var row in index)
         {
-            var messages = Parse(box.Read(FileName(row.Id)), ChatJson.Default.ListChatEntry) ?? [];
-            _all[row.Id] = new Conversation { Id = row.Id, Title = row.Title, Named = row.Named, Created = row.Created, Messages = messages };
+            bool loaded = TryLoadFile(row.Id, out var messages);
+            _all[row.Id] = new Conversation { Id = row.Id, Title = row.Title, Named = row.Named, Created = row.Created, Messages = messages, Pending = !loaded, LastTry = now(), StruckAt = row.StruckAt };
         }
         _loaded = true;
-        if (session.Count > 0)
-        {
-            foreach (var c in session) _all[c.Id] = c;
-            WriteIndex();
-            foreach (var c in session) Save(c, writeIndex: false);
-        }
+        bool adopted = Adopt();
+        foreach (var c in session) _all[c.Id] = c;
+        if (adopted || session.Count > 0) WriteIndex();
+        foreach (var c in session) Save(c, writeIndex: false);
         return _all;
+    }
+
+    /// <summary>A chat file no index row names (the index was damaged or missing) gets its row back: never swept.</summary>
+    private bool Adopt()
+    {
+        bool any = false;
+        foreach (var name in box.Names())
+        {
+            if (!name.StartsWith("chat-", StringComparison.Ordinal) || _all!.ContainsKey(name["chat-".Length..])) continue;
+            var id = name["chat-".Length..];
+            bool loaded = TryLoadFile(id, out var messages);
+            // review I1: an old Claude file left behind by a strike (its clean-up failed, or a crash came first) is not his
+            // live chat again: its words are kept under the struck copy's own id
+            if (id == LinkId && messages.Count > 0 && _all!.Values.Any(o => o.Id != LinkId && o.Messages.Count > 0 && o.Messages[0] == messages[0])) continue;
+            var first = messages.FirstOrDefault(m => m.Who == ChatWho.Me && m.Kind == ChatLine.Text)
+                ?? messages.FirstOrDefault(m => m.Kind is ChatLine.Text or ChatLine.Research);
+            _all![id] = new Conversation
+            {
+                Id = id, Title = id == LinkId ? Sahar.Core.Link.LinkWords.ConversationTitle : first is null ? AdoptedTitle : Title(first.Text), Named = id == LinkId,
+                Created = messages.Count > 0 ? messages[0].At : now(), Messages = messages, Pending = !loaded, LastTry = now(),
+            };
+            any = true;
+        }
+        return any;
+    }
+
+    /// <summary>The title of an adopted chat whose words cannot be read now.</summary>
+    private const string AdoptedTitle = "محادثة";
+
+    /// <summary>Called when a damaged chat file was moved aside (the owner logs a code, never an id or text).</summary>
+    public Action? KeptAside { get; set; }
+
+    /// <summary>false = could not be read this moment (busy, locked). A missing file is empty; a damaged one is kept aside
+    /// (never deleted) and reads as empty, so his next line goes to a fresh file.</summary>
+    private bool TryLoadFile(string id, out List<ChatEntry> messages)
+    {
+        messages = [];
+        var name = FileName(id);
+        byte[]? data;
+        try { if (!box.TryRead(name, out data)) return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { return false; }
+        if (Parse(data, ChatJson.Default.ListChatEntry) is { } parsed) { messages = parsed; return true; }
+        if (data is not null || box.Names().Contains(name))
+        {
+            bool moved;
+            try { moved = box.KeepAside(name); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { moved = false; }
+            if (!moved) return false;
+            KeptAside?.Invoke();
+        }
+        return true;
+    }
+
+    /// <summary>A chat that was busy: read again; what he said meanwhile goes after what was there. false = still busy.
+    /// ponytail: a message appended while the chat file stays busy until exit is lost; a pending file if it ever matters.</summary>
+    private bool Heal(Conversation c)
+    {
+        if (!c.Pending) return true;
+        if (now() - c.LastTry < RetryRead) return false;   // the real box can make us wait: one try a minute
+        c.LastTry = now();
+        if (!TryLoadFile(c.Id, out var disk)) return false;
+        c.Messages = [.. disk, .. c.Messages];
+        c.Pending = false;
+        return true;
     }
 
     private static T? Parse<T>(byte[]? data, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info)
@@ -101,14 +188,23 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         catch (JsonException) { return default; }
     }
 
-    /// <summary>What is past the days is never shown, even before a write drops it.</summary>
+    /// <summary>What is past the days is never shown (it stays in the box: 2هـ-2, nothing of his is deleted by time), nor
+    /// a struck conversation.</summary>
     private List<Conversation> Live()
     {
         var cut = Cut;
-        return All().Values.Select(c => (c, kept: c.Messages.Where(m => m.At >= cut).ToList()))
+        return All().Values.Where(c => c.StruckAt is null).Select(c => (c, kept: c.Messages.Where(m => m.At >= cut).ToList()))
             .Where(x => x.kept.Count > 0)
             .Select(x => new Conversation { Id = x.c.Id, Title = x.c.Title, Named = x.c.Named, Created = x.c.Created, Messages = x.kept })
             .ToList();
+    }
+
+    /// <summary>2هـ-2 Task 2b: conversations whose every message is past the days (kept in the box, hidden from every reader).
+    /// ponytail: old chats grow without bound; a size cap with his word if it ever matters.</summary>
+    public int OldCount()
+    {
+        var cut = Cut;
+        return All().Values.Count(c => c.StruckAt is null && c.Messages.Count > 0 && c.Messages.All(m => m.At < cut));
     }
 
     public IReadOnlyList<ChatInfo> List() =>
@@ -121,16 +217,16 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     public IReadOnlyList<ChatEntry> Load(string id) =>
         Live().FirstOrDefault(c => c.Id == id)?.Messages ?? (IReadOnlyList<ChatEntry>)[];
 
-    /// <summary>Adds a line; a null or unknown id starts a conversation (its id is returned).</summary>
+    /// <summary>Adds a line; a null, unknown or struck id starts a conversation (its id is returned).</summary>
     public string Append(string? id, ChatEntry m)
     {
         var all = All();
         bool fresh = false;
-        if (id is null || !all.TryGetValue(id, out var c))
+        if (id is null || !all.TryGetValue(id, out var c) || c.StruckAt is not null)
         {
             // 0.21: the link conversation keeps its own id and name (one, created on first use).
             bool link = id == LinkId;
-            id = link ? LinkId : NewId();
+            id = link ? LinkId : FreshId(all);
             c = new Conversation { Id = id, Created = m.At, Title = link ? Sahar.Core.Link.LinkWords.ConversationTitle : "", Named = link };
             all[id] = c;
             fresh = true;
@@ -147,7 +243,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     /// <summary>The last message of a conversation changed (an ask was answered, a draft copied).</summary>
     public void ReplaceLast(string id, Func<ChatEntry, ChatEntry> change)
     {
-        if (!All().TryGetValue(id, out var c) || c.Messages.Count == 0) return;
+        if (!All().TryGetValue(id, out var c) || c.Messages.Count == 0 || c.Messages[^1].At < Cut) return;
         c.Messages[^1] = change(c.Messages[^1]);
         Save(c, writeIndex: false);
     }
@@ -155,8 +251,12 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     /// <summary>One message changed (an ask answered); out of range does nothing.</summary>
     public void ReplaceAt(string id, int index, Func<ChatEntry, ChatEntry> change)
     {
-        if (!All().TryGetValue(id, out var c) || index < 0 || index >= c.Messages.Count) return;
-        c.Messages[index] = change(c.Messages[index]);
+        if (!All().TryGetValue(id, out var c) || index < 0) return;
+        // the index is what Load showed (kept-but-hidden messages are not counted)
+        var cut = Cut;
+        var real = Enumerable.Range(0, c.Messages.Count).Where(i => c.Messages[i].At >= cut).Skip(index).FirstOrDefault(-1);
+        if (real < 0) return;
+        c.Messages[real] = change(c.Messages[real]);
         Save(c, writeIndex: false);
     }
 
@@ -170,37 +270,67 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         WriteIndex();
     }
 
-    public void Delete(string id)
+    /// <summary>2هـ-2 (Ahmed's decision 2): he deletes a conversation = it is struck. Its file stays; it leaves the list and
+    /// goes to the archive on «عنك», where he can bring it back. Only «انسي كل شي» removes it.</summary>
+    public bool Delete(string id)
     {
-        if (!All().Remove(id)) return;
-        Try(() => box.Delete(FileName(id)));
+        var all = All();
+        if (!all.TryGetValue(id, out var c) || c.StruckAt is not null) return false;
+        if (id == LinkId) return StrikeLink(all, c);
+        c.StruckAt = now();
         WriteIndex();
+        return true;
     }
 
-    /// <summary>At start and once a day: drops the old messages, empty conversations (a row whose file never got
-    /// written too) and her chat files no index row names. Nothing while the index cannot be read.</summary>
+    /// <summary>Review ruling: the Claude conversation is struck under an id of its own (its words are written under the new
+    /// id and the index first, then the old file is emptied, never deleted), so Claude's next line starts a fresh one and the
+    /// old never comes back unless he asks (an old file left full is never adopted: see Adopt). false = not struck: a link
+    /// chat that cannot be read this moment would move half.</summary>
+    private bool StrikeLink(Dictionary<string, Conversation> all, Conversation c)
+    {
+        if (!Heal(c)) return false;
+        var moved = new Conversation { Id = FreshId(all), Title = c.Title, Named = c.Named, Created = c.Created, Messages = c.Messages, StruckAt = now() };
+        all.Remove(LinkId);
+        all[moved.Id] = moved;
+        Save(moved, writeIndex: true);
+        if (_saving && _loaded)   // the copy and the index were written
+            try { box.Write(FileName(LinkId), JsonSerializer.SerializeToUtf8Bytes(new List<ChatEntry>(), ChatJson.Default.ListChatEntry)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or MindStoreException) { }   // review M1: saving goes on; Adopt holds the line
+        return true;
+    }
+
+    /// <summary>The struck conversations, newest first (the archive).</summary>
+    public IReadOnlyList<StruckChat> Struck() =>
+        All().Values.Where(c => c.StruckAt is not null).Select(c => new StruckChat(c.Id, c.Title, c.StruckAt!.Value))
+            .OrderByDescending(c => c.StruckAt).ToList();
+
+    /// <summary>«رجّعيها»: a struck conversation is live again. false = not struck (or not there).</summary>
+    public bool Restore(string id)
+    {
+        if (!All().TryGetValue(id, out var c) || c.StruckAt is null) return false;
+        c.StruckAt = null;
+        WriteIndex();
+        return true;
+    }
+
+    /// <summary>At start and once a day: drops empty conversations (a row whose file never got written too). Never a
+    /// message, old or not, and never a chat file without a row (those are adopted at load). Nothing while the index cannot be read.</summary>
     public void Prune()
     {
         var all = All();
         if (!_loaded) return;
-        var cut = Cut;
         bool changed = false;
         foreach (var c in all.Values.ToList())
         {
-            int removed = c.Messages.RemoveAll(m => m.At < cut);
-            if (removed == 0 && c.Messages.Count > 0) continue;
+            bool wasPending = c.Pending;
+            if (!Heal(c)) continue;
+            if (wasPending && c.Messages.Count > 0) Save(c, writeIndex: false);   // what he said while it was busy
+            if (c.Messages.Count > 0) continue;
             changed = true;
-            if (c.Messages.Count == 0)
-            {
-                all.Remove(c.Id);
-                Try(() => box.Delete(FileName(c.Id)));
-            }
-            else Save(c, writeIndex: false);
+            all.Remove(c.Id);
+            Try(() => box.Delete(FileName(c.Id)));
         }
         if (changed) WriteIndex();
-        foreach (var name in box.Names())
-            if (name.StartsWith("chat-", StringComparison.Ordinal) && !all.ContainsKey(name["chat-".Length..]))
-                Try(() => box.Delete(name));
     }
 
     /// <summary>«انسي كل شي» shredded the box: the session copy goes too.</summary>
@@ -220,17 +350,24 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
 
     private static string NewId() => Guid.NewGuid().ToString("N")[..12];
 
+    /// <summary>Review I2: an id no conversation has.</summary>
+    private static string FreshId(Dictionary<string, Conversation> all)
+    {
+        string id;
+        do id = NewId(); while (all.ContainsKey(id));
+        return id;
+    }
+
     private void Save(Conversation c, bool writeIndex)
     {
-        var cut = Cut;
-        c.Messages.RemoveAll(m => m.At < cut);
+        if (!Heal(c)) return;   // never write over a chat that cannot be read this moment
         Try(() => box.Write(FileName(c.Id), JsonSerializer.SerializeToUtf8Bytes(c.Messages, ChatJson.Default.ListChatEntry)));
         if (writeIndex) WriteIndex();
     }
 
     private void WriteIndex()
     {
-        var rows = All().Values.Select(c => new ChatIndexRow { Id = c.Id, Title = c.Title, Named = c.Named, Created = c.Created }).ToList();
+        var rows = All().Values.Select(c => new ChatIndexRow { Id = c.Id, Title = c.Title, Named = c.Named, Created = c.Created, StruckAt = c.StruckAt }).ToList();
         Try(() => box.Write(IndexName, JsonSerializer.SerializeToUtf8Bytes(rows, ChatJson.Default.ListChatIndexRow)));
     }
 
@@ -248,6 +385,8 @@ internal sealed class ChatIndexRow
     public string Title { get; set; } = "";
     public bool Named { get; set; }
     public DateTimeOffset Created { get; set; }
+    /// <summary>2هـ-2: null (and old rows without it) = live.</summary>
+    public DateTimeOffset? StruckAt { get; set; }
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true,

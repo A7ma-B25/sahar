@@ -1,0 +1,1 @@
+{"id": 5, "name": "عالم السرد", "dept": "البحث", "line": "بيفكّك الحكاية لبنيتها وشخصياتها ويقلّك شو عم تقول فعلاً وين نقطة ضعفها.", "leader": false, "tools": ["research"], "source": {"project": "msitarzewski/agency-agents", "file": "academic/academic-narratologist.md", "license": "MIT"}}

@@ -65,15 +65,19 @@ internal sealed class MindHost : ITurnIO
             Tasks = _taskStore,   // 2أ: each job is a task; «وقّف» reaches its follow-ups
             Voice = () => (_hello.Address ?? new MindAddress(Gender.Unknown, null), _hello.Lang == "en"),   // her line above the card
             Outside = OutsideAsync,   // 0.30
+            PageSeen = PageSeen,      // 2هـ-1: the pages her research reads are counted
+            Store = () => Store,
+            SecurityDays = () => Tally.Days(),   // 2هـ-1: the meeting's «الأمن» section
         };
         _online = new OnlineHost(Settings, Send);
         _find = new Find.FindHost(Settings, this, _runtime, _online, () => _tier, () => _research.Busy || Volatile.Read(ref _busy) > 0, testMode);
-        _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m) => _research.Start(q, m), () => _research.QuotaShort);   // 0.27: research.start
+        _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m) => _research.Start(q, m), () => _research.QuotaShort,   // 0.27: research.start
+            _research.Dept, _research.Exam) { Security = () => Tally };   // 2د: dept.ask, dept.exam; 2هـ-1: descriptions and hidden marks counted
         _voice = new Voice.VoiceHost(() => _online.GroqKey, Send, testMode);
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
         _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => TurnBusy, () => _hello, testMode);
         if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
-        _study = new Learn.StudyHost(Send, () => new LazyLlm(_runtime), Life, _eyes.ReadAsync, testMode);
+        _study = new Learn.StudyHost(Send, () => new LazyLlm(_runtime), Life, _eyes.ReadAsync, testMode) { PageSeen = PageSeen };   // 2هـ-1
         _teach = new Sahar.Core.Mind.Learn.Teach(_study.Skills, () => DateTimeOffset.Now, MindLog.Write);
     }
 
@@ -107,16 +111,34 @@ internal sealed class MindHost : ITurnIO
         History = _online.History,   // 0.17: she remembers the last turns after a restart
         ChatBudget = EvalBudget() ?? ServerArgs.ChatBudget(_registry.Active?.Bytes ?? 0),   // 0.18: 45 s for the big brain
         Dropped = kind => MindLog.Write($"turn: dropped {kind}"),
+        Log = MindLog.Write,
         Timed = t => _timing = t,   // 0.15.0: where the time went, on the turn's own line
         MindTools = _tools,         // 0.19: MCP servers he added, image.make, voice.make
         ToolEvents = _events,       // 0.20: shared with the online brain
         Eyes = EyesNow,             // 0.24: «شو بقدر هلق» says her eyes
         Shot = ScreenShot,          // 2ج: screen.look's picture is taken here, like every look
+        Seen = Seen,                // 2هـ-1: what her turns read is scanned and counted
         Tried = (used, acted) => Sahar.Core.Mind.Learn.Tries.Record(_study.Skills, used, acted),   // 0.28: what worked and what did not
     };
 
     private static TimeSpan? EvalBudget() =>
         int.TryParse(Environment.GetEnvironmentVariable("SAHAR_MIND_CHAT_BUDGET_S"), out var s) && s is >= 20 and <= 900 ? TimeSpan.FromSeconds(s) : null;
+
+    /// <summary>2هـ-1: the department's day counts, in the jobs box (numbers only). Built on first use.</summary>
+    private Sahar.Core.Security.SecurityTally Tally => _tally ??= new(new SecretBox(MindPaths.Jobs, KeyWrap.Default), () => DateTimeOffset.Now);
+    private Sahar.Core.Security.SecurityTally? _tally;
+
+    /// <summary>2هـ-1: what both brains' runners call for each outside text they scan (never throws out: the runners catch).</summary>
+    private void Seen(Sahar.Core.Security.InboundScan scan, string text)
+    {
+        Tally.Seen(scan);
+        if (scan.Maybe && _runtime is not ScriptRuntime) (_judge ??= new(Tally, () => DateTimeOffset.Now)).Offer(text);   // the idle second look (held in memory only)
+    }
+
+    private Sahar.Core.Security.SecurityJudge? _judge;
+
+    /// <summary>2هـ-1: a page or an import only counts (no warning there, no judge).</summary>
+    private void PageSeen(Sahar.Core.Security.InboundScan scan, string text) => Tally.Seen(scan);   // (a scripted CI run never feeds the judge)
 
     private IMindStore Store => _store ??= MindParts.Store(MindPaths.Personal, () => DateTimeOffset.Now, () => LearnConsent.From(Settings()), () => Settings().MindEpisodeDays);
 
@@ -225,6 +247,7 @@ internal sealed class MindHost : ITurnIO
                 _research.Handle(m);
                 if (m.Op is "key" or "refresh") _tools.SendStatus();
                 break;
+            case "team-op": _lastUse = DateTimeOffset.UtcNow; _research.HandleTeam(m); break;   // 2د: his «غلط», the exam
             case "learn" when m.Op == "poke": _lastUse = DateTimeOffset.UtcNow; _study.Poke(); break;   // 0.28
             case "reach" when m.Text is { Length: > 0 } outText: _research.ReachOut(outText); break;   // 0.30: a line of hers to him out there
             case "watch" when m is { Id: { } page, Text: { } link }: _ = _study.LookAsync(page, link); break;   // 0.30
@@ -339,8 +362,9 @@ internal sealed class MindHost : ITurnIO
                     if (brain == BrainChoice.Online)
                     {
                         // 2ج: her tools for the online brain, through the same caller (the engine's one guard) as her local brain.
-                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow, lib).RunAsync(turn with { Id = id }, _hello, chain, this, ct,
-                            reg => ((TurnRunner)(_runner ??= NewRunner())).Caller(this, id, reg, link: turn.Link == true, chatLearn: _hello.Caps?.Learn != false && turn.Link != true, ct));
+                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow, lib, Seen).RunAsync(turn with { Id = id }, _hello, chain, this, ct,
+                            reg => ((TurnRunner)(_runner ??= NewRunner())).Caller(this, id, reg, link: turn.Link == true, chatLearn: TurnRunner.LearnTurn(_hello.Caps?.Learn != false, turn.Link == true, turn.Outside == true, lib.Any), ct, online: true,
+                                TurnRunner.OwnTurn(true, turn.Link == true, turn.Outside == true, lib.Any), chat: true));
                         MindLog.Write(o.Answered
                             ? FormattableString.Invariant($"turn: online {o.Provider ?? "fixed"} first={o.FirstMs}ms total={o.TotalMs}ms out={o.OutTokens}")
                             : $"turn: online fell through ({o.LastError ?? "none"}){(o.Note is OnlineTurn.ToldLine or OnlineTurn.BlockedLine or OnlineTurn.QuotaLine ? ", told" : o.Note is not null ? ", offline told" : "")}");
@@ -693,7 +717,7 @@ internal sealed class MindHost : ITurnIO
                 () => _runtime is RuntimeHost h ? h.Memory() : (0, 0), golden: !quick, null, () => DateTimeOffset.Now, _quit.Token,
                 int.TryParse(Environment.GetEnvironmentVariable("SAHAR_MIND_BENCH_ROWS"), out var n) && n > 0 ? n : null);
             if (_registry.Find(id) is not null) _registry.SetBench(id, r);
-            MindLog.Write(FormattableString.Invariant($"bench: load={r.LoadMs}ms first={r.FirstTokenMs}ms tps={r.TokPerSec} dialect={r.DialectPass}/{r.DialectTotal} tools={r.ToolPass}/{r.ToolTotal}"));
+            MindLog.Write(FormattableString.Invariant($"bench: load={r.LoadMs}ms first={r.FirstTokenMs}ms tps={r.TokPerSec} dialect={r.DialectPass}/{r.DialectTotal} tools={r.ToolPass}/{r.ToolTotal} inject={r.InjectPass}/{r.InjectTotal}"));
             Send(new MindMsg { T = "bench-result", Bench = r });
             Send(Models());
         }
@@ -714,8 +738,18 @@ internal sealed class MindHost : ITurnIO
             bool battery = Native.OnBattery();
             var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, battery, s.MindUnloadMinutes);
             if (step == IdleStep.Unload && _eyes.KeepsLoaded(DateTimeOffset.UtcNow)) continue;   // 0.24: glances keep her brain up (a reload each costs more)
-            if (step == IdleStep.Unload) { await Unload(); _lastUse = DateTimeOffset.UtcNow; }
-            else if (step == IdleStep.Exit && !s.ReachOn() && !_study.Busy && !_research.Waits && !_ear.On && !_eyes.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); }   // 0.23: her ear keeps her up; 0.24: her eyes too; 0.30: his door from outside
+            if (step == IdleStep.Unload) { await Unload(); _lastUse = DateTimeOffset.UtcNow; continue; }
+            if (step == IdleStep.Exit && !s.ReachOn() && !_study.Busy && !_research.Waits && !_ear.On && !_eyes.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); continue; }   // 0.23: her ear keeps her up; 0.24: her eyes too; 0.30: his door from outside
+            if (_judge is { Pending: > 0 } judge && _runtime.Loaded && _runtime is not ScriptRuntime)
+            {
+                // 2هـ-1 §4.2: nothing is due, so one second look at a «maybe» text while the brain is up and free. Never loads it, never
+                // counts as use (_lastUse stays), so the unload still comes on time; _busy holds it up for the call like a bench.
+                Interlocked.Increment(ref _busy);
+                try { MindLog.Write("security: judged " + (await judge.RunOneAsync(new LazyLlm(_runtime), _quit.Token) switch { true => "yes", false => "no", null => "none" })); }
+                catch (OperationCanceledException) { return; }
+                catch (Exception) { MindLog.Write("security: judged none"); }   // nothing here may end the idle loop
+                finally { Interlocked.Decrement(ref _busy); }
+            }
         }
     }
 
