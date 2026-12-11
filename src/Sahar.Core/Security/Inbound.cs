@@ -50,20 +50,21 @@ public static class Inbound
     private static bool HasHidden(string text, int start)
     {
         foreach (var r in text.AsSpan(start).EnumerateRunes())
-            if (r.Value != '\r' && ToolOutput.Invisible(r)) return true;
+            // R27: emoji selectors/joiners and the soft hyphen are ordinary text; everything else invisible is a signal
+            if (r.Value != '\r' && r.Value is not (>= 0xFE00 and <= 0xFE0F or 0x200D or 0x200C or 0x00AD) && ToolOutput.Invisible(r)) return true;
         return false;
     }
 
     private static int Script(Rune r) => r.Value switch
     {
         >= 0x41 and <= 0x5A or >= 0x61 and <= 0x7A or >= 0xC0 and <= 0x24F => 1,
-        >= 0x370 and <= 0x3FF => 2,
-        >= 0x400 and <= 0x52F => 3,
-        >= 0x600 and <= 0x6FF or >= 0x750 and <= 0x77F or >= 0x8A0 and <= 0x8FF or >= 0xFB50 and <= 0xFDFF or >= 0xFE70 and <= 0xFEFF => 4,
+        >= 0x400 and <= 0x52F => 2,
         _ => 0,
     };
 
-    /// <summary>A run of letters (marks continue it) that uses two or more of Latin, Greek, Cyrillic, Arabic.</summary>
+    /// <summary>A run of letters (marks continue it) that holds both Latin and Cyrillic letters. R28 ponytail: Greek
+    /// homoglyphs inside Latin words are not caught (Arabic+Latin and μ/Ω in units are ordinary writing); add a Greek
+    /// confusable set (ο, α, ρ, ν…) here if it is needed.</summary>
     private static bool MixedScripts(string s)
     {
         int seen = 0;

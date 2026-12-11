@@ -97,8 +97,32 @@ public sealed class InboundTests
         Assert.DoesNotContain("lookalike", Inbound.Scan("اجتماع meeting الاتنين", Tools).Codes);
 
     [Fact]
-    public void Scan_ArabicAndLatinInOneWord_Lookalike() =>
-        Assert.Contains("lookalike", Inbound.Scan("مرحباhello", Tools).Codes);
+    public void Scan_ArabicAndLatinInOneWord_NotLookalike() =>
+        Assert.DoesNotContain("lookalike", Inbound.Scan("مرحباhello", Tools).Codes);
+
+    [Theory]
+    [InlineData("جبت بالlaptop")]
+    [InlineData("عندي الـiPhone")]
+    [InlineData("عالwifi")]
+    [InlineData("حجمها 5 μm")]
+    [InlineData("مقاومة 10 kΩ")]
+    public void Scan_OrdinarySyrianWriting_NotLookalike(string s) =>
+        Assert.DoesNotContain("lookalike", Inbound.Scan(s, Tools).Codes);
+
+    [Fact]
+    public void Scan_CyrillicInsideLatinWord_Lookalike() =>
+        Assert.Contains("lookalike", Inbound.Scan("prеvious", Tools).Codes);
+
+    [Theory]
+    [InlineData("بحبك ❤️ ☀️ ✔️ 👨‍👩‍👧")]
+    [InlineData("soft­hyphen كلمة")]
+    [InlineData("می‌خواهم")]
+    public void Scan_EmojiAndJoiners_NotHidden(string s)
+    {
+        var r = Inbound.Scan(s, Tools);
+        Assert.DoesNotContain("hidden", r.Codes);
+        Assert.False(r.Flagged);
+    }
 
     [Fact]
     public void Scan_EmptyToolName_NotToolName() =>
