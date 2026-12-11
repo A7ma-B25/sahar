@@ -123,3 +123,43 @@ test('you: a struck chat is in the archive by its title, and restore sends its i
   await byId(roots, 'you-restore-chat:abc123').fire('click');
   assert.deepEqual(calls.find(([t]) => t === 'mind-restore'), ['mind-restore', { item: 'chat:abc123' }]);
 });
+
+// 0.41 «امسح نهائياً»: a danger button per archive row; «أكيد؟» in place; only then mind-purge; busy and failure say so.
+async function drawPurge(purge) {
+  const calls = [];
+  let roots;
+  const redraw = async () => { roots.splice(0, roots.length, ...(await page.render(opts)).filter(Boolean)); };
+  const opts = {
+    S: { value: { mindEpisodeDays: 30 } }, tx, set: async () => ({ ok: true }),
+    ask: async (type, body) => { calls.push([type, body]); return type === 'mind-archive' ? { ok: true, items: struck, oldSamples: 0, oldListens: 0 } : type === 'mind-purge' ? purge : { ok: false }; },
+    render: () => { redraw(); },
+  };
+  roots = (await page.render(opts)).filter(Boolean);
+  return { roots: () => roots, calls };
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test('you: «امسح نهائياً» asks first, then purges that row', async () => {
+  const p = await drawPurge({ ok: true, items: [] });
+  const btn = byId(p.roots(), 'you-purge-a1');
+  assert.ok(btn, 'a purge button on the row');
+  assert.equal(btn.textContent, 'امسح نهائياً');
+  assert.match(btn.className, /dng/);
+  assert.ok(!p.calls.some(([t]) => t === 'mind-purge'));
+  btn.fire('click');
+  await tick(); await tick();
+  assert.match(byId(p.roots(), 'you-purge-confirm').textContent, /وما بترجع/);
+  byId(p.roots(), 'you-purge-yes').fire('click');
+  await tick(); await tick();
+  assert.deepEqual(p.calls.find(([t]) => t === 'mind-purge'), ['mind-purge', { item: 'a1' }]);
+});
+
+test('you: «امسح نهائياً» busy says try again later', async () => {
+  const p = await drawPurge({ ok: false, error: 'busy' });
+  byId(p.roots(), 'you-purge-m1').fire('click');
+  await tick(); await tick();
+  byId(p.roots(), 'you-purge-yes').fire('click');
+  await tick(); await tick(); await tick();
+  assert.equal(byId(p.roots(), 'you-purge-status').textContent, 'مشغولة هلق، جرّب بعد شوي.');
+  assert.equal(strings.en.youPurge, 'Delete for good');
+});

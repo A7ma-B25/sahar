@@ -1,6 +1,6 @@
 // «شو فهمت عنك» (plan 0.14 Task B4; mockup PSettingsYou, docs/design/brain/30-*): what she proposes (صح / عدّلي / لا),
 // what he confirmed (edit, delete), how he talks (import a chat he previews first, examples he writes), what she
-// remembers and for how long, and «انسي كل شي». Items travel as "item" ("id" is the bridge's request id). Every source shows its kind and date, never his words from it.
+// remembers and for how long, and the archive (0.41: «امسح نهائياً»; «انسي كل شي» moved to «الخصوصية»). Items travel as "item" ("id" is the bridge's request id). Every source shows its kind and date, never his words from it.
 // Its words live in strings/mind-memory.js; the shared parts in mind-ui.js; its own rules in css/mind-memory.css.
 import { h, title, sub, section, group, row, segmented, switchRow, note, pri, ghost, dng, select } from '../controls.js';
 import { chip, chips, meta, hand, HAND } from '../mind-ui.js';
@@ -15,7 +15,15 @@ const MAX_FILE = 8 * 1024 * 1024;
 const WEEK = 7 * 24 * 3600 * 1000;
 
 // What stays across redraws of the page (a chat being previewed, an open editor).
-const state = { editing: null, imp: null, examples: null, status: { import: '', examples: '' } };
+const state = { editing: null, imp: null, examples: null, purging: null, status: { import: '', examples: '', purge: '' } };
+
+/** 0.41: «انسي كل شي» on «الخصوصية» went through: nothing this page was holding of his may show again. */
+export function forgotten() {
+  state.editing = null;
+  state.imp = null;
+  state.examples = null;
+  state.purging = null;
+}
 
 export function leave() {
   state.editing = null;
@@ -115,6 +123,22 @@ export async function render({ S, tx, set, ask, render: rerender }) {
   });
 
   // ---- الأرشيف ----
+  // 0.41 «امسح نهائياً»: «أكيد؟» in place of the row's buttons; only from here (the settings app), never by talking to her.
+  function purgeButtons(a) {
+    if (state.purging !== a.id)
+      return [ghost(tx('youRestore'), () => act('mind-restore', { item: a.id }), { id: `you-restore-${a.id}` }),
+        dng(tx('youPurge'), () => { state.purging = a.id; state.status.purge = ''; redraw(); }, { id: `you-purge-${a.id}` })];
+    const yes = dng(tx('youPurgeYes'), async () => {
+      yes.disabled = true;
+      const res = await ask('mind-purge', { item: a.id });
+      state.purging = null;
+      state.status.purge = res.ok ? '' : tx(res.error === 'busy' ? 'youPurgeBusy' : 'youPurgeFailed');
+      redraw();
+    }, { id: 'you-purge-yes' });
+    queueMicrotask(() => yes.focus());
+    return [h('span', { class: 'desc pr', id: 'you-purge-confirm', text: tx('youPurgeConfirm') }),
+      h('span', { class: 'btn-row' }, yes, ghost(tx('no'), () => { state.purging = null; redraw(); }, { id: 'you-purge-no' }))];
+  }
   const dayMonth = (iso) => { const d = new Date(iso); return `${num(d.getDate())}/${num(d.getMonth() + 1)}`; };
   const archiveBox = h('div', { class: 'm-list', id: 'you-archive' });
   const struck = archive.ok ? archive.items ?? [] : [];
@@ -125,7 +149,8 @@ export async function render({ S, tx, set, ask, render: rerender }) {
       h('span', { class: 'label', text: a.text, dir: 'auto' }),   // his words: text only, never HTML
       chips(a.chat ? chip(tx('youSrcChats')) : null,   // a deleted conversation (its title is the label)
         meta(`${dayMonth(a.struckAt)} · ${tx({ him: 'youByHim', tidy: 'youByTidy', days: 'youByDays' }[a.by] || 'youByHim')}`))),
-    ghost(tx('youRestore'), () => act('mind-restore', { item: a.id }), { id: `you-restore-${a.id}` }))));
+    ...purgeButtons(a))));
+  if (state.status.purge) archiveBox.append(h('p', { class: 'note', id: 'you-purge-status', role: 'status', text: state.status.purge }));
   if (archive.ok && (archive.oldSamples > 0 || archive.oldListens > 0))
     archiveBox.append(h('p', { class: 'note', id: 'you-archive-old', text: tx('youArchiveOld', { n: num(archive.oldSamples), m: num(archive.oldListens), d: num(S.value.mindEpisodeDays ?? 30) }) }));
   if (archive.ok && archive.oldChats > 0)
@@ -235,35 +260,6 @@ export async function render({ S, tx, set, ask, render: rerender }) {
   const keep = segmented('keep-label', tx('youKeepDays'), keepIndex === -1 ? 1 : keepIndex, (i) => set('mindEpisodeDays', KEEP[i]), 'keep');
   const keepRow = row(tx('youKeep'), keep, { desc: tx('youKeepHint'), labelId: 'keep-label' });
 
-  // ---- من الأول: «انسي كل شي» with «أكيد؟» in place ----
-  const forget = h('div', { id: 'forget' });
-  let forgetStatus = tx('youForgetHint');
-  function forgetAsk() {
-    forget.replaceChildren(h('div', { class: 'row' },
-      h('span', { class: 'label-col' }, h('span', { class: 'm-danger-label', text: tx('youForget') }),
-        h('span', { class: 'desc', id: 'forget-status', 'aria-live': 'polite', text: forgetStatus })),
-      dng(tx('youForgetBtn'), forgetConfirm, { id: 'forget-ask' })));
-  }
-  function forgetConfirm() {
-    const yes = dng(tx('youForgetBtn'), async () => {
-      yes.disabled = true;
-      const res = await ask('mind-forget', {});
-      forgetStatus = res.ok ? tx('youForgetDone') : tx('youForgetFailed');
-      state.imp = null;
-      state.examples = null;
-      if (res.ok) { await redraw(); document.getElementById('forget-status')?.replaceChildren(forgetStatus); }
-      else forgetAsk();
-      document.getElementById('forget-ask')?.focus();
-    }, { id: 'forget-yes' });
-    forget.replaceChildren(h('div', { class: 'row', role: 'group', 'aria-label': tx('youForget') },
-      h('span', { class: 'label-col' }, h('span', { class: 'label', text: tx('confirmTitle') }), h('span', { class: 'desc pr', text: tx('youForgetConfirm') }),
-        h('span', { class: 'desc pr', id: 'forget-diary', text: tx('youForgetDiary') }),   // 0.26 (owner 30/11): the diary goes too
-        h('span', { class: 'desc pr', id: 'forget-work', text: tx('youForgetWork') })),   // 0.32: and the reminders and the research
-      h('span', { class: 'btn-row' }, yes, ghost(tx('no'), () => { forgetAsk(); document.getElementById('forget-ask')?.focus(); }, { id: 'forget-no' }))));
-    yes.focus();
-  }
-  forgetAsk();
-
   // ---- 0.25 «عيد ميلادك» (the owner's sheet E4 #91): day and month only, optional; «—» clears it ----
   const bday = /^(\d\d)-(\d\d)$/.exec(S.value?.userBirthday || '');
   const born = { month: bday ? String(Number(bday[1])) : '', day: bday ? String(Number(bday[2])) : '' };
@@ -306,7 +302,5 @@ export async function render({ S, tx, set, ask, render: rerender }) {
     group(styleRow, h('div', { class: 'm-sep' }), importRow, fileInput, importPanel, examplesRow, examplesPanel),
     section(tx('youRemember')),
     group(remember, keepRow, h('p', { class: 'note pr', id: 'you-lock-note', text: tx('youLockNote') })),
-    section(tx('youFresh')),
-    group(forget),
   ];
 }

@@ -169,6 +169,40 @@ function Stage-MindMemory {
         Send '{"type":"cmd","name":"menu-close"}' | Out-Null
         SOk 'front'   # the chat window took the foreground: the settings page comes back in front for the next step
     }
+    Step 'mind (memory): 0.41 «امسح نهائياً» and «فضّي الأرشيف» really delete, from the settings page' {
+        SNav 'today'; SNav 'you'
+        Wait-Until { Exists '#you-archive-row-0' } 5000 "the archive has no row: $(SText '#you-archive')"
+        $before = Kva 'debug-mind-count' '{}'
+        $id = "$(Js 'document.querySelector(''#you-archive button[id^="you-purge-"]:not([id^="you-purge-chat"])'').id')"
+        if (-not $id) { throw 'an archive row has no «امسح نهائياً»' }
+        SClick "#$id"
+        Wait-Until { Exists '#you-purge-yes' } 3000 'no «أكيد؟» before the purge'
+        SClick '#you-purge-yes'
+        Wait-Until { (Js "!document.getElementById('$id')") -eq $true } 5000 'the row is still in the archive after «امسح نهائياً»'
+        $after = Kva 'debug-mind-count' '{}'
+        if ([int]$after.profile + [int]$after.memories -ne [int]$before.profile + [int]$before.memories - 1) { throw "the row is still on disk: $($before.profile)+$($before.memories) -> $($after.profile)+$($after.memories)" }
+        $log = Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'
+        Wait-Until { (Get-Content $log -Raw) -match 'privacy: purge kind=memory n=1' } 5000 'no purge line in the log'
+        # one more struck item, then «فضّي الأرشيف» on «الخصوصية»: the counts first, then it goes
+        $r = Kva 'debug-mind-propose' ('{"text64":"' + (B64 'بتحب تمشي بالليل.') + '","category":"routines"}')
+        if ($r.ok -ne 'true') { throw 'propose refused' }
+        SNav 'today'; SNav 'you'
+        Wait-Until { Exists '#prop-0-no' } 3000 'the new proposal is not on the page'
+        SClick '#prop-0-no'
+        Wait-Until { Exists '#you-archive-row-0' } 3000 'the rejected item is not in the archive'
+        $before = Kva 'debug-mind-count' '{}'
+        SNav 'privacy'
+        SClick '#purge-all-ask'
+        Wait-Until { Exists '#purge-all-yes' } 3000 'no «أكيد؟» before emptying the archive'
+        if ((SText '#purge-all-counts') -notmatch 'ذكر|معلوم') { throw "the confirmation does not name what goes: $(SText '#purge-all-counts')" }
+        SClick '#purge-all-yes'
+        Wait-Until { (SText '#purge-all-status') -match 'مسحت' } 5000 "purge-all status: $(SText '#purge-all-status')"
+        Wait-Until { (Get-Content $log -Raw) -match 'privacy: purge kind=archive n=' } 5000 'no archive purge line in the log'
+        $after = Kva 'debug-mind-count' '{}'
+        if ([int]$after.profile -ge [int]$before.profile) { throw "nothing left the disk: profile $($before.profile) -> $($after.profile)" }
+        SNav 'today'; SNav 'you'
+        if (-not (Exists '#you-archive-none')) { throw "the archive is not empty: $(SText '#you-archive')" }
+    }
     Step 'mind (memory): «انسي كل شي» leaves nothing in mind\' {
         if ((Mind-Files).Count -lt 3) { throw "mind\ has $((Mind-Files).Count) file(s) before forgetting" }
         # 0.32: a reminder still to come, and a job she heard of with its folder: all of it goes
@@ -178,6 +212,7 @@ function Stage-MindMemory {
         $jobs = Join-Path (Split-Path (Mind-Dir)) 'jobs'
         New-Item -ItemType Directory -Force $jobs | Out-Null
         Set-Content -Path (Join-Path $jobs 'job-aaaaaaaaaaaa.enc') -Value 'x'
+        SNav 'privacy'   # 0.41: «انسي كل شي» lives in «المسح النهائي» now
         SOk 'front'
         SClick '#forget-ask'
         if (-not (Exists '#forget-work')) { throw 'the confirm does not say the reminders and the research go too' }
@@ -188,6 +223,7 @@ function Stage-MindMemory {
         if (Test-Path $jobs) { throw 'the research folder is still there' }
         if ((Text64 (Kva 'jobs-list' '{"refresh":"false"}').json64) -ne '[]') { throw '«شغلي» still has a job' }
         if (-not (Test-Path $script:SettingsFile)) { throw 'settings went with it' }
+        SNav 'you'
         if (-not (Exists '#you-proposed-none') -or (Exists '#conf-0')) { throw 'the page still shows items' }
         Wait-Until { (Text64 (Kv 'debug-comment').text64) -match 'نسيت كل شي' } 3000 'she did not say «نسيت كل شي»'
         Wait-Until { (Kv 'debug-chat').chats -eq '0' } 3000 'the chat kept its history after «انسي كل شي»'

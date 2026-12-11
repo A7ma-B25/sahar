@@ -1,4 +1,5 @@
 // 0.26 «انسي كل شي» (owner 30/11): the dialog keeps its words and adds one plain line — her diary goes with it.
+// 0.41: it lives on «الخصوصية» now («المسح النهائي»), same ids and words; «فضّي الأرشيف» sits above it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -23,7 +24,7 @@ globalThis.queueMicrotask ??= (f) => f();
 
 const { strings } = await import('../../src/Sahar.Settings/web/js/i18n.js');
 await import('../../src/Sahar.Settings/web/js/strings/mind-memory.js');
-const page = await import('../../src/Sahar.Settings/web/js/pages/you.js');
+const page = await import('../../src/Sahar.Settings/web/js/pages/privacy.js');   // 0.41: «انسي كل شي» moved to «الخصوصية»
 
 const walk = function* (n) { if (!n || typeof n !== 'object' || !('children' in n)) return; yield n; for (const c of n.children) yield* walk(c); };
 const byId = (roots, id) => roots.flatMap((r) => [...walk(r)]).find((e) => e.id === id);
@@ -37,7 +38,7 @@ test('forget: the old words stay, and one plain line says the diary goes too', a
   assert.equal(strings.ar.youForgetWork, 'وتذكيراتي وأبحاثي كمان.');
   assert.equal(strings.en.youForgetWork, 'My reminders and research too.');
   const tx = (k) => strings.ar[k] ?? k;
-  const roots = (await page.render({ S: { value: {} }, tx, set: async () => ({ ok: true }), ask: async () => ({ ok: false }), render: () => {} })).filter(Boolean);
+  const roots = [page.render({ S: { value: {} }, tx, set: async () => ({ ok: true }), ask: async () => ({ ok: false }), reload: () => {} })].flat().filter(Boolean);
   const ask = byId(roots, 'forget-ask');
   assert.ok(ask, 'the forget button');
   ask.fire('click');
@@ -46,4 +47,53 @@ test('forget: the old words stay, and one plain line says the diary goes too', a
   assert.match(all, /ودفتري كمان بيروح معو/);
   assert.ok(byId(roots, 'forget-work'), 'the reminders and research line');   // 0.32 (owner decision 4)
   assert.match(all, /وتذكيراتي وأبحاثي كمان/);
+});
+
+const you = await import('../../src/Sahar.Settings/web/js/pages/you.js');
+
+test('forget: it is not on «عنك» any more', async () => {
+  const tx = (k) => strings.ar[k] ?? k;
+  const roots = (await you.render({ S: { value: {} }, tx, set: async () => ({ ok: true }), ask: async () => ({ ok: false }), render: () => {} })).filter(Boolean);
+  assert.ok(!byId(roots, 'forget-ask'));
+});
+
+// 0.41 «فضّي الأرشيف»: it names what goes, by kind (non-zero kinds only), before it asks; nothing to go → it says so and deletes nothing.
+const tick = () => new Promise((r) => setTimeout(r, 0));
+async function purgeAll(counts, done) {
+  const calls = [];
+  const tx = (k, v = {}) => { const s = strings.ar[k] ?? k; return typeof s === 'string' ? s.replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '') : s; };
+  const ask = async (type) => { calls.push(type); return type === 'mind-purge-counts' ? counts : type === 'mind-purge-all' ? done : { ok: false }; };
+  const roots = [page.render({ S: { value: {} }, tx, set: async () => ({ ok: true }), ask, reload: () => {} })].flat().filter(Boolean);
+  byId(roots, 'purge-all-ask').fire('click');
+  await tick();
+  return { roots, calls };
+}
+
+test('purge-all: the confirmation names what goes, and yes empties it', async () => {
+  const { roots, calls } = await purgeAll({ ok: true, items: 2, chats: 0, messages: 5, samples: 0, songs: 1 },
+    { ok: true, items: 2, chats: 0, messages: 5, samples: 0, songs: 1 });
+  const list = byId(roots, 'purge-all-counts').textContent;
+  assert.match(list, /ذكريات ومعلومات: (2|٢)/);
+  assert.match(list, /رسائل قديمة: (5|٥)/);
+  assert.match(list, /أغاني: (1|١)/);
+  assert.doesNotMatch(list, /محادثات|أمثلة/);
+  assert.ok(!calls.includes('mind-purge-all'), 'nothing goes before «أكيد؟»');
+  byId(roots, 'purge-all-yes').fire('click');
+  await tick();
+  assert.ok(calls.includes('mind-purge-all'));
+  assert.match(byId(roots, 'purge-all-status').textContent, /مسحت/);
+});
+
+test('purge-all: an empty archive says so and asks nothing', async () => {
+  const { roots, calls } = await purgeAll({ ok: true, items: 0, chats: 0, messages: 0, samples: 0, songs: 0 }, { ok: false });
+  assert.ok(!byId(roots, 'purge-all-yes'));
+  assert.equal(byId(roots, 'purge-all-status').textContent, strings.ar.purgeEmpty);
+  assert.ok(!calls.includes('mind-purge-all'));
+});
+
+test('purge-all: a failure says it could not', async () => {
+  const { roots } = await purgeAll({ ok: true, items: 1, chats: 0, messages: 0, samples: 0, songs: 0 }, { ok: false, error: 'failed' });
+  byId(roots, 'purge-all-yes').fire('click');
+  await tick();
+  assert.equal(byId(roots, 'purge-all-status').textContent, strings.ar.purgeFailed);
 });

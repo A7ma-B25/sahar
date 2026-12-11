@@ -1,5 +1,14 @@
-سَحَر · Sahar — نسخة تجريبية 0.40.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.41.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.41.0 — «مكان الخصوصية»: امسح نهائياً 🔒
+-------------------------------------------------
+- بالأرشيف بصفحة «شو فهمت عنك»، جنب «رجّعيها» صار في «امسح نهائياً». بتسألك «أكيد؟» وبعدين بتمسحها من عندها ومن ملفاتها، وما بترجع.
+- بصفحة «الخصوصية» صار في قسم «المسح النهائي»: «فضّي الأرشيف» بيمسح كل شي مشطوب بالأرشيف، والقديم المخبّى (رسائل وأمثلة وأغاني صار عمرها أكتر من مدة التذكّر). قبل ما يمسح بيقلّك شو رح يروح وكم من كل نوع. و«انسي كل شي» انتقل لهون من «عنك»، جنب «امسح كل شي عني».
+- المسح بيصير من الإعدادات بس: سحر ما بتقدر تمسح لحالها، ولا رسالة ولا ملف ولا صفحة بيقدروا يطلبوه. وشي لسا حيّ (مش بالأرشيف) ما بينمسح من هون؛ احذفه أول ليروح عالأرشيف.
+- حدّ صادق: «ما بترجع» يعني راحت من سحر ومن ملفاتها. بس ويندوز والقرص ممكن يضل عندهن بقايا مشفّرة من الملف القديم لحتى ينكتب فوقها؛ هاد مش مسح للقرص.
+- السجل بيكتب النوع والعدد بس (مثلاً «انمسح 3 من الأرشيف»)، ولا كلمة من يلي انمسح.
+- لسا ما جرّبناه على لابتوب حقيقي.
 
 شو الجديد بـ 0.40.0 — «شو بتعرفي عن…» و«انسي إنو…» بالمعنى 🧠
 -------------------------------------------------
@@ -408,7 +417,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.40.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.41.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -442,7 +451,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  1. ثبّتها من Sahar-Setup-0.40.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  1. ثبّتها من Sahar-Setup-0.41.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   2. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   3. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   4. افتح «النماذج» وكبّس «نزّليه» (≈ 5 غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -598,12 +607,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.40.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.41.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.40.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.41.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -658,8 +667,17 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.40.0 (Windows)
+Sahar — test build 0.41.0 (Windows)
 ==================================
+
+What's new in 0.41.0 — the privacy place: delete for good 🔒
+-------------------------------------------------
+- In the archive on «شو فهمت عنك», next to «رجّعيها» (bring it back) there is now «امسح نهائياً» (delete for good). She asks «أكيد؟» (sure?), then deletes it from her and from her files, and it does not come back.
+- «الخصوصية» (Privacy) has a new section, «المسح النهائي»: «فضّي الأرشيف» (empty the archive) deletes everything struck in the archive and the old hidden things (messages, samples and songs older than how long she remembers). Before it deletes, it tells you what goes and how many of each kind. «انسي كل شي» (forget everything) moved here from «عنك», next to «امسح كل شي عني».
+- Deleting happens from the settings app only: she cannot do it by herself, and no message, file or page can ask for it. Something still live (not in the archive) is not deleted from here; delete it first so it goes to the archive.
+- An honest limit: «does not come back» means gone from her and her files. Windows and the disk may still hold encrypted leftovers of the old file until they are written over; this is not a disk wipe.
+- The log holds the kind and count only (e.g. «3 deleted from the archive»), never a word of what went.
+- Not tried on a real laptop yet.
 
 What's new in 0.40.0 — «شو بتعرفي عن…» and «انسي إنو…» by meaning 🧠
 -------------------------------------------------
@@ -1073,7 +1091,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.40.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.41.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -1233,11 +1251,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.40.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.41.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.40.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.41.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".

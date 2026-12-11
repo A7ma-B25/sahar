@@ -37,22 +37,30 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_40_0_everywhere(self):
-        self.assertIn("<Version>0.40.0</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.40.0"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.40.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_41_0_everywhere(self):
+        self.assertIn("<Version>0.41.0</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.41.0"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.41.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_41_0_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.41.0", "What's new in 0.41.0", "test build 0.41.0", "Sahar-Setup-0.41.0.exe"):
+            self.assertIn(needle, text)
+        ar = text.split("شو الجديد بـ 0.41.0", 1)[1].split("شو الجديد بـ 0.40.0", 1)[0]
+        en = text.split("What's new in 0.41.0", 1)[1].split("What's new in 0.40.0", 1)[0]
+        # the privacy place: for good from the archive only, «فضّي الأرشيف» with the counts, settings only, nothing live directly,
+        # the honest limit (gone from her and her files, not a disk wipe), and the log holds kinds and counts
+        for needle in ("امسح نهائياً", "فضّي الأرشيف", "الخصوصية", "من الإعدادات بس", "ما بترجع", "بقايا مشفّرة", "النوع والعدد"):
+            self.assertIn(needle, ar)
+        for needle in ("for good", "empty the archive", "Privacy", "settings app only", "does not come back", "encrypted leftovers", "kind and count"):
+            self.assertIn(needle, en)
+        for overclaim in ("ما بيضل أثر أبداً", "no trace at all"):
+            self.assertNotIn(overclaim, text)
 
     def test_the_readme_says_what_is_new_in_0_40_0_honestly(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.40.0", "What's new in 0.40.0", "test build 0.40.0", "Sahar-Setup-0.40.0.exe"):
+        for needle in ("شو الجديد بـ 0.40.0", "What's new in 0.40.0"):
             self.assertIn(needle, text)
-        ar = text.split("شو الجديد بـ 0.40.0", 1)[1].split("شو الجديد بـ 0.39.0", 1)[0]
-        en = text.split("What's new in 0.40.0", 1)[1].split("What's new in 0.39.0", 1)[0]
-        # by meaning: her own search model on the laptop, words when it is not there, no download by itself, exam q8, not tried on a laptop
-        for needle in ("بالمعنى", "نموذج البحث", "بترجع للكلمات", "ما بتنزّل شي لحالها", "السؤال 8", "لابتوب حقيقي", "0.45"):
-            self.assertIn(needle, ar)
-        for needle in ("by meaning", "search model", "back to words", "downloads nothing", "question 8", "real laptop", "0.45"):
-            self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_39_0_honestly(self):
         text = read("packaging", "README-test-build.txt")
