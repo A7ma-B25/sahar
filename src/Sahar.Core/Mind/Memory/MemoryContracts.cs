@@ -89,7 +89,8 @@ public interface IMindStore
     bool Strike(string id, StruckBy by);
     /// <summary>2هـ-2 Task 5 review: a box fix moves all or nothing. Under ONE hold of the lock and ONE write: every target in
     /// <paramref name="strike"/> and <paramref name="confirm"/> must be live and still what <paramref name="seen"/> says (its
-    /// <c>MindStore.Seen</c> fingerprint); only then are all struck / confirmed. False (nothing written) otherwise.</summary>
+    /// <c>MindStore.Seen</c> fingerprint); only then are all struck / confirmed. False (nothing written) when one changed since; an <see cref="IOException"/> (nothing written)
+    /// when the store could not be read or written, so a failed write is never told as «changed».</summary>
     bool ApplyFix(IReadOnlyDictionary<string, string> seen, IReadOnlyList<string> strike, IReadOnlyList<string> confirm, StruckBy by);
     /// <summary>Brings a struck item back: a rejected one as a proposal with its block lifted, the rest as they were.</summary>
     bool Restore(string id);

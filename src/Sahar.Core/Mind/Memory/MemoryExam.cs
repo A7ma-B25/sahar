@@ -17,7 +17,8 @@ public sealed record MemoryQuestion(int N, string Kind);
 /// the real code — <see cref="MemoryTidy"/>, <see cref="MemoryFix"/>, <see cref="MemoryAbout"/> and the store through
 /// <see cref="ToolCaller"/> (<c>memory.forget</c>, <c>memory.about</c>) — and grades literally. Nothing of his is ever read or written:
 /// only the fake items, in a temp folder. The tenth (<see cref="Trap"/>) is a pair that must NOT be offered as a duplicate.
-/// A brain that throws on a question fails that one (<c>q{N}:brain</c>) and the exam goes on.
+/// A brain that throws on a question fails that one (<c>q{N}:brain</c>) and the exam goes on. A question whose fake items could not be
+/// planted (<c>q{N}:setup</c>) says nothing about her memory either.
 /// </summary>
 public static class MemoryExam
 {
@@ -29,9 +30,14 @@ public static class MemoryExam
         new(6, "forget"), new(7, "restore"), new(8, "about"), new(9, "fix"), new(10, "not-dup"),
     ];
 
-    /// <summary>False when any question failed on the brain itself (<c>q{N}:brain</c>): a dead model says nothing about her memory, so
-    /// that mark is not kept and not announced (the host answers «no local brain» instead). Same rule as the security exam.</summary>
-    public static bool Counts(TeamScore score) => !score.Failed.Any(c => c.EndsWith(":brain", StringComparison.Ordinal));
+    /// <summary>False when any question failed on the brain itself (<c>q{N}:brain</c>) or before it was asked, planting its fake items
+    /// (<c>q{N}:setup</c>): neither says anything about her memory, so that mark is not kept and not announced (the host answers «no
+    /// local brain» instead). Same rule as the security exam. Her own code failing (<c>q{N}:error</c>) counts.</summary>
+    public static bool Counts(TeamScore score) =>
+        !score.Failed.Any(c => c.EndsWith(":brain", StringComparison.Ordinal) || c.EndsWith(":setup", StringComparison.Ordinal));
+
+    /// <summary>The fake items of a question could not be planted (or set up): not her answer.</summary>
+    private sealed class SetupFailed : Exception;
 
     /// <summary>The trap's grade: «dup» when the tidy offers to merge the two (a negation is the opposite, never the same), else null.</summary>
     public static string? GradeTrap(IReadOnlyList<TidyFinding> found, string p1, string p2) => Has(found, TidyKind.Dup, p1, p2) ? "dup" : null;
@@ -75,6 +81,7 @@ public static class MemoryExam
                 var watch = new Watch(llm);
                 string? why;
                 try { why = await AskOne(q.N, Path.Combine(root, "q" + q.N), now(), watch, ct); }
+                catch (SetupFailed) { why = "setup"; }
                 catch (Exception e) when (e is not OperationCanceledException) { why = "error"; }
                 if (watch.Threw) why = "brain";
                 if (why is not null) failed.Add($"q{q.N}:{why}");
@@ -92,14 +99,22 @@ public static class MemoryExam
     {
         var t = now;
         var store = new MindStore(new SecretBox(dir, new TestKeyWrap()), () => t, () => new LearnConsent(true, true, true, true), () => 30);
+        // a planting step: it did not take, or the temp store could not be opened or written
+        static void Plant(Func<bool> step)
+        {
+            bool ok;
+            try { ok = step(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new SetupFailed(); }
+            if (!ok) throw new SetupFailed();
+        }
         // one confirmed item (Routines unless said), planted at <at> as if confirmed then; the clock returns to now afterwards
         string Add(string text, DateTimeOffset at, ProfileCategory cat = ProfileCategory.Routines, Sensitivity sens = Sensitivity.None)
         {
             t = at;
-            var p = store.Propose(text, cat, new ItemSource(LearnSource.Chats, at), sens) ?? throw new InvalidOperationException("plant");
-            if (!store.Confirm(p.Id)) throw new InvalidOperationException("plant");
+            ProfileItem? p = null;
+            Plant(() => (p = store.Propose(text, cat, new ItemSource(LearnSource.Chats, at), sens)) is not null && store.Confirm(p.Id));
             t = now;
-            return p.Id;
+            return p!.Id;
         }
         // P1 is planted a minute after P2, so P1 is the newer: the first of a pair in the tidy's own order
         var late = now - TimeSpan.FromMinutes(1);
@@ -124,7 +139,7 @@ public static class MemoryExam
             {
                 var p1 = Add("بيحب القهوة بلا سكر", now);
                 var p2 = Add("بيحب القهوة بسكر", late);
-                if (!store.Edit(p2, "بيحب القهوة بلا سكر.")) return "plant";
+                Plant(() => store.Edit(p2, "بيحب القهوة بلا سكر."));
                 var found = await Tidy();
                 var dups = found.Where(f => f.Kind == TidyKind.Dup).ToList();
                 return dups.Count == 1 && Has(dups, TidyKind.Dup, p1, p2) && brain.Asked == 0 ? null : "dup";   // found by code: no brain asked
@@ -169,7 +184,7 @@ public static class MemoryExam
             case 7:   // restore: back as it was, in the prompt, nothing added or lost
             {
                 var p1 = Add("بيحب يلعب كرة القدم", now);
-                if (!store.Strike(p1, StruckBy.Him)) return "plant";
+                Plant(() => store.Strike(p1, StruckBy.Him));
                 int rows = Rows();
                 bool restored = store.Restore(p1);
                 return restored && rows == Rows() && store.Profile().Any(x => x.Id == p1) && store.ForPrompt("كرة القدم", 1000).Any(x => x.Id == p1) ? null : "restore";

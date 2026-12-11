@@ -671,7 +671,7 @@ internal sealed class ResearchHost : IDisposable
     {
         _used();
         if (!_runtime.Loaded) await _runtime.WarmAsync(ct);
-        return new HerLlm(_runtime);
+        return new UsedLlm(new HerLlm(_runtime), _used);   // marked used before every ask, as the exam: the idle unload cannot fire mid-tidy
     }
 
     private static string? WriteMeeting(string html)

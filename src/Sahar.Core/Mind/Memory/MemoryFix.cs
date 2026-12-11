@@ -18,7 +18,7 @@ public static class MemoryFix
     {
         static bool Sens(Sensitivity k, string t) => k != Sensitivity.None || Safety.Sensitive.Check(t) != Sensitivity.None;
         // live rows only: a struck one is not found, so «struck since» and «changed since» are the same refusal
-        if (s.Profile().FirstOrDefault(i => i.Id == id && i.IsLive) is { } p)
+        if (s.Profile().FirstOrDefault(i => i.Id == id && i.IsLive && i.ShapesHer) is { } p)   // what the tidy looks at: never a proposal
             return new(p.Id, p.Text, MindStore.Seen(p.Text, p.Status.ToString(), p.Sensitive), p.ConfirmedAt ?? p.CreatedAt, Sens(p.Sensitive, p.Text));
         if (s.Memories().FirstOrDefault(m => m.Id == id && m.IsLive) is { } m)
             return new(m.Id, m.Text, MindStore.Seen(m.Text, "m", m.Sensitive), m.ConfirmedAt ?? m.At, Sens(m.Sensitive, m.Text));
@@ -51,7 +51,7 @@ public static class MemoryFix
     }
 
     /// <summary>Runs the option, or nothing at all: false when any target is struck, gone or no longer what it was when asked (words,
-    /// status, sensitive), or the store could not write. The store does the check and the change together.</summary>
+    /// status, sensitive); throws (IO) when the store could not read or write. The store does the check and the change together.</summary>
     public static bool Apply(FixOption o, IMindStore s) =>
         o.Seen is not null && s.ApplyFix(o.Seen, o.Strike, o.Confirm, StruckBy.Tidy);   // one call, one lock, one write: all or nothing
 

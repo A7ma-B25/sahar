@@ -7,18 +7,23 @@ public static class MemoryTidyBox
 {
     /// <summary>One question per finding (a fix with options, or for a sensitive one a plain question with no item text). A finding
     /// is skipped when its item is gone (empty question) or when A or B already has a question open in the box: unanswered, it must
-    /// not come back every week. Returns how many were asked.</summary>
+    /// not come back every week. Answered (any answer) for the same ids, it does not come back either, for as long as the box keeps
+    /// the answer (<see cref="ApprovalBook.Keep"/>). Returns how many were asked.</summary>
     public static int Ask(IEnumerable<TidyFinding> found, IMindStore store, ApprovalBook book, string meetingId)
     {
         var open = book.Pending().Where(a => a.Kind is ApprovalKind.MemoryFix or ApprovalKind.Question && a.Target is not null)
             .SelectMany(a => a.Target!.Split('|')).ToHashSet(StringComparer.Ordinal);
+        var answered = book.Recent().Where(a => a.Kind is ApprovalKind.MemoryFix or ApprovalKind.Question && a.Target is not null
+                && a.State is ApprovalState.Done or ApprovalState.Refused)
+            .Select(a => a.Target!).ToHashSet(StringComparer.Ordinal);
         var asked = 0;
         foreach (var f in found)
         {
             if (open.Contains(f.A) || (f.B is not null && open.Contains(f.B))) continue;
+            var target = f.B is null ? f.A : f.A + "|" + f.B;   // ids only
+            if (answered.Contains(target)) continue;   // he already said, whatever he said
             var (question, options) = MemoryFix.Build(f, store);
             if (question.Length == 0) continue;
-            var target = f.B is null ? f.A : f.A + "|" + f.B;   // ids only
             var made = options is null ? book.Suggest(question, meetingId, target) : book.AddFix(question, options, meetingId, target);
             if (made is null) continue;
             open.Add(f.A);

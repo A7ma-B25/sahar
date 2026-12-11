@@ -118,7 +118,8 @@ export async function render({ S, tx, set, ask, render: rerender }) {
   const dayMonth = (iso) => { const d = new Date(iso); return `${num(d.getDate())}/${num(d.getMonth() + 1)}`; };
   const archiveBox = h('div', { class: 'm-list', id: 'you-archive' });
   const struck = archive.ok ? archive.items ?? [] : [];
-  if (!struck.length) archiveBox.append(h('p', { class: 'mm-empty', id: 'you-archive-none', text: tx('youArchiveNone') }));
+  if (!archive.ok) archiveBox.append(h('p', { class: 'mm-empty', id: 'you-archive-failed', text: tx('youFailed') }));   // could not read: not «empty»
+  else if (!struck.length) archiveBox.append(h('p', { class: 'mm-empty', id: 'you-archive-none', text: tx('youArchiveNone') }));
   struck.forEach((a, i) => archiveBox.append(h('div', { class: 'm-item', id: `you-archive-row-${i}`, 'data-id': a.id },
     h('span', { class: 'm-text' },
       h('span', { class: 'label', text: a.text, dir: 'auto' }),   // his words: text only, never HTML

@@ -101,6 +101,32 @@ public sealed class MemoryAboutTests : IDisposable
         Assert.Empty(_log);
     }
 
+    [Fact]
+    public void Forget_OneSharedLinkWord_StrikesNothing()
+    {
+        Confirmed("ساكن مع أهلو");
+        var o = Run("memory.forget", "text", "انسي إني بسهر مع صحابي");   // only «مع» in common: not what he meant
+        Assert.Equal(MemoryLines.ForgetNone, o.Summary);
+        Assert.Empty(_store.Archive());
+        Assert.Empty(_log);
+    }
+
+    [Fact]
+    public void Forget_HalfTheWordsShared_StrikesNothing()
+    {
+        Confirmed("بيسهر مع أهلو");
+        Assert.Equal(MemoryLines.ForgetNone, Run("memory.forget", "text", "بيسهر مع صحابي كل خميس").Summary);   // 2 of 4: not more than half
+        Assert.Empty(_store.Archive());
+    }
+
+    [Fact]
+    public void Forget_MostWordsShared_StillStrikes()
+    {
+        var id = Confirmed("بيسهر مع صحابي كل خميس");
+        Assert.Equal(MemoryLines.Forgot, Run("memory.forget", "text", "بيسهر مع صحابي بالليل").Summary);   // 3 of 4
+        Assert.Equal(id, Assert.Single(_store.Archive()).Id);
+    }
+
     private void Planted() => Confirmed("بيحب القهوة");
 
     [Fact]

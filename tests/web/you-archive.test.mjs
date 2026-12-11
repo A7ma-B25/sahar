@@ -104,3 +104,9 @@ test('you: archive text is not html', async () => {
   assert.equal(globalThis.__html.length, 0, 'innerHTML never used');
   assert.ok(!all(roots).some((e) => e.tagName === 'IMG'));
 });
+
+test('you: archive that could not be read is not «empty»', async () => {
+  const roots = await draw({ ok: false, error: 'busy' });
+  assert.ok(!byId(roots, 'you-archive-none'), 'a failure is not an empty archive');
+  assert.equal(byId(roots, 'you-archive-failed').textContent, strings.ar.youFailed);   // the page's own failure line
+});

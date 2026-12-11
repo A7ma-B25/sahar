@@ -16,7 +16,11 @@ public static class MemoryTidy
 {
     public const int StaleDays = 180, MaxFindings = 5, MaxBrainAsks = 30;
 
-    private sealed record Row(string Id, string Text, string Group, DateTimeOffset Newest, bool Sensitive);
+    private sealed record Row(string Id, string Text, string Group, DateTimeOffset Newest, bool Sensitive)
+    {
+        public string Norm { get; } = ChatCommands.Normalize(Text);   // once per row, not once per pair
+        public HashSet<string> Long { get; } = MindStore.Words(Text).Where(w => w.Length >= 3).ToHashSet();
+    }
 
     private const string System =
         "You compare two short notes an owner keeps about himself, given in the data block as A and B. " +
@@ -45,20 +49,25 @@ public static class MemoryTidy
         var contras = new List<TidyFinding>();
         int asks = 0;
         for (int i = 0; i < rows.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
             for (int j = i + 1; j < rows.Count; j++)
             {
                 Row a = rows[i], b = rows[j];
                 if (a.Group != b.Group) continue;
                 bool sens = a.Sensitive || b.Sensitive;
-                if (ChatCommands.Normalize(a.Text) == ChatCommands.Normalize(b.Text)) { dups.Add(new(TidyKind.Dup, a.Id, b.Id, sens)); continue; }
+                if (a.Norm == b.Norm) { dups.Add(new(TidyKind.Dup, a.Id, b.Id, sens)); continue; }
             }
+        }
         var inDup = dups.SelectMany(d => new[] { d.A, d.B! }).ToHashSet(StringComparer.Ordinal);   // no brain ask for an id already in a code dup
         if (load is not null)
             for (int i = 0; i < rows.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
                 for (int j = i + 1; j < rows.Count; j++)
                 {
                     Row a = rows[i], b = rows[j];
-                    if (a.Group != b.Group || inDup.Contains(a.Id) || inDup.Contains(b.Id) || !SharesWord(a.Text, b.Text)) continue;
+                    if (a.Group != b.Group || inDup.Contains(a.Id) || inDup.Contains(b.Id) || !a.Long.Overlaps(b.Long)) continue;
                     if (asks >= MaxBrainAsks) goto done;
                     if (!loaded)   // the first pair that really needs a brain's word: only now is it loaded
                     {
@@ -74,6 +83,7 @@ public static class MemoryTidy
                     if (f == "same") dups.Add(new(TidyKind.Dup, a.Id, b.Id, sens));
                     else if (f == "opposite") contras.Add(new(TidyKind.Contra, a.Id, b.Id, sens));
                 }
+            }
         done:
         var limit = now() - TimeSpan.FromDays(StaleDays);
         var stale = rows.Where(r => r.Newest < limit).Select(r => new TidyFinding(TidyKind.Stale, r.Id, null, r.Sensitive));
@@ -97,12 +107,6 @@ public static class MemoryTidy
     private static bool HasNegation(string text) => ChatCommands.Normalize(text).Split(' ').Any(Negations.Contains);
 
     private static DateTimeOffset Newest(DateTimeOffset[] at) => at.Length == 0 ? DateTimeOffset.MinValue : at.Max();
-
-    private static bool SharesWord(string a, string b)
-    {
-        var wa = MindStore.Words(a).Where(w => w.Length >= 3).ToHashSet();
-        return MindStore.Words(b).Any(w => w.Length >= 3 && wa.Contains(w));
-    }
 
     /// <summary>same | opposite | none; anything else, or a brain that fails, is none. Only her own stop throws.</summary>
     private static async Task<string> Ask(ILlm llm, string a, string b, CancellationToken ct)

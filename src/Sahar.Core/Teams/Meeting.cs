@@ -127,13 +127,17 @@ public sealed record MeetingResult(string? File, IReadOnlyList<string> Suggestio
 /// or online brain could come through. Writes nothing.</summary>
 public static class MeetingTidy
 {
-    /// <summary>The findings, or null when the tidy ran out of its time (<see cref="MeetingRunner.MeetLimit"/> unless <paramref name="limit"/>)
+    /// <summary>How long the tidy may take when no limit is handed in: half the meeting's (<see cref="MeetingRunner.MeetLimit"/>), so
+    /// the tidy and the leader's ask after it are not two whole limits one after the other.</summary>
+    public static readonly TimeSpan Limit = MeetingRunner.MeetLimit / 2;
+
+    /// <summary>The findings, or null when the tidy ran out of its time (<see cref="Limit"/> unless <paramref name="limit"/>)
     /// or failed: logged as <c>meet: memory failed</c>, and the meeting goes on without the section. The brain is loaded only when a pair
     /// needs it. Only her own stop throws.</summary>
     public static async Task<IReadOnlyList<TidyFinding>?> FindAsync(IMindStore store, Func<CancellationToken, Task<ILlm?>> localBrain,
         Func<DateTimeOffset> now, CancellationToken ct, Action<string>? log = null, TimeSpan? limit = null)
     {
-        var wait = limit ?? MeetingRunner.MeetLimit;
+        var wait = limit ?? Limit;
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(wait);
         var work = MemoryTidy.FindLazyAsync(store, () => localBrain(cts.Token), now, cts.Token, log);

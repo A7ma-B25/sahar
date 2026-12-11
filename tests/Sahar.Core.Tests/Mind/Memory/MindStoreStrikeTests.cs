@@ -37,6 +37,36 @@ public sealed class MindStoreStrikeTests : IDisposable
     }
 
     [Fact]
+    public void Days_ReadOncePerOperation()
+    {
+        int reads = 0;
+        var s = new MindStore(Box(), () => _now, () => _consent, () => { reads++; return 30; });
+        s.AddSamples(LearnSource.Chats, ["سطر أول", "سطر تاني", "سطر تالت", "سطر رابع", "سطر خامس"]);
+        for (int i = 0; i < 5; i++) s.AddListen("أغنية " + i, _now);
+        void Once(Action op) { reads = 0; op(); Assert.Equal(1, reads); }
+        Once(() => s.AddSamples(LearnSource.Chats, ["سطر سادس"]));
+        Once(() => s.AddListen("أغنية تانية", _now));
+        Once(() => s.Style());
+        Once(() => s.Samples("سطر", 3));
+        Once(() => s.Listens());
+        Once(() => s.OldSamples());
+        Once(() => s.OldListens());
+        Once(() => s.Export());
+    }
+
+    [Fact]
+    public void Confirm_Edited_StaysEdited()
+    {
+        var s = Store();
+        var p = Propose(s, "بتحب القهوة");
+        Assert.True(s.Edit(p.Id, "بتحب القهوة بلا سكر"));
+        _now += TimeSpan.FromDays(1);
+        Assert.True(s.Confirm(p.Id));
+        var back = Assert.Single(s.Profile());
+        Assert.Equal((ItemStatus.Edited, _now), (back.Status, back.ConfirmedAt));
+    }
+
+    [Fact]
     public void Delete_Strikes_CountSame()
     {
         var s = Store();

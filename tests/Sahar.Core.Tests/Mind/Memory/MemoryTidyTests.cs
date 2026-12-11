@@ -238,4 +238,18 @@ public sealed class MemoryTidyTests : IDisposable
         await Find(s, brain);
         Assert.Equal(2, brain.Asks);
     }
+
+    [Fact]
+    public async Task Find_CancelledBefore_ThrowsWithoutAsking()
+    {
+        var s = Store();
+        P(s, "بيحب القهوة"); P(s, "بيحب القهوة كتير");
+        var brain = new Fake(_ => "same");
+        var loads = 0;
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            MemoryTidy.FindLazyAsync(s, () => { loads++; return Task.FromResult<ILlm?>(brain); }, () => _now, stop.Token));
+        Assert.Equal((0, 0), (loads, brain.Asks));
+    }
 }

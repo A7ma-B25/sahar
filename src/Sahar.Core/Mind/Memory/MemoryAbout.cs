@@ -8,14 +8,15 @@ public static class MemoryAbout
 {
     public const int Most = 8;
 
-    /// <summary>His live confirmed items (profile and memories) that share words with <paramref name="text"/>, best first.</summary>
+    /// <summary>His live confirmed items (profile and memories) that share more than half of the words of <paramref name="text"/>, best
+    /// first: one shared small word («مع») is not what he meant.</summary>
     public static IReadOnlyList<(string Id, double Score)> Match(IMindStore s, string text)
     {
         var want = MindStore.Words(text);
         return [.. s.Profile().Select(i => (i.Id, i.Text))
             .Concat(s.Memories().Select(m => (m.Id, m.Text)))
             .Select(x => (x.Id, Score: (double)MindStore.Overlap(want, MindStore.Words(x.Text))))
-            .Where(x => x.Score > 0).OrderByDescending(x => x.Score)];
+            .Where(x => x.Score * 2 > want.Count).OrderByDescending(x => x.Score)];
     }
 
     /// <summary>Up to <see cref="Most"/> live confirmed items, the topic's closest first, one per line with when and from where.

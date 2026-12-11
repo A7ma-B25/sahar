@@ -435,6 +435,40 @@ public sealed class MeetingTests : IDisposable
     }
 
     [Fact]
+    public void Ask_AnsweredKeepBoth_NotAskedAgain()
+    {
+        var s = MemStore(); var book = MemBook();
+        var a = s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); var b = s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
+        Assert.Equal(1, MemoryTidyBox.Ask([DupOf(a, b)], s, book, "m1"));
+        var (_, opt, first) = book.Choose(Assert.Single(book.Pending()).Id, 1);   // «لا، خلّين التنتين»: nothing changes
+        Assert.True(first);
+        Assert.Empty(opt!.Strike);
+        Assert.Equal(0, MemoryTidyBox.Ask([DupOf(a, b)], s, book, "m2"));   // a week later: he already said
+        Assert.Empty(book.Pending());
+    }
+
+    [Fact]
+    public void Ask_SensitiveAnswered_NotAskedAgain()
+    {
+        var s = MemStore(); var book = MemBook();
+        var a = s.AddMemory("عندي مرض سرّي", MemoryKind.Fact, Sensitivity.Health); var b = s.AddMemory("عندي مرض سرّي كتير", MemoryKind.Fact, Sensitivity.Health);
+        Assert.Equal(1, MemoryTidyBox.Ask([DupOf(a, b, sens: true)], s, book, "m1"));
+        Assert.True(book.Answer(Assert.Single(book.Pending()).Id, false).First);
+        Assert.Equal(0, MemoryTidyBox.Ask([DupOf(a, b, sens: true)], s, book, "m2"));
+        Assert.Empty(book.Pending());
+    }
+
+    [Fact]
+    public void Tidy_TakesHalfTheMeetLimit() => Assert.Equal(MeetingRunner.MeetLimit / 2, MeetingTidy.Limit);   // tidy then meeting: never past the one limit
+
+    [Fact]
+    public void MindWiring_TidyBrainMarkedUsed()
+    {
+        var brain = Between(Src("Sahar.Mind", "Hermes", "ResearchHost.cs"), "private async Task<ILlm?> MeetBrainAsync", "\n    }");
+        Assert.Contains("new UsedLlm(new HerLlm(_runtime), _used)", brain);   // the idle unload cannot fire mid-tidy, as in the exam
+    }
+
+    [Fact]
     public void MeetingDone_VanishedTarget_NothingAsked()
     {
         var s = MemStore(); var book = MemBook();

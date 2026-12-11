@@ -69,7 +69,7 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
     {
         if (d.Profile.FirstOrDefault(r => r.Item.Id == id && r.Item.IsLive) is { } row)
         {
-            row.Item = row.Item with { Status = ItemStatus.Confirmed, ConfirmedAt = at };
+            row.Item = row.Item with { Status = row.Item.Status == ItemStatus.Edited ? ItemStatus.Edited : ItemStatus.Confirmed, ConfirmedAt = at };   // his edit stays his edit
             return true;
         }
         int i = d.Memories.FindIndex(m => m.Id == id && m.IsLive);   // «إي، لسّا»
@@ -85,9 +85,10 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
 
     public bool ApplyFix(IReadOnlyDictionary<string, string> seen, IReadOnlyList<string> strike, IReadOnlyList<string> confirm, StruckBy by)
     {
+        bool? done;
         try
         {
-            return Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d =>
+            done = Change<StoreData, bool?>(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d =>
             {
                 var ids = strike.Concat(confirm).Distinct().ToList();
                 foreach (var id in ids)   // every target, checked under this one lock, before anything moves
@@ -100,9 +101,11 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
                 foreach (var id in strike) StrikeIn(d, id, by, at);
                 foreach (var id in confirm) ConfirmIn(d, id, at);
                 return true;   // the one write follows; a write that fails leaves the file as it was
-            });
+            }, failed: null);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }   // nothing was written
+        catch (UnauthorizedAccessException) { done = null; }   // nothing was written
+        // false is «changed since»; a store that could not be read or written is not that: it throws (IO), nothing was written
+        return done ?? throw new MindStoreException("failed");
     }
 
     public bool Edit(string id, string text)
@@ -212,7 +215,8 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
 
     public StyleCard Style()
     {
-        var samples = Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData()).Samples.Where(Shown).ToList();
+        var cut = Cut();
+        var samples = Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData()).Samples.Where(s => Shown(s, cut)).ToList();
         return StyleSummary.Card(samples);
     }
 
@@ -223,6 +227,7 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
         var clean = lines.Select(l => Clean(Import.Scrub.Clean(l), MaxSampleChars))
             .Where(l => l.Length >= 2 && Safety.Sensitive.Check(l) == Sensitivity.None && !Safety.Distress.Check(l)).ToList();
         if (clean.Count == 0) return 0;
+        var cut = Cut();   // once, and before the lock: it reads her settings
         return Change(StyleFile, MemoryJson.Default.StyleData, () => new StyleData(), d =>
         {
             var at = now();
@@ -235,14 +240,15 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
                 d.Samples.Add(new SampleRow(source, line, at, h));
                 added++;
             }
-            StrikeOldest(d.Samples.Where(Shown).ToList(), MaxSamples, x => d.Samples[d.Samples.IndexOf(x)] = x with { StruckAt = at, StruckBy = StruckBy.Days });
+            StrikeOldest(d.Samples.Where(s => Shown(s, cut)).ToList(), MaxSamples, x => d.Samples[d.Samples.IndexOf(x)] = x with { StruckAt = at, StruckBy = StruckBy.Days });
             return added;
         });
     }
 
     public IReadOnlyList<string> Samples(string topic, int count)
     {
-        var samples = Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData()).Samples.Where(Shown).ToList();
+        var cut = Cut();
+        var samples = Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData()).Samples.Where(s => Shown(s, cut)).ToList();
         var want = Words(topic);
         return samples
             .Select((s, i) => (s.Text, Score: Overlap(want, Words(s.Text)), Order: i))
@@ -258,20 +264,33 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
         if (!consent().Music) return false;
         title = Clean(title, 120);
         if (title.Length == 0) return false;
+        var cut = Cut();   // once, and before the lock: it reads her settings
         return Change(MusicFile, MemoryJson.Default.MusicData, () => new MusicData(), d =>
         {
             d.Listens.Add(new ListenRow(title, at));
-            StrikeOldest(d.Listens.Where(Shown).ToList(), MaxListens, x => d.Listens[d.Listens.IndexOf(x)] = x with { StruckAt = now(), StruckBy = StruckBy.Days });
+            StrikeOldest(d.Listens.Where(l => Shown(l, cut)).ToList(), MaxListens, x => d.Listens[d.Listens.IndexOf(x)] = x with { StruckAt = now(), StruckBy = StruckBy.Days });
             return true;
         });
     }
 
     /// <summary>R4: how many chat samples the days hide (not struck: raising the days brings them back); for the archive page.</summary>
-    public int OldSamples() => Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData()).Samples.Count(s => s.IsLive && !Shown(s));
+    public int OldSamples()
+    {
+        var cut = Cut();
+        return Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData()).Samples.Count(s => s.IsLive && !Shown(s, cut));
+    }
 
-    public int OldListens() => Read(MusicFile, MemoryJson.Default.MusicData, () => new MusicData()).Listens.Count(l => l.IsLive && !Shown(l));
+    public int OldListens()
+    {
+        var cut = Cut();
+        return Read(MusicFile, MemoryJson.Default.MusicData, () => new MusicData()).Listens.Count(l => l.IsLive && !Shown(l, cut));
+    }
 
-    public IReadOnlyList<ListenRow> Listens() => Read(MusicFile, MemoryJson.Default.MusicData, () => new MusicData()).Listens.Where(Shown).ToList();
+    public IReadOnlyList<ListenRow> Listens()
+    {
+        var cut = Cut();
+        return Read(MusicFile, MemoryJson.Default.MusicData, () => new MusicData()).Listens.Where(l => Shown(l, cut)).ToList();
+    }
 
     // ---- forget, export ----
 
@@ -280,8 +299,9 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
     public string Export()
     {
         var d = Read(StoreFile, MemoryJson.Default.StoreData, () => new StoreData());
+        var cut = Cut();
         var style = Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData());
-        style = new StyleData { Samples = style.Samples.Where(Shown).ToList() };
+        style = new StyleData { Samples = style.Samples.Where(s => Shown(s, cut)).ToList() };
         var music = Read(MusicFile, MemoryJson.Default.MusicData, () => new MusicData());
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
@@ -290,7 +310,6 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
             w.WriteString("exportedAt", now());
             w.WriteString("note", "ذاكرة سحر عنك. هالملف مش مقفول: خليه بمكان أمين.");
             w.WriteStartArray("profile");
-            var cut = Cut();
             foreach (var i in d.Profile.Select(r => r.Item))
             {
                 w.WriteStartObject();
@@ -337,7 +356,7 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
             }
             w.WriteEndArray();
             w.WriteStartArray("listened");
-            foreach (var l in music.Listens.Where(Shown))
+            foreach (var l in music.Listens.Where(l => Shown(l, cut)))
             {
                 w.WriteStartObject();
                 w.WriteString("title", l.Title);
@@ -417,9 +436,10 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
     private DateTimeOffset Cut() => now().AddDays(-Math.Clamp(episodeDays?.Invoke() ?? 30, 1, 3650));
 
     /// <summary>«خلّي حكينا» (MindEpisodeDays), R4: the words of their chats and what he played past the days are hidden at read
-    /// time, never struck or removed, so raising the days brings them back. Examples and imports are not chats.</summary>
-    private bool Shown(SampleRow s) => s.IsLive && !(s.Source == LearnSource.Chats && s.At < Cut());
-    private bool Shown(ListenRow l) => l.IsLive && l.At >= Cut();
+    /// time, never struck or removed, so raising the days brings them back. Examples and imports are not chats.
+    /// <paramref name="cut"/> is <see cref="Cut"/>, read once per operation (it reads her settings).</summary>
+    private static bool Shown(SampleRow s, DateTimeOffset cut) => s.IsLive && !(s.Source == LearnSource.Chats && s.At < cut);
+    private static bool Shown(ListenRow l, DateTimeOffset cut) => l.IsLive && l.At >= cut;
 
     private static T? Parse<T>(byte[]? bytes, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info)
     {

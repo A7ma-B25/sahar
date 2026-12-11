@@ -158,6 +158,25 @@ public sealed class MemoryExamTests
     }
 
     [Fact]
+    public async Task Run_PlantFails_NoScoreKept()
+    {
+        // the temp root is a file: no question can plant its fake items, so the exam says nothing about her memory
+        var root = Root();
+        File.WriteAllText(root, "not a folder");
+        try
+        {
+            var brain = new Brain(Good);
+            var score = await Run(brain, root);
+            Assert.Equal(MemoryExam.Questions.Select(q => $"q{q.N}:setup"), score.Failed);
+            Assert.Equal(0, brain.Asked);
+            Assert.False(MemoryExam.Counts(score));   // no mark kept, none announced
+        }
+        finally { File.Delete(root); }
+        Assert.False(MemoryExam.Counts(new TeamScore(9, At, ["q4:setup"])));
+        Assert.True(MemoryExam.Counts(new TeamScore(9, At, ["q4:error"])));   // her own code failing still counts against her
+    }
+
+    [Fact]
     public void Counts_AnyBrainFailure_IsNotAMark()
     {
         Assert.True(MemoryExam.Counts(new TeamScore(10, At, [])));

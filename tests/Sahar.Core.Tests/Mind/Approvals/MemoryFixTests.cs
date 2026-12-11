@@ -371,14 +371,14 @@ public sealed class MemoryFixTests : IDisposable
     }
 
     [Fact]
-    public void Apply_RealWriteFails_NothingMoves()
+    public void Apply_RealWriteFails_ThrowsNothingMoves()
     {
         var real = Store();
         var a = Mem(real, "بسكن بالشام"); var b = Mem(real, "بسكن بحلب");
         var (_, opts) = MemoryFix.Build(Contra(a, b), real);
         var tmp = Path.Combine(_dir, "mind", "store.enc.tmp");
         Directory.CreateDirectory(tmp);   // the write cannot make its temp file: the box cannot be written
-        Assert.False(MemoryFix.Apply(opts![2], real));
+        Assert.ThrowsAny<IOException>(() => MemoryFix.Apply(opts![2], real));   // a write that failed is not «changed»: the caller sees it
         Directory.Delete(tmp);
         Assert.True(Live(real, a.Id) && Live(real, b.Id));
         Assert.True(MemoryFix.Apply(opts[2], real));   // and once it can write, the same fix still applies, whole
@@ -406,5 +406,40 @@ public sealed class MemoryFixTests : IDisposable
         real.Propose("بشتغل بالمطعم", ProfileCategory.Likes, new ItemSource(LearnSource.Chats, _now), Sensitivity.Health);   // he marked it sensitive since: same words, same status
         Assert.False(MemoryFix.Apply(opts![1], real));
         Assert.Contains(real.Profile(), x => x.Id == a.Id);
+    }
+
+    [Fact]
+    public void Apply_StoreBusy_Throws()
+    {
+        var real = Store();
+        var a = Mem(real, "بسكن بالشام");
+        var (_, opts) = MemoryFix.Build(Stale(a), real);
+        var busy = new MindStore(new SecretBox(Path.Combine(_dir, "mind"), new TestKeyWrap(), TimeSpan.FromMilliseconds(30)), () => _now, () => new LearnConsent(true, true, true, true), () => 30);
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var holder = new Thread(() =>
+        {
+            using var m = new Mutex(false, SecretBox.MutexName);
+            m.WaitOne();
+            held.Set();
+            release.Wait();
+            m.ReleaseMutex();
+        });
+        holder.Start();
+        held.Wait();
+        try { Assert.ThrowsAny<IOException>(() => MemoryFix.Apply(opts![1], busy)); }   // the other writer holds the lock: failed, not changed
+        finally { release.Set(); holder.Join(); }
+        Assert.True(Live(real, a.Id));
+    }
+
+    [Fact]
+    public void Build_ProposedItem_NothingToAsk()
+    {
+        var s = Store();
+        var p = s.Propose("بحب الكاكاو", ProfileCategory.Likes, new ItemSource(LearnSource.Chats, _now), Sensitivity.None)!;
+        Assert.Equal(ItemStatus.Proposed, p.Status);
+        Assert.Equal(("", (IReadOnlyList<FixOption>?)null), MemoryFix.Build(Stale(p.Id), s));   // the tidy never looks at a proposal: neither does the fix
+        var c = Prof(s, "بحب الشاي");
+        Assert.Equal(("", (IReadOnlyList<FixOption>?)null), MemoryFix.Build(Contra(c.Id, p.Id), s));
     }
 }

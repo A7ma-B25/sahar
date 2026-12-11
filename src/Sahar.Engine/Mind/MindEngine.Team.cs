@@ -153,10 +153,18 @@ internal sealed partial class MindEngine
         try { _box.Write(MeetingFile, Encoding.UTF8.GetBytes(DateTimeOffset.Now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture))); }
         catch (Exception) { Log.Write("meet: not kept"); }
         // after the meeting is kept: whatever goes wrong here can never make the meeting run again and repeat its suggestions
-        if (m.Tidy is not null && _memory is not null && Sahar.Core.Mind.Memory.LearnConsent.From(Settings()).Any)   // 2هـ-2: ids and kinds in, his own store read here; the box lines are built from it
+        if (m.Tidy is not null)   // 2هـ-2: ids and kinds in, his own store read here; the box lines are built from it
         {
-            try { Log.Write("meet: memory asked=" + Sahar.Core.Mind.Memory.MemoryTidyBox.Ask(Sahar.Core.Teams.TidyWire.Parse(m.Tidy), _memory, _approvals, meetingId).ToString(CultureInfo.InvariantCulture)); }
+            var found = Sahar.Core.Teams.TidyWire.Parse(m.Tidy);
+            var asked = 0;
+            try
+            {
+                if (_memory is not null && Sahar.Core.Mind.Memory.LearnConsent.From(Settings()).Any)
+                    asked = Sahar.Core.Mind.Memory.MemoryTidyBox.Ask(found, _memory, _approvals, meetingId);
+            }
             catch (Exception) { Log.Write("meet: memory failed"); }
+            // the report counted what the tidy found; what reached the box can be less (store shut, memory off, already answered or open)
+            Log.Write("meet: memory asked=" + asked.ToString(CultureInfo.InvariantCulture) + " skipped=" + (found.Count - asked).ToString(CultureInfo.InvariantCulture));
         }
         Log.Write("meet: done suggestions=" + written.ToString(CultureInfo.InvariantCulture));
         JobSay(ToolTemplates.MeetingLine(written, made));
