@@ -342,7 +342,7 @@ public static class ToolTemplates
             "shelf.open" => "فتحت رفّي",
             "shelf.tidy" => "رتّبت رفّي",
             "shelf.clear" => "فضّيت رفّي",
-            "prayer.next" or "music.now" or "weather.now" or "claude.status" or "watch.list" => data is null ? "شفت" : Digits.Shown(data),
+            "prayer.next" or "music.now" or "weather.now" or "claude.status" or "watch.list" or "security.week" => data is null ? "شفت" : Digits.Shown(data),
             // 0.23 hands (the engine's own summary names what really opened; these are the fallbacks and the log's words)
             "app.open" => $"فتحتلك {Iso(S("name") ?? "البرنامج")}",
             "web.search" => "فتحتلك البحث 🔎",
@@ -426,6 +426,7 @@ public static class ToolTemplates
             "quran.open" => "بفتحلك القرآن؟",
             "note.open" => "بفتحلك الملاحظات؟",
             "prayer.next" => "بشوف إيمتى الصلاة الجاية؟",
+            "security.week" => "بشوف شو صار بالأمن هالأسبوع؟",
             "music.now" => "بشوف شو عم يشتغل هلق؟",
             "weather.now" => "بشوف الطقس؟",
             "claude.status" => "بشوف حالة Claude Code؟",

@@ -60,6 +60,8 @@ public sealed class ToolRegistryTests
         { "move.play", """{"move":"swim"}""", false },
         { "prayer.next", """{}""", true },
         { "prayer.open", """{}""", true },
+        { "security.week", """{}""", true },
+        { "security.week", """{"x":1}""", false },
         { "music.now", """{}""", true },
         { "music.control", """{"op":"pause"}""", true },
         { "music.control", """{"op":"louder"}""", false },

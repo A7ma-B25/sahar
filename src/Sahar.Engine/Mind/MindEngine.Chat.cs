@@ -681,8 +681,19 @@ internal sealed partial class MindEngine
     /// count. Numbers only; a tally that fails never breaks the guard path.</summary>
     private void CountAsked()
     {
-        try { (_securityTally ??= new(new SecretBox(MindPaths.Jobs, KeyWrap.Default), () => DateTimeOffset.Now)).Asked(); }
+        try { Tally().Asked(); }
         catch (Exception) { }
+    }
+
+    private Sahar.Core.Security.SecurityTally Tally() => _securityTally ??= new(new SecretBox(MindPaths.Jobs, KeyWrap.Default), () => DateTimeOffset.Now);
+
+    /// <summary>2هـ-1 <c>security.week</c>: the week's one line; a tally that cannot be read (or throws) says so.</summary>
+    internal string SecurityWeekLine()
+    {
+        IReadOnlyList<Sahar.Core.Security.SecurityDay>? days = null;
+        try { days = Tally().Days(); }
+        catch (Exception) { }
+        return Sahar.Core.Security.SecurityWeek.Answer(days, DateOnly.FromDateTime(DateTime.Now));
     }
 
     // ---- calls: the engine validates and decides (spec §3.7) ----

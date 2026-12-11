@@ -265,6 +265,19 @@
     {
       "type": "function",
       "function": {
+        "name": "security__week",
+        "description": "شو صار بالأمن هالأسبوع (أرقام بس)",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
         "name": "music__now",
         "description": "شو عم يشتغل هلق",
         "parameters": {

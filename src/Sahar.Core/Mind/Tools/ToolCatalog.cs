@@ -60,6 +60,7 @@ public static class ToolCatalog
         new("move.play", MoveDescription, [En("move", true, [.. Moves])], ActionClass.A),
         new("prayer.next", "شو الصلاة الجاية وبعد قديش", [], ActionClass.Read, ReadOnly: true),
         new("prayer.open", "افتحي أوقات الصلاة", [], ActionClass.A),
+        new("security.week", "شو صار بالأمن هالأسبوع (أرقام بس)", [], ActionClass.Read, ReadOnly: true),
         new("music.now", "شو عم يشتغل هلق", [], ActionClass.Read, ReadOnly: true),
         new("music.control", "تحكّمي بالموسيقى", [En("op", true, "toggle", "next", "prev", "pause")], ActionClass.A, Undoable: true),
         new("quran.open", "افتحي القرآن", [], ActionClass.A),

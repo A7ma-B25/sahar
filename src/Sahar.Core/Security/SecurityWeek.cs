@@ -23,6 +23,9 @@ public sealed record SecurityWeek(int Scanned, int Flagged, int Hidden, int Look
         return now >= 5 && now >= 2 * mean;
     }
 
+    /// <summary>What <c>security.week</c> says: null days (the tally was unreadable) says so.</summary>
+    public static string Answer(IReadOnlyList<SecurityDay>? days, DateOnly today) => Line(days is null ? null : Of(days, today));
+
     public static string Line(SecurityWeek? w)
     {
         if (w is null) return "هلق ما قدرت اقرا أرقام الأمن.";
