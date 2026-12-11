@@ -135,10 +135,14 @@ internal sealed partial class MindEngine
             }
         }
         catch (System.Text.Json.JsonException) { }
-        if (m.Tidy is not null && _memory is not null && Sahar.Core.Mind.Memory.LearnConsent.From(Settings()).Any)   // 2هـ-2: ids and kinds in, his own store read here; the box lines are built from it
-            Log.Write("meet: memory asked=" + Sahar.Core.Mind.Memory.MemoryTidyBox.Ask(Sahar.Core.Teams.TidyWire.Parse(m.Tidy), _memory, _approvals, meetingId).ToString(CultureInfo.InvariantCulture));
         try { _box.Write(MeetingFile, Encoding.UTF8.GetBytes(DateTimeOffset.Now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture))); }
         catch (Exception) { Log.Write("meet: not kept"); }
+        // after the meeting is kept: whatever goes wrong here can never make the meeting run again and repeat its suggestions
+        if (m.Tidy is not null && _memory is not null && Sahar.Core.Mind.Memory.LearnConsent.From(Settings()).Any)   // 2هـ-2: ids and kinds in, his own store read here; the box lines are built from it
+        {
+            try { Log.Write("meet: memory asked=" + Sahar.Core.Mind.Memory.MemoryTidyBox.Ask(Sahar.Core.Teams.TidyWire.Parse(m.Tidy), _memory, _approvals, meetingId).ToString(CultureInfo.InvariantCulture)); }
+            catch (Exception) { Log.Write("meet: memory failed"); }
+        }
         Log.Write("meet: done suggestions=" + written.ToString(CultureInfo.InvariantCulture));
         JobSay(ToolTemplates.MeetingLine(written, made));
     }

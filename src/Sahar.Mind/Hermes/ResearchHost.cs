@@ -613,8 +613,8 @@ internal sealed class ResearchHost : IDisposable
             IReadOnlyList<Sahar.Core.Mind.Memory.TidyFinding>? tidy = null;   // null = memory off (or unreadable): no section, no questions
             if (memoryOn && Store is { } store)
             {
-                try { tidy = await MeetingTidy.FindAsync(store(), MeetBrainAsync, () => DateTimeOffset.Now, ct, MindLog.Write); }   // her local brain only
-                catch (Exception e) when (e is not OperationCanceledException) { MindLog.Write("meet: memory failed"); }
+                try { tidy = await MeetingTidy.FindAsync(store(), MeetBrainAsync, () => DateTimeOffset.Now, ct, MindLog.Write); }   // her local brain only; null = timed out or failed (logged)
+                catch (Exception e) when (e is not OperationCanceledException) { MindLog.Write("meet: memory failed"); }   // e.g. the store could not be opened
             }
             var r = await runner.RunAsync(answers, researchOn, SecurityDays?.Invoke(), ct, tidy);   // no file (file-failed, or the book unreadable) = meet-failed
             _send(new MindMsg { T = "team", Op = r.File is null ? "meet-failed" : "meet-done", Data = r.File is null ? null : r.SuggestionsJson(), Error = r.Code,

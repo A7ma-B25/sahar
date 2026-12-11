@@ -465,20 +465,118 @@ public sealed class MeetingTests : IDisposable
     }
 
     [Fact]
-    public async Task Meeting_TidyUsesLocalBrainOnly()
+    public async Task Meeting_TidyAsksTheBrainItIsGiven()
     {
-        // the only way a brain gets in is the Mind's local source; a Hermes / online source has no parameter to arrive through
-        Assert.Equal([typeof(IMindStore), typeof(Func<CancellationToken, Task<ILlm?>>), typeof(Func<DateTimeOffset>), typeof(CancellationToken), typeof(Action<string>)],
-            typeof(MeetingTidy).GetMethod(nameof(MeetingTidy.FindAsync))!.GetParameters().Select(p => p.ParameterType));
         var s = MemStore();
         s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
         var local = new Counts("same");
-        Func<CancellationToken, Task<ILlm?>> online = _ => throw new InvalidOperationException("an online brain was asked");
         var logs = new List<string>();
         var found = await MeetingTidy.FindAsync(s, _ => Task.FromResult<ILlm?>(local), () => Now, CancellationToken.None, logs.Add);
         Assert.Equal(1, local.Calls);
-        Assert.Equal(TidyKind.Dup, Assert.Single(found).Kind);
-        Assert.NotNull(online);
+        Assert.Equal(TidyKind.Dup, Assert.Single(found!).Kind);
         Assert.Equal(["memory: tidy dup=1 contra=0 stale=0"], logs);
+    }
+
+    // ---- Task 6 review round 1 ----
+
+    private static string Between(string text, string from, string to)
+    {
+        var a = text.IndexOf(from, StringComparison.Ordinal);
+        Assert.True(a >= 0, from);
+        return text[a..text.IndexOf(to, a, StringComparison.Ordinal)];
+    }
+
+    [Fact]
+    public void MindWiring_TidyTakesTheMeetingsLocalBrainOnly()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
+        var host = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Sahar.Mind", "Hermes", "ResearchHost.cs"));
+        var call = Between(host, "MeetingTidy.FindAsync(", ";");
+        Assert.Contains("MeetBrainAsync", call);
+        Assert.DoesNotContain("Hermes", call, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("online", call, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Leader", call);   // LeaderAsync may load the big research runtime
+        var brain = Between(host, "private async Task<ILlm?> MeetBrainAsync", "\n    }");
+        Assert.DoesNotContain("Online", brain);
+        Assert.DoesNotContain("Hermes", brain);
+    }
+
+    [Fact]
+    public void Parse_LongList_CutToMax()
+    {
+        var f = Enumerable.Range(0, 40).Select(i => new TidyFinding(TidyKind.Stale, "id" + i, null, false)).ToList();
+        var back = TidyWire.Parse(TidyWire.Json(f));
+        Assert.Equal(MemoryTidy.MaxFindings, back.Count);
+        Assert.Equal(f.Take(MemoryTidy.MaxFindings), back);
+    }
+
+    [Fact]
+    public void Parse_SameIdTwice_Rejected()
+    {
+        var back = TidyWire.Parse("[{\"k\":\"dup\",\"a\":\"x\",\"b\":\"x\",\"s\":false},{\"k\":\"contra\",\"a\":\"p\",\"b\":\"q\",\"s\":false}]");
+        Assert.Equal(new TidyFinding(TidyKind.Contra, "p", "q", false), Assert.Single(back));
+    }
+
+    [Fact]
+    public async Task Tidy_SlowBrain_TimesOut_MeetingFinishes()
+    {
+        var s = MemStore();
+        s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
+        var logs = new List<string>();
+        var hang = new Hangs();
+        var work = MeetingTidy.FindAsync(s, _ => Task.FromResult<ILlm?>(hang), () => Now, CancellationToken.None, logs.Add, TimeSpan.FromMilliseconds(200));
+        Assert.Null(await work.WaitAsync(TimeSpan.FromSeconds(10)));   // null = the tidy failed; the meeting goes on without the section
+        Assert.Contains("meet: memory failed", logs);
+        // and the meeting itself still writes its report, with no memory section
+        var r = await Runner(Brain(Reply)).RunAsync("[]", false, [], CancellationToken.None, null);
+        Assert.Equal("done", r.Code);
+        Assert.DoesNotContain("الذاكرة", Assert.Single(_html));
+    }
+
+    [Fact]
+    public async Task Tidy_HerOwnStop_StillThrows()
+    {
+        var s = MemStore();
+        s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            MeetingTidy.FindAsync(s, _ => Task.FromResult<ILlm?>(new Hangs()), () => Now, stop.Token, null, TimeSpan.FromSeconds(30)).WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    private sealed class Hangs : ILlm
+    {
+        public async Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return new LlmReply("none", 0, 0, TimeSpan.Zero, TimeSpan.Zero);
+        }
+    }
+
+    [Fact]
+    public async Task Tidy_NoBrainPairs_BrainNeverLoaded()
+    {
+        var s = MemStore();
+        s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None);
+        s.AddMemory("ساكن بحلب", MemoryKind.Fact, Sensitivity.None);   // no shared word: no pair needs a brain
+        var loads = 0;
+        var found = await MeetingTidy.FindAsync(s, _ => { loads++; return Task.FromResult<ILlm?>(new Counts("none")); }, () => Now, CancellationToken.None);
+        Assert.Equal(0, loads);
+        Assert.NotNull(found);
+        // a pair that does need it loads it once
+        s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
+        await MeetingTidy.FindAsync(s, _ => { loads++; return Task.FromResult<ILlm?>(new Counts("none")); }, () => Now, CancellationToken.None);
+        Assert.Equal(1, loads);
+    }
+
+    [Fact]
+    public async Task Tidy_BrainFailsToLoad_CodeOnlyFindsStand()
+    {
+        var s = MemStore();
+        s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None);   // exact dup, by code
+        s.AddMemory("بحب الشاي", MemoryKind.Fact, Sensitivity.None); s.AddMemory("بحب الشاي كتير", MemoryKind.Fact, Sensitivity.None);   // needs a brain
+        var found = await MeetingTidy.FindAsync(s, _ => throw new IOException("no model"), () => Now, CancellationToken.None);
+        Assert.NotNull(found);
+        Assert.Equal(TidyKind.Dup, Assert.Single(found!).Kind);
     }
 }

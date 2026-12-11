@@ -127,13 +127,20 @@ public sealed record MeetingResult(string? File, IReadOnlyList<string> Suggestio
 /// or online brain could come through. Writes nothing.</summary>
 public static class MeetingTidy
 {
-    public static async Task<IReadOnlyList<TidyFinding>> FindAsync(IMindStore store, Func<CancellationToken, Task<ILlm?>> localBrain,
-        Func<DateTimeOffset> now, CancellationToken ct, Action<string>? log = null)
+    /// <summary>The findings, or null when the tidy ran out of its time (<see cref="MeetingRunner.MeetLimit"/> unless <paramref name="limit"/>)
+    /// or failed: logged as <c>meet: memory failed</c>, and the meeting goes on without the section. The brain is loaded only when a pair
+    /// needs it. Only her own stop throws.</summary>
+    public static async Task<IReadOnlyList<TidyFinding>?> FindAsync(IMindStore store, Func<CancellationToken, Task<ILlm?>> localBrain,
+        Func<DateTimeOffset> now, CancellationToken ct, Action<string>? log = null, TimeSpan? limit = null)
     {
-        ILlm? llm = null;
-        try { llm = await localBrain(ct); }
-        catch (Exception) when (!ct.IsCancellationRequested) { }   // no local brain: the code-only finds (exact duplicates, stale) still work
-        return await MemoryTidy.FindAsync(store, llm, now, ct, log);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(limit ?? MeetingRunner.MeetLimit);
+        try { return await MemoryTidy.FindLazyAsync(store, () => localBrain(cts.Token), now, cts.Token, log); }
+        catch (Exception) when (!ct.IsCancellationRequested)   // out of time, or the store failed: not her stop
+        {
+            log?.Invoke("meet: memory failed");
+            return null;
+        }
     }
 }
 
@@ -172,12 +179,13 @@ public static class TidyWire
             if (doc.RootElement.ValueKind != JsonValueKind.Array) return all;
             foreach (var e in doc.RootElement.EnumerateArray())
             {
+                if (all.Count == MemoryTidy.MaxFindings) break;   // the Mind's message is input, not truth: never more than the tidy itself may find
                 if (e.ValueKind != JsonValueKind.Object) continue;
                 string? S(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 and <= 64 } t ? t : null;
                 var kind = S("k") switch { "dup" => TidyKind.Dup, "contra" => TidyKind.Contra, "stale" => TidyKind.Stale, _ => (TidyKind?)null };
                 if (kind is not { } k || S("a") is not { } a) continue;
                 var b = S("b");
-                if ((k == TidyKind.Stale) != (b is null)) continue;
+                if ((k == TidyKind.Stale) != (b is null) || a == b) continue;
                 all.Add(new TidyFinding(k, a, b, e.TryGetProperty("s", out var sv) && sv.ValueKind == JsonValueKind.True));
             }
         }
