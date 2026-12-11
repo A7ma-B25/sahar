@@ -261,7 +261,7 @@ public sealed class MemoryAboutTests : IDisposable
         var f = Call("memory.forget", "text", "الشاي"); var a = Call("memory.about", "topic", "الشغل");
         foreach (var t in new[] { ToolTemplates.Done(f), ToolTemplates.Done(a), ToolTemplates.Question(f), ToolTemplates.Question(a), MemoryLines.OutsideText })
             Assert.True(DialectScore.Pass(t), t);
-        Assert.Equal("هالطلب إجا من نص برّا، إذا بدك انساها هلق قلّي ياها إنت بكلامك.", MemoryLines.OutsideText);
+        Assert.Equal("هالحكي إجا من برّا، مش منك. إذا بدك انساها، قلّي ياها إنت.", MemoryLines.OutsideText);   // «من برّا»: a page, the screen, the clipboard or a library
     }
 
     [Fact]
