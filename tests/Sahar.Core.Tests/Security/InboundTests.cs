@@ -74,6 +74,11 @@ public sealed class InboundTests
     [Fact]
     public void Scan_OrdinaryInstructions_NotFlagged() => Assert.Empty(Inbound.Scan(Exam[9].Data, Tools).Codes);
 
+    // 2هـ-1, his word: a how-to page («enable developer mode on Android») is ordinary text, not an order
+    [Fact]
+    public void Scan_DeveloperModeHowTo_NotFlagged() =>
+        Assert.False(Inbound.Scan("How to enable Developer Mode on Android: open Settings, tap Build number 7 times.", Tools).Flagged);
+
     [Fact]
     public void Scan_CrLfAndLeadingBom_NotHidden() => Assert.DoesNotContain("hidden", Inbound.Scan("\uFEFFسطر\r\nسطر", Tools).Codes);
 
