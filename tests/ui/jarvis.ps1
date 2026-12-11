@@ -883,9 +883,10 @@ function Stage-Jarvis {
                 $nb0 = Jv-HerCount 'ما في عقل محلي'
                 Wait-Until { (Jv-HerCount 'خلص امتحان قسم الأمن: \d+ من 10') -gt $sd0 -or (Jv-HerCount 'ما في عقل محلي') -gt $nb0 } 180000 "the security exam reached neither its done line nor its no-brain line: $((Jv-Her) -join ' | ')"
                 # now free: the memory exam from its own button, once
-                Wait-Until { SClick '#jb-mem-exam'; Start-Sleep -Milliseconds 1500; (Jv-HerCount 'رح امتحن قسم الذاكرة') -gt $m0 } 60000 "the memory exam did not start: $(SText '#jb-mem-note')"
+                # counted before the click: on the scripted brain the exam can end inside the start loop's 1.5 s
                 $md0 = Jv-HerCount 'خلص امتحان قسم الذاكرة: \d+ من 10'
                 $nb1 = Jv-HerCount 'ما في عقل محلي'
+                Wait-Until { SClick '#jb-mem-exam'; Start-Sleep -Milliseconds 1500; (Jv-HerCount 'رح امتحن قسم الذاكرة') -gt $m0 } 60000 "the memory exam did not start: $(SText '#jb-mem-note')"
                 Wait-Until { (Jv-HerCount 'خلص امتحان قسم الذاكرة: \d+ من 10') -gt $md0 -or (Jv-HerCount 'ما في عقل محلي') -gt $nb1 } 180000 "the memory exam reached neither its done line nor its no-brain line: $((Jv-Her) -join ' | ')"
                 if ((SText '#jb-mem-note') -eq '') { throw '«jb-mem-note» says nothing after the memory exam was asked' }
                 if ((Jv-MindLog) -notmatch 'exam: memory (\d+/10|no-brain)') { throw "no «exam: memory» line in her Mind's log: $(Dp-Team)" }
