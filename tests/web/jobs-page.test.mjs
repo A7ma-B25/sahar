@@ -261,3 +261,28 @@ test('exam: the button asks jobs.exam with nothing else; the note says asked, or
   await byId(bad.roots, 'jb-exam').click();
   assert.equal(text(byId(bad.roots, 'jb-exam-note')), tx('jbExamFailed'));
 });
+
+test('jobs: security exam button sends dept', async () => {
+  const { roots, asks } = await draw();
+  assert.ok(text(roots.find((r) => text(r) === tx('jbSecSection'))), 'the section «قسم الأمن» is there');
+  assert.equal(text(byId(roots, 'jb-sec-exam')), tx('jbSecExam'));
+  assert.equal(tx('jbSecExam'), 'امتحني قسم الأمن');
+  await byId(roots, 'jb-sec-exam').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.exam'), [['jobs.exam', { dept: 'security' }]]);
+  assert.equal(text(byId(roots, 'jb-sec-note')), tx('jbExamAsked'));
+  // the research button is untouched: still nothing else
+  await byId(roots, 'jb-exam').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.exam').at(-1), ['jobs.exam', undefined]);
+  const bad = await draw({ reply: { 'jobs.exam': () => ({ ok: false, error: 'engine-off' }) } });
+  await byId(bad.roots, 'jb-sec-exam').click();
+  assert.equal(text(byId(bad.roots, 'jb-sec-note')), tx('jbExamFailed'));
+});
+
+test('jobs: the last security mark shows only when there is one, as n/10 in Western digits', async () => {
+  const none = await draw();
+  assert.equal(text(byId(none.roots, 'jb-sec-score')), '');
+  const withScore = await draw({ reply: { 'jobs.list': () => ({ ok: true, engine: true, mind: true, listed: true, jobs: [], securityScore: 7 }) } });
+  assert.equal(tx('jbSecScore', { n: 7 }), 'آخر علامة: 7/10');
+  assert.equal(text(byId(withScore.roots, 'jb-sec-score')), 'آخر علامة: 7/10');
+  assert.doesNotMatch(text(byId(withScore.roots, 'jb-sec-score')), INDIC);
+});

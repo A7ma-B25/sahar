@@ -30,6 +30,7 @@ export async function render({ S, tx, ask, set }) {
   // ---- the jobs ----
   const list = h('div', { class: 'jb-list', id: 'jb-list' });
   const jobNote = h('p', { class: 'jb-note', id: 'jb-note', role: 'status', 'aria-live': 'polite' });
+  const secScore = h('p', { class: 'jb-note', id: 'jb-sec-score' });   // 2هـ-1: the last mark of the security department, when there is one
 
   const act = (op, id) => async () => {
     jobNote.textContent = '';
@@ -78,6 +79,7 @@ export async function render({ S, tx, ask, set }) {
       else kids.push(h('p', { class: 'note', id: 'jb-empty', text: jobs.ok && jobs.engine === false ? tx('jbEngineOff') : tx('jbEmpty') }));
     }
     list.replaceChildren(...kids);
+    secScore.textContent = jobs.ok && Number.isInteger(jobs.securityScore) ? tx('jbSecScore', { n: String(jobs.securityScore) }) : '';
   }
   drawJobs();
 
@@ -112,9 +114,18 @@ export async function render({ S, tx, ask, set }) {
     examNote.textContent = r.ok ? tx('jbExamAsked') : tx('jbExamFailed');
   }, { id: 'jb-exam' });
 
+  // 2هـ-1: the security department's exam — the same ask, with the department named; her line comes in the chat
+  const secNote = h('p', { class: 'jb-note', id: 'jb-sec-note', role: 'status', 'aria-live': 'polite' });
+  const secExam = ghost(tx('jbSecExam'), async () => {
+    secNote.textContent = '';
+    const r = await ask('jobs.exam', { dept: 'security' });
+    secNote.textContent = r.ok ? tx('jbExamAsked') : tx('jbExamFailed');
+  }, { id: 'jb-sec-exam' });
+
   return [title(tx('pageJobs')), sub(tx('jbSub')),
     section(tx('jbList')), list, jobNote,
     section(tx('jbMeetSection')), meetOn, row(tx('jbMeetDay'), meetDay, { forId: 'jb-meet-day' }),
     row(tx('jbExam'), exam, { desc: tx('jbExamHint') }), examNote,
+    section(tx('jbSecSection')), row(tx('jbSecExam'), secExam, { desc: tx('jbSecExamHint') }), secScore, secNote,
     note(tx('jbHermesWhere'))];
 }

@@ -46,6 +46,19 @@ internal sealed partial class MindEngine
                     _ => ToolTemplates.ToolFailed,
                 });
                 break;
+            case "sec-exam":   // 2هـ-1 Task 6: the security department's exam — started, or why not (a code)
+                JobSay(m.Error switch
+                {
+                    "started" => ToolTemplates.SecurityExamStarted,
+                    "running" => ToolTemplates.SecurityExamBusy,
+                    "no-brain" => ToolTemplates.SecurityExamNoBrain,
+                    _ => ToolTemplates.ToolFailed,
+                });
+                break;
+            case "sec-exam-done" or "sec-score" when int.TryParse(m.Data, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var mark) && mark <= 10:
+                _secScore = mark;   // the last mark, for «شغلي»; «sec-score» is the Mind telling it again on a list (a restart forgets it here)
+                if (m.Op == "sec-exam-done") JobSay(ToolTemplates.SecurityExamDone(mark));
+                break;
             case "meet-done":
                 MeetingDone(m);
                 break;
@@ -60,6 +73,8 @@ internal sealed partial class MindEngine
 
     // ---- 2د spec §4.6: the leaders' weekly meeting ----
 
+    private int? _secScore;   // 2هـ-1 Task 6: the security exam's last mark (a number only)
+
     private const string MeetingFile = "meeting-last";
     private static readonly TimeSpan MeetTick = TimeSpan.FromMinutes(5), MeetRetry = TimeSpan.FromHours(1);
     private Windows.System.DispatcherQueueTimer? _meetTimer;
@@ -67,11 +82,12 @@ internal sealed partial class MindEngine
 
     private void StartMeeting()
     {
-        // «امتحني قسم البحث»: only his button on «شغلي» (jobs.exam) sends this; nothing else does.
+        // «امتحني قسم البحث» (no dept) or «امتحني قسم الأمن» (dept=security, 2هـ-1): only his button on «شغلي» (jobs.exam) sends this.
         Pipe.Register("team-op", r =>
         {
-            if (Arg(r, "op") != "exam") return new PipeReply(false, "bad team op");
-            return new PipeReply(true, MindReady() && Send(new MindMsg { T = "team-op", Op = "exam" }) ? "ok=true" : "ok=false");
+            var dept = Arg(r, "dept");
+            if (Arg(r, "op") != "exam" || dept is not (null or "security")) return new PipeReply(false, "bad team op");
+            return new PipeReply(true, MindReady() && Send(new MindMsg { T = "team-op", Op = "exam", Data = dept }) ? "ok=true" : "ok=false");
         });
         _meetTimer = Ui.CreateTimer();
         _meetTimer.Interval = MeetTick;

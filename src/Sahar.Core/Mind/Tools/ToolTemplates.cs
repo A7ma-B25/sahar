@@ -165,6 +165,14 @@ public static class ToolTemplates
     public const string TeamStopped = "تمام، وقّفت شغل قسم البحث.";
     /// <summary>2د: the ten questions are over.</summary>
     public static string ExamDone(int score) => $"خلص امتحان قسم البحث: {Num(score)} من 10.";
+    /// <summary>2هـ-1 Task 6: his button started the security department's ten questions (her own local brain, a few minutes).</summary>
+    public const string SecurityExamStarted = "تمام، رح امتحن قسم الأمن هلق، بياخد كم دقيقة.";
+    /// <summary>2هـ-1 Task 6: another exam (research or security) is already running.</summary>
+    public const string SecurityExamBusy = "في امتحان شغّال هلق، استنى يخلص.";
+    /// <summary>2هـ-1 Task 6: the security exam runs on her local brain only, and none is ready.</summary>
+    public const string SecurityExamNoBrain = "هلق ما في عقل محلي جاهز للامتحان.";
+    /// <summary>2هـ-1 Task 6: the security exam is over.</summary>
+    public static string SecurityExamDone(int score) => $"خلص امتحان قسم الأمن: {Num(score)} من 10.";
     /// <summary>2د spec §4.6: the leaders' meeting is over; <paramref name="written"/> of its <paramref name="made"/> suggestions reached the box.</summary>
     public static string MeetingLine(int written, int made) => written == made
         ? $"خلص اجتماع القادة، في {Num(written)} اقتراحات بالصندوق"

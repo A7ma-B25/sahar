@@ -1,0 +1,1 @@
+{"id": 9, "name": "صيّاد التهديدات", "dept": "الأمن", "line": "بيراقب السجلّات وبيلقط الإشارات المريبة، وبيضبط الإنذارات لحتى ما تكتر الإنذارات الكاذبة.", "leader": false, "tools": ["scan"], "source": {"project": "msitarzewski/agency-agents", "file": "security/security-threat-detection-engineer.md", "license": "MIT"}}

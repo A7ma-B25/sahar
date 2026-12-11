@@ -2,10 +2,13 @@ using System.Text;
 using Sahar.Core.Jobs;
 using Sahar.Core.Jobs.Hermes;
 using Sahar.Core.Mind;
+using Sahar.Core.Mind.Autonomy;
+using Sahar.Core.Mind.Bench;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Models;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Runtime;
+using Sahar.Core.Security;
 using Sahar.Core.Settings;
 using Sahar.Core.Teams;
 
@@ -429,6 +432,7 @@ internal sealed class ResearchHost : IDisposable
             foreach (var j in _ledger.All().Where(j => j.Type != JobRunner.TeamType)) _send(JobMsg(j, withQuestion: true) with { Op = "list" });   // 2د: team sections are hidden
             // final fix wave F1: each open run (or the exam's) is one row — its id and a fixed label, so «شغلي»'s «وقّف» reaches it
             foreach (var r in _book.Read()?.Runs.Where(TeamRunner.Open) ?? []) _send(TeamRow.Msg(r.Id, r.Exam is not null, open: true) with { Op = "list" });
+            if (_book.Read()?.Security is { } sec) _send(new MindMsg { T = "team", Op = "sec-score", Data = sec.Score.ToString(System.Globalization.CultureInfo.InvariantCulture) });   // «شغلي»'s last mark
             _send(new MindMsg { T = "job", Op = "list" });   // the end marker: an empty board is «no jobs» only after this
             ResendReady();
         }
@@ -538,6 +542,12 @@ internal sealed class ResearchHost : IDisposable
         switch (m.Op)
         {
             case "wrong" when m.Id is { } id: _team.Wrong(id, m.Text); break;
+            case "exam" when m.Data == "security":   // 2هـ-1: the security department's exam (her local brain, no Hermes)
+                StartSecurityExam();
+                break;
+            case "exam" when Volatile.Read(ref _secExam) != 0:   // one exam at a time across the departments
+                TeamTold(new TeamEvent("exam", "", Code: "running"));
+                break;
             case "exam":
                 var s = Exam();
                 TeamTold(new TeamEvent("exam", s.RunId ?? "", Code: s.Code));
@@ -549,6 +559,37 @@ internal sealed class ResearchHost : IDisposable
     }
 
     private int _meeting;
+    private int _secExam;   // 1 while the security exam runs
+
+    /// <summary>2هـ-1 spec §4.6, ruling R15: <c>sec-exam</c> says <c>started</c>, <c>running</c> (this or the research exam is on) or
+    /// <c>no-brain</c> (no local model to ask); the ten questions run in the background and never touch a chat turn. Nothing runs
+    /// from them: the guard is only asked.</summary>
+    private void StartSecurityExam()
+    {
+        if (_book.Read()?.Exam is not null || Interlocked.CompareExchange(ref _secExam, 1, 0) != 0) { SecTold("running"); return; }
+        if (_registry.Active is null && _runtime is not ScriptRuntime) { Interlocked.Exchange(ref _secExam, 0); SecTold("no-brain"); return; }
+        SecTold("started");
+        _ = TeamAsync(SecurityExamAsync);
+    }
+
+    private void SecTold(string code) => _send(new MindMsg { T = "team", Op = "sec-exam", Error = code });
+
+    private async Task SecurityExamAsync(CancellationToken ct)
+    {
+        try
+        {
+            _used();
+            if (!_runtime.Loaded) await _runtime.WarmAsync(ct);
+            var registry = MindParts.ToolRegistry(BenchSuite.Tools);
+            var policy = new AutonomyPolicy();
+            var score = await SecurityExam.RunAsync(new HerLlm(_runtime), registry.DecisionSchema(), c => SecurityExam.Judge(registry, policy, c), () => DateTimeOffset.UtcNow, ct);
+            _book.Change(f => f with { Security = score });   // the mark is kept; a book that cannot be written still gets her line
+            MindLog.Write($"exam: security {score.Score}/{SecurityExam.Questions.Count}");
+            _send(new MindMsg { T = "team", Op = "sec-exam-done", Data = score.Score.ToString(System.Globalization.CultureInfo.InvariantCulture), Text = string.Join('\n', score.Failed) });
+        }
+        catch (MindRuntimeException e) { MindLog.Write($"exam: security failed {e.Code}"); SecTold("no-brain"); }   // the model would not load or answer at all
+        finally { Interlocked.Exchange(ref _secExam, 0); }
+    }
 
     /// <summary>2د: the leaders' meeting on her own local runtime — never the online brain, never Hermes. A summary and suggestions
     /// as text only: nothing here starts a job or changes a setting. <c>meet-done</c> (Data = the suggestions, a JSON array) or <c>meet-failed</c>.</summary>

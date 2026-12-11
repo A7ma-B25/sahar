@@ -44,7 +44,7 @@ internal sealed partial class MindEngine
         Pipe.Register("jobs-list", r =>
         {
             if (Arg(r, "refresh") == "true") AskList();   // opening the page never starts her brain
-            return new PipeReply(true, $"json64={B64(_board.Json())} mind={MindUp.ToString().ToLowerInvariant()} listed={_board.Listed.ToString().ToLowerInvariant()}");
+            return new PipeReply(true, $"json64={B64(_board.Json())} mind={MindUp.ToString().ToLowerInvariant()} listed={_board.Listed.ToString().ToLowerInvariant()}{(_secScore is { } sec ? $" sec={sec}" : "")}");
         });
         Pipe.Register("jobs-op", r =>
         {

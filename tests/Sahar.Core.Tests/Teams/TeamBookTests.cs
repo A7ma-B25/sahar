@@ -19,6 +19,22 @@ public class TeamBookTests : IDisposable
     private static TeamFile Empty() => new([], null, null, [], []);
 
     [Fact]
+    public void Security_Score_RoundTrips_AndAnOldFileWithoutItStillLoads()
+    {
+        var old = """{"runs":[],"score":{"score":7,"at":"2026-12-10T12:00:00+00:00","failed":[]},"corrections":[],"outcomes":[]}""";
+        Box().Write(TeamBook.File, Encoding.UTF8.GetBytes(old));
+        var got = Book().Read()!;
+        Assert.Equal(7, got.Score!.Score);
+        Assert.Null(got.Security);   // a file from before the security department loads as it was
+        Assert.False(Book().TakeDamaged());
+        Assert.True(Book().Change(f => f with { Security = new TeamScore(8, _now, ["q4:ran"]) }));
+        var back = Book().Read()!;
+        Assert.Equal((8, _now), (back.Security!.Score, back.Security.At));
+        Assert.Equal(["q4:ran"], back.Security.Failed);
+        Assert.Equal(7, back.Score!.Score);   // the research mark is a different one
+    }
+
+    [Fact]
     public void Book_RoundTrip()
     {
         var run = new TeamRun("r1", Question, "home", TeamRunState.Done, [new TeamPartRec(3, "ask", "j1")], _now, Exam: 4, File: "f.html", Code: "ok");

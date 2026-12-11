@@ -47,6 +47,9 @@ public static partial class MindBridges
                 w.WriteBoolean("listed", kv?.GetValueOrDefault("listed") == "true");   // true: her Mind's list answer arrived (an empty list is then «none»)
                 w.WritePropertyName("jobs");
                 w.WriteRawValue(json);
+                // 2هـ-1: the last mark of the security exam (out of ten), when there is one
+                if (kv?.GetValueOrDefault("sec") is { } sec && int.TryParse(sec, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var mark) && mark <= 10) w.WriteNumber("securityScore", mark);
+                else w.WriteNull("securityScore");
             });
         };
         // {job} → the engine tells the Mind (stop / finish), or brings the result card to the front (open)
@@ -110,10 +113,17 @@ public static partial class MindBridges
                 else w.WriteNull("keys");
             });
         };
-        // {} → «امتحني قسم البحث»: the engine tells the Mind (nothing from the request travels); her line comes from the Mind's answer
-        t["jobs.exam"] = async _ =>
+        // {} → «امتحني قسم البحث»; {dept:"security"} → «امتحني قسم الأمن» (2هـ-1): the engine tells the Mind (nothing else from the
+        // request travels); her line comes from the Mind's answer. Any other dept is refused here, never passed on.
+        t["jobs.exam"] = async req =>
         {
-            var kv = await ctx.Engine.CommandAsync("team-op", new() { ["op"] = "exam" });
+            Dictionary<string, string> args = new() { ["op"] = "exam" };
+            if (req.TryGetProperty("dept", out var d))
+            {
+                if (d.ValueKind != JsonValueKind.String || d.GetString() != "security") return MindBridgeReply.Fail("bad-request");
+                args["dept"] = "security";
+            }
+            var kv = await ctx.Engine.CommandAsync("team-op", args);
             return kv is null ? MindBridgeReply.Fail(EngineOff) : kv.GetValueOrDefault("ok") == "true" ? new MindBridgeReply(true, _ => { }) : MindBridgeReply.Fail("no-mind");
         };
         // {value: bool} → the kill switch. The only place HermesEnabled is written; her runner reads it every second.

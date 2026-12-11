@@ -21,7 +21,7 @@ public sealed record TeamCorrection(string RunId, DateTimeOffset At, string? Why
 public sealed record TeamOutcome(DateTimeOffset At, bool Ok, string? Code);
 
 public sealed record TeamFile(IReadOnlyList<TeamRun> Runs, TeamScore? Score, TeamExamState? Exam,
-    IReadOnlyList<TeamCorrection> Corrections, IReadOnlyList<TeamOutcome> Outcomes);
+    IReadOnlyList<TeamCorrection> Corrections, IReadOnlyList<TeamOutcome> Outcomes, TeamScore? Security = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -91,7 +91,7 @@ public sealed class TeamBook(ISecretBox box, Func<DateTimeOffset> now)
             if (!box.KeepAside(File)) return null;
             _damaged = true;
         }
-        return new TeamFile(f?.Runs ?? [], f?.Score, f?.Exam, f?.Corrections ?? [], f?.Outcomes ?? []);
+        return new TeamFile(f?.Runs ?? [], f?.Score, f?.Exam, f?.Corrections ?? [], f?.Outcomes ?? [], f?.Security);
     }
 
     private bool Save(TeamFile f)

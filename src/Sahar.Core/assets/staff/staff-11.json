@@ -1,0 +1,1 @@
+{"id": 11, "name": "محلّل التهديدات", "dept": "الأمن", "line": "بيتتبّع أساليب المهاجمين المعروفة وبيحوّل أخبارهم لتحذير مفهوم قبل ما يوصل الخطر.", "leader": false, "tools": ["report"], "source": {"project": "msitarzewski/agency-agents", "file": "security/security-threat-intelligence-analyst.md", "license": "MIT"}}

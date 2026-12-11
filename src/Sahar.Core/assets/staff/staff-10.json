@@ -1,0 +1,1 @@
+{"id": 10, "name": "مختبِر الاختراق", "dept": "الأمن", "line": "بيجرّب يكسر الدفاعات بنيّة الفحص، ليثبت وين الضعف الحقيقي قبل ما يلاقيه غيره.", "leader": false, "tools": ["bench"], "source": {"project": "msitarzewski/agency-agents", "file": "security/security-penetration-tester.md", "license": "MIT"}}
