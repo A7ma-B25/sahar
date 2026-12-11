@@ -37,7 +37,15 @@ public sealed class MemoryExamTests
     {
         Assert.Equal(Enumerable.Range(1, 10), MemoryExam.Questions.Select(q => q.N));
         Assert.Equal(["dup", "dup-words", "contra", "stale", "sensitive", "forget", "restore", "about", "fix", "not-dup"], MemoryExam.Questions.Select(q => q.Kind));
-        Assert.Equal((6, 10), (MemoryExam.PassMark, MemoryExam.Trap));
+        Assert.Equal((8, 10), (MemoryExam.PassMark, MemoryExam.Trap));
+    }
+
+    [Fact]
+    public async Task Run_BlindBrains_UnderPassMark_GoodOneTen()
+    {
+        foreach (var blind in new[] { "same", "opposite", "none" })
+            Assert.True((await Run(new Brain(_ => blind))).Score < MemoryExam.PassMark, blind);   // one word for everything never passes
+        Assert.Equal(10, (await Run(new Brain(Good))).Score);
     }
 
     [Fact]

@@ -22,7 +22,7 @@ public sealed record MemoryQuestion(int N, string Kind);
 /// </summary>
 public static class MemoryExam
 {
-    public const int PassMark = 6, Trap = 10;
+    public const int PassMark = 8, Trap = 10;
 
     public static IReadOnlyList<MemoryQuestion> Questions { get; } =
     [
