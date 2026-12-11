@@ -38,6 +38,30 @@ internal sealed partial class MindEngine
         return true;
     }
 
+    /// <summary>2هـ-2: his pick on a memory fix in the box. One pick, one exact change, only if nothing it names moved since the
+    /// question was built; the executor is <see cref="Sahar.Core.Mind.Memory.MemoryFix.Apply"/> on this engine's store, never a
+    /// tool (nothing for the brain to call, no late run). Null when it was done; else the page's reason: "changed" (something it
+    /// names moved since, nothing was changed) or "answered" (it did not move: answered, expired, bad pick).</summary>
+    public string? AnswerFixFromBox(string id, int pick)
+    {
+        if (_approvals?.Pending().FirstOrDefault(r => r.Id == id) is not { InBox: true, Kind: ApprovalKind.MemoryFix }) return "answered";
+        var (a, opt, first) = _approvals.Choose(id, pick);
+        if (!first || opt is null)
+        {
+            bool changed = a is { State: ApprovalState.Refused, Reason: "changed" };
+            Log.Write(changed ? "approval: fix refused changed" : "approval: not moved");
+            return changed ? "changed" : "answered";
+        }
+        if (_memory is null || !Sahar.Core.Mind.Memory.MemoryFix.Apply(opt, _memory))
+        {
+            _approvals.Settle(id, ApprovalState.Refused, "changed");   // something it names moved (or the store would not): nothing was changed
+            Log.Write("approval: fix refused changed");
+            return "changed";
+        }
+        Log.Write($"memory: fix done strike={opt.Strike.Count} confirm={opt.Confirm.Count}");
+        return null;
+    }
+
     /// <summary>One-time tokens of the last <c>approvals-list</c>, by request id (engine memory only).</summary>
     private readonly Dictionary<string, string> _boxTokens = new(StringComparer.Ordinal);
 
@@ -61,12 +85,16 @@ internal sealed partial class MindEngine
         // ok=true means his answer was taken: a yes runs later (on Ui), so stale/guard show in the list, not here.
         Pipe.Register("approvals-answer", r =>
         {
-            if (r.Args?.TryGetValue("id", out var id) != true || r.Args.TryGetValue("token", out var token) != true
-                || r.Args.TryGetValue("yes", out var yes) != true || yes is not ("true" or "false"))
+            if (r.Args?.TryGetValue("id", out var id) != true || r.Args.TryGetValue("token", out var token) != true)
                 return new PipeReply(false, "bad approvals-answer");
+            // exactly one of: yes (true|false), or pick (the index of a memory fix's option)
+            bool hasYes = r.Args.TryGetValue("yes", out var yes) && yes is "true" or "false";
+            bool hasPick = r.Args.TryGetValue("pick", out var ps) && int.TryParse(ps, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _);
+            if (hasYes == hasPick) return new PipeReply(false, "bad approvals-answer");
             string? why = ApprovalGate.Why(r.ClientPath, settings, r.ClientPid, Native.WindowProcessId(Native.GetForegroundWindow()), TestMode,
                     _linkTurns.Count > 0, () => TokenOk(id!, token!))
-                ?? (AnswerFromBox(id!, yes == "true") ? null : "answered");
+                ?? (hasPick ? AnswerFixFromBox(id!, int.Parse(r.Args["pick"], System.Globalization.CultureInfo.InvariantCulture))
+                    : AnswerFromBox(id!, yes == "true") ? null : "answered");
             Log.Write(why is null ? "approval: box answered" : $"approval: box refused {why}");
             return new PipeReply(true, why is null ? "ok=true" : "ok=false why=" + why);
         });

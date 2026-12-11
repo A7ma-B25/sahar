@@ -36,6 +36,27 @@ public sealed class ApprovalViewTests
     }
 
     [Fact]
+    public void View_FixHasKindAndLabelsOnly()
+    {
+        var fix = A("f1", ApprovalState.Pending, T0, inBox: true, args: """{"options":[]}""") with
+        {
+            Kind = ApprovalKind.MemoryFix,
+            Options = [new("إي، خلّي وحدة", ["secret-id-1"], [], new Dictionary<string, string> { ["secret-id-1"] = "secret-hash" }), new("لا، خلّين التنتين", [], [])],
+        };
+        var json = ApprovalView.Json([fix], [], new Dictionary<string, string> { ["f1"] = "tok" });
+        Assert.DoesNotContain("secret", json);   // ids and hashes stay in the engine
+        using var doc = JsonDocument.Parse(json);
+        var p = doc.RootElement.GetProperty("pending")[0];
+        Assert.Equal("fix", p.GetProperty("kind").GetString());
+        Assert.Equal(["إي، خلّي وحدة", "لا، خلّين التنتين"], p.GetProperty("options").EnumerateArray().Select(x => x.GetString()));
+        var done = fix with { State = ApprovalState.Done, Reason = "pick=0", AnsweredAt = T0 };
+        using var d2 = JsonDocument.Parse(ApprovalView.Json([], [done], new Dictionary<string, string>()));
+        var e = d2.RootElement.GetProperty("recent")[0];
+        Assert.Equal("fix", e.GetProperty("kind").GetString());
+        Assert.False(e.TryGetProperty("options", out _));
+    }
+
+    [Fact]
     public void View_QuestionHasKind()
     {
         var q = A("q1", ApprovalState.Pending, T0, inBox: true) with { Kind = ApprovalKind.Question };

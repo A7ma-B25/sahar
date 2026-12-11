@@ -11,7 +11,7 @@ public static class ApprovalView
     public static IReadOnlyList<Approval> Box(IEnumerable<Approval> pending) =>
         pending.Where(a => a is { State: ApprovalState.Pending, InBox: true }).OrderBy(a => a.AskedAt).ToList();
 
-    /// <summary><c>{pending:[{id, tool, kind?, question, askedAt, expiresAt, token}], recent:[{tool, kind?, question, state, reason?, at}], count}</c>;
+    /// <summary><c>{pending:[{id, tool, kind?, options? (a fix's labels), question, askedAt, expiresAt, token}], recent:[{tool, kind?, question, state, reason?, at}], count}</c>;
     /// recent holds settled requests only, newest first.</summary>
     public static string Json(IReadOnlyList<Approval> pending, IReadOnlyList<Approval> recent, IReadOnlyDictionary<string, string> tokens)
     {
@@ -26,6 +26,12 @@ public static class ApprovalView
                 w.WriteString("id", a.Id);
                 w.WriteString("tool", a.Tool);
                 Kind(w, a);
+                if (a is { Kind: ApprovalKind.MemoryFix, Options: { } opts })   // only the labels: the ids and what he saw stay in the engine
+                {
+                    w.WriteStartArray("options");
+                    foreach (var o in opts) w.WriteStringValue(o.Label);
+                    w.WriteEndArray();
+                }
                 w.WriteString("question", a.Question);
                 w.WriteString("askedAt", Iso(a.AskedAt));
                 w.WriteString("expiresAt", Iso(a.ExpiresAt));
@@ -52,7 +58,11 @@ public static class ApprovalView
         return System.Text.Encoding.UTF8.GetString(ms.ToArray());
     }
 
-    private static void Kind(Utf8JsonWriter w, Approval a) { if (a.Kind == ApprovalKind.Question) w.WriteString("kind", "question"); }
+    private static void Kind(Utf8JsonWriter w, Approval a)
+    {
+        if (a.Kind == ApprovalKind.Question) w.WriteString("kind", "question");
+        else if (a.Kind == ApprovalKind.MemoryFix) w.WriteString("kind", "fix");
+    }
 
     private static DateTimeOffset At(Approval a) => a.AnsweredAt ?? a.AskedAt;
 

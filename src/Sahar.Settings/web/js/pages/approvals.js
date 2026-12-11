@@ -15,6 +15,7 @@ let note = '';   // the last answer's refusal, in her words; shown once, by the 
 export function stateWord(tx, e) {
   if (e.kind === 'question' && e.state === 'done') return tx('apStSaidYes');
   if (e.kind === 'question' && e.state === 'refused') return tx('apStSaidNo');
+  if (e.kind === 'fix' && e.state === 'done') return tx('apStPicked');
   const key = {
     approved: 'apStApproved', done: 'apStApproved', expired: 'apStExpired', dropped: 'apStDropped', pending: 'apStPending',
   }[e.state];
@@ -24,14 +25,15 @@ export function stateWord(tx, e) {
   return tx('apStRefused');
 }
 
-/** The box list split in two: [questions (kind «question», text only), the tool asks]. */
-export const splitQuestions = (items) => [items.filter((x) => x.kind === 'question'), items.filter((x) => x.kind !== 'question')];
+const isAsk = (x) => x.kind === 'question' || x.kind === 'fix';
+/** The box list split in two: [questions (kind «question», text only, and kind «fix», a question with option buttons), the tool asks]. */
+export const splitQuestions = (items) => [items.filter(isAsk), items.filter((x) => !isAsk(x))];
 
 /** Why an answer did not go through, by the bridge's error code. */
 export function whyWord(tx, why) {
   const key = {
     answered: 'apWhyAnswered', front: 'apWhyFront', caller: 'apWhyFront', link: 'apWhyLink', token: 'apWhyToken',
-    stale: 'apWhyStale',
+    stale: 'apWhyStale', changed: 'apWhyChanged',
   }[why];
   if (key) return tx(key);
   return why === 'engine-off' ? tx('todayOff') : tx('apWhyFailed');
@@ -93,13 +95,31 @@ export async function render({ tx, ask, render: rerender, S }) {
       end: h('span', { class: 't-actions' }, yes, no),
     });
   };
+  // A memory fix: one button per option (his pick, by its index, runs exactly that change); all go dead after one tap.
+  // The question and the labels are her words about his memory: set as text by h(), never as HTML.
+  const fixRow = (a) => {
+    const buttons = (a.options || []).map((label, n) => ghost(label, null, { id: `ap-pick-${a.id}-${n}` }));
+    buttons.forEach((b, n) => {
+      b.onclick = async () => {
+        buttons.forEach((x) => { x.disabled = true; });
+        const res = await ask('approvals-answer', { approval: a.id, pick: n, token: a.token });
+        answerNote(tx, res);
+        rerender(true);
+      };
+    });
+    return item({
+      icon: iconFor({ tool: a.tool, outcome: 'done' }), line: a.question,
+      under: meta(`${agoText(tx, a.askedAt, now)} · ${leftText(tx, a.expiresAt, now)}`),
+      end: h('span', { class: 't-actions' }, ...buttons),
+    });
+  };
   const rows = pending.map(row);
   const waiting = group(...(rows.length ? rows : [h('p', { class: 'note', text: tx('apNone') })]));
   waiting.setAttribute('aria-label', tx('apListLabel'));
   waiting.id = 'approvals-pending';
 
   // Questions: plain text (h() sets textContent), his yes/no is only recorded.
-  const qRows = questions.map(row);
+  const qRows = questions.map((a) => (a.kind === 'fix' ? fixRow(a) : row(a)));
   const asked = group(...(qRows.length ? qRows : [h('p', { class: 'note', text: tx('apNoQuestions') })]));
   asked.id = 'approvals-questions';
 

@@ -20,6 +20,8 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
     public static readonly TimeSpan Question = TimeSpan.FromDays(7);
     /// <summary>The name a «سؤال» carries. It is no tool: not in the catalog, never announced, never run.</summary>
     public const string SuggestTool = "meet.suggest";
+    /// <summary>2هـ-2: the name a memory fix carries. Like <see cref="SuggestTool"/> it is no tool: the brain can never call it.</summary>
+    public const string FixTool = "memory.fix";
     public static readonly TimeSpan Keep = TimeSpan.FromDays(30);
     // Process-wide: the engine rebuilds its stores, so several books can share one box, and the box locks each read and write apart.
     private static readonly object _gate = new();
@@ -71,6 +73,48 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
         }
     }
 
+    /// <summary>2هـ-2: a memory fix, in the box for seven days. Every label and id (and what each item looked like) is in the
+    /// sealed args. Null when the box cannot be written.</summary>
+    public Approval? AddFix(string question, IReadOnlyList<FixOption> options, string meetingId)
+    {
+        lock (_gate)
+        {
+            if (Load() is not { } f) return null;
+            var args = MemoryFix.ArgsOf(options);
+            var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+            var at = now();
+            var turn = new ApprovalTurn(meetingId, "meeting", ActSource.Self, false, null, false);
+            var r = new Approval(id, ApprovalPrint.Of(FixTool, args, turn.Source, turn.TurnId, id), ApprovalKind.MemoryFix, ApprovalState.Pending,
+                FixTool, ApprovalPrint.Canonical(args), turn, question, at, at + Question, InBox: true, Options: options);
+            f.Items.Add(r);
+            return Save(f) ? r : null;
+        }
+    }
+
+    /// <summary>His pick on a memory fix, under one lock: the print and the options must still be what was asked (else
+    /// Refused "changed"), <paramref name="pick"/> in range, and only the one call that moves it from Pending gets First and the
+    /// option. The change itself is <see cref="MemoryFix.Apply"/>, done by the caller.</summary>
+    public (Approval? Request, FixOption? Option, bool First) Choose(string id, int pick)
+    {
+        lock (_gate)
+        {
+            if (Load() is not { } f) return (null, null, false);
+            int i = f.Items.FindIndex(r => r.Id == id);
+            if (i < 0) return (null, null, false);
+            var r = f.Items[i];
+            if (r.State != ApprovalState.Pending || r.Kind != ApprovalKind.MemoryFix) return (r, null, false);
+            var opts = Matches(r) ? MemoryFix.Parse(r.Args) : null;
+            if (opts is null || !MemoryFix.Same(opts, r.Options))
+            {
+                f.Items[i] = r = r with { State = ApprovalState.Refused, Reason = "changed", AnsweredAt = now() };
+                return (Save(f) ? r : null, null, false);
+            }
+            if (pick < 0 || pick >= opts.Count) return (r, null, false);
+            f.Items[i] = r = r with { State = ApprovalState.Done, Reason = "pick=" + pick.ToString(System.Globalization.CultureInfo.InvariantCulture), AnsweredAt = now() };
+            return Save(f) ? (r, opts[pick], true) : (null, null, false);
+        }
+    }
+
     /// <summary>Under one lock. Only a still-Pending request whose print still matches its stored fields moves on;
     /// First is true for exactly the one call that made the move.</summary>
     public (Approval? Request, bool First) Answer(string id, bool yes)
@@ -81,7 +125,7 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
             int i = f.Items.FindIndex(r => r.Id == id);
             if (i < 0) return (null, false);
             var r = f.Items[i];
-            if (r.State != ApprovalState.Pending) return (r, false);
+            if (r.State != ApprovalState.Pending || r.Kind == ApprovalKind.MemoryFix) return (r, false);   // a fix is answered by a pick, never yes/no
             ApprovalState state; string? reason = null;
             if (!Matches(r)) { state = ApprovalState.Refused; reason = "changed"; }
             else if (r.Kind == ApprovalKind.Question)   // his answer is only recorded: never Approved, so nothing can run on it

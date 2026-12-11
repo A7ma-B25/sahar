@@ -1,0 +1,303 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Sahar.Core.Mind.Approvals;
+using Sahar.Core.Mind.Memory;
+using Sahar.Core.Mind.Tools;
+using Xunit;
+
+namespace Sahar.Core.Tests.Mind.Approvals;
+
+/// <summary>2هـ-2 Task 5: the box's memory fix: one answer, one exact change, only if nothing moved since it was asked.</summary>
+public sealed class MemoryFixTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("sahar-fix-").FullName;
+    private DateTimeOffset _now = new(2026, 12, 11, 10, 0, 0, TimeSpan.Zero);
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    private MindStore Store() => new(new SecretBox(Path.Combine(_dir, "mind"), new TestKeyWrap()), () => _now, () => new LearnConsent(true, true, true, true), () => 30);
+    private SecretBox Box() => new(Path.Combine(_dir, "box"), new TestKeyWrap());
+    private ApprovalBook Book(SecretBox? box = null) => new(box ?? Box(), () => _now);
+
+    private MemoryItem Mem(IMindStore s, string text, Sensitivity sens = Sensitivity.None)
+    {
+        _now += TimeSpan.FromMinutes(1);   // each one a minute newer than the last
+        return s.AddMemory(text, MemoryKind.Fact, sens);
+    }
+
+    private static TidyFinding Dup(MemoryItem a, MemoryItem b, bool sens = false) => new(TidyKind.Dup, a.Id, b.Id, sens);
+    private static TidyFinding Contra(MemoryItem a, MemoryItem b) => new(TidyKind.Contra, a.Id, b.Id, false);
+    private static TidyFinding Stale(MemoryItem a) => new(TidyKind.Stale, a.Id, null, false);
+    private static bool Live(IMindStore s, string id) => s.Memories().Any(m => m.Id == id);
+
+    [Fact]
+    public void Build_Dup_TwoOptions()
+    {
+        var s = Store();
+        var older = Mem(s, "بحب القهوة"); var newer = Mem(s, "بحب القهوة كتير");
+        var (q, opts) = MemoryFix.Build(Dup(newer, older), s);   // A is the newer one: «newer» is by time, not by position
+        Assert.Equal(MemoryLines.Dup("بحب القهوة كتير", "بحب القهوة"), q);
+        Assert.Equal(["إي، خلّي وحدة", "لا، خلّين التنتين"], opts!.Select(o => o.Label));
+        Assert.Equal([newer.Id], opts[0].Strike);
+        Assert.Empty(opts[0].Confirm);
+        Assert.Empty(opts[1].Strike);
+        Assert.Empty(opts[1].Confirm);
+    }
+
+    [Fact]
+    public void Build_Dup_OnlyOneConfirmed_TheConfirmedStays()
+    {
+        var s = Store();
+        _now += TimeSpan.FromMinutes(1);
+        var p = s.Propose("بشرب شاي", ProfileCategory.Likes, new ItemSource(LearnSource.Chats, _now), Sensitivity.None)!;   // proposed: not confirmed
+        var m = Mem(s, "بشرب شاي كل يوم");                                                                                    // newer memory, confirmed
+        var (_, opts) = MemoryFix.Build(new TidyFinding(TidyKind.Dup, m.Id, p.Id, false), s);
+        Assert.Equal([p.Id], opts![0].Strike);
+    }
+
+    [Fact]
+    public void Build_Contra_ThreeOptions()
+    {
+        var s = Store();
+        var a = Mem(s, "بسكن بالشام"); var b = Mem(s, "بسكن بحلب");
+        var (q, opts) = MemoryFix.Build(Contra(a, b), s);
+        Assert.Equal(MemoryLines.Contra("بسكن بالشام", "بسكن بحلب"), q);
+        Assert.Equal(["الأولى", "التانية", "التنتين غلط"], opts!.Select(o => o.Label));
+        Assert.Equal([b.Id], opts[0].Strike);
+        Assert.Equal([a.Id], opts[1].Strike);
+        Assert.Equal([a.Id, b.Id], opts[2].Strike);
+        Assert.All(opts, o => Assert.Empty(o.Confirm));
+    }
+
+    [Fact]
+    public void Build_Stale_ConfirmOrStrike()
+    {
+        var s = Store();
+        var a = Mem(s, "بشتغل بالمطعم");
+        var (q, opts) = MemoryFix.Build(Stale(a), s);
+        Assert.Equal(MemoryLines.Stale("بشتغل بالمطعم"), q);
+        Assert.Equal(["إي، لسّا", "لا، مش صحيح"], opts!.Select(o => o.Label));
+        Assert.Equal([a.Id], opts[0].Confirm);
+        Assert.Empty(opts[0].Strike);
+        Assert.Equal([a.Id], opts[1].Strike);
+        Assert.Empty(opts[1].Confirm);
+    }
+
+    [Fact]
+    public void Build_Sensitive_NoTextNoOptions()
+    {
+        var s = Store();
+        var a = Mem(s, "عندي سكري نوع تاني"); var b = Mem(s, "عندي سكري");
+        var (q, opts) = MemoryFix.Build(Dup(a, b, sens: true), s);
+        Assert.Equal(MemoryLines.SensitiveDup, q);
+        Assert.Null(opts);
+        Assert.Equal(MemoryLines.SensitiveContra, MemoryFix.Build(new(TidyKind.Contra, a.Id, b.Id, true), s).Question);
+        Assert.Equal(MemoryLines.SensitiveStale, MemoryFix.Build(new(TidyKind.Stale, a.Id, null, true), s).Question);
+        // the finding said no, but the item itself is marked: the same wall
+        var h = Mem(s, "شي عادي", Sensitivity.Health); var o = Mem(s, "شي تاني");
+        var (q2, opts2) = MemoryFix.Build(Contra(h, o), s);
+        Assert.Equal(MemoryLines.SensitiveContra, q2);
+        Assert.Null(opts2);
+    }
+
+    [Fact]
+    public void Build_LongText_CutTo60()
+    {
+        var s = Store();
+        var long1 = new string('ا', 100);
+        var a = Mem(s, long1); var b = Mem(s, "قصيرة");
+        var (q, _) = MemoryFix.Build(Dup(a, b), s);
+        Assert.DoesNotContain(long1, q);
+        Assert.Contains(MemoryLines.Clip(long1), q);
+        Assert.Contains("…", q);
+    }
+
+    [Fact]
+    public void Build_TargetGone_NothingToAsk()
+    {
+        var s = Store();
+        var a = Mem(s, "واحد"); var b = Mem(s, "اتنين");
+        s.Strike(a.Id, StruckBy.Him);
+        var (q, opts) = MemoryFix.Build(Dup(a, b), s);
+        Assert.Equal("", q);
+        Assert.Null(opts);
+    }
+
+    [Fact]
+    public void Choose_Pick_AppliesExactlyThatOption()
+    {
+        var s = Store();
+        var a = Mem(s, "بسكن بالشام"); var b = Mem(s, "بسكن بحلب");
+        var (q, opts) = MemoryFix.Build(Contra(a, b), s);
+        var book = Book();
+        var r = book.AddFix(q, opts!, "m1")!;
+        Assert.Equal(ApprovalKind.MemoryFix, r.Kind);
+        Assert.Equal("memory.fix", r.Tool);
+        Assert.True(r.InBox);
+        Assert.Equal(r.AskedAt + TimeSpan.FromDays(7), r.ExpiresAt);
+        var args = JsonDocument.Parse(r.Args).RootElement;
+        Assert.Equal(3, args.GetProperty("options").GetArrayLength());   // every label and id is in the print
+        Assert.Equal("التانية", args.GetProperty("options")[1].GetProperty("label").GetString());
+        Assert.Equal(a.Id, args.GetProperty("options")[1].GetProperty("strike")[0].GetString());
+        Assert.False(string.IsNullOrEmpty(args.GetProperty("options")[1].GetProperty("seen").GetProperty(a.Id).GetString()));
+
+        var (got, opt, first) = book.Choose(r.Id, 1);   // «التانية»: strike A
+        Assert.True(first);
+        Assert.Equal("التانية", opt!.Label);
+        Assert.Equal(ApprovalState.Done, got!.State);
+        Assert.Equal("pick=1", got.Reason);
+        Assert.True(MemoryFix.Apply(opt, s));
+        Assert.False(Live(s, a.Id));
+        Assert.True(Live(s, b.Id));
+        Assert.Equal(StruckBy.Tidy, s.Archive().Single(x => x.Id == a.Id).By);
+    }
+
+    [Fact]
+    public void Choose_Stale_ConfirmMovesConfirmedAt()
+    {
+        var s = Store();
+        var a = Mem(s, "بشتغل بالمطعم");
+        _now += TimeSpan.FromDays(200);
+        var (q, opts) = MemoryFix.Build(Stale(a), s);
+        var book = Book();
+        var r = book.AddFix(q, opts!, "m1")!;
+        var (_, opt, _) = book.Choose(r.Id, 0);
+        Assert.True(MemoryFix.Apply(opt!, s));
+        Assert.Equal(_now, s.Memories().Single().ConfirmedAt);
+        Assert.True(Live(s, a.Id));
+    }
+
+    [Fact]
+    public void Choose_Twice_SecondRefused()
+    {
+        var s = Store();
+        var a = Mem(s, "واحد"); var b = Mem(s, "اتنين");
+        var (q, opts) = MemoryFix.Build(Dup(a, b), s);
+        var book = Book();
+        var r = book.AddFix(q, opts!, "m1")!;
+        Assert.True(book.Choose(r.Id, 0).First);
+        var (again, opt, first) = book.Choose(r.Id, 1);
+        Assert.False(first);
+        Assert.Null(opt);
+        Assert.Equal("pick=0", again!.Reason);
+        Assert.True(book.Used(r.Print));
+        Assert.False(book.Choose(r.Id, 0).First);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    public void Choose_OutOfRange_NothingMoves(int pick)
+    {
+        var s = Store();
+        var a = Mem(s, "واحد"); var b = Mem(s, "اتنين");
+        var (q, opts) = MemoryFix.Build(Dup(a, b), s);
+        var book = Book();
+        var r = book.AddFix(q, opts!, "m1")!;
+        var (got, opt, first) = book.Choose(r.Id, pick);
+        Assert.False(first);
+        Assert.Null(opt);
+        Assert.Equal(ApprovalState.Pending, got!.State);
+        Assert.True(book.Choose(r.Id, 0).First);   // still answerable
+    }
+
+    [Fact]
+    public void Choose_TamperedOptions_RefusedChanged()
+    {
+        var s = Store();
+        var a = Mem(s, "واحد"); var b = Mem(s, "اتنين"); var c = Mem(s, "تلاتة");
+        var (q, opts) = MemoryFix.Build(Dup(a, b), s);
+        var box = Box();
+        var book = Book(box);
+        var r = book.AddFix(q, opts!, "m1")!;
+        var root = JsonNode.Parse(box.Read(ApprovalBook.File)!)!;
+        root["items"]![0]!["args"] = r.Args.Replace(b.Id, c.Id);   // the strike now names another memory
+        box.Write(ApprovalBook.File, Encoding.UTF8.GetBytes(root.ToJsonString()));
+        var (got, opt, first) = book.Choose(r.Id, 0);
+        Assert.False(first);
+        Assert.Null(opt);
+        Assert.Equal(ApprovalState.Refused, got!.State);
+        Assert.Equal("changed", got.Reason);
+        Assert.True(Live(s, c.Id));
+    }
+
+    [Fact]
+    public void Choose_TamperedOptionsField_RefusedChanged()
+    {
+        var s = Store();
+        var a = Mem(s, "واحد"); var b = Mem(s, "اتنين");
+        var (q, opts) = MemoryFix.Build(Dup(a, b), s);
+        var box = Box();
+        var book = Book(box);
+        var r = book.AddFix(q, opts!, "m1")!;
+        var root = JsonNode.Parse(box.Read(ApprovalBook.File)!)!;
+        root["items"]![0]!["options"]![0]!["label"] = "لا، خلّين التنتين";
+        box.Write(ApprovalBook.File, Encoding.UTF8.GetBytes(root.ToJsonString()));
+        var (got, _, first) = book.Choose(r.Id, 0);
+        Assert.False(first);
+        Assert.Equal("changed", got!.Reason);
+    }
+
+    [Fact]
+    public void Fix_TargetChanged_RefusedNothingMoves()
+    {
+        var s = Store();
+        var a = Mem(s, "بسكن بالشام"); var b = Mem(s, "بسكن بحلب");
+        var (_, opts) = MemoryFix.Build(Contra(a, b), s);
+        s.Strike(b.Id, StruckBy.Him);   // his own strike in between
+        Assert.False(MemoryFix.Apply(opts![2], s));
+        Assert.True(Live(s, a.Id));   // A was fine, but nothing moves when any target changed
+
+        var s2 = Store();
+        var c = Mem(s2, "اسمي أحمد"); var d = Mem(s2, "اسمي محمد");
+        var (_, o2) = MemoryFix.Build(Contra(c, d), s2);
+        // the text of D was edited after the question was asked: same id, not the same thing
+        var p = s2.Propose("tmp", ProfileCategory.Likes, new ItemSource(LearnSource.Chats, _now), Sensitivity.None)!;
+        s2.Confirm(p.Id);
+        var (_, o3) = MemoryFix.Build(new TidyFinding(TidyKind.Stale, p.Id, null, false), s2);
+        s2.Edit(p.Id, "tmp changed");
+        Assert.False(MemoryFix.Apply(o3![1], s2));
+        Assert.Contains(s2.Profile(), x => x.Id == p.Id);
+        Assert.True(MemoryFix.Apply(o2![2], s2));   // untouched targets still apply
+        Assert.False(Live(s2, c.Id));
+    }
+
+    [Fact]
+    public void Fix_NoOption_IsTrueAndMovesNothing()
+    {
+        var s = Store();
+        var a = Mem(s, "واحد"); var b = Mem(s, "اتنين");
+        var (_, opts) = MemoryFix.Build(Dup(a, b), s);
+        Assert.True(MemoryFix.Apply(opts![1], s));
+        Assert.True(Live(s, a.Id) && Live(s, b.Id));
+    }
+
+    [Fact]
+    public void Answer_YesOnFix_Refused()
+    {
+        var s = Store();
+        var a = Mem(s, "واحد"); var b = Mem(s, "اتنين");
+        var (q, opts) = MemoryFix.Build(Dup(a, b), s);
+        var book = Book();
+        var r = book.AddFix(q, opts!, "m1")!;
+        foreach (var yes in new[] { true, false })
+        {
+            var (got, first) = book.Answer(r.Id, yes);
+            Assert.False(first);
+            Assert.Equal(ApprovalState.Pending, got!.State);
+        }
+        Assert.True(Live(s, b.Id));
+        Assert.True(book.Choose(r.Id, 0).First);   // only a pick answers it
+    }
+
+    [Fact]
+    public void MemoryFix_NotInAnyToolRegistry()
+    {
+        Assert.Equal("memory.fix", ApprovalBook.FixTool);
+        Assert.DoesNotContain(ToolCatalog.Core, t => t.Name == ApprovalBook.FixTool);
+        Assert.DoesNotContain(ToolCatalog.All, t => t.Name == ApprovalBook.FixTool);
+        Assert.DoesNotContain(ApprovalBook.FixTool, ToolCatalog.MindLocal);
+        var reg = new ToolRegistry(ToolCatalog.All);
+        Assert.False(reg.Validate(new ToolCall(ApprovalBook.FixTool, JsonDocument.Parse("""{"options":[]}""").RootElement)).Ok);
+    }
+}

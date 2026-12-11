@@ -59,6 +59,31 @@ public sealed class MindApprovalsBridgeTests : IDisposable
         Assert.Equal("false", _engine.Calls[1].Args!["yes"]);
     }
 
+    [Fact]
+    public async Task Answer_Pick_PassesIndexNotYes()
+    {
+        var r = await Ask("""{"id":1,"type":"approvals-answer","approval":"a1","pick":2,"token":"t1"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        var (name, args) = _engine.Calls.Single();
+        Assert.Equal("approvals-answer", name);
+        Assert.Equal(("a1", "2", "t1"), (args!["id"], args["pick"], args["token"]));
+        Assert.False(args.ContainsKey("yes"));
+    }
+
+    [Theory]
+    [InlineData("""{"id":1,"type":"approvals-answer","approval":"a1","pick":-1,"token":"t"}""")]
+    [InlineData("""{"id":1,"type":"approvals-answer","approval":"a1","pick":"1","token":"t"}""")]
+    [InlineData("""{"id":1,"type":"approvals-answer","approval":"a1","pick":1.5,"token":"t"}""")]
+    [InlineData("""{"id":1,"type":"approvals-answer","approval":"a1","pick":0,"yes":true,"token":"t"}""")]
+    [InlineData("""{"id":1,"type":"approvals-answer","approval":"a1","token":"t"}""")]
+    public async Task Answer_BadPick_NotSent(string json)
+    {
+        var r = await Ask(json);
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal("bad-request", r.GetProperty("error").GetString());
+        Assert.Empty(_engine.Calls);
+    }
+
     [Theory]
     [InlineData("""{"id":1,"type":"approvals-answer","yes":true,"token":"t"}""")]
     [InlineData("""{"id":1,"type":"approvals-answer","approval":"a1","yes":"true","token":"t"}""")]
