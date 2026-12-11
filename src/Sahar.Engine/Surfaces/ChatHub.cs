@@ -336,8 +336,13 @@ internal sealed class ChatHub
         if (_open) Push();
     }
 
-    /// <summary>His conversation the job lines go to: the one shown (never «تجربة Claude 🔗»), else his latest.</summary>
-    private void WriteOwn(ChatEntry m) => _store.Append(_conv is { } c && c != ChatStore.LinkId ? c : _store.LastOwn()?.Id, m);
+    /// <summary>His conversation the job lines go to: the one shown (never «تجربة Claude 🔗»); his window open on a new, empty one —
+    /// that one, so he sees it; else his latest.</summary>
+    private void WriteOwn(ChatEntry m)
+    {
+        if (_open && _view == "thread" && _conv is null) { _conv = _store.Append(null, m); return; }   // 2هـ-2 CI: the line went to an old one he was not looking at
+        _store.Append(_conv is { } c && c != ChatStore.LinkId ? c : _store.LastOwn()?.Id, m);
+    }
 
     private void ResearchEvent(string value)
     {
