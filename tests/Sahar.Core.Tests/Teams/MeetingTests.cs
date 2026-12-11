@@ -486,20 +486,41 @@ public sealed class MeetingTests : IDisposable
         return text[a..text.IndexOf(to, a, StringComparison.Ordinal)];
     }
 
-    [Fact]
-    public void MindWiring_TidyTakesTheMeetingsLocalBrainOnly()
+    private static string Src(params string[] path)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
-        var host = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Sahar.Mind", "Hermes", "ResearchHost.cs"));
+        return File.ReadAllText(Path.Combine([dir!.FullName, "src", .. path]));
+    }
+
+    [Fact]
+    public void Meeting_TidySignature_OneLocalBrainSourceOnly()
+    {
+        var ps = typeof(MeetingTidy).GetMethod(nameof(MeetingTidy.FindAsync))!.GetParameters();
+        // the one brain parameter is the Mind's local source; no other parameter can carry a brain or a brain maker
+        static bool Brainy(Type t) => t == typeof(ILlm) || t.GetGenericArguments().Any(Brainy) || typeof(ILlm).IsAssignableFrom(t);
+        var brainy = ps.Where(p => Brainy(p.ParameterType)).ToList();
+        Assert.Equal(typeof(Func<CancellationToken, Task<ILlm?>>), Assert.Single(brainy).ParameterType);
+        Assert.Equal("localBrain", brainy[0].Name);
+        Assert.Equal([typeof(IMindStore), typeof(Func<CancellationToken, Task<ILlm?>>), typeof(Func<DateTimeOffset>), typeof(CancellationToken), typeof(Action<string>), typeof(TimeSpan?)],
+            ps.Select(p => p.ParameterType));
+    }
+
+    [Fact]
+    public void MindWiring_TidyTakesTheMeetingsLocalBrainOnly()
+    {
+        var host = Src("Sahar.Mind", "Hermes", "ResearchHost.cs");
+        // the one place the Mind runs the tidy, with exactly this brain source and nothing before it, around it or beside it
+        Assert.Equal(1, Regex.Matches(host, @"MeetingTidy\.FindAsync\(").Count);
         var call = Between(host, "MeetingTidy.FindAsync(", ";");
-        Assert.Contains("MeetBrainAsync", call);
-        Assert.DoesNotContain("Hermes", call, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("online", call, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Leader", call);   // LeaderAsync may load the big research runtime
+        Assert.Equal("MeetingTidy.FindAsync(store(), MeetBrainAsync, () => DateTimeOffset.Now, ct, MindLog.Write)", Regex.Replace(call, @"\s+", " ").Trim());
+        // the brain: her own runtime, warmed; never an online, Hermes or big research one (any letter case)
         var brain = Between(host, "private async Task<ILlm?> MeetBrainAsync", "\n    }");
-        Assert.DoesNotContain("Online", brain);
-        Assert.DoesNotContain("Hermes", brain);
+        Assert.Contains("new HerLlm(_runtime)", brain);
+        Assert.DoesNotContain("online", brain, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("hermes", brain, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("big", brain, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("leader", brain, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -532,6 +553,32 @@ public sealed class MeetingTests : IDisposable
         var r = await Runner(Brain(Reply)).RunAsync("[]", false, [], CancellationToken.None, null);
         Assert.Equal("done", r.Code);
         Assert.DoesNotContain("الذاكرة", Assert.Single(_html));
+    }
+
+    private sealed class IgnoresToken : ILlm
+    {
+        public async Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
+        {
+            await Task.Delay(Timeout.Infinite);   // never looks at the token
+            return new LlmReply("none", 0, 0, TimeSpan.Zero, TimeSpan.Zero);
+        }
+    }
+
+    [Fact]
+    public async Task Tidy_BrainIgnoresToken_MeetingStillFinishes()
+    {
+        var s = MemStore();
+        s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
+        var logs = new List<string>();
+        var work = MeetingTidy.FindAsync(s, _ => Task.FromResult<ILlm?>(new IgnoresToken()), () => Now, CancellationToken.None, logs.Add, TimeSpan.FromMilliseconds(200));
+        Assert.Null(await work.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(["meet: memory failed"], logs);
+        var r = await Runner(Brain(Reply)).RunAsync("[]", false, [], CancellationToken.None, null);
+        Assert.Equal("done", r.Code);
+        // and her own stop still wins over a brain that ignores it
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            MeetingTidy.FindAsync(s, _ => Task.FromResult<ILlm?>(new IgnoresToken()), () => Now, stop.Token, null, TimeSpan.FromSeconds(30)).WaitAsync(TimeSpan.FromSeconds(10)));
     }
 
     [Fact]

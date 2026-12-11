@@ -133,9 +133,12 @@ public static class MeetingTidy
     public static async Task<IReadOnlyList<TidyFinding>?> FindAsync(IMindStore store, Func<CancellationToken, Task<ILlm?>> localBrain,
         Func<DateTimeOffset> now, CancellationToken ct, Action<string>? log = null, TimeSpan? limit = null)
     {
+        var wait = limit ?? MeetingRunner.MeetLimit;
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(limit ?? MeetingRunner.MeetLimit);
-        try { return await MemoryTidy.FindLazyAsync(store, () => localBrain(cts.Token), now, cts.Token, log); }
+        cts.CancelAfter(wait);
+        var work = MemoryTidy.FindLazyAsync(store, () => localBrain(cts.Token), now, cts.Token, log);
+        _ = work.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);   // a brain that ignores the token may still end later: nobody waits for it
+        try { return await work.WaitAsync(wait, ct); }   // the wait itself ends the tidy even when the brain never looks at its token
         catch (Exception) when (!ct.IsCancellationRequested)   // out of time, or the store failed: not her stop
         {
             log?.Invoke("meet: memory failed");
