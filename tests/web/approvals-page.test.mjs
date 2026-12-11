@@ -99,7 +99,7 @@ test('approvals: a refusal line lives until the next draw reads it, once', () =>
 
 const FIX = {
   id: 'f1', tool: 'memory.fix', kind: 'fix', question: 'هدول نفس الشي؟ «<b>x</b>» و«y». بخلّي وحدة بس؟',
-  options: ['إي، خلّي وحدة', 'لا، خلّين التنتين'], askedAt: new Date(2026, 11, 10, 11, 0).toISOString(),
+  options: ['خلّي الأولى', 'خلّي التانية', 'خلّين التنتين'], askedAt: new Date(2026, 11, 10, 11, 0).toISOString(),
   expiresAt: new Date(2026, 11, 17, 11, 0).toISOString(), token: 'tok1',
 };
 const draw = async (pending, ask) => {
@@ -113,9 +113,11 @@ test('approvals: memory fix shows option buttons', async () => {
   const { roots, S } = await draw([FIX, { id: 'q1', tool: 'meet.suggest', kind: 'question', question: 'نعمل نسخة؟', askedAt: FIX.askedAt, expiresAt: FIX.expiresAt, token: 't' }]);
   const b0 = byId(roots, 'ap-pick-f1-0');
   const b1 = byId(roots, 'ap-pick-f1-1');
-  assert.equal(b0.textContent, 'إي، خلّي وحدة');   // set as text, never as HTML
-  assert.equal(b1.textContent, 'لا، خلّين التنتين');
-  assert.equal(byId(roots, 'ap-pick-f1-2'), undefined);
+  const b2 = byId(roots, 'ap-pick-f1-2');
+  assert.equal(b0.textContent, 'خلّي الأولى');   // set as text, never as HTML
+  assert.equal(b1.textContent, 'خلّي التانية');
+  assert.equal(b2.textContent, 'خلّين التنتين');
+  assert.equal(byId(roots, 'ap-pick-f1-3'), undefined);
   assert.equal(byId(roots, 'ap-yes-f1'), undefined);   // a fix has no yes / no
   assert.ok(byId(roots, 'ap-yes-q1'));                  // the plain question keeps its own
   const line = [...walk(byId(roots, 'approvals-questions'))].find((e) => e.textContent === FIX.question);
@@ -138,9 +140,10 @@ test('approvals: pick sends index and token', async () => {
   const { roots } = await draw([FIX], ask);
   const b0 = byId(roots, 'ap-pick-f1-0');
   const b1 = byId(roots, 'ap-pick-f1-1');
-  await b1.click();
-  assert.deepEqual(sent, [['approvals-answer', { approval: 'f1', pick: 1, token: 'tok1' }]]);
-  assert.ok(b0.disabled && b1.disabled, 'all dead after one tap');
+  const b2 = byId(roots, 'ap-pick-f1-2');
+  await b2.click();
+  assert.deepEqual(sent, [['approvals-answer', { approval: 'f1', pick: 2, token: 'tok1' }]]);
+  assert.ok(b0.disabled && b1.disabled && b2.disabled, 'all dead after one tap');
   assert.ok(!('yes' in sent[0][1]));
   assert.equal(whyWord(t, 'changed'), 'تغيّر شي بذاكرتي عنك من وقتا، فما عملت شي');
 });

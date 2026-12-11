@@ -12,16 +12,16 @@ public sealed record FixOption(string Label, IReadOnlyList<string> Strike, IRead
 /// no tool: nothing in a registry or catalog names it, so the brain can never call it.</summary>
 public static class MemoryFix
 {
-    private sealed record Look(string Id, string Text, string Seen, DateTimeOffset At, bool Sensitive);
+    private sealed record Look(string Id, string Text, string Seen, bool Sensitive);
 
     private static Look? Find(IMindStore s, string id)
     {
         static bool Sens(Sensitivity k, string t) => k != Sensitivity.None || Safety.Sensitive.Check(t) != Sensitivity.None;
         // live rows only: a struck one is not found, so «struck since» and «changed since» are the same refusal
         if (s.Profile().FirstOrDefault(i => i.Id == id && i.IsLive && i.ShapesHer) is { } p)   // what the tidy looks at: never a proposal
-            return new(p.Id, p.Text, MindStore.Seen(p.Text, p.Status.ToString(), p.Sensitive), p.ConfirmedAt ?? p.CreatedAt, Sens(p.Sensitive, p.Text));
+            return new(p.Id, p.Text, MindStore.Seen(p.Text, p.Status.ToString(), p.Sensitive), Sens(p.Sensitive, p.Text));
         if (s.Memories().FirstOrDefault(m => m.Id == id && m.IsLive) is { } m)
-            return new(m.Id, m.Text, MindStore.Seen(m.Text, "m", m.Sensitive), m.ConfirmedAt ?? m.At, Sens(m.Sensitive, m.Text));
+            return new(m.Id, m.Text, MindStore.Seen(m.Text, "m", m.Sensitive), Sens(m.Sensitive, m.Text));
         return null;
     }
 
@@ -40,9 +40,8 @@ public static class MemoryFix
         switch (f.Kind)
         {
             case TidyKind.Dup:
-                // the one he last confirmed or edited stays, the other goes (a tie: B goes)
-                var gone = b!.At > a.At ? a : b;
-                return (MemoryLines.Dup(a.Text, b.Text), [Opt("إي، خلّي وحدة", [gone.Id], []), Opt("لا، خلّين التنتين", [], [])]);
+                // he picks which stays (the first is A, as the question shows them), or both: the code never picks for him
+                return (MemoryLines.Dup(a.Text, b!.Text), [Opt("خلّي الأولى", [b.Id], []), Opt("خلّي التانية", [a.Id], []), Opt("خلّين التنتين", [], [])]);
             case TidyKind.Contra:
                 return (MemoryLines.Contra(a.Text, b!.Text), [Opt("الأولى", [b.Id], []), Opt("التانية", [a.Id], []), Opt("التنتين غلط", [a.Id, b.Id], [])]);
             default:

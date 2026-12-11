@@ -217,14 +217,23 @@ public sealed class MemoryTidyTests : IDisposable
     }
 
     [Fact]
-    public async Task Tidy_BrainSaysSameOnNegation_BecomesContra()
+    public async Task Tidy_BrainSaysSameOnNegation_BrainsWordStands()
     {
+        // no word list second-guesses the brain: its «same» is a duplicate question, and he picks which stays (or both) in the box
         var s = Store();
         var p1 = P(s, "بيحب يصحى بكير"); var p2 = P(s, "ما بيحب يصحى بكير");
-        var fs = await Find(s, new Fake(_ => "same"));
-        Assert.DoesNotContain(fs, x => x.Kind == TidyKind.Dup);
-        var f = Assert.Single(fs);
-        Assert.Equal((TidyKind.Contra, p1.Id, p2.Id), (f.Kind, f.A, f.B));
+        var f = Assert.Single(await Find(s, new Fake(_ => "same")));
+        Assert.Equal((TidyKind.Dup, p1.Id, p2.Id), (f.Kind, f.A, f.B));
+    }
+
+    [Fact]
+    public void Tidy_NoNegationList()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
+        var src = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Sahar.Core", "Mind", "Memory", "MemoryTidy.cs"));
+        Assert.DoesNotContain("Negation", src);
+        Assert.DoesNotMatch("\"(ما|مو|مش|لا|بطل)\"", src);   // no list of negation words in any shape
     }
 
     [Fact]

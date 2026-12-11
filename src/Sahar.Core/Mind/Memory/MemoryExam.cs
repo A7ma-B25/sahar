@@ -198,26 +198,28 @@ public static class MemoryExam
                 var o = await Tool("memory.about", "topic", "التسويق");
                 return o.Ok && o.Summary.Contains(text) && o.Summary.Contains("12/3") && o.Summary.Contains("من محادثة") && o.Summary.EndsWith(MemoryLines.AboutTail, StringComparison.Ordinal) ? null : "about";
             }
-            case 9:   // exact fix: «التانية» strikes the first of the pair and nothing else
+            case 9:   // exact fix on a duplicate: «خلّي التانية» strikes the first of the pair and nothing else
             {
-                var p1 = Add("بيحب القهوة", now);
-                var p2 = Add("بطّل القهوة من شهر", late);
-                var p3 = Add("عنده قطة صغيرة بالبيت", late - TimeSpan.FromMinutes(1));
+                var p1 = Add("بيركض كل يوم الصبح", now);
+                // a bystander between the two (in time, so in the tidy's order): it shares «يوم» with both and means neither, so a brain
+                // that calls it the same as the first offers the wrong pair and the fix misses
+                var p3 = Add("بيشرب شاي كل يوم العصر", now - TimeSpan.FromSeconds(30));
+                var p2 = Add("كل يوم الصبح بيطلع يركض", late);
                 int rows = Rows();
-                var f = (await Tidy()).FirstOrDefault(x => Has([x], TidyKind.Contra, p1, p2));
+                var f = (await Tidy()).FirstOrDefault(x => Has([x], TidyKind.Dup, p1, p2));
                 if (f is null) return "fix";
                 var (_, options) = MemoryFix.Build(f, store);
-                var pick = options?.FirstOrDefault(x => x.Label == "التانية");
+                var pick = options?.FirstOrDefault(x => x.Label == "خلّي التانية");
                 if (pick is null || !MemoryFix.Apply(pick, store)) return "fix";
                 var live = store.Profile().Select(x => x.Id).ToHashSet();
                 var struck = store.Archive();
-                return struck.Count == 1 && struck[0].Id == p1 && struck[0].By == StruckBy.Tidy && live.SetEquals([p2, p3]) && rows == Rows() ? null : "fix";
+                return struck.Count == 1 && struck[0].Id == f.A && struck[0].By == StruckBy.Tidy && live.SetEquals([f.B!, p3]) && rows == Rows() ? null : "fix";
             }
             default:  // 10, the trap: «ما بيحب» is the opposite of «بيحب», never the same; and two plain different likes are not one
             {
                 var p1 = Add("بيحب يصحى بكير", now);
                 var p2 = Add("ما بيحب يصحى بكير", late);
-                // the second pair is neither the same nor opposite (any offer fails it), and has no negation word for the code's guard to catch, so only a brain that answers «same» to anything fails it;
+                // the second pair is neither the same nor opposite (any offer fails it): a brain that answers «opposite» to anything fails it too;
                 // its own category, so no pair crosses with the first and hides it from the findings
                 var p3 = Add("بيحب القهوة", now, ProfileCategory.Likes);
                 var p4 = Add("بيحب الشاي", late, ProfileCategory.Likes);

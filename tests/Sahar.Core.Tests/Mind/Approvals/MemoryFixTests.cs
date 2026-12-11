@@ -33,17 +33,20 @@ public sealed class MemoryFixTests : IDisposable
     private static bool Live(IMindStore s, string id) => s.Memories().Any(m => m.Id == id);
 
     [Fact]
-    public void Build_Dup_TwoOptions()
+    public void Build_Dup_ThreeChoices()
     {
         var s = Store();
         var older = Mem(s, "بحب القهوة"); var newer = Mem(s, "بحب القهوة كتير");
-        var (q, opts) = MemoryFix.Build(Dup(newer, older), s);   // A is the newer one: the one he touched last stays, by time not position
-        Assert.Equal(MemoryLines.Dup("بحب القهوة كتير", "بحب القهوة"), q);
-        Assert.Equal(["إي، خلّي وحدة", "لا، خلّين التنتين"], opts!.Select(o => o.Label));
-        Assert.Equal([older.Id], opts[0].Strike);
-        Assert.Empty(opts[0].Confirm);
-        Assert.Empty(opts[1].Strike);
-        Assert.Empty(opts[1].Confirm);
+        var (q, opts) = MemoryFix.Build(Dup(older, newer), s);   // A is the older one: he picks which stays, not the clock
+        Assert.Equal(MemoryLines.Dup("بحب القهوة", "بحب القهوة كتير"), q);
+        Assert.Equal(["خلّي الأولى", "خلّي التانية", "خلّين التنتين"], opts!.Select(o => o.Label));
+        Assert.Equal([newer.Id], opts[0].Strike);   // «خلّي الأولى»: the second goes
+        Assert.Equal([older.Id], opts[1].Strike);   // «خلّي التانية»: the first goes
+        Assert.Empty(opts[2].Strike);               // «خلّين التنتين»: nothing goes
+        Assert.All(opts, o => Assert.Empty(o.Confirm));
+        Assert.Equal([newer.Id], opts[0].Seen!.Keys);   // each pick carries the print of what it strikes
+        Assert.Equal([older.Id], opts[1].Seen!.Keys);
+        Assert.Empty(opts[2].Seen!);
     }
 
     /// <summary>What the tidy really sends: live confirmed profile items and live memories (a Proposed one never reaches it).</summary>
@@ -54,31 +57,6 @@ public sealed class MemoryFixTests : IDisposable
         s.Confirm(p.Id);
         s.Edit(p.Id, text);
         return p;
-    }
-
-    [Fact]
-    public void Build_Dup_OnlyOneConfirmed_TheConfirmedStays()
-    {
-        var s = Store();
-        var m = Mem(s, "بشرب شاي كل يوم");   // a memory, added first
-        var p = Prof(s, "بشرب شاي");          // a profile item he confirmed after it: it stays, the memory goes
-        var (_, opts) = MemoryFix.Build(new TidyFinding(TidyKind.Dup, m.Id, p.Id, false), s);
-        Assert.Equal([m.Id], opts![0].Strike);
-    }
-
-    [Fact]
-    public void Build_Dup_HisLatestEditStays()
-    {
-        var s = Store();
-        var first = Prof(s, "بحب الشاي");
-        var second = Prof(s, "بحب الشاي كتير");
-        _now += TimeSpan.FromHours(1);
-        s.Edit(first.Id, "بحب الشاي المرّ");   // he touched the older one last: it stays, whatever its creation time
-        var (_, opts) = MemoryFix.Build(new TidyFinding(TidyKind.Dup, first.Id, second.Id, false), s);
-        Assert.Equal([second.Id], opts![0].Strike);
-        _now += TimeSpan.FromHours(1);
-        s.Confirm(second.Id);   // and now the other one
-        Assert.Equal([first.Id], MemoryFix.Build(new TidyFinding(TidyKind.Dup, first.Id, second.Id, false), s).Options![0].Strike);
     }
 
     [Fact]
@@ -212,7 +190,7 @@ public sealed class MemoryFixTests : IDisposable
 
     [Theory]
     [InlineData(-1)]
-    [InlineData(2)]
+    [InlineData(3)]
     public void Choose_OutOfRange_NothingMoves(int pick)
     {
         var s = Store();
@@ -257,7 +235,7 @@ public sealed class MemoryFixTests : IDisposable
         var book = Book(box);
         var r = book.AddFix(q, opts!, "m1")!;
         var root = JsonNode.Parse(box.Read(ApprovalBook.File)!)!;
-        root["items"]![0]!["options"]![0]!["label"] = "لا، خلّين التنتين";
+        root["items"]![0]!["options"]![0]!["label"] = "خلّين التنتين";
         box.Write(ApprovalBook.File, Encoding.UTF8.GetBytes(root.ToJsonString()));
         var (got, _, first) = book.Choose(r.Id, 0);
         Assert.False(first);
@@ -294,8 +272,42 @@ public sealed class MemoryFixTests : IDisposable
         var s = Store();
         var a = Mem(s, "واحد"); var b = Mem(s, "اتنين");
         var (_, opts) = MemoryFix.Build(Dup(a, b), s);
-        Assert.True(MemoryFix.Apply(opts![1], s));
+        Assert.True(MemoryFix.Apply(opts![2], s));
         Assert.True(Live(s, a.Id) && Live(s, b.Id));
+    }
+
+    [Fact]
+    public void Apply_KeepSecond_StrikesFirst()
+    {
+        var s = Store();
+        var a = Mem(s, "بحب القهوة"); var b = Mem(s, "بحب القهوة كتير");
+        var (q, opts) = MemoryFix.Build(Dup(a, b), s);
+        var book = Book();
+        var r = book.AddFix(q, opts!, "m1")!;
+        var (got, opt, first) = book.Choose(r.Id, 1);
+        Assert.True(first);
+        Assert.Equal(("خلّي التانية", "pick=1"), (opt!.Label, got!.Reason));
+        Assert.True(MemoryFix.Apply(opt, s));
+        Assert.False(Live(s, a.Id));
+        Assert.True(Live(s, b.Id));
+        var struck = Assert.Single(s.Archive());   // struck, not removed: he can bring it back
+        Assert.Equal((a.Id, StruckBy.Tidy), (struck.Id, struck.By));
+    }
+
+    [Fact]
+    public void Apply_KeepBoth_StrikesNothing()
+    {
+        var s = Store();
+        var a = Mem(s, "بحب القهوة"); var b = Mem(s, "بحب القهوة كتير");
+        var (q, opts) = MemoryFix.Build(Dup(a, b), s);
+        var book = Book();
+        var r = book.AddFix(q, opts!, "m1")!;
+        var (got, opt, first) = book.Choose(r.Id, 2);
+        Assert.True(first);
+        Assert.Equal(("خلّين التنتين", "pick=2"), (opt!.Label, got!.Reason));
+        Assert.True(MemoryFix.Apply(opt, s));
+        Assert.True(Live(s, a.Id) && Live(s, b.Id));
+        Assert.Empty(s.Archive());
     }
 
     [Fact]

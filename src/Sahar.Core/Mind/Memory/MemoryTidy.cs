@@ -79,7 +79,6 @@ public static class MemoryTidy
                     asks++;
                     var f = await Ask(local, a.Text, b.Text, ct);
                     bool sens = a.Sensitive || b.Sensitive;
-                    if (f == "same" && HasNegation(a.Text) != HasNegation(b.Text)) f = "opposite";   // the trap: never offer to merge a negation
                     if (f == "same") dups.Add(new(TidyKind.Dup, a.Id, b.Id, sens));
                     else if (f == "opposite") contras.Add(new(TidyKind.Contra, a.Id, b.Id, sens));
                 }
@@ -101,10 +100,6 @@ public static class MemoryTidy
         log?.Invoke($"memory: tidy dup={result.Count(x => x.Kind == TidyKind.Dup)} contra={result.Count(x => x.Kind == TidyKind.Contra)} stale={result.Count(x => x.Kind == TidyKind.Stale)}");
         return result;
     }
-
-    private static readonly HashSet<string> Negations = new(["ما", "مو", "مش", "لا", "مانو", "ماني", "بطل"], StringComparer.Ordinal);
-
-    private static bool HasNegation(string text) => ChatCommands.Normalize(text).Split(' ').Any(Negations.Contains);
 
     private static DateTimeOffset Newest(DateTimeOffset[] at) => at.Length == 0 ? DateTimeOffset.MinValue : at.Max();
 

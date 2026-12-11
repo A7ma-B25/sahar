@@ -401,7 +401,7 @@ public sealed class MeetingTests : IDisposable
         var p = Assert.Single(book.Pending());
         Assert.Equal(ApprovalKind.MemoryFix, p.Kind);
         Assert.Equal(MemoryLines.Dup("بحب القهوة", "بحب القهوة كتير"), p.Question);
-        Assert.Equal(2, p.Options!.Count);
+        Assert.Equal(["خلّي الأولى", "خلّي التانية", "خلّين التنتين"], p.Options!.Select(o => o.Label));
     }
 
     [Fact]
@@ -440,7 +440,7 @@ public sealed class MeetingTests : IDisposable
         var s = MemStore(); var book = MemBook();
         var a = s.AddMemory("بحب القهوة", MemoryKind.Fact, Sensitivity.None); var b = s.AddMemory("بحب القهوة كتير", MemoryKind.Fact, Sensitivity.None);
         Assert.Equal(1, MemoryTidyBox.Ask([DupOf(a, b)], s, book, "m1"));
-        var (_, opt, first) = book.Choose(Assert.Single(book.Pending()).Id, 1);   // «لا، خلّين التنتين»: nothing changes
+        var (_, opt, first) = book.Choose(Assert.Single(book.Pending()).Id, 2);   // «خلّين التنتين»: nothing changes
         Assert.True(first);
         Assert.Empty(opt!.Strike);
         Assert.Equal(0, MemoryTidyBox.Ask([DupOf(a, b)], s, book, "m2"));   // a week later: he already said

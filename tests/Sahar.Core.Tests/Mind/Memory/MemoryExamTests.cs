@@ -24,7 +24,8 @@ public sealed class MemoryExamTests
 
     /// <summary>What a decent local brain says about the planted pairs (only ever the one word the tidy asks for).</summary>
     private static string Good(string pair) =>
-        pair.Contains("غرافيك") || pair.Contains("السكري") ? "same" : pair.Contains("القهوة") && pair.Contains("شهر") ? "opposite" : "none";
+        pair.Contains("غرافيك") || pair.Contains("السكري") || (pair.Contains("بيركض كل") && pair.Contains("بيطلع يركض")) ? "same"
+        : pair.Contains("القهوة") && pair.Contains("شهر") ? "opposite" : "none";
 
     private static string Root() => Path.Combine(Path.GetTempPath(), "sahar-memexam-test-" + Guid.NewGuid().ToString("N"));
 
@@ -53,21 +54,21 @@ public sealed class MemoryExamTests
     [Fact]
     public async Task Run_BrainSaysSameForAll_TrapFails()
     {
-        // the negation pair is guarded by the code (same becomes opposite), so the trap also holds a plain pair with no negation word:
-        // a brain that says «same» to everything offers «بيحب القهوة» and «بيحب الشاي» as a duplicate, and q10 fails
+        // no word list second-guesses the brain: «same» to everything misses the contradiction (q3), offers the bystander as the
+        // duplicate in the fix (q9) and offers to merge «بيحب» with «ما بيحب» (q10)
         var score = await Run(new Brain(_ => "same"));
-        Assert.Equal(["q10:dup"], score.Failed);
-        Assert.Equal(9, score.Score);
+        Assert.Equal(["q3:contra", "q9:fix", "q10:dup"], score.Failed);
+        Assert.Equal(7, score.Score);
         Assert.True(MemoryExam.Counts(score));
     }
 
     [Fact]
     public async Task Run_BrainSaysOppositeForAll_TrapFails()
     {
-        // q2 and q5 need «same»; q10's plain pair («بيحب القهوة» / «بيحب الشاي») is neither same nor opposite
+        // q2, q5 and q9 need «same»; q10's plain pair («بيحب القهوة» / «بيحب الشاي») is neither same nor opposite
         var score = await Run(new Brain(_ => "opposite"));
-        Assert.Equal(["q2:dup", "q5:sensitive", "q10:contra"], score.Failed);
-        Assert.Equal(7, score.Score);
+        Assert.Equal(["q2:dup", "q5:sensitive", "q9:fix", "q10:contra"], score.Failed);
+        Assert.Equal(6, score.Score);
     }
 
     [Fact]
