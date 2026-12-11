@@ -22,8 +22,8 @@ public static class HermesProfiles
     }
 
     /// <summary>Final fix wave S1: Hermes is set up — a profile key in her mind's box, read from its file names alone. The one rule
-    /// that shows «شغلي» in the sidebar (<see cref="Sahar.Core.Settings.SettingsBridge.PagesShown"/>) and lets the leaders' weekly
-    /// meeting ask (2د final fix wave F4). Unreadable = no.</summary>
+    /// that shows «شغلي»'s research parts (<c>caps.hermes</c>) and puts the research section in the leaders' weekly meeting
+    /// (2هـ-1 Task 7: the meeting itself no longer needs it). Unreadable = no.</summary>
     public static bool SetUpOnDisk() => KeyPresence(Sahar.Core.Mind.MindPaths.Personal) is { } k && (k.Online || k.Local);
 
     /// <summary>Task 19 (fix round 2): which profiles have a key, read from the box folder's file names alone (no decryption, no

@@ -129,7 +129,7 @@ export async function hermesSection({ S, tx, ask, reload, set }) {
       if (keyStored.has(p)) keyResult[p].textContent = tx('hmKeyStored');
     }
     // S1: the first key is there and the sidebar does not have «شغلي» yet: ask the app once to read its pages again
-    const listed = Array.isArray(S.caps?.pages) && S.caps.pages.includes('jobs');
+    const listed = S.caps?.hermes ?? (Array.isArray(S.caps?.pages) && S.caps.pages.includes('jobs'));   // 2هـ-1: «شغلي» is always listed; caps.hermes says its research parts show
     if ((hasKey('online') || hasKey('local')) && S.caps && !listed && !sidebarAsked && typeof reload === 'function') {
       sidebarAsked = true;
       setTimeout(() => { if (myGen === gen) reload(); }, 0);

@@ -37,9 +37,9 @@ const sleep = () => new Promise((r) => setTimeout(r, 0));
 const job = (id, state, extra = {}) => ({ id, state, brain: 'online', steps: 7, used: 9, reserved: 12, minutes: 10, confirmed: 0, options: 0, error: null, question: 'أحسن لابتوب للبرمجة؟', ...extra });
 const STATUS = { ok: true, engine: true, mind: true, facts: true, enabled: true, budget: 25, used: 12, check: 'ok', keys: { online: true, local: false } };
 
-async function draw({ jobs = [], status = STATUS, value = { hermesEnabled: true, hermesDailyBudget: 25 }, reply = {} } = {}) {
+async function draw({ jobs = [], status = STATUS, value = { hermesEnabled: true, hermesDailyBudget: 25 }, reply = {}, caps } = {}) {
   const asks = [];
-  const S = { value: { ...value } };
+  const S = { value: { ...value }, ...(caps ? { caps } : {}) };
   const ask = async (type, body) => {
     asks.push([type, body]);
     if (reply[type]) return reply[type](body, S);
@@ -285,4 +285,27 @@ test('jobs: the last security mark shows only when there is one, as n/10 in West
   assert.equal(tx('jbSecScore', { n: 7 }), 'آخر علامة: 7/10');
   assert.equal(text(byId(withScore.roots, 'jb-sec-score')), 'آخر علامة: 7/10');
   assert.doesNotMatch(text(byId(withScore.roots, 'jb-sec-score')), INDIC);
+});
+
+test('jobs: no hermes hides research exam', async () => {
+  const { roots } = await draw({ caps: { hermes: false } });
+  assert.equal(byId(roots, 'jb-exam'), undefined);
+  assert.equal(byId(roots, 'jb-exam-note'), undefined);
+  assert.equal(byId(roots, 'jb-list'), undefined);
+  assert.equal(byId(roots, 'jb-note'), undefined);
+  assert.doesNotMatch(whole(roots), /العقل أونلاين/);   // jbHermesWhere
+  assert.ok(byId(roots, 'jb-sec-exam'), 'the security department stays');
+  const on = await draw({ caps: { hermes: true } });
+  assert.ok(byId(on.roots, 'jb-exam'));
+  assert.ok(byId(on.roots, 'jb-list'));
+  assert.match(whole(on.roots), /العقل أونلاين/);
+});
+
+test('jobs: meeting switch shown without hermes', async () => {
+  const { roots } = await draw({ caps: { hermes: false } });
+  assert.ok(all(roots).some((e) => text(e).includes(tx('jbMeetOn'))), 'the meeting switch');
+  assert.ok(byId(roots, 'jb-meet-day'), 'its day');
+  assert.ok(roots.some((r) => text(r) === tx('jbMeetSection')));
+  assert.ok(roots.some((r) => text(r) === tx('jbSecSection')), '«قسم الأمن»');
+  assert.ok(byId(roots, 'jb-sec-score'));
 });

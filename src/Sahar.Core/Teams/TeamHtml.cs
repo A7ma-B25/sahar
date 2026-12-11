@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Sahar.Core.Jobs;
+using Sahar.Core.Security;
 
 namespace Sahar.Core.Teams;
 
@@ -72,18 +73,35 @@ public static partial class TeamHtml
         return Page("تقرير قسم البحث", b.ToString());
     }
 
-    /// <summary>2د spec §4.6: the meeting's page through the same shell: the numbers, the summary, the suggestions. Every text is encoded.</summary>
-    public static string Meeting(MeetingFacts x, string summary, IReadOnlyList<string> suggestions, DateTime local)
+    /// <summary>2د spec §4.6: the meeting's page through the same shell: the research numbers and summary (both absent without Hermes),
+    /// the security week (2هـ-1: always there; numbers only, each against last week) and the suggestions. Every text is encoded.</summary>
+    public static string Meeting(MeetingFacts? research, SecurityWeek? week, SecurityWeek? lastWeek, string? summary, IReadOnlyList<string> suggestions, DateTime local)
     {
         var inv = CultureInfo.InvariantCulture;
         var b = new StringBuilder();
         b.Append("<h1>تقرير اجتماع القادة</h1>\n<p class=\"d\">").Append(E(local.ToString("yyyy-MM-dd HH:mm", inv))).Append("</p>\n");
-        b.Append("<h2>الأرقام</h2>\n<ul>\n<li>").Append(x.Score is { } s
-            ? "آخر علامة: " + E(s.Score.ToString(inv)) + "/10 بتاريخ " + E(s.At.ToString("yyyy-MM-dd", inv)) + (s.Failed.Count > 0 ? " (فشل: " + E(string.Join(" ", s.Failed)) + ")" : "")
-            : "ما في علامة لسا").Append("</li>\n<li>آخر 7 أيام: خلص ").Append(x.Done.ToString(inv)).Append("، فشل ").Append(x.Failed.ToString(inv));
-        if (x.Codes.Count > 0) b.Append(" (").Append(E(string.Join(" ", x.Codes))).Append(')');
-        b.Append("</li>\n<li>التصحيحات: ").Append(x.Corrections.Count.ToString(inv)).Append("</li>\n</ul>\n");
-        b.Append("<h2>الملخص</h2>\n<p>").Append(E(summary)).Append("</p>\n");
+        if (research is { } x)
+        {
+            b.Append("<h2>الأرقام</h2>\n<ul>\n<li>").Append(x.Score is { } s
+                ? "آخر علامة: " + E(s.Score.ToString(inv)) + "/10 بتاريخ " + E(s.At.ToString("yyyy-MM-dd", inv)) + (s.Failed.Count > 0 ? " (فشل: " + E(string.Join(" ", s.Failed)) + ")" : "")
+                : "ما في علامة لسا").Append("</li>\n<li>آخر 7 أيام: خلص ").Append(x.Done.ToString(inv)).Append("، فشل ").Append(x.Failed.ToString(inv));
+            if (x.Codes.Count > 0) b.Append(" (").Append(E(string.Join(" ", x.Codes))).Append(')');
+            b.Append("</li>\n<li>التصحيحات: ").Append(x.Corrections.Count.ToString(inv)).Append("</li>\n</ul>\n");
+        }
+        if (summary is not null) b.Append("<h2>الملخص</h2>\n<p>").Append(E(summary)).Append("</p>\n");
+        b.Append("<h2>الأمن</h2>\n");
+        if (week is null) b.Append("<p>").Append(E(SecurityWeek.Line(null))).Append("</p>\n");
+        else
+        {
+            b.Append("<ul>\n");
+            foreach (var (label, of) in SecurityRows)
+            {
+                b.Append("<li>").Append(label).Append(": ").Append(of(week).ToString(inv));
+                if (lastWeek is not null) b.Append(" (الأسبوع الماضي: ").Append(of(lastWeek).ToString(inv)).Append(')');
+                b.Append("</li>\n");
+            }
+            b.Append("</ul>\n");
+        }
         if (suggestions.Count > 0)
         {
             b.Append("<h2>الاقتراحات</h2>\n<ul>\n");
@@ -92,6 +110,14 @@ public static partial class TeamHtml
         }
         return Page("تقرير اجتماع القادة", b.ToString());
     }
+
+    /// <summary>The security rows: a fixed label and the week's number — never a word of any scanned text (it is not in <see cref="SecurityWeek"/>).</summary>
+    private static readonly (string Label, Func<SecurityWeek, int> Of)[] SecurityRows =
+    [
+        ("نصوص انفحصت", w => w.Scanned), ("منها فيها شي مدسوس", w => w.Flagged), ("حروف مخفية", w => w.Hidden), ("حروف مموّهة", w => w.Lookalike),
+        ("أوامر", w => w.Order), ("موافقة مزيّفة", w => w.FakeApproval), ("اسم أداة", w => w.ToolName),
+        ("المرات اللي الحارس سألك فيها", w => w.Asked), ("حكم الفحص التاني بإي", w => w.JudgedYes),
+    ];
 
     /// <summary>The one shell every page uses (ruling P11): RTL, UTF-8, a CSP that allows inline style and nothing else.</summary>
     private static string Page(string title, string body) =>

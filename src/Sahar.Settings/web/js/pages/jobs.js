@@ -122,10 +122,13 @@ export async function render({ S, tx, ask, set }) {
     secNote.textContent = r.ok ? tx('jbExamAsked') : tx('jbExamFailed');
   }, { id: 'jb-sec-exam' });
 
+  // 2هـ-1 Task 7: the page is always there; the research parts (the job list, its exam, the Hermes line) only once Hermes is set up
+  // (caps.hermes; unknown shows them). The meeting switch, its day and «قسم الأمن» always show.
+  const research = S.caps?.hermes !== false;
   return [title(tx('pageJobs')), sub(tx('jbSub')),
-    section(tx('jbList')), list, jobNote,
+    ...(research ? [section(tx('jbList')), list, jobNote] : []),
     section(tx('jbMeetSection')), meetOn, row(tx('jbMeetDay'), meetDay, { forId: 'jb-meet-day' }),
-    row(tx('jbExam'), exam, { desc: tx('jbExamHint') }), examNote,
+    ...(research ? [row(tx('jbExam'), exam, { desc: tx('jbExamHint') }), examNote] : []),
     section(tx('jbSecSection')), row(tx('jbSecExam'), secExam, { desc: tx('jbSecExamHint') }), secScore, secNote,
-    note(tx('jbHermesWhere'))];
+    ...(research ? [note(tx('jbHermesWhere'))] : [])];
 }

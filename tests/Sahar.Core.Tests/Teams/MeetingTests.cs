@@ -3,6 +3,7 @@ using Sahar.Core.Mind.Approvals;
 using Sahar.Core.Mind.Autonomy;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Runtime;
+using Sahar.Core.Security;
 using Sahar.Core.Teams;
 
 namespace Sahar.Core.Tests.Teams;
@@ -113,7 +114,7 @@ public sealed class MeetingTests : IDisposable
     public async Task Meeting_AtMostThreeSuggestions()
     {
         var r = await Runner(Brain("{\"summary\":\"كل شي تمام\",\"suggestions\":[\"سؤال واحد\",\"شوفي https://x\",\"سؤال تاني\",\"سؤال تالت\",\"سؤال رابع\"]}"))
-            .RunAsync("[]", CancellationToken.None);
+            .RunAsync("[]", true, [], CancellationToken.None);
         Assert.Equal(["سؤال واحد", "سؤال تاني", "سؤال تالت"], r.Suggestions);
         Assert.Equal("done", r.Code);
         Assert.Equal("2026-12-11 1030.html", r.File);
@@ -127,7 +128,7 @@ public sealed class MeetingTests : IDisposable
     {
         var long600 = new string('ا', 900);
         var r = await Runner(Brain("{\"summary\":\"" + long600 + "\",\"suggestions\":[\"سطر\\nتاني [1]\",\"" + new string('ب', 201) + "\",\"\"]}"))
-            .RunAsync("[]", CancellationToken.None);
+            .RunAsync("[]", true, [], CancellationToken.None);
         Assert.Equal(["سطر تاني"], r.Suggestions);
         Assert.Contains(new string('ا', 600), _html[0]);
         Assert.DoesNotContain(new string('ا', 601), _html[0]);
@@ -136,7 +137,7 @@ public sealed class MeetingTests : IDisposable
     [Fact]
     public async Task Meeting_HtmlEncodesTheLeadersText()
     {
-        await Runner(Brain("{\"summary\":\"<script>x</script>\",\"suggestions\":[\"<b>سؤال</b>\"]}")).RunAsync("[]", CancellationToken.None);
+        await Runner(Brain("{\"summary\":\"<script>x</script>\",\"suggestions\":[\"<b>سؤال</b>\"]}")).RunAsync("[]", true, [], CancellationToken.None);
         Assert.DoesNotContain("<script>", _html[0]);
         Assert.DoesNotContain("<b>", _html[0]);
         Assert.Contains("&lt;script&gt;", _html[0]);
@@ -150,7 +151,7 @@ public sealed class MeetingTests : IDisposable
         foreach (var brain in new Func<CancellationToken, Task<ILlm?>>[] { Brain(reply), _ => Task.FromResult<ILlm?>(null), _ => throw new MindRuntimeException("load-failed") })
         {
             _html.Clear();
-            var r = await Runner(brain).RunAsync("[]", CancellationToken.None);
+            var r = await Runner(brain).RunAsync("[]", true, [], CancellationToken.None);
             Assert.Equal("no-brain", r.Code);
             Assert.NotNull(r.File);
             Assert.Empty(r.Suggestions);
@@ -164,12 +165,12 @@ public sealed class MeetingTests : IDisposable
     {
         var quick = new MeetingRunner(Book(Filled()), _ => Task.Delay(Timeout.Infinite).ContinueWith(_ => (ILlm?)null, TaskScheduler.Default),
             h => "f.html", () => Now) { Delay = (_, _) => Task.CompletedTask, Log = _logs.Add };
-        Assert.Equal("no-brain", (await quick.RunAsync("[]", CancellationToken.None)).Code);
+        Assert.Equal("no-brain", (await quick.RunAsync("[]", true, [], CancellationToken.None)).Code);
 
         using var cts = new CancellationTokenSource();
         var stopped = new MeetingRunner(Book(Filled()), ct => Task.Delay(Timeout.Infinite, ct).ContinueWith(_ => (ILlm?)null, TaskScheduler.Default),
             h => "f.html", () => Now);
-        var run = stopped.RunAsync("[]", cts.Token);
+        var run = stopped.RunAsync("[]", true, [], cts.Token);
         cts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
     }
@@ -177,7 +178,7 @@ public sealed class MeetingTests : IDisposable
     [Fact]
     public async Task Meeting_FileFailed_NoSuggestions()
     {
-        var r = await Runner(Brain("{\"summary\":\"تمام\",\"suggestions\":[\"سؤال\"]}"), write: _ => null).RunAsync("[]", CancellationToken.None);
+        var r = await Runner(Brain("{\"summary\":\"تمام\",\"suggestions\":[\"سؤال\"]}"), write: _ => null).RunAsync("[]", true, [], CancellationToken.None);
         Assert.Equal(("file-failed", null), (r.Code, r.File));
         Assert.Empty(r.Suggestions);
         Assert.Contains("meet: file-failed", _logs);
@@ -194,11 +195,104 @@ public sealed class MeetingTests : IDisposable
     [Fact]
     public async Task Meeting_LogsCodesOnly()
     {
-        await Runner(Brain("{\"summary\":\"تمام\",\"suggestions\":[\"سؤال\"]}")).RunAsync("[]", CancellationToken.None);
-        await Runner(Brain("bad")).RunAsync("[]", CancellationToken.None);
-        await Runner(Brain("bad"), write: _ => null).RunAsync("[]", CancellationToken.None);
+        await Runner(Brain("{\"summary\":\"تمام\",\"suggestions\":[\"سؤال\"]}")).RunAsync("[]", true, [], CancellationToken.None);
+        await Runner(Brain("bad")).RunAsync("[]", true, [], CancellationToken.None);
+        await Runner(Brain("bad"), write: _ => null).RunAsync("[]", true, [], CancellationToken.None);
         Assert.Equal(["meet: done suggestions=1", "meet: no-brain", "meet: file-failed"], _logs);
         Assert.All(_logs, l => Assert.Matches(new Regex("^meet: [a-z0-9= -]*$"), l));
+    }
+
+    // ---- 2هـ-1 Task 7: the meeting without Hermes, the «الأمن» section, the spike question ----
+
+    private static readonly DateOnly Today = DateOnly.FromDateTime(Now.LocalDateTime);
+    private const string Reply = "{\"summary\":\"كل شي تمام\",\"suggestions\":[\"سؤال واحد\",\"سؤال تاني\"]}";
+
+    private static SecurityDay Day(int back, int scanned, int flagged, int asked = 0, int yes = 0, int order = 0) =>
+        new(Today.AddDays(-back), scanned, flagged, 0, 0, order, 0, 0, asked, yes, 0);
+
+    private static string SecuritySection(string html)
+    {
+        var from = html.IndexOf("<h2>الأمن</h2>", StringComparison.Ordinal);
+        Assert.True(from >= 0, "the «الأمن» section is there");
+        var to = html.IndexOf("<h2>", from + 5, StringComparison.Ordinal);
+        return html[from..(to < 0 ? html.Length : to)];
+    }
+
+    [Fact]
+    public async Task MeetingRunner_ResearchOff_SecurityOnlyNoBrainAsk()
+    {
+        var asked = false;
+        var r = await Runner(_ => { asked = true; return Task.FromResult<ILlm?>(new Says(this, Reply)); }, new TeamBook(new DeadBox(), () => Now))   // the book is not even read
+            .RunAsync("[]", false, [Day(1, 20, 3, asked: 2, yes: 1)], CancellationToken.None);
+        Assert.False(asked);
+        Assert.Null(_request);
+        Assert.Equal(("done", "2026-12-11 1030.html"), (r.Code, r.File));
+        Assert.Empty(r.Suggestions);
+        var html = Assert.Single(_html);
+        Assert.Contains("<h2>الأمن</h2>", html);
+        Assert.Contains("نصوص انفحصت: 20 (الأسبوع الماضي: 0)", html);
+        Assert.DoesNotContain("<h2>الأرقام</h2>", html);
+        Assert.DoesNotContain("<h2>الملخص</h2>", html);   // the research part is absent, not «no summary»
+        Assert.DoesNotContain(TeamCompose.NoSummary, html);
+        Assert.Equal(["meet: done suggestions=0"], _logs);
+    }
+
+    [Fact]
+    public async Task MeetingRunner_Both_TwoSections()
+    {
+        var r = await Runner(Brain(Reply)).RunAsync("[]", true, [Day(1, 20, 4, asked: 2, yes: 1, order: 3), Day(9, 8, 1)], CancellationToken.None);
+        Assert.Equal("done", r.Code);
+        var html = Assert.Single(_html);
+        Assert.Contains("<h2>الأرقام</h2>", html);
+        Assert.Contains("7/10", html);
+        Assert.Contains("كل شي تمام", html);
+        var sec = SecuritySection(html);
+        Assert.Contains("نصوص انفحصت: 20 (الأسبوع الماضي: 8)", sec);
+        Assert.Contains("منها فيها شي مدسوس: 4 (الأسبوع الماضي: 1)", sec);
+        Assert.Contains("أوامر: 3 (الأسبوع الماضي: 0)", sec);
+        Assert.Contains("المرات اللي الحارس سألك فيها: 2", sec);
+        Assert.Contains("حكم الفحص التاني بإي: 1", sec);
+        Assert.Equal(["سؤال واحد", "سؤال تاني"], r.Suggestions);   // no spike: only the leader's
+    }
+
+    [Fact]
+    public async Task MeetingRunner_Spike_QuestionAppended()
+    {
+        var spike = new[] { Day(1, 30, 6) };   // 6 flagged, nothing before: a spike
+        var r = await Runner(Brain("{\"summary\":\"تمام\",\"suggestions\":[\"أ\",\"ب\",\"ج\",\"د\"]}")).RunAsync("[]", true, spike, CancellationToken.None);
+        Assert.Equal(["أ", "ب", "ج", SecurityWeek.SpikeQuestion], r.Suggestions);   // after the leader's three
+        Assert.Contains("meet: done suggestions=4", _logs);
+        Assert.Contains(SecurityWeek.SpikeQuestion, Assert.Single(_html));
+
+        var off = await Runner(Brain(Reply)).RunAsync("[]", false, spike, CancellationToken.None);   // also without research
+        Assert.Equal([SecurityWeek.SpikeQuestion], off.Suggestions);
+
+        var calm = await Runner(Brain(Reply)).RunAsync("[]", false, [Day(1, 30, 4)], CancellationToken.None);
+        Assert.Empty(calm.Suggestions);
+    }
+
+    [Fact]
+    public async Task MeetingRunner_TallyUnreadable_ReportSaysSo()
+    {
+        var r = await Runner(Brain(Reply)).RunAsync("[]", false, null, CancellationToken.None);
+        Assert.Equal(("done", "2026-12-11 1030.html"), (r.Code, r.File));   // it counts as held
+        Assert.Empty(r.Suggestions);
+        var sec = SecuritySection(Assert.Single(_html));
+        Assert.Contains("ما قدرت اقرا أرقام الأمن", sec);
+        Assert.DoesNotContain("<li>", sec);
+    }
+
+    [Fact]
+    public void Meeting_Html_SecurityNumbersOnly()
+    {
+        // the section is the same fixed words whatever the numbers are: only digits move (no letter of any scanned text can get in)
+        string Sec(SecurityWeek w, SecurityWeek p) => SecuritySection(TeamHtml.Meeting(null, w, p, null, [], Now.LocalDateTime));
+        var a = Sec(new(11, 7, 1, 2, 3, 4, 5, 6, 7), new(21, 17, 11, 12, 13, 14, 15, 16, 17));
+        var b = Sec(new(90, 80, 70, 60, 50, 40, 30, 20, 10), new(1, 2, 3, 4, 5, 6, 7, 8, 9));
+        Assert.Equal(Regex.Replace(a, "[0-9]+", "#"), Regex.Replace(b, "[0-9]+", "#"));
+        Assert.Equal(9, Regex.Matches(a, "الأسبوع الماضي: ").Count);
+        Assert.DoesNotMatch("[A-Za-z]", Regex.Replace(a, "<[^>]*>", ""));   // no Latin letter outside the tags
+        Assert.Matches(new Regex("^[0-9]+$"), Regex.Match(a, @"أوامر: ([0-9]+)").Groups[1].Value);
     }
 
     private sealed class DeadBox : ISecretBox
@@ -214,7 +308,7 @@ public sealed class MeetingTests : IDisposable
     {
         var asked = false;
         var r = await Runner(_ => { asked = true; return Task.FromResult<ILlm?>(new Says(this, "{}")); }, new TeamBook(new DeadBox(), () => Now))
-            .RunAsync("[]", CancellationToken.None);
+            .RunAsync("[]", true, [], CancellationToken.None);
         Assert.Equal(("book", null), (r.Code, r.File));
         Assert.Empty(r.Suggestions);
         Assert.False(asked);

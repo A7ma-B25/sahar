@@ -649,14 +649,16 @@ public sealed class TeamRunnerTests : IDisposable
         Assert.Equal(("stopped", null, 1), (ended.JobInfo!.State, ended.Text, ended.JobInfo.Team));
     }
 
-    /// <summary>Final fix wave F4: the meeting asks only while «شغلي» shows — the same predicate as the sidebar's.</summary>
+    /// <summary>2هـ-1 Task 7: the meeting no longer waits for Hermes (the security department works with her local brain alone); the
+    /// engine only tells the Mind whether the research part is on — the sidebar's own rule.</summary>
     [Fact]
-    public void EngineWiring_MeetingOnlyWhenHermesIsSetUp_TheSidebarsOwnRule()
+    public void EngineWiring_MeetingNeedsNoHermes_ButTellsTheMindIfResearchIsOn()
     {
         var tick = Src("src", "Sahar.Engine", "Mind", "MindEngine.Team.cs");
         tick = tick[tick.IndexOf("private bool MeetingTick(", StringComparison.Ordinal)..];
-        tick = tick[..tick.IndexOf("Send(new MindMsg", StringComparison.Ordinal)];
-        Assert.Contains("HermesProfiles.SetUpOnDisk()", tick);
+        var gate = tick[..tick.IndexOf("Send(new MindMsg", StringComparison.Ordinal)];
+        Assert.DoesNotContain("SetUpOnDisk", gate);
+        Assert.Contains("Ok = Sahar.Core.Jobs.Hermes.HermesProfiles.SetUpOnDisk()", tick);
         var bridge = Src("src", "Sahar.Core", "Settings", "SettingsBridge.cs");
         Assert.Contains("HermesSetUp { get; init; } = Sahar.Core.Jobs.Hermes.HermesProfiles.SetUpOnDisk;", bridge);
     }

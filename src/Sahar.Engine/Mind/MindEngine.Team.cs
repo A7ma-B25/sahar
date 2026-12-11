@@ -97,18 +97,18 @@ internal sealed partial class MindEngine
         if (TestMode) Pipe.Register("team-meet-now", _ => new PipeReply(true, "ok=" + (MeetingTick(now: true) ? "true" : "false")));
     }
 
-    /// <summary>Due, her brain ready, Hermes set up (final fix wave F4: the rule that shows «شغلي» and its switch) and nothing asked
-    /// this hour: ask the Mind for the meeting (<paramref name="now"/>: the test command, due regardless of the day). Never starts a
+    /// <summary>Due, her brain ready (the security department's working condition; Hermes is not needed, 2هـ-1 Task 7) and nothing asked
+    /// this hour: ask the Mind for the meeting, <c>Ok</c> = Hermes is set up (the report's research part) (<paramref name="now"/>: the test command, due regardless of the day). Never starts a
     /// job, a tool or a setting change. True when asked.</summary>
     private bool MeetingTick(bool now = false)
     {
         var at = DateTimeOffset.Now;
-        if (!now && at - _meetAsked < MeetRetry || !MindReady() || !Sahar.Core.Jobs.Hermes.HermesProfiles.SetUpOnDisk()) return false;
+        if (!now && at - _meetAsked < MeetRetry || !MindReady()) return false;
         var s = Settings();
         var last = MeetingLast();
         if (!now && !MeetingClock.Due(at.LocalDateTime, s.MeetingOn, (DayOfWeek)s.MeetingDay, last is { } l ? DateOnly.FromDateTime(l.LocalDateTime) : null, Idle.Away, OnBattery())) return false;
         var data = MeetingInput.Answers(_approvals.Recent(), last ?? at.AddDays(-7));
-        if (!Send(new MindMsg { T = "team-op", Op = "meet", Data = data })) return false;
+        if (!Send(new MindMsg { T = "team-op", Op = "meet", Data = data, Ok = Sahar.Core.Jobs.Hermes.HermesProfiles.SetUpOnDisk() })) return false;
         _meetAsked = at;
         Log.Write("meet: asked");
         return true;

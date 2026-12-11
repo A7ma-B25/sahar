@@ -4,6 +4,7 @@ using System.Text.Json;
 using Sahar.Core.Mind.Approvals;
 using Sahar.Core.Mind.Runtime;
 using Sahar.Core.Mind.Turn;
+using Sahar.Core.Security;
 
 namespace Sahar.Core.Teams;
 
@@ -139,15 +140,34 @@ public sealed class MeetingRunner(TeamBook book, Func<CancellationToken, Task<IL
     /// <summary>The wait (a seam for tests).</summary>
     public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
 
-    public async Task<MeetingResult> RunAsync(string answersJson, CancellationToken ct)
+    /// <summary>
+    /// <paramref name="researchOn"/>: Hermes is set up — the research part (the book's numbers, the leader's summary and suggestions) is
+    /// in the report; off, there is no brain ask and no research part at all. <paramref name="securityDays"/>: the tally's days (null =
+    /// unreadable): the «الأمن» section is always in the report, this week and last week as of today, and a spike adds
+    /// <see cref="SecurityWeek.SpikeQuestion"/> after the leader's suggestions. Only her stop throws.
+    /// </summary>
+    public async Task<MeetingResult> RunAsync(string answersJson, bool researchOn, IReadOnlyList<SecurityDay>? securityDays, CancellationToken ct)
     {
         var at = now();
-        if (book.Read() is not { } f) { Log?.Invoke("meet: book"); return new MeetingResult(null, [], "book"); }   // never numbers made up from an unreadable book
-        var (summary, suggestions) = await AskAsync(MeetingInput.Build(f, answersJson, at), ct) ?? (TeamCompose.NoSummary, []);
-        var noBrain = summary == TeamCompose.NoSummary && suggestions.Count == 0;
-        var file = writeHtml(TeamHtml.Meeting(MeetingInput.Facts(f, at), summary, suggestions, at.LocalDateTime));
+        TeamFile? f = null;
+        if (researchOn && (f = book.Read()) is null) { Log?.Invoke("meet: book"); return new MeetingResult(null, [], "book"); }   // never numbers made up from an unreadable book
+        string? summary = null;
+        IReadOnlyList<string> suggestions = [];
+        var noBrain = false;
+        if (f is not null)
+        {
+            var asked = await AskAsync(MeetingInput.Build(f, answersJson, at), ct);
+            ct.ThrowIfCancellationRequested();   // R17: his stop is never «no brain», whatever the brain's own task did with it
+            (summary, suggestions) = asked ?? (TeamCompose.NoSummary, []);
+            noBrain = summary == TeamCompose.NoSummary && suggestions.Count == 0;
+        }
+        var today = DateOnly.FromDateTime(at.LocalDateTime);
+        var week = securityDays is null ? null : SecurityWeek.Of(securityDays, today);
+        var lastWeek = securityDays is null ? null : SecurityWeek.Of(securityDays, today.AddDays(-7));
+        if (securityDays is not null && SecurityWeek.Spike(securityDays, today)) suggestions = [.. suggestions, SecurityWeek.SpikeQuestion];
+        var file = writeHtml(TeamHtml.Meeting(f is null ? null : MeetingInput.Facts(f, at), week, lastWeek, summary, suggestions, at.LocalDateTime));
         if (file is null) { Log?.Invoke("meet: file-failed"); return new MeetingResult(null, [], "file-failed"); }
-        if (noBrain) { Log?.Invoke("meet: no-brain"); return new MeetingResult(file, [], "no-brain"); }
+        if (noBrain) { Log?.Invoke("meet: no-brain"); return new MeetingResult(file, suggestions, "no-brain"); }
         Log?.Invoke("meet: done suggestions=" + suggestions.Count.ToString(CultureInfo.InvariantCulture));
         return new MeetingResult(file, suggestions, "done");
     }
@@ -163,7 +183,9 @@ public sealed class MeetingRunner(TeamBook book, Func<CancellationToken, Task<IL
         try
         {
             if (await Task.WhenAny(work, Delay(MeetLimit, cts.Token)) != work) { ct.ThrowIfCancellationRequested(); return null; }
-            return Parse(await work);
+            var text = await work;
+            ct.ThrowIfCancellationRequested();   // R17: a brain that ends normally (null) after his stop must not read as «no brain»
+            return Parse(text);
         }
         catch (Exception) when (!ct.IsCancellationRequested) { return null; }
         finally
