@@ -85,7 +85,7 @@ internal sealed class ChatHub
 
     private readonly DispatcherQueueTimer _prune;
 
-    private ChatStore NewStore() => new(_box(), _now, () => _settings().MindEpisodeDays);
+    private ChatStore NewStore() => new(_box(), _now, () => _settings().MindEpisodeDays) { KeptAside = () => Log.Write("chat: kept aside") };
 
     // ---- opening ----
 

@@ -14,9 +14,20 @@ public class ChatStoreTests
         /// <summary>Reads fail (the mutex is held elsewhere), writes still work: the review I5 case.</summary>
         public bool Busy;
         public readonly List<string> Writes = [];
-        public byte[]? Read(string name) => Locked || Busy ? null : Files.TryGetValue(name, out var b) ? b : null;
-        public bool TryRead(string name, out byte[]? data) { data = Read(name); return !Locked && !Busy; }
-        public IReadOnlyList<string> Names() => [.. Files.Keys];
+        /// <summary>Files that are there but do not open (damaged): Read is null, TryRead still true.</summary>
+        public readonly HashSet<string> Damaged = [];
+        /// <summary>Files that cannot be read this moment (busy, locked): TryRead is false.</summary>
+        public readonly HashSet<string> BusyFiles = [];
+        public byte[]? Read(string name) => Locked || Busy || Damaged.Contains(name) || BusyFiles.Contains(name) ? null : Files.TryGetValue(name, out var b) ? b : null;
+        public bool TryRead(string name, out byte[]? data) { data = Read(name); return !Locked && !Busy && !BusyFiles.Contains(name); }
+        public IReadOnlyList<string> Names() => [.. Files.Keys.Where(k => !k.EndsWith(".bad", StringComparison.Ordinal))];
+        public bool KeepAside(string name)
+        {
+            if (Locked || BusyFiles.Contains(name) || !Files.Remove(name, out var b)) return false;
+            Files[name + ".bad"] = b;
+            Damaged.Remove(name);
+            return true;
+        }
         public void Write(string name, ReadOnlySpan<byte> data) { if (Locked) throw new MindStoreException("locked"); Files[name] = data.ToArray(); Writes.Add(name); }
         public void Delete(string name) { if (Locked) throw new MindStoreException("locked"); Files.Remove(name); }
     }
@@ -124,12 +135,57 @@ public class ChatStoreTests
     {
         var box = new Box();
         var id = Store(box).Append(null, Me("هلا"));
-        box.Files[ChatStore.FileName(id)] = [1, 2, 3];   // damaged
-        var s = Store(box);
-        s.Prune();
-        s.Append(id, Me("بعد"));   // must not overwrite it either
-        Assert.Equal([1, 2, 3], box.Files[ChatStore.FileName(id)]);
+        box.Files[ChatStore.FileName(id)] = [1, 2, 3];   // garbage that decrypts to no JSON
+        Store(box).Prune();
+        Assert.Equal([1, 2, 3], box.Files[ChatStore.FileName(id) + ".bad"]);
+    }
+
+    [Fact]
+    public void Prune_DamagedChatFile_KeptAsideNotDeleted()
+    {
+        var box = new Box();
+        var id = Store(box).Append(null, Me("OLDMARK"));
+        var old = box.Files[ChatStore.FileName(id)];
+        box.Damaged.Add(ChatStore.FileName(id));
+        Store(box).Prune();
+        Assert.Equal(old, box.Files[ChatStore.FileName(id) + ".bad"]);
+    }
+
+    [Fact]
+    public void Append_ToDamagedChat_KeptAsideAndNewLineSaved()
+    {
+        var box = new Box();
+        var id = Store(box).Append(null, Me("OLDMARK"));
+        var old = box.Files[ChatStore.FileName(id)];
+        box.Damaged.Add(ChatStore.FileName(id));
+        Store(box).Append(id, Me("جديد"));
+        Assert.Equal(["جديد"], Store(box).Load(id).Select(m => m.Text));
+        Assert.Equal(old, box.Files[ChatStore.FileName(id) + ".bad"]);
+    }
+
+    [Fact]
+    public void Prune_BusyChat_NotDeleted()
+    {
+        var box = new Box();
+        var id = Store(box).Append(null, Me("OLDMARK"));
+        var old = box.Files[ChatStore.FileName(id)];
+        box.BusyFiles.Add(ChatStore.FileName(id));
+        Store(box).Prune();
+        Assert.Equal(old, box.Files[ChatStore.FileName(id)]);
         Assert.Contains(id, IndexText(box));
+    }
+
+    [Fact]
+    public void Append_ToBusyChat_WrittenWhenReadable()
+    {
+        var box = new Box();
+        var id = Store(box).Append(null, Me("قبل"));
+        box.BusyFiles.Add(ChatStore.FileName(id));
+        var s = Store(box);
+        s.Append(id, Me("بعد"));
+        box.BusyFiles.Clear();
+        s.Prune();   // the file reads again: his line is written next to what was there
+        Assert.Equal(["قبل", "بعد"], Store(box).Load(id).Select(m => m.Text));
     }
 
     [Fact]

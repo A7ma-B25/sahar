@@ -30,7 +30,9 @@ public sealed record ChatInfo(string Id, string Title, DateTimeOffset Created, D
 /// Chat history (0.15 spec §6; owner ruling 2): <c>chats-index</c> and <c>chat-&lt;id&gt;</c> in the Mind's personal
 /// SecretBox (AES-GCM, DPAPI key, cross-process mutex). Retention follows MindEpisodeDays (clamped 1–3650, default 30):
 /// older messages are kept and hidden past the days (gone only with «انسي كل شي»); a conversation with no messages at all
-/// disappears, but a chat file that exists and cannot be read is never deleted nor overwritten.
+/// disappears. A chat file that does not open (damaged) is moved aside with <c>KeepAside</c> (never deleted) and the chat
+/// goes on in a fresh file; one that cannot be read this moment (busy, locked) is never pruned nor written over, and what
+/// he says meanwhile waits in memory until it reads again.
 /// A box that refuses (locked / forgotten / busy) keeps the session going in memory with <see cref="Saving"/> false.
 /// Never logs; names carry no text.
 /// </summary>
@@ -62,8 +64,8 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         public bool Named { get; set; }
         public DateTimeOffset Created { get; set; }
         public List<ChatEntry> Messages { get; set; } = [];
-        /// <summary>The file exists but could not be parsed: left exactly as it is.</summary>
-        public bool Unreadable { get; set; }
+        /// <summary>The file could not be read this moment: not pruned, not written over; Messages hold only what was said since.</summary>
+        public bool Pending { get; set; }
     }
 
 
@@ -84,9 +86,8 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         _all = [];
         foreach (var row in index)
         {
-            var file = box.Read(FileName(row.Id));
-            var messages = Parse(file, ChatJson.Default.ListChatEntry);
-            _all[row.Id] = new Conversation { Id = row.Id, Title = row.Title, Named = row.Named, Created = row.Created, Messages = messages ?? [], Unreadable = file is not null && messages is null };
+            bool loaded = TryLoadFile(row.Id, out var messages);
+            _all[row.Id] = new Conversation { Id = row.Id, Title = row.Title, Named = row.Named, Created = row.Created, Messages = messages, Pending = !loaded };
         }
         _loaded = true;
         if (session.Count > 0)
@@ -96,6 +97,41 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
             foreach (var c in session) Save(c, writeIndex: false);
         }
         return _all;
+    }
+
+    /// <summary>Called when a damaged chat file was moved aside (the owner logs a code, never an id or text).</summary>
+    public Action? KeptAside { get; set; }
+
+    /// <summary>false = could not be read this moment (busy, locked). A missing file is empty; a damaged one is kept aside
+    /// (never deleted) and reads as empty, so his next line goes to a fresh file.</summary>
+    private bool TryLoadFile(string id, out List<ChatEntry> messages)
+    {
+        messages = [];
+        var name = FileName(id);
+        byte[]? data;
+        try { if (!box.TryRead(name, out data)) return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { return false; }
+        if (Parse(data, ChatJson.Default.ListChatEntry) is { } parsed) { messages = parsed; return true; }
+        if (data is not null || box.Names().Contains(name))
+        {
+            bool moved;
+            try { moved = box.KeepAside(name); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { moved = false; }
+            if (!moved) return false;
+            KeptAside?.Invoke();
+        }
+        return true;
+    }
+
+    /// <summary>A chat that was busy: read again; what he said meanwhile goes after what was there. false = still busy.
+    /// ponytail: a message appended while the chat file stays busy until exit is lost; a pending file if it ever matters.</summary>
+    private bool Heal(Conversation c)
+    {
+        if (!c.Pending) return true;
+        if (!TryLoadFile(c.Id, out var disk)) return false;
+        c.Messages = [.. disk, .. c.Messages];
+        c.Pending = false;
+        return true;
     }
 
     private static T? Parse<T>(byte[]? data, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info)
@@ -202,7 +238,10 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         bool changed = false;
         foreach (var c in all.Values.ToList())
         {
-            if (c.Messages.Count > 0 || c.Unreadable) continue;
+            bool wasPending = c.Pending;
+            if (!Heal(c)) continue;
+            if (wasPending && c.Messages.Count > 0) Save(c, writeIndex: false);   // what he said while it was busy
+            if (c.Messages.Count > 0) continue;
             changed = true;
             all.Remove(c.Id);
             Try(() => box.Delete(FileName(c.Id)));
@@ -232,7 +271,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
 
     private void Save(Conversation c, bool writeIndex)
     {
-        if (c.Unreadable) return;   // never overwrite what could not be read
+        if (!Heal(c)) return;   // never write over a chat that cannot be read this moment
         Try(() => box.Write(FileName(c.Id), JsonSerializer.SerializeToUtf8Bytes(c.Messages, ChatJson.Default.ListChatEntry)));
         if (writeIndex) WriteIndex();
     }
