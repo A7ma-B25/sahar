@@ -84,6 +84,71 @@ public class ChatStoreTests
         Assert.Empty(s.Load(b));
     }
 
+    // Ahmed's decision 2: deleting a conversation strikes it (2هـ-2): gone from the list, its file kept, in the archive.
+    [Fact]
+    public void Delete_StrikesNotRemoves()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("أول سطر عن الشغل"));
+        var b = s.Append(null, Me("تاني"));
+        _now = _now.AddMinutes(3);
+        s.Delete(a);
+        Assert.Equal([b], s.List().Select(c => c.Id));
+        Assert.Empty(s.Load(a));
+        Assert.Contains(ChatStore.FileName(a), box.Files.Keys);   // the file is never removed
+        var fresh = Store(box);   // the strike is in the index, so a new process sees it too
+        Assert.Equal([b], fresh.List().Select(c => c.Id));
+        var struck = Assert.Single(fresh.Struck());
+        Assert.Equal((a, "أول سطر عن الشغل", _now), (struck.Id, struck.Title, struck.StruckAt));
+        Assert.Equal(0, fresh.OldCount());
+        _now = _now.AddDays(40);
+        Store(box).Prune();
+        Assert.Contains(ChatStore.FileName(a), box.Files.Keys);   // nor by the days
+    }
+
+    [Fact]
+    public void Restore_ChatBack()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("رجّعيها"));
+        s.Append(a, Her("أكيد"));
+        s.Delete(a);
+        Assert.False(s.Restore("nope"));
+        Assert.True(Store(box).Restore(a));
+        var back = Store(box);
+        Assert.Equal([a], back.List().Select(c => c.Id));
+        Assert.Equal(2, back.Load(a).Count);
+        Assert.Empty(back.Struck());
+        Assert.False(back.Restore(a));   // already live
+    }
+
+    [Fact]
+    public void Delete_ThenNewLine_GoesToAFreshConversation_TheStruckOneKept()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("قديمة"));
+        s.Delete(a);
+        var b = s.Append(a, Her("جواب متأخر"));
+        Assert.NotEqual(a, b);
+        Assert.Single(Store(box).Struck());
+        Assert.Single(Store(box).Load(b));
+    }
+
+    [Fact]
+    public void Delete_LinkConversation_ItsNextLineBringsItBack_NothingWrittenOver()
+    {
+        var box = new Box();
+        var s = Store(box);
+        s.Append(ChatStore.LinkId, Me("من Claude"));
+        s.Delete(ChatStore.LinkId);
+        s.Append(ChatStore.LinkId, Her("ردّي"));
+        Assert.Equal(2, Store(box).Load(ChatStore.LinkId).Count);
+        Assert.Empty(Store(box).Struck());
+    }
+
     [Fact]
     public void Prune_PastCut_KeptButHidden()
     {
@@ -478,6 +543,22 @@ public class ChatStoreRealBoxTests : IDisposable
         box.ForgetAll();
         Assert.Equal(SecretBox.KeyFile, order[0]);   // the key goes first (crypto-shred)
         Assert.Empty(new ChatStore(new SecretBox(_dir, new TestKeyWrap()), () => now).List());
+    }
+
+    [Fact]
+    public void ForgetAll_StillErasesStruckChats()
+    {
+        var box = new SecretBox(_dir, new TestKeyWrap());
+        var now = DateTimeOffset.Now;
+        var s = new ChatStore(box, () => now);
+        var id = s.Append(null, new ChatEntry(now, ChatWho.Me, ChatLine.Text, "SENTINEL محذوفة"));
+        s.Delete(id);
+        Assert.Contains(ChatStore.FileName(id), box.Names());   // struck, kept
+        box.ForgetAll();
+        var after = new ChatStore(new SecretBox(_dir, new TestKeyWrap()), () => now, () => 3650);
+        Assert.Empty(after.Struck());
+        Assert.Empty(after.Load(id));
+        Assert.DoesNotContain(ChatStore.FileName(id), new SecretBox(_dir, new TestKeyWrap()).Names());
     }
 
     [Fact]

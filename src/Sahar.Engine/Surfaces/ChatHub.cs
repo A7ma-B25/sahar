@@ -486,6 +486,15 @@ internal sealed class ChatHub
         if (_open) Push();
     }
 
+    /// <summary>Ahmed's decision 2: «رجّعيها» on «عنك» brings a struck conversation back into the list (this store holds
+    /// the list, so the settings app asks here). false = not struck.</summary>
+    public bool Restore(string id)
+    {
+        if (!_store.Restore(id)) return false;
+        if (_open) Push();
+        return true;
+    }
+
     /// <summary>«انسي كل شي», first half: nothing more is written until the box is new.</summary>
     public void Pause() => _store = new ChatStore(new NoBox(), _now, () => _settings().MindEpisodeDays);
 

@@ -66,7 +66,7 @@ addStrings({
     youRememberChats: 'تتذكّري حكينا',
     youRememberHint: 'إذا طفيته، بنسى كل محادثة بس تخلص.',
     youKeep: 'خلّي حكينا',
-    youKeepHint: 'بعدها بلخّصه وبمسح الكلام نفسه.',
+    youKeepHint: 'بعدها بخبّي الكلام عن عيني، بس بيضل محفوظ لحتى تقلّي "انسي كل شي".',
     youKeepDays: ['7 أيام', '30 يوم', '90 يوم'],
     youLockNote: 'كل شي مقفول بقفل الويندوز تبعك: ما حدا تاني عالجهاز بيقدر يقراه. برنامج خبيث شغّال باسمك بيقدر، فخلّي جهازك نضيف.',
 
@@ -157,7 +157,7 @@ addStrings({
     youRememberChats: 'Remember our chats',
     youRememberHint: 'If you turn it off, I forget each chat when it ends.',
     youKeep: 'Keep our chats',
-    youKeepHint: 'After that I summarise them and erase the words themselves.',
+    youKeepHint: 'After that I hide the words from sight, but they stay saved until you tell me "Forget everything".',
     youKeepDays: ['7 days', '30 days', '90 days'],
     youLockNote: 'Everything is locked with your Windows lock: nobody else on this PC can read it. Malware running as you can, so keep your PC clean.',
 

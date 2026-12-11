@@ -123,7 +123,8 @@ export async function render({ S, tx, set, ask, render: rerender }) {
   struck.forEach((a, i) => archiveBox.append(h('div', { class: 'm-item', id: `you-archive-row-${i}`, 'data-id': a.id },
     h('span', { class: 'm-text' },
       h('span', { class: 'label', text: a.text, dir: 'auto' }),   // his words: text only, never HTML
-      chips(meta(`${dayMonth(a.struckAt)} · ${tx({ him: 'youByHim', tidy: 'youByTidy', days: 'youByDays' }[a.by] || 'youByHim')}`))),
+      chips(a.chat ? chip(tx('youSrcChats')) : null,   // a deleted conversation (its title is the label)
+        meta(`${dayMonth(a.struckAt)} · ${tx({ him: 'youByHim', tidy: 'youByTidy', days: 'youByDays' }[a.by] || 'youByHim')}`))),
     ghost(tx('youRestore'), () => act('mind-restore', { item: a.id }), { id: `you-restore-${a.id}` }))));
   if (archive.ok && (archive.oldSamples > 0 || archive.oldListens > 0))
     archiveBox.append(h('p', { class: 'note', id: 'you-archive-old', text: tx('youArchiveOld', { n: num(archive.oldSamples), m: num(archive.oldListens), d: num(S.value.mindEpisodeDays ?? 30) }) }));

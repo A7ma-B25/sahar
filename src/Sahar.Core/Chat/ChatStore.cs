@@ -26,6 +26,9 @@ public sealed record ChatEntry(DateTimeOffset At, ChatWho Who, ChatLine Kind, st
 /// <summary>A conversation in the list: its title and last line are content too (encrypted like the rest).</summary>
 public sealed record ChatInfo(string Id, string Title, DateTimeOffset Created, DateTimeOffset Last, int Count, string LastLine);
 
+/// <summary>2هـ-2 (Ahmed's decision 2): a conversation he deleted is struck, never removed: its title and when.</summary>
+public sealed record StruckChat(string Id, string Title, DateTimeOffset StruckAt);
+
 /// <summary>
 /// Chat history (0.15 spec §6; owner ruling 2): <c>chats-index</c> and <c>chat-&lt;id&gt;</c> in the Mind's personal
 /// SecretBox (AES-GCM, DPAPI key, cross-process mutex). Retention follows MindEpisodeDays (clamped 1–3650, default 30):
@@ -68,6 +71,8 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         /// <summary>The file could not be read this moment: not pruned, not written over; Messages hold only what was said since.</summary>
         public bool Pending { get; set; }
         public DateTimeOffset LastTry { get; set; }
+        /// <summary>2هـ-2: he deleted it (struck, kept in the box, hidden from every reader until he brings it back).</summary>
+        public DateTimeOffset? StruckAt { get; set; }
     }
 
 
@@ -102,7 +107,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         foreach (var row in index)
         {
             bool loaded = TryLoadFile(row.Id, out var messages);
-            _all[row.Id] = new Conversation { Id = row.Id, Title = row.Title, Named = row.Named, Created = row.Created, Messages = messages, Pending = !loaded, LastTry = now() };
+            _all[row.Id] = new Conversation { Id = row.Id, Title = row.Title, Named = row.Named, Created = row.Created, Messages = messages, Pending = !loaded, LastTry = now(), StruckAt = row.StruckAt };
         }
         _loaded = true;
         bool adopted = Adopt();
@@ -180,11 +185,12 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         catch (JsonException) { return default; }
     }
 
-    /// <summary>What is past the days is never shown (it stays in the box: 2هـ-2, nothing of his is deleted by time).</summary>
+    /// <summary>What is past the days is never shown (it stays in the box: 2هـ-2, nothing of his is deleted by time), nor
+    /// a struck conversation.</summary>
     private List<Conversation> Live()
     {
         var cut = Cut;
-        return All().Values.Select(c => (c, kept: c.Messages.Where(m => m.At >= cut).ToList()))
+        return All().Values.Where(c => c.StruckAt is null).Select(c => (c, kept: c.Messages.Where(m => m.At >= cut).ToList()))
             .Where(x => x.kept.Count > 0)
             .Select(x => new Conversation { Id = x.c.Id, Title = x.c.Title, Named = x.c.Named, Created = x.c.Created, Messages = x.kept })
             .ToList();
@@ -195,7 +201,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     public int OldCount()
     {
         var cut = Cut;
-        return All().Values.Count(c => c.Messages.Count > 0 && c.Messages.All(m => m.At < cut));
+        return All().Values.Count(c => c.StruckAt is null && c.Messages.Count > 0 && c.Messages.All(m => m.At < cut));
     }
 
     public IReadOnlyList<ChatInfo> List() =>
@@ -208,12 +214,14 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     public IReadOnlyList<ChatEntry> Load(string id) =>
         Live().FirstOrDefault(c => c.Id == id)?.Messages ?? (IReadOnlyList<ChatEntry>)[];
 
-    /// <summary>Adds a line; a null or unknown id starts a conversation (its id is returned).</summary>
+    /// <summary>Adds a line; a null, unknown or struck id starts a conversation (its id is returned). The link conversation
+    /// struck: its next line brings it back (one link conversation; its file is never written over).</summary>
     public string Append(string? id, ChatEntry m)
     {
         var all = All();
         bool fresh = false;
-        if (id is null || !all.TryGetValue(id, out var c))
+        if (id == LinkId && all.TryGetValue(id, out var linked) && linked.StruckAt is not null) Restore(id);
+        if (id is null || !all.TryGetValue(id, out var c) || c.StruckAt is not null)
         {
             // 0.21: the link conversation keeps its own id and name (one, created on first use).
             bool link = id == LinkId;
@@ -261,11 +269,27 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         WriteIndex();
     }
 
+    /// <summary>2هـ-2 (Ahmed's decision 2): he deletes a conversation = it is struck. Its file stays; it leaves the list and
+    /// goes to the archive on «عنك», where he can bring it back. Only «انسي كل شي» removes it.</summary>
     public void Delete(string id)
     {
-        if (!All().Remove(id)) return;
-        Try(() => box.Delete(FileName(id)));
+        if (!All().TryGetValue(id, out var c) || c.StruckAt is not null) return;
+        c.StruckAt = now();
         WriteIndex();
+    }
+
+    /// <summary>The struck conversations, newest first (the archive).</summary>
+    public IReadOnlyList<StruckChat> Struck() =>
+        All().Values.Where(c => c.StruckAt is not null).Select(c => new StruckChat(c.Id, c.Title, c.StruckAt!.Value))
+            .OrderByDescending(c => c.StruckAt).ToList();
+
+    /// <summary>«رجّعيها»: a struck conversation is live again. false = not struck (or not there).</summary>
+    public bool Restore(string id)
+    {
+        if (!All().TryGetValue(id, out var c) || c.StruckAt is null) return false;
+        c.StruckAt = null;
+        WriteIndex();
+        return true;
     }
 
     /// <summary>At start and once a day: drops empty conversations (a row whose file never got written too). Never a
@@ -314,7 +338,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
 
     private void WriteIndex()
     {
-        var rows = All().Values.Select(c => new ChatIndexRow { Id = c.Id, Title = c.Title, Named = c.Named, Created = c.Created }).ToList();
+        var rows = All().Values.Select(c => new ChatIndexRow { Id = c.Id, Title = c.Title, Named = c.Named, Created = c.Created, StruckAt = c.StruckAt }).ToList();
         Try(() => box.Write(IndexName, JsonSerializer.SerializeToUtf8Bytes(rows, ChatJson.Default.ListChatIndexRow)));
     }
 
@@ -332,6 +356,8 @@ internal sealed class ChatIndexRow
     public string Title { get; set; } = "";
     public bool Named { get; set; }
     public DateTimeOffset Created { get; set; }
+    /// <summary>2هـ-2: null (and old rows without it) = live.</summary>
+    public DateTimeOffset? StruckAt { get; set; }
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true,

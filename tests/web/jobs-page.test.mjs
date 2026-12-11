@@ -339,3 +339,23 @@ test('jobs: meeting switch shown without hermes', async () => {
   assert.ok(roots.some((r) => text(r) === tx('jbSecSection')), '«قسم الأمن»');
   assert.ok(byId(roots, 'jb-sec-score'));
 });
+
+// Ahmed's decision 7: under «قسم الذاكرة», one line only when it stands still — learning off, or no brain on the computer.
+test('jobs: the memory department says why it stands still, and its exam stays', async () => {
+  const list = (memoryState) => ({ 'jobs.list': () => ({ ok: true, engine: true, mind: true, listed: true, jobs: [], memoryState }) });
+  const learning = await draw({ reply: list('off-learning') });
+  assert.equal(text(byId(learning.roots, 'jb-mem-state')), 'واقف هلق: التعلّم مطفي');
+  assert.equal(strings.en.jbMemOffLearning, 'Stopped for now: learning is off');
+  const brain = await draw({ reply: list('off-brain') });
+  assert.equal(text(byId(brain.roots, 'jb-mem-state')), 'واقف هلق: ما في عقل على الجهاز');
+  assert.equal(strings.en.jbMemOffBrain, 'Stopped for now: there is no brain on this computer');
+  const order = brain.roots.map((r) => r.id ?? text(r));
+  assert.equal(order.indexOf('jb-mem-state'), order.indexOf(tx('jbMemSection')) + 1, 'right under the section name');
+  await byId(brain.roots, 'jb-mem-exam').click();   // the exam stays: it runs on made-up memories
+  assert.deepEqual(brain.asks.filter((a) => a[0] === 'jobs.exam'), [['jobs.exam', { dept: 'memory' }]]);
+  for (const s of ['on', undefined]) {
+    const on = await draw({ reply: list(s) });
+    assert.equal(text(byId(on.roots, 'jb-mem-state')), '', `no line when ${s}`);
+    assert.equal(byId(on.roots, 'jb-mem-state').hidden, true);
+  }
+});

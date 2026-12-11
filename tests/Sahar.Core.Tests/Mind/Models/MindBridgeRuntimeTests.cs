@@ -97,6 +97,30 @@ public sealed class MindBridgeRuntimeTests : IDisposable
         Assert.Equal(("downloading", 2_290_000_000L, 4_977_171_584L), (d.GetProperty("state").GetString(), d.GetProperty("done").GetInt64(), d.GetProperty("total").GetInt64()));
     }
 
+    // Ahmed's decision 7: «شغلي» says why the memory department stands still: learning off first, then no brain on the
+    // computer; working = no state line. Read here (settings and the models list), her Mind or not.
+    [Fact]
+    public async Task JobsList_SaysWhyTheMemoryDepartmentStands()
+    {
+        var settings = Path.Combine(_dir, "settings.json");
+        var r = await Ask("""{"id":1,"type":"jobs.list"}""");
+        Assert.Equal("off-learning", r.GetProperty("memoryState").GetString());
+        SettingsStore.Save(settings, new SaharSettings { MindLearnMusic = true });
+        r = await Ask("""{"id":2,"type":"jobs.list"}""");
+        Assert.Equal("off-brain", r.GetProperty("memoryState").GetString());
+        var reg = new ModelRegistry(Path.Combine(_dir, "models"));
+        reg.MarkInstalled(ModelCatalog.DefaultId, Path.Combine(_dir, "a.gguf"));
+        Assert.True(reg.Use(ModelCatalog.DefaultId));
+        r = await Ask("""{"id":3,"type":"jobs.list"}""");
+        Assert.Equal("on", r.GetProperty("memoryState").GetString());
+        SettingsStore.Save(settings, new SaharSettings());
+        r = await Ask("""{"id":4,"type":"jobs.list"}""");
+        Assert.Equal("off-learning", r.GetProperty("memoryState").GetString());   // learning off wins, brain or not
+        _engine.Running = false;
+        r = await Ask("""{"id":5,"type":"jobs.list"}""");
+        Assert.Equal("off-learning", r.GetProperty("memoryState").GetString());
+    }
+
     private sealed class Engine : IEngineLink
     {
         public bool Running { get; set; } = true;

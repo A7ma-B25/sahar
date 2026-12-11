@@ -21,6 +21,5 @@ the persona pages were only read to learn each specialty.
 | 14 | testing/testing-reality-checker.md | msitarzewski/agency-agents | MIT |
 | 15 | specialized/specialized-codebase-archaeologist.md | msitarzewski/agency-agents | MIT |
 
-Paths 1-11 were confirmed to exist on the default branch (HTTP 200) on 2026-12-11. Paths 12-15 were listed in the repo on
-2026-12-11 (the 2هـ-2 plan). **PROVISIONAL:** the lines of staff 12-15 were written from the persona names and specialties
-only, because their pages were not read in 2هـ-2 Task 7 (no download was allowed). Re-read the four pages and rewrite the lines.
+Paths 1-11 were confirmed to exist on the default branch (HTTP 200) on 2026-12-11. Paths 12-15 were read on 2026-12-11
+(read only through the GitHub API, nothing downloaded or run) and the lines of staff 12-15 rewritten from their specialties.
