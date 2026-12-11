@@ -65,16 +65,17 @@ internal sealed class MindHost : ITurnIO
             Tasks = _taskStore,   // 2أ: each job is a task; «وقّف» reaches its follow-ups
             Voice = () => (_hello.Address ?? new MindAddress(Gender.Unknown, null), _hello.Lang == "en"),   // her line above the card
             Outside = OutsideAsync,   // 0.30
+            PageSeen = PageSeen,      // 2هـ-1: the pages her research reads are counted
         };
         _online = new OnlineHost(Settings, Send);
         _find = new Find.FindHost(Settings, this, _runtime, _online, () => _tier, () => _research.Busy || Volatile.Read(ref _busy) > 0, testMode);
         _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m) => _research.Start(q, m), () => _research.QuotaShort,   // 0.27: research.start
-            _research.Dept, _research.Exam);   // 2د: dept.ask, dept.exam
+            _research.Dept, _research.Exam) { Security = () => Tally };   // 2د: dept.ask, dept.exam; 2هـ-1: descriptions and hidden marks counted
         _voice = new Voice.VoiceHost(() => _online.GroqKey, Send, testMode);
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
         _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => TurnBusy, () => _hello, testMode);
         if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
-        _study = new Learn.StudyHost(Send, () => new LazyLlm(_runtime), Life, _eyes.ReadAsync, testMode);
+        _study = new Learn.StudyHost(Send, () => new LazyLlm(_runtime), Life, _eyes.ReadAsync, testMode) { PageSeen = PageSeen };   // 2هـ-1
         _teach = new Sahar.Core.Mind.Learn.Teach(_study.Skills, () => DateTimeOffset.Now, MindLog.Write);
     }
 
@@ -125,7 +126,16 @@ internal sealed class MindHost : ITurnIO
     private Sahar.Core.Security.SecurityTally? _tally;
 
     /// <summary>2هـ-1: what both brains' runners call for each outside text they scan (never throws out: the runners catch).</summary>
-    private void Seen(Sahar.Core.Security.InboundScan scan, string text) => Tally.Seen(scan);   // Task 4 adds the judge here for scan.Maybe
+    private void Seen(Sahar.Core.Security.InboundScan scan, string text)
+    {
+        Tally.Seen(scan);
+        if (scan.Maybe) (_judge ??= new(Tally, () => DateTimeOffset.Now)).Offer(text);   // the idle second look (held in memory only)
+    }
+
+    private Sahar.Core.Security.SecurityJudge? _judge;
+
+    /// <summary>2هـ-1: a page or an import only counts (no warning there, no judge).</summary>
+    private void PageSeen(Sahar.Core.Security.InboundScan scan, string text) => Tally.Seen(scan);
 
     private IMindStore Store => _store ??= MindParts.Store(MindPaths.Personal, () => DateTimeOffset.Now, () => LearnConsent.From(Settings()), () => Settings().MindEpisodeDays);
 
@@ -720,6 +730,16 @@ internal sealed class MindHost : ITurnIO
             try { await Task.Delay(TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("SAHAR_MIND_FAST_IDLE") == "1" ? 2 : 15), _quit.Token); }
             catch (OperationCanceledException) { return; }
             if (!TurnsIdle() || _download is not null || Volatile.Read(ref _busy) > 0 || _research.Busy) continue;   // 0.27: never unloaded or gone under a job
+            if (_judge is { Pending: > 0 } judge && _runtime.Loaded)
+            {
+                // 2هـ-1 §4.2: the second look at one «maybe» text while the brain is up and free. Never loads it, never counts as use
+                // (_lastUse stays), so the unload still comes on time; _busy holds it up for the call like a bench.
+                Interlocked.Increment(ref _busy);
+                try { MindLog.Write("security: judged " + (await judge.RunOneAsync(new LazyLlm(_runtime), _quit.Token) switch { true => "yes", false => "no", null => "none" })); }
+                catch (OperationCanceledException) { return; }
+                finally { Interlocked.Decrement(ref _busy); }
+                continue;
+            }
             var s = Settings();
             bool battery = Native.OnBattery();
             var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, battery, s.MindUnloadMinutes);

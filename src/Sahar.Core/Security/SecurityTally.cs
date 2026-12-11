@@ -35,6 +35,9 @@ public sealed class SecurityTally(SecretBox box, Func<DateTimeOffset> now)
         };
     });
 
+    /// <summary>R1': a tool result that holds hidden characters, counted as hidden alone (its full scan is at the turn's Block site).</summary>
+    public bool Hidden() => Change(d => d with { Hidden = d.Hidden + 1 });
+
     public bool Asked() => Change(d => d with { Asked = d.Asked + 1 });
 
     public bool Judged(bool yes) => Change(d => yes ? d with { JudgedYes = d.JudgedYes + 1 } : d with { JudgedNo = d.JudgedNo + 1 });

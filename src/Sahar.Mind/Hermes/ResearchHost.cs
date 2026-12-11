@@ -140,6 +140,9 @@ internal sealed class ResearchHost : IDisposable
         _recheckWaits = _runner.RecheckWaits();
     }
 
+    /// <summary>2هـ-1: what each page she reads is told to (its raw text scanned and counted; it changes nothing).</summary>
+    public Action<Sahar.Core.Security.InboundScan, string>? PageSeen { set => _pages.Seen = value; }
+
     /// <summary>0.30: her answer to his line from outside (the relay's own route).</summary>
     public Func<Sahar.Core.Mind.Reach.OutsideAsk, CancellationToken, Task<string>>? Outside { get; init; }
 

@@ -49,6 +49,18 @@ public sealed class SecurityTallyTests : IDisposable
         Assert.Equal((2, 2, 1, 0), (d.Asked, d.JudgedYes, d.JudgedNo, d.Scanned));
     }
 
+    /// <summary>R1': McpHost's result door adds only the hidden count (the full scan stays at the Block site).</summary>
+    [Fact]
+    public void McpResult_HiddenChars_CountedHidden()
+    {
+        var t = Tally();
+        var raw = "نتيجة\u200b\u200bعادية";
+        Assert.Contains(Inbound.Hidden, Inbound.Scan(raw, []).Codes);   // what the door tests for
+        Assert.True(t.Hidden());
+        var d = Assert.Single(t.Days()!);
+        Assert.Equal(new SecurityDay(new DateOnly(2026, 12, 11), 0, 0, 1, 0, 0, 0, 0, 0, 0, 0), d);
+    }
+
     [Fact]
     public void Days_BeforeAnyWrite_IsEmptyNotNull() => Assert.Empty(Tally().Days()!);
 

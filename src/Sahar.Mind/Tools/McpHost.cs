@@ -42,6 +42,9 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
     private McpToolsFile? _file;
     private string? _imageTest, _voiceTest, _result, _resultServer;
 
+    /// <summary>2هـ-1: the department's day counts (the Mind host builds it on first use); null = nothing counted (tests).</summary>
+    public Func<Sahar.Core.Security.SecurityTally>? Security { get; init; }
+
     private ToolsBox Box => _box ??= new ToolsBox(MindParts.SecretBox(MindPaths.Personal));
     private ToolsLedger Ledger => new(Path.Combine(MindPaths.Personal, "tools-ledger.json"));
 
@@ -390,6 +393,12 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
     {
         var f = File;
         if (f.Servers.FirstOrDefault(s => s.Id == serverId) is not { } s) return;
+        // 2هـ-1 R8: a description is scanned (raw, no tool names) once, when its tool is new or its descriptor hash changed; never per turn.
+        if (Security is { } security)
+            foreach (var l in listed.Take(McpCatalog.ToolsKeep))
+                if (!string.IsNullOrEmpty(l.Description)
+                    && (s.Tools.FirstOrDefault(o => o.Name == l.Name) is not { } before || before.Hash != McpSchema.Hash(l.Name, l.Description, l.InputSchema, l.Annotations)))
+                    security().Seen(Sahar.Core.Security.Inbound.Scan(l.Description, []));
         var merged = McpCatalog.Merge(s, listed);
         foreach (var t in merged.Tools)
             if (McpCatalog.StateOf(t, s.Slug) == McpCatalog.Changed && s.Tools.FirstOrDefault(o => o.Name == t.Name) is { } before && before.Hash != t.Hash)
@@ -511,6 +520,8 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
                     return Log(sid, tool, "changed", sw, new(false, "none", ToolTemplates.ToolChanged, Error: "changed"));
                 }
                 var o = await link.CallAsync(tool, call.Args, limit.Token);
+                // 2هـ-1 R1': the raw result's hidden characters are counted here (Sanitize strips them); its full scan is at the turn's Block site.
+                if (Security is { } security && Sahar.Core.Security.Inbound.Scan(o.Text, []).Codes.Contains(Sahar.Core.Security.Inbound.Hidden)) security().Hidden();
                 var text = ToolOutput.Sanitize(o.Text);
                 if (o.IsError) return Log(sid, tool, "tool-error", sw, new(false, "text", ToolTemplates.ToolErrored(call.Tool), Text: text.Length > 0 ? text : null, Error: "tool-error"));
                 if (text.Trim().Length == 0 && o.Images is [var (data, mime), ..])
