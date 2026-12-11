@@ -47,6 +47,9 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
     public Action<string>? Log { get; init; }
     /// <summary>0.28: what her library gives this turn (public links only: the router keeps his own files local).</summary>
     public Learn.LibraryContext Library { get; init; } = Learn.LibraryContext.None;
+    /// <summary>2هـ-1: called once per scanned outside text (a tool's result, the library block) with the scan and the visible
+    /// text; the host counts it and may offer it to the judge. A throw in it is ignored.</summary>
+    public Action<Security.InboundScan, string>? Seen { get; set; }
 
     // Final review I2: provider|model pairs that refused a request with tools; asked without them from then on (this run).
     private readonly HashSet<string> _noTools = [];
@@ -99,6 +102,8 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         IReadOnlyList<Tools.ToolSpec> offered = callerFor is null || turn.Source is not ("chat" or "voice") ? []
             : Reach.OutsideDoor.Only([.. can, .. Tools.FindTools.ToolsFor(turn, lib.Any)], turn.Outside == true);
         var caller = offered.Count > 0 ? callerFor!(MindParts.ToolRegistry(offered)) : null;
+        var scans = new Security.TurnScan(Seen, io.Send, id, [.. offered.Select(t => t.Name)]);   // 2هـ-1: the tools offered in this turn
+        var libScan = lib.Any ? scans.Scan(lib.Body()) : null;
         // Final review C1: a page she studied is in the prompt: the engine asks him before anything she does in this turn
         // (the same signal her local runner sends), so words inside it never run a tool by themselves.
         if (caller is not null && lib.Any) io.Send(new MindMsg { T = "tainted", Id = id });
@@ -121,7 +126,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
             tried++;
             string? model = null;
             string NoToolsKey() => p.Id + "|" + (model ?? p.Model);
-            List<ChatMessage> Basis(bool tools) => OnlinePrompt.Build(PersonaFor(p), onlinePairs, personal, turn.Situation is { } sit ? sit with { Seen = null } : null, line, p.PromptCap, link ? null : ToolEvents?.Note(), lib.Block(),
+            List<ChatMessage> Basis(bool tools) => OnlinePrompt.Build(PersonaFor(p), onlinePairs, personal, turn.Situation is { } sit ? sit with { Seen = null } : null, line, p.PromptCap, link ? null : ToolEvents?.Note(), lib.Block(libScan),
                 tools: tools);
             bool withTools = caller is not null && !_noTools.Contains(NoToolsKey());
             var basis = Basis(withTools);
@@ -253,6 +258,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
             foreach (var tc in reply.ToolCalls)
             {
                 string content;
+                bool real = false;   // 2هـ-1: a tool's own words are scanned; her fixed lines are not
                 JsonElement args = default;
                 try { using var doc = JsonDocument.Parse(tc.ArgsJson); args = doc.RootElement.Clone(); }
                 catch (JsonException) { }
@@ -271,8 +277,9 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                         break;   // the rest of this round does not run: the local brain answers his line from this
                     }
                     content = o.Ok ? o.Output ?? o.Data ?? o.Summary : NotDone + " " + o.Summary;
+                    real = o.Ok;
                 }
-                exchange.Add(new ChatMessage("tool", Tools.ToolOutput.Block(tc.Name, content)) { ToolCallId = tc.Id });
+                exchange.Add(new ChatMessage("tool", real ? scans.Block(tc.Name, content) : Tools.ToolOutput.Block(tc.Name, content)) { ToolCallId = tc.Id });
             }
             if (!firstWord) cap.CancelAfter(FirstWordCap);
             Log?.Invoke(FormattableString.Invariant($"tools round {rounds} calls {reply.ToolCalls.Count} {callSw.ElapsedMilliseconds}ms"));

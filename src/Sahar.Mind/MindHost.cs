@@ -113,11 +113,19 @@ internal sealed class MindHost : ITurnIO
         ToolEvents = _events,       // 0.20: shared with the online brain
         Eyes = EyesNow,             // 0.24: «شو بقدر هلق» says her eyes
         Shot = ScreenShot,          // 2ج: screen.look's picture is taken here, like every look
+        Seen = Seen,                // 2هـ-1: what her turns read is scanned and counted
         Tried = (used, acted) => Sahar.Core.Mind.Learn.Tries.Record(_study.Skills, used, acted),   // 0.28: what worked and what did not
     };
 
     private static TimeSpan? EvalBudget() =>
         int.TryParse(Environment.GetEnvironmentVariable("SAHAR_MIND_CHAT_BUDGET_S"), out var s) && s is >= 20 and <= 900 ? TimeSpan.FromSeconds(s) : null;
+
+    /// <summary>2هـ-1: the department's day counts, in the jobs box (numbers only). Built on first use.</summary>
+    private Sahar.Core.Security.SecurityTally Tally => _tally ??= new(new SecretBox(MindPaths.Jobs, KeyWrap.Default), () => DateTimeOffset.Now);
+    private Sahar.Core.Security.SecurityTally? _tally;
+
+    /// <summary>2هـ-1: what both brains' runners call for each outside text they scan (never throws out: the runners catch).</summary>
+    private void Seen(Sahar.Core.Security.InboundScan scan, string text) => Tally.Seen(scan);   // Task 4 adds the judge here for scan.Maybe
 
     private IMindStore Store => _store ??= MindParts.Store(MindPaths.Personal, () => DateTimeOffset.Now, () => LearnConsent.From(Settings()), () => Settings().MindEpisodeDays);
 
@@ -341,7 +349,7 @@ internal sealed class MindHost : ITurnIO
                     if (brain == BrainChoice.Online)
                     {
                         // 2ج: her tools for the online brain, through the same caller (the engine's one guard) as her local brain.
-                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow, lib).RunAsync(turn with { Id = id }, _hello, chain, this, ct,
+                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow, lib, Seen).RunAsync(turn with { Id = id }, _hello, chain, this, ct,
                             reg => ((TurnRunner)(_runner ??= NewRunner())).Caller(this, id, reg, link: turn.Link == true, chatLearn: _hello.Caps?.Learn != false && turn.Link != true, ct));
                         MindLog.Write(o.Answered
                             ? FormattableString.Invariant($"turn: online {o.Provider ?? "fixed"} first={o.FirstMs}ms total={o.TotalMs}ms out={o.OutTokens}")

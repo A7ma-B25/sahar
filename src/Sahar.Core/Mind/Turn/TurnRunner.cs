@@ -40,6 +40,9 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     public Func<(bool Ready, bool On)>? Eyes { get; init; }
     /// <summary>0.28: what her library gives this turn (set before each one; his own lines only).</summary>
     public Learn.LibraryContext Library { get; set; } = Learn.LibraryContext.None;
+    /// <summary>2هـ-1: called once per scanned outside text (a tool's output, a library block, his content) with the scan and
+    /// the visible text; the host counts it and may offer it to the judge. A throw in it is ignored.</summary>
+    public Action<Security.InboundScan, string>? Seen { get; set; }
     /// <summary>0.28: the skill he taught her that this turn uses (set before each one).</summary>
     public Learn.Skill? Skill { get; set; }
     /// <summary>Review I8: a skill the line only names: its steps are told to her, not run.</summary>
@@ -113,8 +116,9 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             IReadOnlyList<ToolSpec> tools = [.. Tools(hello, source, link, outside), .. FindTools.ToolsFor(turn, lib.Any)];   // 0.32.1 E4: library text is page text
             var registry = MindParts.ToolRegistry(tools);
             var schema = registry.DecisionSchema();
+            var scans = new Security.TurnScan(Seen, io.Send, id, [.. tools.Select(t => t.Name)]);   // 2هـ-1: the tools offered in this turn
             var messages = PromptBuilder.Build(Prefix(hello, source, tools, link, outside), source == "draft" || link ? [] : Recent(),
-                (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line, lib.Block(), skill is not null ? Learn.Teach.Block(skill) : chat && source != "draft" && !link && !outside && KnownSkill is { } known ? Learn.Teach.Block(known, now: false) : null);
+                (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line, lib.Block(lib.Any ? scans.Scan(lib.Body()) : null), skill is not null ? Learn.Teach.Block(skill) : chat && source != "draft" && !link && !outside && KnownSkill is { } known ? Learn.Teach.Block(known, now: false) : null);
             var budget = source == "reflect" ? ReflectBudget : ChatBudget;
             bool learn = !link && !outside && !lib.Any && hello.Caps?.Learn != false && !(_distressAt is { } at && Now() - at < DistressQuiet);
             var clock = new Stopwatch();
@@ -291,7 +295,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     keepInstead = ToolTemplates.Join(outputs.Select(o => o.Summary));
                     var noTools = MindParts.ToolRegistry([]).DecisionSchema();
                     messages.Add(new ChatMessage("assistant", reply.Text));
-                    messages.Add(new ChatMessage("user", string.Join("\n", outputs.Select(o => ToolOutput.Block(o.Tool, o.Output!))) + "\n" + ReadOutputLine) { Png = png });
+                    messages.Add(new ChatMessage("user", string.Join("\n", outputs.Select(o => o.Tool == "screen.look" ? ToolOutput.Block(o.Tool, o.Output!) : scans.Block(o.Tool, o.Output!))) + "\n" + ReadOutputLine) { Png = png });
                     var leftRead = budget - clock.Elapsed;
                     if (leftRead > TimeSpan.Zero)
                     {
@@ -368,7 +372,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             else if (screen && content.Png is null) say = Sahar.Core.Mind.Eyes.EyesWords.NoWindow;
             else
             {
-                var block = ToolOutput.Block(content.Tool, screen ? ScreenNote : content.Text ?? "");
+                var block = screen ? ToolOutput.Block(content.Tool, ScreenNote)
+                    : new Security.TurnScan(Seen, io.Send, id, []).Block(content.Tool, content.Text ?? "");   // 2هـ-1: no tools are offered in this step
                 var messages = new List<ChatMessage>
                 {
                     new("system", Prefix(hello, "chat", [])),

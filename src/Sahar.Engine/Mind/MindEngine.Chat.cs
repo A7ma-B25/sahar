@@ -79,6 +79,7 @@ internal sealed partial class MindEngine
     private string? _chatTurn;   // the chat turn the header follows
     private readonly Dictionary<string, string> _ran = [];   // 0.15.0: what the turn's last action really did (Core template)
     private readonly HashSet<string> _acting = [];            // review I2: chat turns that sent a call (no bubble streaming)
+    private readonly HashSet<string> _flagged = [];           // 2هـ-1: the tainted turns whose text the scan flagged (their asks are counted)
     private readonly HashSet<string> _tainted = [];           // 0.19 spec §7: turns that already got untrusted tool output
     private readonly Dictionary<string, IReadOnlyList<string>> _links = [];   // 0.23: the https links in his own line
     private BubbleStream? _bubble;                            // review I2: the chat turn's words in her bubble (card closed)
@@ -667,10 +668,21 @@ internal sealed partial class MindEngine
         _ran.Remove(id);
         _acting.Remove(id);
         _tainted.Remove(id);
+        _flagged.Remove(id);
         _links.Remove(id);
         FindGone(id);   // 0.32.1
         TurnGone(id);   // 2ب: its asks are dropped (moments) or go to the box (waits)
         if (id == _chatTurn || _chatTurn is null) _bubble = null;
+    }
+
+    private Sahar.Core.Security.SecurityTally? _securityTally;
+
+    /// <summary>2هـ-1: a call in a turn whose outside text was flagged had to ask him (or was refused): one more on the day's
+    /// count. Numbers only; a tally that fails never breaks the guard path.</summary>
+    private void CountAsked()
+    {
+        try { (_securityTally ??= new(new SecretBox(MindPaths.Jobs, KeyWrap.Default), () => DateTimeOffset.Now)).Asked(); }
+        catch (Exception) { }
     }
 
     // ---- calls: the engine validates and decides (spec §3.7) ----
@@ -705,6 +717,7 @@ internal sealed partial class MindEngine
         var spec = g.Spec!;
         ctx = ctx with { Tainted = tainted, Line = link ? null : turn.Line };
         var d = new AutonomyDecision(g.Verdict, g.Reason, g.PointTo);
+        if (d.Verdict is Verdict.Ask or Verdict.Refuse && _flagged.Contains(id)) CountAsked();
         var why = source == ActSource.User ? turn.Line : Clip(call.Why, 80);
         if (link) _linkTool.Add(id);
         void Rec(ActionOutcome how, string? summary = null)
