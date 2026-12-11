@@ -655,6 +655,21 @@ public class ChatStoreTests
         Assert.Empty(after.Load(ChatStore.LinkId));
     }
 
+    // 0.41 note 2: the index could not be written: not «done» (its row would stay listed until the next start).
+    [Fact]
+    public void Purge_IndexWriteFails_NotDone()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("سفرة حلب"));
+        var b = s.Append(null, Me("سفرة حمص"));
+        s.Delete(a);
+        s.Delete(b);
+        box.FailNames.Add(ChatStore.IndexName);
+        Assert.False(Store(box).Purge(a));
+        Assert.Null(Store(box).PurgeArchive());
+    }
+
     [Fact]
     public void PurgeChat_Live_Refused()
     {

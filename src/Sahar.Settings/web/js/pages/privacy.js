@@ -87,7 +87,9 @@ export function render({ S, tx, set, ask, reload }) {
     if (!list) { kept.status.purgeAll = tx('purgeEmpty'); purgeAllAsk(); return; }
     const yes = dng(tx('purgeYes'), async () => {
       yes.disabled = true;
-      const r = await ask('mind-purge-all');
+      // note 1: what goes is what was shown; changed meanwhile → the new counts and «أكيد؟» again
+      const r = await ask('mind-purge-all', { items: c.items, chats: c.chats, messages: c.messages, samples: c.samples, songs: c.songs });
+      if (r.error === 'changed') { purgeAllConfirm(); return; }
       kept.status.purgeAll = r.ok ? tx('purgeAllDone', { what: what(r) || '—' })
         : r.error === 'busy' ? tx('youPurgeBusy') : what(r) ? tx('purgePartial', { what: what(r) }) : tx('purgeFailed');
       purgeAllAsk();

@@ -111,6 +111,10 @@ internal sealed partial class MindEngine
         // 0.41: after a purge the settings app tells her: one log line (kind and count only), and her Mind forgets its vectors.
         Pipe.Register("privacy-purged", r =>
         {
+            // note 3: only her settings app writes this line (a Claude-door turn running does not hold it back: the purge itself is done)
+            if (Sahar.Core.Mind.Approvals.ApprovalGate.Why(r.ClientPath, Sahar.Engine.Host.SettingsLauncher.ExePath, r.ClientPid,
+                    Native.WindowProcessId(Native.GetForegroundWindow()), TestMode, false, () => true) is { } why)
+                return new PipeReply(true, "ok=false why=" + why);
             var kind = r.Args?.GetValueOrDefault("kind");
             if (kind is not ("memory" or "chat" or "archive")
                 || !int.TryParse(r.Args!.GetValueOrDefault("n"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n))

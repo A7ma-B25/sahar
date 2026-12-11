@@ -327,7 +327,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         if (!Remove(id)) return false;
         all.Remove(id);
         WriteIndex();
-        return true;
+        return _saving;   // note 2: the index refused: not «done» (the row stays listed until the next start's Prune)
     }
 
     /// <summary>0.41 «فضّي الأرشيف», the confirmation: what <see cref="PurgeArchive"/> would remove (the same rule). A
@@ -364,7 +364,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
                 messages += was - keep.Count;
             }
         if (chats > 0) WriteIndex();
-        return failed ? null : new(chats, messages);
+        return failed || !_saving ? null : new(chats, messages);
     }
 
     private (List<Conversation> Gone, List<(Conversation C, List<ChatEntry> Keep)> Trim) PurgePlan()

@@ -65,6 +65,8 @@ internal static class Program
                 EnginePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Sahar.Engine.exe")) is var exe && File.Exists(exe) ? exe : null,
                 // 0.15 T7: «ابعت سجلّي» works without her too.
                 DiagLocal = () => Diag.Make(options.TestMode),
+                // 0.41: a purge while she is off still leaves its line (kind and count only)
+                Log = SettingsLog.Write,
                 // 0.21.1 «ضيف سحر لـ Claude»: the shell opens her Sahar.mcpb (Claude Desktop shows its install dialog), or
                 // Explorer shows it to drag. She never writes Claude's files. Test mode opens nothing (no Claude in CI).
                 OpenFile = path => Shell("open", options.TestMode, () => new ProcessStartInfo(path) { UseShellExecute = true, Verb = "open" }),

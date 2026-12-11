@@ -43,10 +43,12 @@ public sealed class BridgeTests : IDisposable
         }
     }
 
+    private readonly List<string> _logged = [];   // 0.41 note 5: what the settings app's own log got
+
     private Dictionary<string, MindBridges.Handler> Table()
     {
         var t = new Dictionary<string, MindBridges.Handler>(StringComparer.Ordinal);
-        new MemoryBridge(Personal, Models, Runtime, new MindBridgeContext(SettingsPath, _engine, () => _now),
+        new MemoryBridge(Personal, Models, Runtime, new MindBridgeContext(SettingsPath, _engine, () => _now, _logged.Add),
             _ => { _engine.Commands.Add("waited"); return Task.CompletedTask; }).Register(t);
         return t;
     }
@@ -498,7 +500,7 @@ public sealed class BridgeTests : IDisposable
         Assert.True(ok);
         Assert.Equal((1, 1, 0, 0, 0), (counts.GetProperty("items").GetInt32(), counts.GetProperty("chats").GetInt32(),
             counts.GetProperty("messages").GetInt32(), counts.GetProperty("samples").GetInt32(), counts.GetProperty("songs").GetInt32()));
-        (ok, var done) = await Ask("mind-purge-all");
+        (ok, var done) = await Ask("mind-purge-all", counts.GetRawText());
         Assert.True(ok);
         foreach (var k in new[] { "items", "chats", "messages", "samples", "songs" })
             Assert.Equal(counts.GetProperty(k).GetInt32(), done.GetProperty(k).GetInt32());
@@ -510,7 +512,7 @@ public sealed class BridgeTests : IDisposable
     public async Task Bridge_PurgeAll_ThroughEngine_WhenRunning()
     {
         _engine.Answer = n => n == "chat-purge" ? new() { ["ok"] = "true", ["chats"] = "2", ["messages"] = "3" } : null;
-        var (ok, done) = await Ask("mind-purge-all");
+        var (ok, done) = await Ask("mind-purge-all", Shown(0, 0, 0, 0, 0));
         Assert.True(ok);
         Assert.Equal("true", _engine.Args[_engine.Commands.IndexOf("chat-purge")]!["all"]);
         Assert.Equal((2, 3), (done.GetProperty("chats").GetInt32(), done.GetProperty("messages").GetInt32()));
@@ -525,7 +527,7 @@ public sealed class BridgeTests : IDisposable
         var m = store.AddMemory("مشطوبة", MemoryKind.Fact);
         store.DeleteMemory(m.Id);
         _engine.Answer = n => n == "chat-purge" ? new() { ["ok"] = "false", ["why"] = "link" } : null;
-        var (ok, body) = await Ask("mind-purge-all");
+        var (ok, body) = await Ask("mind-purge-all", Shown(1, 0, 0, 0, 0));
         Assert.False(ok);
         Assert.Equal("busy", body.GetProperty("error").GetString());
         Assert.Equal(1, Store().RowCounts().Memories);
@@ -540,10 +542,50 @@ public sealed class BridgeTests : IDisposable
         var m = store.AddMemory("مشطوبة", MemoryKind.Fact);
         store.DeleteMemory(m.Id);
         File.WriteAllBytes(Path.Combine(Personal, SecretBox.KeyFile), [1, 2, 3]);   // a key that does not open
-        var (ok, body) = await Ask("mind-purge-all");
+        var (ok, body) = await Ask("mind-purge-all", Shown(1, 0, 0, 0, 0));
         Assert.False(ok);
         Assert.Equal("failed", body.GetProperty("error").GetString());
         Assert.DoesNotContain("privacy-purged", _engine.Commands);
+    }
+
+    private static string Shown(int items, int chats, int messages, int samples, int songs) =>
+        $"{{\"items\":{items},\"chats\":{chats},\"messages\":{messages},\"samples\":{samples},\"songs\":{songs}}}";
+
+    // 0.41 note 1: what goes is what he was shown; if it changed while «أكيد؟» stood open, nothing goes and he is asked again.
+    [Fact]
+    public async Task Bridge_PurgeAll_CountsChanged_NothingGoes()
+    {
+        _engine.Up = false;
+        var store = Store();
+        var m = store.AddMemory("مشطوبة", MemoryKind.Fact);
+        store.DeleteMemory(m.Id);
+        var (ok, body) = await Ask("mind-purge-all", Shown(0, 0, 0, 0, 0));
+        Assert.False(ok);
+        Assert.Equal("changed", body.GetProperty("error").GetString());
+        Assert.Equal(1, Store().RowCounts().Memories);
+        (ok, body) = await Ask("mind-purge-all");
+        Assert.False(ok);
+        Assert.Equal("bad-request", body.GetProperty("error").GetString());
+        Assert.Equal(1, Store().RowCounts().Memories);
+    }
+
+    // 0.41 note 5: with her engine off there is no engine log to write to: the settings app's own log gets the same line.
+    [Fact]
+    public async Task Bridge_Purge_EngineOff_LoggedHere_KindAndCountOnly()
+    {
+        _engine.Up = false;
+        var store = Store();
+        var m = store.AddMemory("رحنا عالبحر", MemoryKind.Fact);
+        store.DeleteMemory(m.Id);
+        var (ok, _) = await Ask("mind-purge", J(new() { ["item"] = m.Id }));
+        Assert.True(ok);
+        Assert.Equal(["privacy: purge kind=memory n=1"], _logged);
+        _engine.Up = true;
+        var m2 = Store().AddMemory("تانية", MemoryKind.Fact);
+        Store().DeleteMemory(m2.Id);
+        (ok, _) = await Ask("mind-purge", J(new() { ["item"] = m2.Id }));
+        Assert.True(ok);
+        Assert.Single(_logged);   // the engine wrote it
     }
 
     [Fact]
@@ -565,6 +607,13 @@ public sealed class BridgeTests : IDisposable
         int first = handler.IndexOf("?.Purge", StringComparison.Ordinal);
         Assert.True(first > gate, "chat-purge purges before the gate");
         Assert.Contains("Log.Write($\"privacy: purge kind={kind} n={n}\")", engine);
+        // note 3: the log line too comes only from her settings app (the pipe is open to every process of his)
+        var told = engine[engine.IndexOf("Pipe.Register(\"privacy-purged\"", StringComparison.Ordinal)..];
+        told = told[..told.IndexOf("});", StringComparison.Ordinal)];
+        int toldGate = told.IndexOf("ApprovalGate.Why(", StringComparison.Ordinal);
+        Assert.True(toldGate > 0 && toldGate < told.IndexOf("Log.Write", StringComparison.Ordinal), "privacy-purged is not gated before it logs");
+        // note 5: the settings app hands the bridges its own log
+        Assert.Contains("Log = SettingsLog.Write", Src("Sahar.Settings", "Program.cs"));
         var host = Src("Sahar.Mind", "MindHost.cs");
         var changed = host[host.IndexOf("case \"store-changed\":", StringComparison.Ordinal)..];
         Assert.Contains("_meaning.Clear()", changed[..changed.IndexOf("break;", StringComparison.Ordinal)]);

@@ -108,3 +108,22 @@ test('purge-all: busy and a partial result say so', async () => {
   await tick();
   assert.match(byId(p.roots, 'purge-all-status').textContent, /مسحت بس: محادثات: (2|٢)/);
 });
+
+test('purge-all: yes sends what was shown; changed meanwhile → the new counts and «أكيد؟» again', async () => {
+  const sent = [];
+  let counts = { ok: true, items: 1, chats: 0, messages: 0, samples: 0, songs: 0 };
+  const tx = (k, v = {}) => { const s = strings.ar[k] ?? k; return typeof s === 'string' ? s.replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '') : s; };
+  const ask = async (type, body) => {
+    if (type === 'mind-purge-counts') return counts;
+    if (type === 'mind-purge-all') { sent.push(body); counts = { ok: true, items: 3, chats: 0, messages: 0, samples: 0, songs: 0 }; return { ok: false, error: 'changed' }; }
+    return { ok: false };
+  };
+  const roots = [page.render({ S: { value: {} }, tx, set: async () => ({ ok: true }), ask, reload: () => {} })].flat().filter(Boolean);
+  byId(roots, 'purge-all-ask').fire('click');
+  await tick();
+  byId(roots, 'purge-all-yes').fire('click');
+  await tick(); await tick();
+  assert.deepEqual(sent[0], { items: 1, chats: 0, messages: 0, samples: 0, songs: 0 });
+  assert.match(byId(roots, 'purge-all-counts').textContent, /ذكريات ومعلومات: (3|٣)/);
+  assert.ok(byId(roots, 'purge-all-yes'), '«أكيد؟» again');
+});
