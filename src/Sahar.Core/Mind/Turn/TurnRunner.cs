@@ -405,6 +405,10 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     /// then may «انسي إنو…» strike his memory (the learning switches do not matter: he forgets exactly when he limited her).</summary>
     public static bool OwnTurn(bool chat, bool link, bool outside, bool library) => chat && !link && !outside && !library;
 
+    /// <summary>May this turn propose memories and goals (the online path's expression; the local one is `chat && learn`)? Not with a
+    /// library text or outside text in front of her, nor in the Claude link.</summary>
+    public static bool LearnTurn(bool capsLearn, bool link, bool outside, bool library) => capsLearn && !link && !outside && !library;
+
     /// <summary>2ج: the turn's tool caller (both brains call her tools through it, so through the same engine guard).</summary>
     public ToolCaller Caller(ITurnIO io, string turnId, IToolRegistry registry, bool link, bool chatLearn, CancellationToken ct, bool online, bool ownTurn, bool chat) =>
         new(io, turnId, registry, store, prompts, MindTools, ToolEvents, ReplyWait, Now, Dropped, link, chatLearn, ct, online, ownTurn, chat, Log);

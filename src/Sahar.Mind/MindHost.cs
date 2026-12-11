@@ -362,7 +362,7 @@ internal sealed class MindHost : ITurnIO
                     {
                         // 2ج: her tools for the online brain, through the same caller (the engine's one guard) as her local brain.
                         var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow, lib, Seen).RunAsync(turn with { Id = id }, _hello, chain, this, ct,
-                            reg => ((TurnRunner)(_runner ??= NewRunner())).Caller(this, id, reg, link: turn.Link == true, chatLearn: _hello.Caps?.Learn != false && turn.Link != true, ct, online: true,
+                            reg => ((TurnRunner)(_runner ??= NewRunner())).Caller(this, id, reg, link: turn.Link == true, chatLearn: TurnRunner.LearnTurn(_hello.Caps?.Learn != false, turn.Link == true, turn.Outside == true, lib.Any), ct, online: true,
                                 TurnRunner.OwnTurn(true, turn.Link == true, turn.Outside == true, lib.Any), chat: true));
                         MindLog.Write(o.Answered
                             ? FormattableString.Invariant($"turn: online {o.Provider ?? "fixed"} first={o.FirstMs}ms total={o.TotalMs}ms out={o.OutTokens}")

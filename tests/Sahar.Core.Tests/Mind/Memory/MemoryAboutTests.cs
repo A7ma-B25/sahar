@@ -186,6 +186,26 @@ public sealed class MemoryAboutTests : IDisposable
         NothingStruck(Run("memory.forget", "text", "القهوة", online: true, ownTurn: false));   // online library turn
     }
 
+    [Theory]
+    [InlineData(true, false)]   // online library turn
+    [InlineData(false, true)]   // online outside turn
+    public void OnlineTurn_LibraryOrOutside_NeverFeedsMemory(bool library, bool outside)
+    {
+        // exactly the two expressions MindHost passes to the online Caller
+        bool learn = TurnRunner.LearnTurn(true, false, outside, library), own = TurnRunner.OwnTurn(true, false, outside, library);
+        Assert.False(learn);
+        Planted();
+        var reg = MindParts.ToolRegistry([.. ToolCatalog.Core.Where(t => t.Name is "memory.forget" or "memory.remember")]);
+        var caller = new TurnRunner(new FakeLlm(), new FakePrompts(), _store) { Log = _log.Add }.Caller(new FakeIO(), "t1", reg, false, learn, default, true, own, true);
+        var forget = caller.Start(Call("memory.forget", "text", "القهوة"))!.Result;
+        var remember = caller.Start(new ToolCall("memory.remember", JsonDocument.Parse("""{"text":"بيحب الشاي","kind":"preference"}""").RootElement.Clone()))!.Result;
+        Assert.False(forget.Ok);
+        Assert.False(remember.Ok);
+        Assert.Empty(_store.Archive());
+        Assert.Empty(_log);
+        Assert.DoesNotContain(_store.Profile(), i => i.Text.Contains("الشاي", StringComparison.Ordinal));
+    }
+
     private sealed class NoModel : IEmbedder
     {
         public Task<EmbedResult> EmbedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct) => Task.FromResult(new EmbedResult("missing", []));
