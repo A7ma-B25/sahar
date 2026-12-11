@@ -104,3 +104,16 @@ test('you: archive text is not html', async () => {
   assert.equal(globalThis.__html.length, 0, 'innerHTML never used');
   assert.ok(!all(roots).some((e) => e.tagName === 'IMG'));
 });
+
+// Ahmed's decision 2: a deleted conversation sits in the archive by its own title, marked «من حكينا», and comes back.
+test('you: a struck chat is in the archive by its title, and restore sends its id', async () => {
+  const calls = [];
+  const chat = { id: 'chat:abc123', text: 'سفرة حلب <b>الصيف</b>', memory: false, chat: true, struckAt: '2026-03-15T10:00:00+03:00', by: 'him', rejected: false };
+  const roots = await draw({ ok: true, items: [chat, struck[0]], oldSamples: 0, oldListens: 0 }, calls);
+  const row = byId(roots, 'you-archive-row-0');
+  assert.match(textOf(row), /سفرة حلب <b>الصيف<\/b>/);
+  assert.match(textOf(row), /من حكينا/);
+  assert.doesNotMatch(textOf(byId(roots, 'you-archive-row-1')), /من حكينا/);
+  await byId(roots, 'you-restore-chat:abc123').fire('click');
+  assert.deepEqual(calls.find(([t]) => t === 'mind-restore'), ['mind-restore', { item: 'chat:abc123' }]);
+});

@@ -26,7 +26,9 @@ public sealed class BridgeTests : IDisposable
     {
         public List<string> Commands = [];
         public Func<string, bool>? KeyAt;   // was the key still there when this command came?
-        public bool Running => true;
+        public bool Up = true;
+        public bool Running => Up;
+        public readonly List<Dictionary<string, string>?> Args = [];
         public Task<bool> ReloadAsync(bool askHello = false) => Task.FromResult(true);
         public Task<(bool Ok, string? Reason)> TryShortcutAsync(string value) => Task.FromResult<(bool, string?)>((true, null));
         public Task<CityResult> FindCityAsync(string text) => Task.FromResult(new CityResult(null, null));
@@ -35,6 +37,7 @@ public sealed class BridgeTests : IDisposable
         public Task<IReadOnlyDictionary<string, string>?> CommandAsync(string name, Dictionary<string, string>? args)
         {
             Commands.Add(name + (KeyAt?.Invoke(name) == true ? ":key" : ""));
+            Args.Add(args);
             return Task.FromResult<IReadOnlyDictionary<string, string>?>(new Dictionary<string, string> { ["ok"] = "true" });
         }
     }
@@ -194,6 +197,39 @@ public sealed class BridgeTests : IDisposable
         (ok, body) = await Ask("mind-restore");
         Assert.False(ok);
         Assert.Equal("bad-request", body.GetProperty("error").GetString());
+    }
+
+    // Ahmed's decision 2: a deleted conversation is in the archive (its title), and «رجّعيها» brings it back — through the
+    // running engine (its chat window holds the list), or on disk when she is not running.
+    [Fact]
+    public async Task Bridge_Archive_ListsStruckChats_AndRestoreBringsThemBack()
+    {
+        var chats = new Sahar.Core.Chat.ChatStore(new SecretBox(Personal, KeyWrap.Default), () => _now, () => 30);
+        var id = chats.Append(null, new Sahar.Core.Chat.ChatEntry(_now, Sahar.Core.Chat.ChatWho.Me, Sahar.Core.Chat.ChatLine.Text, "سفرة حلب الصيف الجاي"));
+        chats.Delete(id);
+
+        var (ok, body) = await Ask("mind-archive");
+        Assert.True(ok);
+        var row = Assert.Single(body.GetProperty("items").EnumerateArray());
+        Assert.Equal("chat:" + id, row.GetProperty("id").GetString());
+        Assert.Equal("سفرة حلب الصيف الجاي", row.GetProperty("text").GetString());
+        Assert.True(row.GetProperty("chat").GetBoolean());
+        Assert.False(row.GetProperty("memory").GetBoolean());
+        Assert.Equal("him", row.GetProperty("by").GetString());
+
+        (ok, _) = await Ask("mind-restore", J(new() { ["item"] = "chat:" + id }));
+        Assert.True(ok);
+        Assert.Contains("chat-restore", _engine.Commands);
+        Assert.Equal(id, _engine.Args[^1]!["item"]);
+
+        _engine.Up = false;
+        (ok, body) = await Ask("mind-restore", J(new() { ["item"] = "chat:" + id }));
+        Assert.True(ok);
+        Assert.Equal(0, body.GetProperty("items").GetArrayLength());
+        Assert.Single(new Sahar.Core.Chat.ChatStore(new SecretBox(Personal, KeyWrap.Default), () => _now, () => 30).List());
+        (ok, body) = await Ask("mind-restore", J(new() { ["item"] = "chat:" + id }));
+        Assert.False(ok);
+        Assert.Equal("not-found", body.GetProperty("error").GetString());
     }
 
     [Fact]

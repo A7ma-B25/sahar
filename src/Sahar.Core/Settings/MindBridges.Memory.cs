@@ -48,7 +48,8 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         t.Add("mind-import-save", Save);
         t.Add("mind-forget", Forget);
         t.Add("mind-archive", _ => Ok(Archive));
-        t.Add("mind-restore", r => Item(r, (s, id, _) => s.Restore(id), reply: w => Archive(w)));
+        t.Add("mind-restore", r => Str(r, "item") is { } c && c.StartsWith(ChatPrefix, StringComparison.Ordinal)
+            ? RestoreChat(c[ChatPrefix.Length..]) : Item(r, (s, id, _) => s.Restore(id), reply: w => Archive(w)));
         t.Add("mind-export", _ => Ok(w => w.WriteString("json", Store().Export())));
     }
 
@@ -75,15 +76,46 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         return change(store, id, text) ? Ok(reply ?? (w => Profile(w, store))) : Fail("not-found");
     }
 
-    /// <summary>2هـ-2: what was struck (nothing is removed), newest first, and what the days hide (R4: hidden, not struck).</summary>
+    /// <summary>Ahmed's decision 2: a struck conversation's archive id («chat:» + its id; memory ids never hold a colon).</summary>
+    private const string ChatPrefix = "chat:";
+
+    private Sahar.Core.Chat.ChatStore Chats() => new(new SecretBox(personal, KeyWrap.Default), ctx.Now, () => Settings().MindEpisodeDays);
+
+    /// <summary>His struck conversations; none when the chats box cannot be read this moment.</summary>
+    private IReadOnlyList<Sahar.Core.Chat.StruckChat> StruckChats()
+    {
+        try { return Chats().Struck(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { return []; }
+    }
+
+    /// <summary>«رجّعيها» on a conversation: a running engine does it (her chat window holds the list and would write
+    /// its own copy over ours); when she is not running, the box directly.</summary>
+    private async Task<MindBridgeReply> RestoreChat(string id)
+    {
+        bool ok;
+        if (id.Length == 0) return MindBridgeReply.Fail("bad-request");
+        if (ctx.Engine.Running)
+            ok = await ctx.Engine.CommandAsync("chat-restore", new() { ["item"] = id }) is { } said && said.GetValueOrDefault("ok") == "true";
+        else
+        {
+            try { ok = Chats().Restore(id); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { ok = false; }
+        }
+        return ok ? new MindBridgeReply(true, Archive) : MindBridgeReply.Fail("not-found");
+    }
+
+    /// <summary>2هـ-2: what was struck (nothing is removed), newest first, and what the days hide (R4: hidden, not struck).
+    /// Ahmed's decision 2: his deleted conversations too, by their title.</summary>
     private void Archive(Utf8JsonWriter w)
     {
         var store = Store();
+        var chats = StruckChats().Select(c => (Item: new ArchivedItem(ChatPrefix + c.Id, c.Title, false, c.StruckAt, StruckBy.Him, false), Chat: true));
         w.WriteStartArray("items");
-        foreach (var a in store.Archive())
+        foreach (var (a, chat) in store.Archive().Select(a => (Item: a, Chat: false)).Concat(chats).OrderByDescending(x => x.Item.StruckAt))
         {
             w.WriteStartObject();
             w.WriteString("id", a.Id);
+            if (chat) w.WriteBoolean("chat", true);
             w.WriteString("text", a.Text);
             w.WriteBoolean("memory", a.IsMemory);
             w.WriteString("struckAt", a.StruckAt);
@@ -97,8 +129,7 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         // his chats past the days (kept, hidden): left out when the chats box cannot be read, and the page shows no line
         try
         {
-            var chats = new Sahar.Core.Chat.ChatStore(new SecretBox(personal, KeyWrap.Default), ctx.Now, () => Settings().MindEpisodeDays);
-            if (chats.OldCount() is > 0 and var n) w.WriteNumber("oldChats", n);
+            if (Chats().OldCount() is > 0 and var n) w.WriteNumber("oldChats", n);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { }
     }

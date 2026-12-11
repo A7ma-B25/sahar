@@ -85,6 +85,13 @@ internal sealed partial class MindEngine
             return new PipeReply(true, "ok=true");
         });
 
+        // Ahmed's decision 2: a deleted conversation is struck; «رجّعيها» on «عنك» brings it back here, where the list lives.
+        Pipe.Register("chat-restore", r =>
+        {
+            bool ok = r.Args?.GetValueOrDefault("item") is { Length: > 0 } id && Chat?.Restore(id) == true;
+            return new PipeReply(true, ok ? "ok=true" : "ok=false");
+        });
+
         // A draft in his voice (Ruling 6): shown with «بصوتك» and one tap to copy. She never sends it anywhere.
         Received += msg =>
         {
