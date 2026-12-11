@@ -56,6 +56,17 @@ public sealed class StaffTests
         }
     }
 
+    // Ahmed's decision 8: the four memory pages were read, the lines rewritten from them; nothing is provisional any more.
+    [Fact]
+    public void Sources_MemoryStaffReadNotProvisional()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
+        var text = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Sahar.Core", "assets", "staff", "SOURCES.md"));
+        Assert.DoesNotContain("PROVISIONAL", text);
+        Assert.Contains("Paths 12-15 were read", text);
+    }
+
     [Fact]
     public void Security_Staff_ToolsAsTable()
     {
