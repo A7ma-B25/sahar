@@ -282,5 +282,8 @@ internal sealed class StudyHost : IDisposable
     }
 
     /// <summary>What her library gives one chat line.</summary>
+    /// <summary>Her search model's host: «شو بتعرفي عن…» / «انسي إنو…» by meaning use it too.</summary>
+    internal EmbedHost Embed => _embed;
+
     public Task<LibraryContext> ForAsync(string line, CancellationToken ct) => LibraryContext.ForAsync(line, Library, Skills, _embed.Chat, ct);
 }
