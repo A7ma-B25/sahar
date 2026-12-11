@@ -29,7 +29,8 @@ public sealed record ChatInfo(string Id, string Title, DateTimeOffset Created, D
 /// <summary>
 /// Chat history (0.15 spec §6; owner ruling 2): <c>chats-index</c> and <c>chat-&lt;id&gt;</c> in the Mind's personal
 /// SecretBox (AES-GCM, DPAPI key, cross-process mutex). Retention follows MindEpisodeDays (clamped 1–3650, default 30):
-/// older messages never show and go at the next write or <see cref="Prune"/>; an empty conversation disappears.
+/// older messages are kept and hidden past the days (gone only with «انسي كل شي»); a conversation with no messages at all
+/// disappears, but a chat file that exists and cannot be read is never deleted nor overwritten.
 /// A box that refuses (locked / forgotten / busy) keeps the session going in memory with <see cref="Saving"/> false.
 /// Never logs; names carry no text.
 /// </summary>
@@ -61,6 +62,8 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         public bool Named { get; set; }
         public DateTimeOffset Created { get; set; }
         public List<ChatEntry> Messages { get; set; } = [];
+        /// <summary>The file exists but could not be parsed: left exactly as it is.</summary>
+        public bool Unreadable { get; set; }
     }
 
 
@@ -81,8 +84,9 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         _all = [];
         foreach (var row in index)
         {
-            var messages = Parse(box.Read(FileName(row.Id)), ChatJson.Default.ListChatEntry) ?? [];
-            _all[row.Id] = new Conversation { Id = row.Id, Title = row.Title, Named = row.Named, Created = row.Created, Messages = messages };
+            var file = box.Read(FileName(row.Id));
+            var messages = Parse(file, ChatJson.Default.ListChatEntry);
+            _all[row.Id] = new Conversation { Id = row.Id, Title = row.Title, Named = row.Named, Created = row.Created, Messages = messages ?? [], Unreadable = file is not null && messages is null };
         }
         _loaded = true;
         if (session.Count > 0)
@@ -198,7 +202,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         bool changed = false;
         foreach (var c in all.Values.ToList())
         {
-            if (c.Messages.Count > 0) continue;
+            if (c.Messages.Count > 0 || c.Unreadable) continue;
             changed = true;
             all.Remove(c.Id);
             Try(() => box.Delete(FileName(c.Id)));
@@ -228,6 +232,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
 
     private void Save(Conversation c, bool writeIndex)
     {
+        if (c.Unreadable) return;   // never overwrite what could not be read
         Try(() => box.Write(FileName(c.Id), JsonSerializer.SerializeToUtf8Bytes(c.Messages, ChatJson.Default.ListChatEntry)));
         if (writeIndex) WriteIndex();
     }

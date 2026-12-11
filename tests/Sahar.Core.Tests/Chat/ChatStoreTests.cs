@@ -120,6 +120,19 @@ public class ChatStoreTests
     }
 
     [Fact]
+    public void Prune_UnreadableChatFile_IsNeverDeleted()
+    {
+        var box = new Box();
+        var id = Store(box).Append(null, Me("هلا"));
+        box.Files[ChatStore.FileName(id)] = [1, 2, 3];   // damaged
+        var s = Store(box);
+        s.Prune();
+        s.Append(id, Me("بعد"));   // must not overwrite it either
+        Assert.Equal([1, 2, 3], box.Files[ChatStore.FileName(id)]);
+        Assert.Contains(id, IndexText(box));
+    }
+
+    [Fact]
     public void RaiseDays_ShowsKeptAgain()
     {
         var s = Store(new Box());
