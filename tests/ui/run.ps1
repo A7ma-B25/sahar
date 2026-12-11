@@ -4586,7 +4586,7 @@ function Stage-Settings {
         Reload-Settings | Out-Null
         Start-SettingsApp | Out-Null
         [Mouse]::Move([int]$Work.Right - 2, [int]$Work.Bottom - 2)   # no hover in the owner's pictures
-        $titles = [ordered]@{ sahar = 'سحورة'; menu = 'القائمة'; brain = 'عقلي'; persona = 'شخصية سحر'; heart = 'قلبها'; journal = 'دفتري'; skills = 'مهاراتي'; online = 'العقل أونلاين'; tools = 'الأدوات'; models = 'النماذج'; you = 'شو فهمت عنك'; freedom = 'استقلاليتي'; today = 'شو عملت اليوم'; prayer = 'الصلاة'; listen = 'الاستماع'; activities = 'النشاطات'; general = 'عام'; privacy = 'الخصوصية'; claude = 'باب Claude'; about = 'عن سحر' }
+        $titles = [ordered]@{ sahar = 'سحورة'; menu = 'القائمة'; brain = 'عقلي'; persona = 'شخصية سحر'; heart = 'قلبها'; journal = 'دفتري'; skills = 'مهاراتي'; online = 'العقل أونلاين'; tools = 'الأدوات'; jobs = 'شغلي'; models = 'النماذج'; you = 'شو فهمت عنك'; freedom = 'استقلاليتي'; today = 'شو عملت اليوم'; approvals = 'الصندوق'; prayer = 'الصلاة'; listen = 'الاستماع'; activities = 'النشاطات'; general = 'عام'; privacy = 'الخصوصية'; claude = 'باب Claude'; about = 'عن سحر' }
         $order = @(Js "[...document.querySelectorAll('.nav-item, .nav-about')].map(e => e.dataset.page).join(',')") -split ','
         if (($order -join ',') -ne ($titles.Keys -join ',')) { throw "sidebar order: $($order -join ',')" }
         foreach ($theme in 'light', 'dark') {
@@ -4678,7 +4678,8 @@ function Stage-Settings {
         SNav 'sahar'
         SOk 'eval' ('{"code64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("document.activeElement?.blur(); true")) + '"}')
         $seen = @()
-        foreach ($i in 1..23) {   # 0.14: four more sidebar entries (her brain's pages) before the page's controls; 0.17: «العقل أونلاين»; 0.22: «قلبي»; 0.26: «دفتري»; 0.28: «مهاراتي»; 0.31: «استقلاليتي»
+        $navCount = [int](Js "document.querySelectorAll('.nav-item, .nav-about').length")   # 2هـ-1: follows the sidebar (22 now); +3 as it was (20 entries, 23 Tabs)
+        foreach ($i in 1..($navCount + 3)) {   # 0.14: four more sidebar entries (her brain's pages) before the page's controls; 0.17: «العقل أونلاين»; 0.22: «قلبي»; 0.26: «دفتري»; 0.28: «مهاراتي»; 0.31: «استقلاليتي»
             SKey 'Tab'
             $f = Text64 (SKv 'state').focus64
             if ($f -eq 'body' -or -not $f) { throw "Tab $i reached the body" }

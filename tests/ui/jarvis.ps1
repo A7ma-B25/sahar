@@ -226,13 +226,10 @@ function Stage-Jarvis {
             Start-Engine
             Send '{"type":"cmd","name":"mind-warm"}' | Out-Null
             Wait-Until { (Jv-Count (Jv-MindLog) 'jobs: test hosts 1') -gt $starts } 60000 'her Mind did not start'
-            # the settings «get» as the page asks it: «jobs» among the pages, caps.hermes false (the page keeps the reply in window.__caps)
+            $done0 = Jv-Count (Jv-Log) 'meet: done suggestions=0'   # engine.log survives between stages: only a new line counts
+            # no helper of the stages reads the settings «get» reply itself, so its two facts are read from what the page draws from it:
+            # «jobs» among caps.pages = «شغلي» is in the sidebar; caps.hermes false = no research parts on its page (jb-exam, jb-list)
             Start-SettingsApp | Out-Null
-            Js "(() => { window.__caps = ''; import('./js/bridge.js').then(m => m.request('get')).then(r => { window.__caps = JSON.stringify({ pages: r.caps.pages, hermes: r.caps.hermes }); }); return true; })()" | Out-Null
-            Wait-Until { "$(Js 'window.__caps || ""')" -ne '' } 10000 'the settings «get» did not answer'
-            $caps = "$(Js 'window.__caps')" | ConvertFrom-Json
-            if (@($caps.pages) -notcontains 'jobs') { throw "«شغلي» is not among the pages: $(@($caps.pages) -join ',')" }
-            if ($caps.hermes -ne $false) { throw "caps.hermes with no Hermes: '$($caps.hermes)'" }
             if ((Js "!!document.getElementById('nav-jobs')") -ne 'true') { throw '«شغلي» is not in the sidebar with no Hermes' }
             SNav 'jobs'
             Wait-Until { (Js "!!document.getElementById('jb-sec-exam')") -eq 'true' } 10000 'no «امتحني قسم الأمن» on «شغلي» with no Hermes'
@@ -242,7 +239,7 @@ function Stage-Jarvis {
             # the meeting at once (the test command): it needs her Mind ready, so it is asked until she says yes
             Wait-Until { Start-Sleep -Milliseconds 500; (Kva 'team-meet-now' '{}').ok -eq 'true' } 60000 'team-meet-now never answered ok=true (her Mind not ready?)'
             Wait-Until { @(Dp-Files 'اجتماعات' | Where-Object { $meets -notcontains $_ }).Count -eq 1 } 30000 "no meeting file with no Hermes: $(Dp-Team)"
-            Wait-Until { (Jv-Log) -match 'meet: done suggestions=0' } 10000 "the engine did not finish the meeting: $(([regex]::Matches((Jv-Log), 'meet: [^\r\n]*') | ForEach-Object Value) -join '; ')"
+            Wait-Until { (Jv-Count (Jv-Log) 'meet: done suggestions=0') -gt $done0 } 10000 "the engine did not finish the meeting: $(([regex]::Matches((Jv-Log), 'meet: [^\r\n]*') | ForEach-Object Value) -join '; ')"
             $html = Get-Content @(Dp-Files 'اجتماعات' | Where-Object { $meets -notcontains $_ })[0] -Raw -Encoding utf8
             if ($html -notmatch 'dir="rtl"' -or $html -match '<script') { throw 'the meeting file is not the RTL page without a script' }
             if ($html -notmatch '<h2>الأمن</h2>') { throw 'the meeting report has no «الأمن» section' }
@@ -761,6 +758,8 @@ function Stage-Jarvis {
                 Wait-Settings '"mindLearnImports"\s*:\s*true' 3000 'imports consent saved'
                 Wait-Until { (SText '#import-status') -match 'حفظت' } 5000 'no «حفظت»'
                 Stop-SettingsApp
+                # (with Hermes keyed her scripted brain gets the research.start line as the meeting's ask: it does not parse, the result is
+                # «no-brain», and the report and its numbers are written all the same)
                 # the meeting at once: its «الأمن» section is read from the tally, written after the import
                 $meets = Dp-Files 'اجتماعات'
                 Wait-Until { Start-Sleep -Milliseconds 500; (Kva 'team-meet-now' '{}').ok -eq 'true' } 60000 'team-meet-now never answered ok=true (her Mind not ready?)'
