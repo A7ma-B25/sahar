@@ -32,6 +32,19 @@ public static partial class MindBridges
 
     public const int MinBudget = 5, MaxBudget = 50, MaxKey = 512;
 
+    /// <summary>Ahmed's decision 7: the memory department's state on «شغلي» — off-learning (no learning source on, the
+    /// meeting's tidy skips it), off-brain (no local brain on the computer: the tidy runs on it only), else on. A settings
+    /// file that cannot be read counts as learning off (the defaults).</summary>
+    private static string MemoryState(MindBridgeContext ctx)
+    {
+        SaharSettings s;
+        try { s = SettingsStore.Readable(ctx.SettingsPath) ? SettingsStore.Load(ctx.SettingsPath) : new SaharSettings(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { s = new SaharSettings(); }
+        if (!Sahar.Core.Mind.Memory.LearnConsent.From(s).Any) return "off-learning";
+        try { return new Sahar.Core.Mind.Models.ModelRegistry(ModelsFolder()).Active is null ? "off-brain" : "on"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "off-brain"; }
+    }
+
     static partial void AddJobs(Dictionary<string, Handler> t, MindBridgeContext ctx)
     {
         // {refresh?: "true"} → {engine, jobs:[{id, state, brain, steps, used, reserved, minutes, confirmed, options, error, question}]}.
@@ -40,8 +53,10 @@ public static partial class MindBridges
         {
             var kv = await ctx.Engine.CommandAsync("jobs-list", new() { ["refresh"] = Str(req, "refresh") == "true" ? "true" : "false" });
             string json = Json64(kv) is { } j && IsArray(j) ? j : "[]";
+            var memoryState = MemoryState(ctx);
             return new MindBridgeReply(true, w =>
             {
+                w.WriteString("memoryState", memoryState);   // Ahmed's decision 7: why the memory department stands still
                 w.WriteBoolean("engine", kv is not null);
                 w.WriteBoolean("mind", kv?.GetValueOrDefault("mind") == "true");   // false: her Mind sleeps — an empty list is then «unknown»
                 w.WriteBoolean("listed", kv?.GetValueOrDefault("listed") == "true");   // true: her Mind's list answer arrived (an empty list is then «none»)
