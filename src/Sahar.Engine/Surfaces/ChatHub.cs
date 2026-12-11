@@ -144,10 +144,12 @@ internal sealed class ChatHub
                 case "open" when e.Value is { } id: _conv = id; _view = "thread"; Push(); break;
                 case "rename" when e.Value is { } v && v.Split('\n', 2) is [var rid, var title]: _store.Rename(rid, title); Push(); break;
                 case "delete" when e.Value is { } did:
-                    _store.Delete(did);
-                    if (_conv == did) _conv = null;
-                    Cleared?.Invoke();
-                    Log.Write("chat: conversation deleted");
+                    if (_store.Delete(did))   // review M2: not struck (it cannot be read this moment) = the window keeps it
+                    {
+                        if (_conv == did) _conv = null;
+                        Cleared?.Invoke();
+                        Log.Write("chat: conversation deleted");
+                    }
                     Push();
                     break;
                 case "copy" when e.Value is { } mid && int.TryParse(mid.TrimStart('m'), out int i): CopyDraft(i); break;

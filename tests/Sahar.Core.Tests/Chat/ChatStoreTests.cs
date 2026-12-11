@@ -29,8 +29,10 @@ public class ChatStoreTests
             Damaged.Remove(name);
             return true;
         }
-        public void Write(string name, ReadOnlySpan<byte> data) { if (Locked) throw new MindStoreException("locked"); Files[name] = data.ToArray(); Writes.Add(name); }
-        public void Delete(string name) { if (Locked) throw new MindStoreException("locked"); Files.Remove(name); }
+        /// <summary>Names whose write or delete fails (a disk error on that one file).</summary>
+        public readonly HashSet<string> FailNames = [];
+        public void Write(string name, ReadOnlySpan<byte> data) { if (Locked) throw new MindStoreException("locked"); if (FailNames.Contains(name)) throw new IOException("disk"); Files[name] = data.ToArray(); Writes.Add(name); }
+        public void Delete(string name) { if (Locked) throw new MindStoreException("locked"); if (FailNames.Contains(name)) throw new IOException("disk"); Files.Remove(name); }
     }
 
     private DateTimeOffset _now = new(2026, 11, 20, 9, 30, 0, TimeSpan.FromHours(3));
@@ -151,11 +153,65 @@ public class ChatStoreTests
         var old = Assert.Single(Store(box).Struck());
         Assert.NotEqual(ChatStore.LinkId, old.Id);
         Assert.Contains(ChatStore.FileName(old.Id), box.Files.Keys);   // its words moved under its own id, nothing lost
+        // review M4: before Claude's next line, the old link file is gone or holds nothing
+        Assert.True(!box.Files.TryGetValue(ChatStore.FileName(ChatStore.LinkId), out var left) || Encoding.UTF8.GetString(left) == "[]");
         s.Append(ChatStore.LinkId, Me("جلسة جديدة"));
         var fresh = Store(box);
         Assert.Equal(["جلسة جديدة"], fresh.Load(ChatStore.LinkId).Select(m => m.Text));
         Assert.Equal(old.Id, Assert.Single(fresh.Struck()).Id);   // still in the archive
         Assert.DoesNotContain(fresh.List(), c => c.Id == old.Id);
+    }
+
+    // Review I1: the old link file left behind (its clean-up failed, or a crash came first) never comes back as a live
+    // Claude conversation with the old words; the struck copy stays in the archive.
+    [Fact]
+    public void Strike_LinkChat_OrphanLinkFileAfterReload_DoesNotComeBack()
+    {
+        var box = new Box();
+        var s = Store(box);
+        s.Append(ChatStore.LinkId, Me("من Claude"));
+        s.Append(ChatStore.LinkId, Her("أهلين"));
+        var oldFile = box.Files[ChatStore.FileName(ChatStore.LinkId)];
+        s.Delete(ChatStore.LinkId);
+        box.Files[ChatStore.FileName(ChatStore.LinkId)] = oldFile;   // the clean-up never happened
+        var after = Store(box);
+        Assert.Empty(after.Load(ChatStore.LinkId));
+        Assert.DoesNotContain(after.List(), c => c.Id == ChatStore.LinkId);
+        var old = Assert.Single(after.Struck());
+        Assert.True(after.Restore(old.Id));
+        Assert.Equal(2, Store(box).Load(old.Id).Count);
+    }
+
+    // Review M1: the old link file that cannot be cleaned stops nothing else: what is said next is still saved.
+    [Fact]
+    public void Strike_LinkChat_CleanUpFails_SavingGoesOn()
+    {
+        var box = new Box();
+        var s = Store(box);
+        s.Append(ChatStore.LinkId, Me("من Claude"));
+        box.FailNames.Add(ChatStore.FileName(ChatStore.LinkId));
+        Assert.True(s.Delete(ChatStore.LinkId));
+        Assert.True(s.Saving);
+        var b = s.Append(null, Me("بعدها"));
+        Assert.Single(Store(box).Load(b));
+        Assert.Empty(Store(box).Load(ChatStore.LinkId));
+        Assert.Single(Store(box).Struck());
+    }
+
+    // Review M2: a link chat that cannot be read this moment is not struck, and Delete says so (the window keeps it).
+    [Fact]
+    public void Delete_UnreadableLinkChat_NotStruck_SaysFalse()
+    {
+        var box = new Box();
+        Store(box).Append(ChatStore.LinkId, Me("من Claude"));
+        box.BusyFiles.Add(ChatStore.FileName(ChatStore.LinkId));
+        var s = Store(box);
+        Assert.False(s.Delete(ChatStore.LinkId));
+        Assert.Empty(s.Struck());
+        var a = s.Append(null, Me("عادية"));
+        Assert.True(s.Delete(a));
+        Assert.False(s.Delete(a));   // already struck
+        Assert.False(s.Delete("nope"));
     }
 
     [Fact]

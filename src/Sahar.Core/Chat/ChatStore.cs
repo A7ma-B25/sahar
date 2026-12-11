@@ -126,6 +126,9 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
             if (!name.StartsWith("chat-", StringComparison.Ordinal) || _all!.ContainsKey(name["chat-".Length..])) continue;
             var id = name["chat-".Length..];
             bool loaded = TryLoadFile(id, out var messages);
+            // review I1: an old Claude file left behind by a strike (its clean-up failed, or a crash came first) is not his
+            // live chat again: its words are kept under the struck copy's own id
+            if (id == LinkId && messages.Count > 0 && _all!.Values.Any(o => o.Id != LinkId && o.Messages.Count > 0 && o.Messages[0] == messages[0])) continue;
             var first = messages.FirstOrDefault(m => m.Who == ChatWho.Me && m.Kind == ChatLine.Text)
                 ?? messages.FirstOrDefault(m => m.Kind is ChatLine.Text or ChatLine.Research);
             _all![id] = new Conversation
@@ -223,7 +226,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         {
             // 0.21: the link conversation keeps its own id and name (one, created on first use).
             bool link = id == LinkId;
-            id = link ? LinkId : NewId();
+            id = link ? LinkId : FreshId(all);
             c = new Conversation { Id = id, Created = m.At, Title = link ? Sahar.Core.Link.LinkWords.ConversationTitle : "", Named = link };
             all[id] = c;
             fresh = true;
@@ -269,26 +272,31 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
 
     /// <summary>2هـ-2 (Ahmed's decision 2): he deletes a conversation = it is struck. Its file stays; it leaves the list and
     /// goes to the archive on «عنك», where he can bring it back. Only «انسي كل شي» removes it.</summary>
-    public void Delete(string id)
+    public bool Delete(string id)
     {
         var all = All();
-        if (!all.TryGetValue(id, out var c) || c.StruckAt is not null) return;
-        if (id == LinkId) { StrikeLink(all, c); return; }
+        if (!all.TryGetValue(id, out var c) || c.StruckAt is not null) return false;
+        if (id == LinkId) return StrikeLink(all, c);
         c.StruckAt = now();
         WriteIndex();
+        return true;
     }
 
-    /// <summary>Review ruling: the Claude conversation is struck under an id of its own (its file moves: written under the
-    /// new id first, the old name removed only after), so Claude's next line starts a fresh one and the old never comes back
-    /// unless he asks. ponytail: a link chat that cannot be read this moment is not struck (it would move half).</summary>
-    private void StrikeLink(Dictionary<string, Conversation> all, Conversation c)
+    /// <summary>Review ruling: the Claude conversation is struck under an id of its own (its words are written under the new
+    /// id and the index first, then the old file is emptied, never deleted), so Claude's next line starts a fresh one and the
+    /// old never comes back unless he asks (an old file left full is never adopted: see Adopt). false = not struck: a link
+    /// chat that cannot be read this moment would move half.</summary>
+    private bool StrikeLink(Dictionary<string, Conversation> all, Conversation c)
     {
-        if (!Heal(c)) return;
-        var moved = new Conversation { Id = NewId(), Title = c.Title, Named = c.Named, Created = c.Created, Messages = c.Messages, StruckAt = now() };
+        if (!Heal(c)) return false;
+        var moved = new Conversation { Id = FreshId(all), Title = c.Title, Named = c.Named, Created = c.Created, Messages = c.Messages, StruckAt = now() };
         all.Remove(LinkId);
         all[moved.Id] = moved;
         Save(moved, writeIndex: true);
-        Try(() => box.Delete(FileName(LinkId)));   // Try skips it when the copy above was not written
+        if (_saving && _loaded)   // the copy and the index were written
+            try { box.Write(FileName(LinkId), JsonSerializer.SerializeToUtf8Bytes(new List<ChatEntry>(), ChatJson.Default.ListChatEntry)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or MindStoreException) { }   // review M1: saving goes on; Adopt holds the line
+        return true;
     }
 
     /// <summary>The struck conversations, newest first (the archive).</summary>
@@ -341,6 +349,14 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     }
 
     private static string NewId() => Guid.NewGuid().ToString("N")[..12];
+
+    /// <summary>Review I2: an id no conversation has.</summary>
+    private static string FreshId(Dictionary<string, Conversation> all)
+    {
+        string id;
+        do id = NewId(); while (all.ContainsKey(id));
+        return id;
+    }
 
     private void Save(Conversation c, bool writeIndex)
     {
