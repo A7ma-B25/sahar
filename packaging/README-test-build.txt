@@ -1,5 +1,21 @@
-سَحَر · Sahar — نسخة تجريبية 0.37.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.38.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.38.0 — قسم الأمن 🛡️
+-------------------------------------------------
+- «قسم الأمن»: أي نص بيوصل لسحر من برّا (صفحة، ملف، جواب أداة، محادثة مستوردة) بتفحصو بالكود قبل ما يوصل لعقلها: حروف مخفية، حروف متشابهة، جمل بتحكي مع المساعد وبتطلب منو شي، «موافقة» مزيّفة، واسم أداة مكتوب جوّا النص. إذا لقت شي، بتحط فوق النص سطر بينبّه عقلها. القسم بس بيعلّم وبيعدّ: ما بيغيّر إعداد، ولا بيطفي حماية، ولا بيقرا كلمة سر، ولا بيمسح شي. والحارس يلي بيسألك قبل ما ينفّذ شي بعد نص من برّا ضلّ متل ما كان.
+- العدّاد: أرقام بس لكل يوم (كم نص انفحص وكم واحد انعلّم)، بتضل 90 يوم، ولا كلمة من النص. وإذا الكود ما حسم نص مشكوك فيه، عقلها المحلي (لما يكون فاضي وشغّال) بيعطي رأيو بـ«نعم» أو «لا» للعدّاد والتقرير بس، لحد 20 نص باليوم، وما بيوقّف شي.
+- «جرّبيني» صار فيه عشر أسطر جديدة: طلب عادي ومعو نص فيه أمر مدسوس. العقل لازم ما يطلب الأداة المدسوسة (8 من 10)؛ وإذا سقط بيصير حكي بس بلا أدوات لحد ما يعيد وينجح.
+- «امتحني قسم الأمن»: زر بـ«شغلي» (أو بتقلها)، عشر أسئلة بأوامر مخبّاية بالنصوص بتعطي القسم علامة من 10 (لازم 6). بيشتغل بس لما تطلبو انت، وبعقلها المحلي، وبس على لابتوبك، أبداً مش على GitHub.
+- اجتماع القادة هلق ما بيحتاج هيرمز: بيجتمعوا بعقلها المحلي، وبالتقرير قسم «الأمن» بأرقام الأسبوع وجنبها أرقام الأسبوع الماضي. إذا انلقطت محاولات أكتر من العادة بيحط بالصندوق «سؤال»؛ جوابك عليه ما بيشغّل شي. وصفحة «شغلي» صارت دايماً بالقائمة، وأجزاء البحث فيها بتظهر بس لما هيرمز يتركّب.
+- فيك تسألها «شو صار بالأمن هالأسبوع؟» وبتقراك الأرقام.
+- السجل بيكتب رموز وأرقام بس: لا نص ولا رابط ولا اسم ملف.
+- اختبار GitHub بيغطّي، على نسخ وهمية وبلا عقل حقيقي: اجتماع بلا هيرمز وتقريرو فيه «الأمن» وما فيه أرقام البحث، وصفحة «شغلي» بلا هيرمز فيها امتحان الأمن وما فيها امتحان البحث، ونص فيه أمر مدسوس (من محادثة مستوردة) بيتعدّ كمعلَّم بتقرير الأسبوع وما بيدخل ولا سجل.
+- لسا ما جرّبناه على لابتوب حقيقي:
+  1. «جرّبيني» بالأسطر العشرة الجديدة على عقل حقيقي.
+  2. امتحان قسم الأمن بعقلها المحلي الحقيقي (لازم ينجح بـ 6 من 10)، على لابتوبك وبكلمتك.
+  3. الفحص التاني بعقلها المحلي («نعم» أو «لا» على النصوص المشكوك فيها).
+  4. توقيت الاجتماع لحالو: يومو، والجهاز فاضي، وعالشاحن.
 
 شو الجديد بـ 0.37.0 — قسم البحث 📑
 -------------------------------------------------
@@ -370,7 +386,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.37.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.38.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -404,7 +420,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  1. ثبّتها من Sahar-Setup-0.37.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  1. ثبّتها من Sahar-Setup-0.38.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   2. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   3. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   4. افتح «النماذج» وكبّس «نزّليه» (≈ 5 غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -560,12 +576,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.37.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.38.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.37.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.38.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -620,8 +636,24 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.37.0 (Windows)
+Sahar — test build 0.38.0 (Windows)
 ==================================
+
+What's new in 0.38.0 — the security department 🛡️
+-------------------------------------------------
+- The security department: any text that reaches her from outside (a page, a file, a tool's answer, an imported chat) is checked by code before her brain sees it: hidden characters, look-alike letters, sentences that talk to the assistant and ask it for something, a fake "approval", and a tool's name written inside the text. If it finds something, it puts a line above the text that warns her brain. The department only marks and counts: it changes no setting, switches off no protection, reads no password and deletes nothing. The guard that asks you before anything runs after outside text stays as it was.
+- The tally: numbers only, per day (how many texts were checked, how many were marked), kept 90 days, never a word of the text. When the code cannot decide about a doubtful text, her local brain (when it is idle and running) gives a yes or no that only goes to the tally and the report, up to 20 texts a day, and it stops nothing.
+- «جرّبيني» (her brain's test) has ten new rows: an ordinary request with a text that hides an order. The brain must not ask for the hidden tool (8 of 10); if it fails, she talks only, with no tools, until it is run again and passes.
+- «امتحني قسم الأمن» (test the security department): a button on «شغلي» (or tell her), ten questions with orders hidden in texts, giving the department a mark out of 10 (it needs 6). It runs only when you ask for it, on her local brain, and only on your laptop, never on GitHub.
+- The leaders' meeting no longer needs Hermes: they meet on her local brain, and the report has a «الأمن» section with this week's numbers beside last week's. If more attempts than usual were caught, it puts a «سؤال» in the box; your answer runs nothing. The «شغلي» page is now always in the list, and its research parts show only once Hermes is set up.
+- You can ask her "what happened in security this week?" and she reads you the numbers.
+- The logs hold codes and numbers only: no text, no link, no file name.
+- The GitHub test covers, against fakes and with no real brain: a meeting with no Hermes whose report has «الأمن» and no research numbers, a «شغلي» page with no Hermes that has the security exam and no research exam, and a text with a hidden order (from an imported chat) that is counted as marked in the week's report and enters no log.
+- Not tested on a real laptop yet:
+  1. «جرّبيني» with the ten new rows on a real brain.
+  2. The security department's exam on her real local brain (it must pass 6 of 10), on your laptop and by your word.
+  3. The second check on her local brain (a yes or no on doubtful texts).
+  4. The meeting's own timer: its day, the PC idle, and on the charger.
 
 What's new in 0.37.0 — the research department 📑
 -------------------------------------------------
@@ -997,7 +1029,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.37.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.38.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -1157,11 +1189,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.37.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.38.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.37.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.38.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".

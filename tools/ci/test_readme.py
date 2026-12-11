@@ -37,14 +37,31 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_37_0_everywhere(self):
-        self.assertIn("<Version>0.37.0</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.37.0"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.37.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_38_0_everywhere(self):
+        self.assertIn("<Version>0.38.0</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.38.0"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.38.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_38_0_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.38.0", "What's new in 0.38.0", "test build 0.38.0", "Sahar-Setup-0.38.0.exe"):
+            self.assertIn(needle, text)
+        ar = text.split("شو الجديد بـ 0.38.0", 1)[1].split("شو الجديد بـ 0.37.0", 1)[0]
+        en = text.split("What's new in 0.38.0", 1)[1].split("What's new in 0.37.0", 1)[0]
+        # 2هـ-1: the security department (it only marks and counts, changes nothing), its exam only when he asks (his laptop),
+        # the meeting without Hermes, what the GitHub test covers (fakes), and what is not checked on a real laptop yet
+        for needle in ("قسم الأمن", "امتحني قسم الأمن", "ما بيغيّر إعداد", "اجتماع القادة", "ما بيحتاج هيرمز", "اختبار GitHub بيغطّي", "نسخ وهمية",
+                       "لابتوب حقيقي", "«جرّبيني»", "الفحص التاني", "توقيت الاجتماع"):
+            self.assertIn(needle, ar)
+        for word in ("الرؤساء", "رئيس"):   # one name: «القادة» / «قائد»
+            self.assertNotIn(word, ar)
+        for needle in ("security department", "changes no setting", "no longer needs Hermes", "The GitHub test covers", "fakes", "real laptop",
+                       "second check", "meeting's own timer", "never on GitHub"):
+            self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_37_0_honestly(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.37.0", "What's new in 0.37.0", "test build 0.37.0", "Sahar-Setup-0.37.0.exe"):
+        for needle in ("شو الجديد بـ 0.37.0", "What's new in 0.37.0"):
             self.assertIn(needle, text)
         ar = text.split("شو الجديد بـ 0.37.0", 1)[1].split("شو الجديد بـ 0.36.0", 1)[0]
         en = text.split("What's new in 0.37.0", 1)[1].split("What's new in 0.36.0", 1)[0]
