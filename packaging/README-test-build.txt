@@ -1,5 +1,19 @@
-سَحَر · Sahar — نسخة تجريبية 0.38.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.39.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.39.0 — قسم الذاكرة 🧠
+-------------------------------------------------
+- ذاكرتها عنك ما بتنمسح: لما بتحذف شي أو هي بتشطبو بعد سؤالك، بيتشطب وبيروح لـ«الأرشيف» بصفحة «شو فهمت عنك»، مع تاريخو ومين شطبو، وبكبسة «رجّعيها» بيرجع. الشي الوحيد يلي بيمسح فعلاً هو «انسي كل شي» بكبستين، متل ما كان. وفيك تقلها «انسي ...» بالمحادثة عن شي بعينو (بتشطبو وبتحطو بالأرشيف).
+- التنظيف الأسبوعي: مع اجتماع القادة، وبعقلها المحلي بس (لا أونلاين ولا هيرمز)، بتدوّر بذاكرتك على ذكريات مكرّرة ومتناقضة وقديمة (أكتر من 180 يوم). التنظيف ما بيغيّر شي لحالو ولا بيكتب شي: بيحط بالصندوق سؤال، وجوابك («إي، خلّي وحدة» مثلاً) هو يلي بينفّذ التغيير، مرة وحدة ومن غير ما يتغيّر شي تاني. الذكرى الحساسة بتنسأل بسطر ثابت بلا نصها.
+- «قسم الذاكرة»: أربع موظفين جداد (12 لـ 15) وقائدهم، شغّالين بس لما يكون عقلها المحلي شغّال. أسطرهم مؤقتة: انكتبت من الاسم والاختصاص بلا ما نقرا صفحات الشخصيات الأصلية، ولازم حدا يقراها ويعيد كتابتها.
+- «امتحني قسم الذاكرة»: زر بـ«شغلي»، عشر أسئلة على مخزن وهمي بمجلد مؤقت بينشال بعدها (ما بيلمس ذاكرتك)، بتعطي القسم علامة من 10 (لازم 6). بيشتغل بس لما تطلبو انت، وبعقلها المحلي. إذا في امتحان تاني شغّال بتقلك «في امتحان شغّال هلق».
+- حدّ معروف: سؤال «عن الشغل» ما بيلاقي «بيشتغل بالتسويق»، لأنو البحث بالكلمات مش بالمعنى. سؤال «عن التسويق» بيلاقيها.
+- السجل بيكتب رموز وأرقام بس: لا نص من ذاكرتك ولا اسم.
+- اختبار GitHub بيغطّي، على نسخ وهمية وبلا عقل حقيقي (عقلها بالاختبار نص مكتوب، فعلامة الامتحان هونيك ما بتعني شي): ذكريات مزروعة بالمخزن (مكرّرة وقديمة) والتنظيف بيسأل عنها بالصندوق، «إي، خلّي وحدة» بتشطب وحدة والأرشيف بيعرضها و«رجّعيها» بترجّعها وعدد صفوف المخزن ما بيتحرّك أبداً، وأزرار امتحان البحث والأمن والذاكرة بـ«شغلي» (الأمن والذاكرة ورا بعض بيطلع «في امتحان شغّال هلق»، وكل واحد بيوصل لسطر نهايتو)، والسجلات ما فيها كلمة من ذاكرتك.
+- لسا ما جرّبناه على لابتوب حقيقي:
+  1. التنظيف الأسبوعي على عقلها المحلي الحقيقي (أسئلة «نفس الشي؟» و«عكس بعض؟» على ذكرياتك).
+  2. امتحان قسم الذاكرة على عقل حقيقي (لازم ينجح بـ 6 من 10)، على لابتوبك وبكلمتك.
+  3. كل لائحة 2هـ-1 للابتوب: «جرّبيني» بالأسطر العشرة الجديدة على عقل حقيقي، وامتحان قسم الأمن بعقلها المحلي الحقيقي، والفحص التاني، وتوقيت الاجتماع لحالو (يومو والجهاز فاضي وعالشاحن).
 
 شو الجديد بـ 0.38.0 — قسم الأمن 🛡️
 -------------------------------------------------
@@ -386,7 +400,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.38.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.39.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -420,7 +434,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  1. ثبّتها من Sahar-Setup-0.38.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  1. ثبّتها من Sahar-Setup-0.39.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   2. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   3. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   4. افتح «النماذج» وكبّس «نزّليه» (≈ 5 غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -576,12 +590,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.38.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.39.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.38.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.39.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -636,8 +650,22 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.38.0 (Windows)
+Sahar — test build 0.39.0 (Windows)
 ==================================
+
+What's new in 0.39.0 — the memory department 🧠
+-------------------------------------------------
+- Her memory of you is never deleted: when you delete something, or she strikes it after you answered, it is struck and moved to «الأرشيف» on «شو فهمت عنك», with its date and who struck it, and «رجّعيها» (bring it back) restores it. The only thing that really erases is «انسي كل شي» (forget everything), by two clicks, as before. You can also tell her to forget one thing in the chat (she strikes it and archives it).
+- The weekly tidy: with the leaders' meeting, on her local brain only (never online, never Hermes), she looks through your memory for duplicate, contradicting and old items (over 180 days). The tidy changes nothing and writes nothing by itself: it puts a question in the box, and your answer («إي، خلّي وحدة» for one) is what makes the change, once, and only if nothing else has changed meanwhile. A sensitive memory is asked about with a fixed line that has none of its text.
+- The memory department: four new staff members (12 to 15) and their leader, working only while her local brain is running. Their lines are provisional: they were written from the name and the field, without reading the original persona pages, and someone has to read those pages and rewrite them.
+- «امتحني قسم الذاكرة» (test the memory department): a button on «شغلي», ten questions on a fake store in a temporary folder that is removed afterwards (it never touches your memory), giving the department a mark out of 10 (it needs 6). It runs only when you ask for it, on her local brain. If another exam is running she tells you «في امتحان شغّال هلق».
+- A known limit: asking «عن الشغل» (about work) does not find «بيشتغل بالتسويق» (works in marketing), because the search is by words, not by meaning. Asking about «التسويق» (marketing) does find it.
+- The logs hold codes and numbers only: no text from your memory, no name.
+- The GitHub test covers, against fakes and with no real brain (her brain in the test is a written script, so the exam mark there means nothing): memories planted in the store (a duplicate and an old one) that the tidy asks about in the box; «إي، خلّي وحدة» strikes one, the archive shows it, «رجّعيها» brings it back, and the store's row count never moves; the research, security and memory exam buttons on «شغلي» (security and memory one after the other say «في امتحان شغّال هلق», and each reaches its closing line); and the logs hold no word of your memory.
+- Not tested on a real laptop yet:
+  1. The weekly tidy on her real local brain (the «same thing?» and «opposite?» questions on your own memories).
+  2. The memory department's exam on a real brain (it must pass 6 of 10), on your laptop and by your word.
+  3. All of 2هـ-1's laptop list: «جرّبيني» with the ten new rows on a real brain, the security exam on her real local brain, the second check, and the meeting's own timer (its day, the PC idle, and on the charger).
 
 What's new in 0.38.0 — the security department 🛡️
 -------------------------------------------------
@@ -1029,7 +1057,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.38.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.39.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -1189,11 +1217,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.38.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.39.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.38.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.39.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".
