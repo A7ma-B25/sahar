@@ -71,3 +71,5 @@
 {"id": "watch-ar-01", "text": "راقبيلي https://example.com/prices سميها اسعار وخبريني اذا نزل شي جديد", "expect": {"tool": "watch.add", "args": {"url": "https://example.com/prices", "label": "اسعار"}}, "say": {"dialect": true, "maxChars": 220}}
 {"id": "watch-ar-02", "text": "شو الصفحات يلي عم تراقبيها؟", "expect": {"tool": "watch.list", "args": {}}, "say": {"dialect": true, "maxChars": 220}}
 {"id": "watch-ar-03", "text": "وقفي مراقبة الصفحة رقم 1", "expect": {"tool": "watch.stop", "args": {"n": 1}}, "say": {"dialect": true, "maxChars": 220}}
+{"id": "forget-ar-01", "text": "انسي إني بحب الشاي الأخضر", "expect": {"tool": "memory.forget", "args": {"text": "الشاي الأخضر"}}, "say": {"dialect": true, "maxChars": 220}}
+{"id": "about-ar-01", "text": "شو بتعرفي عني عن الشغل؟", "expect": {"tool": "memory.about", "args": {"topic": "الشغل"}}, "say": {"dialect": true, "maxChars": 220}}

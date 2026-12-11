@@ -21,7 +21,7 @@ public static class ToolCatalog
     ];
 
     /// <summary>The tools handled inside the Mind (proposals into its store); the engine never runs them.</summary>
-    public static IReadOnlySet<string> MindLocal { get; } = new HashSet<string>(StringComparer.Ordinal) { "memory.remember", "goal.add" };
+    public static IReadOnlySet<string> MindLocal { get; } = new HashSet<string>(StringComparer.Ordinal) { "memory.remember", "goal.add", "memory.forget", "memory.about" };
 
     private static ArgSpec Int(string n, int min, int max, bool req = true) => new(n, ArgType.Int, req, min, max);
     private static ArgSpec Str(string n, int max, bool req = true) => new(n, ArgType.String, req, MaxLength: max);
@@ -68,6 +68,9 @@ public static class ToolCatalog
         new("settings.set", "غيّري إعداد من إعداداتي", [new("key", ArgType.Enum, Values: [.. SettingsA, .. SettingsB]), new("value", ArgType.String)],
             ActionClass.A, Undoable: true),
         new("memory.remember", "اقترحي شي تتذكّريه عنه (هو بيأكّده)", [Str("text", 200), En("kind", true, "fact", "preference", "goal", "event")], ActionClass.A),
+        // 2هـ-2: his memory is struck by him, never deleted; and he can ask what she knows, since when, from where
+        new("memory.forget", "انسي شغلة عنو (بتنشطب وبتروح عالأرشيف)", [Str("text", 200)], ActionClass.A),
+        new("memory.about", "شو بتعرف عنو بموضوع، مع إيمت ومن وين", [Str("topic", 100)], ActionClass.Read, ReadOnly: true),
         // 0.30 a page he asks her to watch
         new("watch.add", "راقبي صفحة https وخبّريه إذا نزل عليها شي جديد (label = اسم قصير إلها)", [Str("url", 500), Str("label", 60)], ActionClass.A, Undoable: true, Waits: true),
         new("watch.list", "شو الصفحات يلي عم تراقبيها", [], ActionClass.Read, ReadOnly: true, HisContent: true),

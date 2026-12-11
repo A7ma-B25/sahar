@@ -110,6 +110,7 @@ internal sealed class MindHost : ITurnIO
         History = _online.History,   // 0.17: she remembers the last turns after a restart
         ChatBudget = EvalBudget() ?? ServerArgs.ChatBudget(_registry.Active?.Bytes ?? 0),   // 0.18: 45 s for the big brain
         Dropped = kind => MindLog.Write($"turn: dropped {kind}"),
+        Log = MindLog.Write,
         Timed = t => _timing = t,   // 0.15.0: where the time went, on the turn's own line
         MindTools = _tools,         // 0.19: MCP servers he added, image.make, voice.make
         ToolEvents = _events,       // 0.20: shared with the online brain
@@ -361,7 +362,7 @@ internal sealed class MindHost : ITurnIO
                     {
                         // 2ج: her tools for the online brain, through the same caller (the engine's one guard) as her local brain.
                         var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow, lib, Seen).RunAsync(turn with { Id = id }, _hello, chain, this, ct,
-                            reg => ((TurnRunner)(_runner ??= NewRunner())).Caller(this, id, reg, link: turn.Link == true, chatLearn: _hello.Caps?.Learn != false && turn.Link != true, ct));
+                            reg => ((TurnRunner)(_runner ??= NewRunner())).Caller(this, id, reg, link: turn.Link == true, chatLearn: _hello.Caps?.Learn != false && turn.Link != true, ct, online: true));
                         MindLog.Write(o.Answered
                             ? FormattableString.Invariant($"turn: online {o.Provider ?? "fixed"} first={o.FirstMs}ms total={o.TotalMs}ms out={o.OutTokens}")
                             : $"turn: online fell through ({o.LastError ?? "none"}){(o.Note is OnlineTurn.ToldLine or OnlineTurn.BlockedLine or OnlineTurn.QuotaLine ? ", told" : o.Note is not null ? ", offline told" : "")}");

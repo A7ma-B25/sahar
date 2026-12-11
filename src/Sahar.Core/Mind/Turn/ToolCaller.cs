@@ -16,7 +16,8 @@ public sealed record CallOutcome(string Tool, bool Ok, string Summary, string? D
 /// after the engine's yes. The local and the online brain both call through this. Never logs text.
 /// </summary>
 public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IMindStore store, IPromptParts prompts, IMindTools? mindTools,
-    ToolEvents? events, TimeSpan replyWait, Func<DateTimeOffset> now, Action<string>? dropped, bool link, bool chatLearn, CancellationToken ct)
+    ToolEvents? events, TimeSpan replyWait, Func<DateTimeOffset> now, Action<string>? dropped, bool link, bool chatLearn, CancellationToken ct,
+    bool online = false, Action<string>? log = null)
 {
     private int _calls, _mindRuns;
 
@@ -75,10 +76,25 @@ public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IM
         return new(call.Tool, ok, summary, r.Data, read);
     }
 
+    /// <summary>2هـ-2: «انسي إنو…» strikes the one live item that fits (nothing is removed, he can bring it back); «شو بتعرفي عني عن…؟»
+    /// says what, since when and from where. Her lines are fixed; only his own turn (not a Claude link).</summary>
+    private CallOutcome Memory(ToolCall call, string text)
+    {
+        if (link || text.Trim().Length == 0) return new(call.Tool, false, ToolTemplates.Failed, null, false);
+        if (call.Tool == "memory.about") return new(call.Tool, true, MemoryAbout.Answer(store, text, online, now), null, false, Fixed: true);
+        var found = MemoryAbout.Match(store, text);
+        if (found.Count == 0) return new(call.Tool, true, MemoryLines.ForgetNone, null, false, Fixed: true);
+        if (found.Count(f => f.Score == found[0].Score) > 1) return new(call.Tool, true, MemoryLines.ForgetMany, null, false, Fixed: true);
+        if (!store.Strike(found[0].Id, StruckBy.Him)) return new(call.Tool, false, ToolTemplates.Failed, null, false);
+        log?.Invoke("memory: struck by=him");
+        return new(call.Tool, true, MemoryLines.Forgot, null, false, Fixed: true);
+    }
+
     /// <summary>memory.remember / goal.add: proposals into the store, for his review on «عنك»; never the engine's.</summary>
     private CallOutcome Local(ToolCall call)
     {
         string S(string k) => call.Args.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+        if (call.Tool is "memory.forget" or "memory.about") return Memory(call, S(call.Tool == "memory.forget" ? "text" : "topic"));
         if (!chatLearn) return new(call.Tool, false, ToolTemplates.Failed, null, false);
         var goal = call.Tool == "goal.add";
         var text = S("text");
