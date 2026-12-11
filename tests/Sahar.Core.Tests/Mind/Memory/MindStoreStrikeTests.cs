@@ -49,7 +49,7 @@ public sealed class MindStoreStrikeTests : IDisposable
         Assert.Equal("profile=1 memories=1 samples=1 listens=1", before.Line());
         Assert.True(s.Delete(p.Id));   // struck, not removed: the count does not move
         Assert.Equal(before, s.RowCounts());
-        Assert.Equal(Raw(), new[] { before.Profile, before.Memories, before.Samples, before.Listens });
+        Assert.Equal(new[] { before.Profile, before.Memories, before.Samples, before.Listens }, Raw());
     }
 
     [Fact]

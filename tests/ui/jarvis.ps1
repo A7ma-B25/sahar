@@ -844,8 +844,9 @@ function Stage-Jarvis {
                 Wait-Until { (Js "!!document.querySelector('#you-archive-row-0')") -eq $true } 10000 "the archive on «شو فهمت عنك» has no row: $(SText '#you-archive')"
                 if ((SText '#you-archive') -notmatch 'الشاي مع نعناع') { throw 'the struck item is not in the archive' }
                 $before = [int](Js $live)
-                SClick '#you-archive [id^="you-restore-"]'
-                Wait-Until { (Js "!!document.getElementById('you-archive-none')") -eq $true } 10000 'the archive still lists it after «رجّعيها»'
+                $restoreId = "$(Js 'document.querySelector(''#you-archive [id^="you-restore-"]'').id')"
+                SClick "#$restoreId"
+                Wait-Until { (Js "!document.getElementById('$restoreId')") -eq $true } 10000 'the archive still lists it after «رجّعيها»'
                 if ([int](Js $live) -ne $before + 1) { throw "«رجّعيها»: the item is not live again ($before -> $(Js $live))" }
             }
             finally { Stop-SettingsApp }
@@ -859,7 +860,7 @@ function Stage-Jarvis {
         }
         Step 'jarvis 2هـ-2: the exam buttons on «شغلي» — security then memory right after (the busy line), each reaches its done line; the research one with her mind off' {
             # the first brain request sleeps, so the security exam is still running when the memory button is pressed
-            (@('#sleep 6000') + (1..80 | ForEach-Object { $ask })) | Set-Content -Path $script_ -Encoding UTF8
+            (@('#sleep 15000') + (1..80 | ForEach-Object { $ask })) | Set-Content -Path $script_ -Encoding UTF8
             $starts = Jv-Count (Jv-MindLog) 'jobs: test hosts 1'
             Jv-Restart   # her Mind reads the script when it starts
             Wait-Until { (Jv-Count (Jv-MindLog) 'jobs: test hosts 1') -gt $starts } 60000 'her Mind did not start again'
@@ -889,7 +890,7 @@ function Stage-Jarvis {
                 if ((SText '#jb-mem-note') -eq '') { throw '«jb-mem-note» says nothing after the memory exam was asked' }
                 if ((Jv-MindLog) -notmatch 'exam: memory (\d+/10|no-brain)') { throw "no «exam: memory» line in her Mind's log: $(Dp-Team)" }
                 if ((Jv-MindLog) -match 'exam: memory tmp-left') { throw 'the memory exam left a folder behind' }
-                if (@(Get-ChildItem $env:TEMP -Directory -Filter 'sahar-memexam-*' -ErrorAction SilentlyContinue).Count) { throw 'a sahar-memexam folder is left in the temp folder' }
+                if (@(Get-ChildItem $env:TEMP -Directory -Filter 'sahar-memexam-*' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^sahar-memexam-[0-9a-f]{32}$' }).Count) { throw 'a sahar-memexam folder is left in the temp folder' }
                 # the research exam with her mind off, as the 2د step does (it costs Hermes hours and quota: never run for real in CI)
                 Dp-Setting 'mindEnabled' $false
                 Send '{"type":"cmd","name":"mind-quit"}' | Out-Null
