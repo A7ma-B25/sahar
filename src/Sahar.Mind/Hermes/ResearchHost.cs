@@ -433,6 +433,7 @@ internal sealed class ResearchHost : IDisposable
             // final fix wave F1: each open run (or the exam's) is one row — its id and a fixed label, so «شغلي»'s «وقّف» reaches it
             foreach (var r in _book.Read()?.Runs.Where(TeamRunner.Open) ?? []) _send(TeamRow.Msg(r.Id, r.Exam is not null, open: true) with { Op = "list" });
             if (_book.Read()?.Security is { } sec) _send(new MindMsg { T = "team", Op = "sec-score", Data = sec.Score.ToString(System.Globalization.CultureInfo.InvariantCulture) });   // «شغلي»'s last mark
+            if (_book.Read()?.Memory is { } mem) _send(new MindMsg { T = "team", Op = "mem-score", Data = mem.Score.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             _send(new MindMsg { T = "job", Op = "list" });   // the end marker: an empty board is «no jobs» only after this
             ResendReady();
         }
@@ -552,6 +553,9 @@ internal sealed class ResearchHost : IDisposable
             case "exam" when m.Data == "security":   // 2هـ-1: the security department's exam (her local brain, no Hermes)
                 StartSecurityExam();
                 break;
+            case "exam" when m.Data == "memory":   // 2هـ-2: the memory department's exam (her local brain, a fake store in a temp folder)
+                StartMemoryExam();
+                break;
             case "exam":
                 var s = Exam();
                 TeamTold(new TeamEvent("exam", s.RunId ?? "", Code: s.Code));
@@ -581,6 +585,46 @@ internal sealed class ResearchHost : IDisposable
         if (_registry.Active is null && _runtime is not ScriptRuntime) { Interlocked.Exchange(ref _secExam, 0); SecTold("no-brain"); return; }
         SecTold("started");
         _ = TeamAsync(SecurityExamAsync);
+    }
+
+    /// <summary>2هـ-2 Task 7: the same claim and the same codes as the security exam (<c>mem-exam</c>: <c>started</c> | <c>running</c> | <c>no-brain</c>).
+    /// The ten questions run on a fake store in a temp folder, on her local brain, in the background; nothing of his memory is touched.</summary>
+    private void StartMemoryExam()
+    {
+        if (Interlocked.CompareExchange(ref _secExam, 1, 0) != 0) { MemTold("running"); return; }
+        if (_book.Read()?.Exam is not null) { Interlocked.Exchange(ref _secExam, 0); MemTold("running"); return; }
+        if (_registry.Active is null && _runtime is not ScriptRuntime) { Interlocked.Exchange(ref _secExam, 0); MemTold("no-brain"); return; }
+        MemTold("started");
+        _ = TeamAsync(MemoryExamAsync);
+    }
+
+    private void MemTold(string code) => _send(new MindMsg { T = "team", Op = "mem-exam", Error = code });
+
+    /// <summary>Marks her brain used before every ask, so the idle unload cannot fire mid-exam (the security exam does it with its own hook).</summary>
+    private sealed class UsedLlm(ILlm inner, Action used) : ILlm
+    {
+        public Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
+        {
+            used();
+            return inner.CompleteAsync(request, partial, ct);
+        }
+    }
+
+    private async Task MemoryExamAsync(CancellationToken ct)
+    {
+        try
+        {
+            _used();
+            if (!_runtime.Loaded) await _runtime.WarmAsync(ct);
+            var score = await MemoryExam.RunAsync(new UsedLlm(new HerLlm(_runtime), _used), () => DateTimeOffset.Now,
+                () => Path.Combine(Path.GetTempPath(), "sahar-memexam-" + Guid.NewGuid().ToString("N")), ct);
+            if (!MemoryExam.Counts(score)) { MindLog.Write("exam: memory no-brain"); MemTold("no-brain"); return; }   // the model died on the way: no mark, no 0/10
+            _book.Change(f => f with { Memory = score });   // the mark is kept; a book that cannot be written still gets her line
+            MindLog.Write($"exam: memory {score.Score}/{MemoryExam.Questions.Count}");
+            _send(new MindMsg { T = "team", Op = "mem-exam-done", Data = score.Score.ToString(System.Globalization.CultureInfo.InvariantCulture), Text = string.Join('\n', score.Failed) });
+        }
+        catch (MindRuntimeException e) { MindLog.Write($"exam: memory failed {e.Code}"); MemTold("no-brain"); }   // the model would not load or answer at all
+        finally { Interlocked.Exchange(ref _secExam, 0); }
     }
 
     private void SecTold(string code) => _send(new MindMsg { T = "team", Op = "sec-exam", Error = code });

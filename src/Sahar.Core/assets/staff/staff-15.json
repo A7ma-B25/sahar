@@ -1,0 +1,1 @@
+{"id": 15, "name": "حارس القديم", "dept": "الذاكرة", "line": "بيفتّش بالذكريات القديمة اللي صار إلها زمان، وبيسألك إذا لسّا صحيحة قبل ما تضل عنّا.", "leader": false, "tools": ["memory.read", "memory.ask"], "source": {"project": "msitarzewski/agency-agents", "file": "specialized/specialized-codebase-archaeologist.md", "license": "MIT"}}

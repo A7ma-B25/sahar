@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using Sahar.Core.Jobs;
 using Sahar.Core.Mind.Approvals;
+using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Tools;
 using Sahar.Core.Protocol;
@@ -59,6 +60,19 @@ internal sealed partial class MindEngine
                 _secScore = mark;   // the last mark, for «شغلي»; «sec-score» is the Mind telling it again on a list (a restart forgets it here)
                 if (m.Op == "sec-exam-done") JobSay(ToolTemplates.SecurityExamDone(mark));
                 break;
+            case "mem-exam":   // 2هـ-2 Task 7: the memory department's exam — started, or why not (a code); busy and no-brain are the shared lines
+                JobSay(m.Error switch
+                {
+                    "started" => MemoryLines.ExamStarted,
+                    "running" => ToolTemplates.SecurityExamBusy,
+                    "no-brain" => ToolTemplates.SecurityExamNoBrain,
+                    _ => ToolTemplates.ToolFailed,
+                });
+                break;
+            case "mem-exam-done" or "mem-score" when int.TryParse(m.Data, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var memMark) && memMark <= 10:
+                _memScore = memMark;   // the last mark, for «شغلي»; «mem-score» is the Mind telling it again on a list
+                if (m.Op == "mem-exam-done") JobSay(MemoryLines.ExamDone(memMark));
+                break;
             case "meet-done":
                 MeetingDone(m);
                 break;
@@ -74,6 +88,7 @@ internal sealed partial class MindEngine
     // ---- 2د spec §4.6: the leaders' weekly meeting ----
 
     private int? _secScore;   // 2هـ-1 Task 6: the security exam's last mark (a number only)
+    private int? _memScore;   // 2هـ-2 Task 7: the memory exam's last mark (a number only)
 
     private const string MeetingFile = "meeting-last";
     private static readonly TimeSpan MeetTick = TimeSpan.FromMinutes(5), MeetRetry = TimeSpan.FromHours(1);
@@ -82,11 +97,11 @@ internal sealed partial class MindEngine
 
     private void StartMeeting()
     {
-        // «امتحني قسم البحث» (no dept) or «امتحني قسم الأمن» (dept=security, 2هـ-1): only his button on «شغلي» (jobs.exam) sends this.
+        // «امتحني قسم البحث» (no dept), «امتحني قسم الأمن» (dept=security, 2هـ-1) or «امتحني قسم الذاكرة» (dept=memory, 2هـ-2): only his button on «شغلي» (jobs.exam) sends this.
         Pipe.Register("team-op", r =>
         {
             var dept = Arg(r, "dept");
-            if (Arg(r, "op") != "exam" || dept is not (null or "security")) return new PipeReply(false, "bad team op");
+            if (Arg(r, "op") != "exam" || dept is not (null or "security" or "memory")) return new PipeReply(false, "bad team op");
             return new PipeReply(true, MindReady() && Send(new MindMsg { T = "team-op", Op = "exam", Data = dept }) ? "ok=true" : "ok=false");
         });
         _meetTimer = Ui.CreateTimer();

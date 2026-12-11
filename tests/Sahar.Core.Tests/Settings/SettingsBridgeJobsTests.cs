@@ -308,8 +308,32 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         Assert.Equal(new Dictionary<string, string> { ["op"] = "exam", ["dept"] = "security" }, args);
     }
 
+    [Fact]
+    public async Task Bridge_JobsExam_MemoryDept_SendsDept()
+    {
+        var r = await Ask("""{"id":1,"type":"jobs.exam","dept":"memory"}""");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        var (name, args) = _engine.Calls.Single();
+        Assert.Equal("team-op", name);
+        Assert.Equal(new Dictionary<string, string> { ["op"] = "exam", ["dept"] = "memory" }, args);
+    }
+
+    [Fact]
+    public async Task List_CarriesTheMemoryScore_WhenThereIsOne()
+    {
+        var r = await Ask("""{"id":1,"type":"jobs.list"}""");
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("memoryScore").ValueKind);
+        _engine.Replies["jobs-list"] = new() { ["json64"] = Convert.ToBase64String("[]"u8.ToArray()), ["mind"] = "true", ["listed"] = "true", ["mem"] = "6" };
+        r = await Ask("""{"id":2,"type":"jobs.list"}""");
+        Assert.Equal(6, r.GetProperty("memoryScore").GetInt32());
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("securityScore").ValueKind);   // the two marks are separate
+        _engine.Replies["jobs-list"]["mem"] = "60";   // not a mark out of ten: never shown
+        r = await Ask("""{"id":3,"type":"jobs.list"}""");
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("memoryScore").ValueKind);
+    }
+
     [Theory]
-    [InlineData("research")] [InlineData("الأمن")] [InlineData("")] [InlineData("../x")]
+    [InlineData("research")] [InlineData("الأمن")] [InlineData("Memory")] [InlineData("الذاكرة")] [InlineData("")] [InlineData("../x")]
     public async Task JobsExam_AnyOtherDept_IsRefused_NothingSent(string dept)
     {
         var r = await Ask($$"""{"id":1,"type":"jobs.exam","dept":"{{dept}}"}""");

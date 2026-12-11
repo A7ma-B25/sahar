@@ -1,0 +1,1 @@
+{"id": 12, "name": "أمين المكتبة", "dept": "الذاكرة", "line": "بيرتّب كل شي بتحكيلو عنك: كل ذكرى إلها مكانها وبتنربط بغيرها، فما بتضيع منو ولا وحدة.", "leader": true, "tools": ["memory.read", "memory.ask"], "source": {"project": "msitarzewski/agency-agents", "file": "specialized/zk-steward.md", "license": "MIT"}}

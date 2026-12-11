@@ -278,6 +278,36 @@ test('jobs: security exam button sends dept', async () => {
   assert.equal(text(byId(bad.roots, 'jb-sec-note')), tx('jbExamFailed'));
 });
 
+test('jobs: memory exam button sends dept', async () => {
+  const { roots, asks } = await draw();
+  assert.ok(roots.some((r) => text(r) === tx('jbMemSection')), 'the section «قسم الذاكرة» is there');
+  assert.equal(text(byId(roots, 'jb-mem-exam')), tx('jbMemExam'));
+  assert.equal(tx('jbMemExam'), 'امتحني قسم الذاكرة');
+  await byId(roots, 'jb-mem-exam').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.exam'), [['jobs.exam', { dept: 'memory' }]]);
+  assert.equal(text(byId(roots, 'jb-mem-note')), tx('jbExamAsked'));
+  // the other two buttons are untouched: each sends only its own department
+  await byId(roots, 'jb-sec-exam').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.exam').at(-1), ['jobs.exam', { dept: 'security' }]);
+  await byId(roots, 'jb-exam').click();
+  assert.deepEqual(asks.filter((a) => a[0] === 'jobs.exam').at(-1), ['jobs.exam', undefined]);
+  const bad = await draw({ reply: { 'jobs.exam': () => ({ ok: false, error: 'engine-off' }) } });
+  await byId(bad.roots, 'jb-mem-exam').click();
+  assert.equal(text(byId(bad.roots, 'jb-mem-note')), tx('jbExamFailed'));
+});
+
+test('jobs: the last memory mark shows only when there is one, as n/10 in Western digits', async () => {
+  const none = await draw();
+  assert.equal(text(byId(none.roots, 'jb-mem-score')), '');
+  const withScore = await draw({ reply: { 'jobs.list': () => ({ ok: true, engine: true, mind: true, listed: true, jobs: [], memoryScore: 6, securityScore: 9 }) } });
+  assert.equal(tx('jbMemScore', { n: 6 }), 'آخر علامة: 6/10');
+  assert.equal(text(byId(withScore.roots, 'jb-mem-score')), 'آخر علامة: 6/10');
+  assert.equal(text(byId(withScore.roots, 'jb-sec-score')), 'آخر علامة: 9/10');   // separate marks
+  assert.doesNotMatch(text(byId(withScore.roots, 'jb-mem-score')), INDIC);
+  const noHermes = await draw({ caps: { hermes: false } });
+  assert.ok(byId(noHermes.roots, 'jb-mem-exam'), 'the memory department stays without Hermes (it needs only her local brain)');
+});
+
 test('jobs: the last security mark shows only when there is one, as n/10 in Western digits', async () => {
   const none = await draw();
   assert.equal(text(byId(none.roots, 'jb-sec-score')), '');

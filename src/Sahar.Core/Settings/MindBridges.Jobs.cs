@@ -50,6 +50,9 @@ public static partial class MindBridges
                 // 2هـ-1: the last mark of the security exam (out of ten), when there is one
                 if (kv?.GetValueOrDefault("sec") is { } sec && int.TryParse(sec, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var mark) && mark <= 10) w.WriteNumber("securityScore", mark);
                 else w.WriteNull("securityScore");
+                // 2هـ-2: the same for the memory department's exam
+                if (kv?.GetValueOrDefault("mem") is { } mem && int.TryParse(mem, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var memMark) && memMark <= 10) w.WriteNumber("memoryScore", memMark);
+                else w.WriteNull("memoryScore");
             });
         };
         // {job} → the engine tells the Mind (stop / finish), or brings the result card to the front (open)
@@ -113,15 +116,16 @@ public static partial class MindBridges
                 else w.WriteNull("keys");
             });
         };
-        // {} → «امتحني قسم البحث»; {dept:"security"} → «امتحني قسم الأمن» (2هـ-1): the engine tells the Mind (nothing else from the
+        // {} → «امتحني قسم البحث»; {dept:"security"} → «امتحني قسم الأمن» (2هـ-1); {dept:"memory"} → «امتحني قسم الذاكرة» (2هـ-2): the engine tells the Mind (nothing else from the
         // request travels); her line comes from the Mind's answer. Any other dept is refused here, never passed on.
         t["jobs.exam"] = async req =>
         {
             Dictionary<string, string> args = new() { ["op"] = "exam" };
             if (req.TryGetProperty("dept", out var d))
             {
-                if (d.ValueKind != JsonValueKind.String || d.GetString() != "security") return MindBridgeReply.Fail("bad-request");
-                args["dept"] = "security";
+                var dept = d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+                if (dept is not ("security" or "memory")) return MindBridgeReply.Fail("bad-request");
+                args["dept"] = dept;
             }
             var kv = await ctx.Engine.CommandAsync("team-op", args);
             return kv is null ? MindBridgeReply.Fail(EngineOff) : kv.GetValueOrDefault("ok") == "true" ? new MindBridgeReply(true, _ => { }) : MindBridgeReply.Fail("no-mind");

@@ -35,6 +35,18 @@ public class TeamBookTests : IDisposable
     }
 
     [Fact]
+    public void Memory_Score_RoundTrips_AndTheOtherMarksStay()
+    {
+        Assert.Null(Book().Read()!.Memory);
+        Assert.True(Book().Change(f => f with { Security = new TeamScore(8, _now, []) }));
+        Assert.True(Book().Change(f => f with { Memory = new TeamScore(6, _now, ["q2:dup", "q3:contra"]) }));
+        var back = Book().Read()!;
+        Assert.Equal((6, _now), (back.Memory!.Score, back.Memory.At));
+        Assert.Equal(["q2:dup", "q3:contra"], back.Memory.Failed);
+        Assert.Equal(8, back.Security!.Score);
+    }
+
+    [Fact]
     public void Book_RoundTrip()
     {
         var run = new TeamRun("r1", Question, "home", TeamRunState.Done, [new TeamPartRec(3, "ask", "j1")], _now, Exam: 4, File: "f.html", Code: "ok");

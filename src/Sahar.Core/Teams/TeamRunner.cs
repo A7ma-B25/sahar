@@ -91,7 +91,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
             if (NotWorking() is { } why) { next = Finish(run, null, null, why, halt: true); return; }   // Task 4 ruling: no research possible
             var dept = StaffRegistry.Of(run.Dept);
             var reply = await AskAsync(runId, new LlmRequest(TeamPlan.Prompt(run.Question, dept), TeamPlan.Schema, TeamPlan.Sampling, Tools: null), SplitLimit, ct);
-            var (asks, code) = TeamPlan.Parse(reply, run.Question, dept, s => StaffRegistry.Working(s, new ToolsNow(Research: true, LocalBrain: true)));
+            var (asks, code) = TeamPlan.Parse(reply, run.Question, dept, s => StaffRegistry.Working(s, new ToolsNow(Research: true, LocalBrain: true, Learning: true)));
             Log?.Invoke($"team: split n={asks.Count} code={code}");
             if (Run(runId) is not { State: TeamRunState.Planning }) return;   // stopped while the leader thought
 

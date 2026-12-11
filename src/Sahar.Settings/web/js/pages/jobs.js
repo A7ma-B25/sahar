@@ -31,6 +31,7 @@ export async function render({ S, tx, ask, set }) {
   const list = h('div', { class: 'jb-list', id: 'jb-list' });
   const jobNote = h('p', { class: 'jb-note', id: 'jb-note', role: 'status', 'aria-live': 'polite' });
   const secScore = h('p', { class: 'jb-note', id: 'jb-sec-score' });   // 2هـ-1: the last mark of the security department, when there is one
+  const memScore = h('p', { class: 'jb-note', id: 'jb-mem-score' });   // 2هـ-2: the same for the memory department
 
   const act = (op, id) => async () => {
     jobNote.textContent = '';
@@ -80,6 +81,7 @@ export async function render({ S, tx, ask, set }) {
     }
     list.replaceChildren(...kids);
     secScore.textContent = jobs.ok && Number.isInteger(jobs.securityScore) ? tx('jbSecScore', { n: String(jobs.securityScore) }) : '';
+    memScore.textContent = jobs.ok && Number.isInteger(jobs.memoryScore) ? tx('jbMemScore', { n: String(jobs.memoryScore) }) : '';
   }
   drawJobs();
 
@@ -122,6 +124,14 @@ export async function render({ S, tx, ask, set }) {
     secNote.textContent = r.ok ? tx('jbExamAsked') : tx('jbExamFailed');
   }, { id: 'jb-sec-exam' });
 
+  // 2هـ-2: the memory department's exam — the same ask with its own department; her line comes in the chat
+  const memNote = h('p', { class: 'jb-note', id: 'jb-mem-note', role: 'status', 'aria-live': 'polite' });
+  const memExam = ghost(tx('jbMemExam'), async () => {
+    memNote.textContent = '';
+    const r = await ask('jobs.exam', { dept: 'memory' });
+    memNote.textContent = r.ok ? tx('jbExamAsked') : tx('jbExamFailed');
+  }, { id: 'jb-mem-exam' });
+
   // 2هـ-1 Task 7: the page is always there; the research parts (the job list, its exam, the Hermes line) only once Hermes is set up
   // (caps.hermes; unknown shows them). The meeting switch, its day and «قسم الأمن» always show.
   const research = S.caps?.hermes !== false;
@@ -130,5 +140,6 @@ export async function render({ S, tx, ask, set }) {
     section(tx('jbMeetSection')), meetOn, row(tx('jbMeetDay'), meetDay, { forId: 'jb-meet-day' }),
     ...(research ? [row(tx('jbExam'), exam, { desc: tx('jbExamHint') }), examNote] : []),
     section(tx('jbSecSection')), row(tx('jbSecExam'), secExam, { desc: tx('jbSecExamHint') }), secScore, secNote,
+    section(tx('jbMemSection')), row(tx('jbMemExam'), memExam, { desc: tx('jbMemExamHint') }), memScore, memNote,
     ...(research ? [note(tx('jbHermesWhere'))] : [])];
 }
