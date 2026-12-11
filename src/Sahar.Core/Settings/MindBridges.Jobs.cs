@@ -34,12 +34,16 @@ public static partial class MindBridges
 
     /// <summary>Ahmed's decision 7: the memory department's state on «شغلي» — off-learning (no learning source on, the
     /// meeting's tidy skips it), off-brain (no local brain on the computer: the tidy runs on it only), else on. A settings
-    /// file that cannot be read counts as learning off (the defaults).</summary>
+    /// file that cannot be read says nothing about learning: unknown (the page shows no line).</summary>
     private static string MemoryState(MindBridgeContext ctx)
     {
         SaharSettings s;
-        try { s = SettingsStore.Readable(ctx.SettingsPath) ? SettingsStore.Load(ctx.SettingsPath) : new SaharSettings(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { s = new SaharSettings(); }
+        try
+        {
+            if (!SettingsStore.Readable(ctx.SettingsPath)) return "unknown";
+            s = SettingsStore.Load(ctx.SettingsPath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "unknown"; }
         if (!Sahar.Core.Mind.Memory.LearnConsent.From(s).Any) return "off-learning";
         try { return new Sahar.Core.Mind.Models.ModelRegistry(ModelsFolder()).Active is null ? "off-brain" : "on"; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "off-brain"; }

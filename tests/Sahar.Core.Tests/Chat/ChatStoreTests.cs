@@ -137,16 +137,57 @@ public class ChatStoreTests
         Assert.Single(Store(box).Load(b));
     }
 
+    // Review ruling: a struck Claude conversation goes to the archive under an id of its own; Claude's next line starts a
+    // fresh one; it never comes back unless he asks («رجّعيها»).
     [Fact]
-    public void Delete_LinkConversation_ItsNextLineBringsItBack_NothingWrittenOver()
+    public void Strike_LinkChat_NextLinkLineStartsFresh_OldStaysInArchive()
     {
         var box = new Box();
         var s = Store(box);
         s.Append(ChatStore.LinkId, Me("من Claude"));
+        s.Append(ChatStore.LinkId, Her("أهلين"));
         s.Delete(ChatStore.LinkId);
-        s.Append(ChatStore.LinkId, Her("ردّي"));
-        Assert.Equal(2, Store(box).Load(ChatStore.LinkId).Count);
-        Assert.Empty(Store(box).Struck());
+        Assert.Empty(s.Load(ChatStore.LinkId));
+        var old = Assert.Single(Store(box).Struck());
+        Assert.NotEqual(ChatStore.LinkId, old.Id);
+        Assert.Contains(ChatStore.FileName(old.Id), box.Files.Keys);   // its words moved under its own id, nothing lost
+        s.Append(ChatStore.LinkId, Me("جلسة جديدة"));
+        var fresh = Store(box);
+        Assert.Equal(["جلسة جديدة"], fresh.Load(ChatStore.LinkId).Select(m => m.Text));
+        Assert.Equal(old.Id, Assert.Single(fresh.Struck()).Id);   // still in the archive
+        Assert.DoesNotContain(fresh.List(), c => c.Id == old.Id);
+    }
+
+    [Fact]
+    public void Restore_StruckLinkChat_ComesBackWithItsMessages()
+    {
+        var box = new Box();
+        var s = Store(box);
+        s.Append(ChatStore.LinkId, Me("من Claude"));
+        s.Append(ChatStore.LinkId, Her("أهلين"));
+        s.Delete(ChatStore.LinkId);
+        s.Append(ChatStore.LinkId, Me("جلسة جديدة"));
+        var old = Assert.Single(Store(box).Struck());
+        Assert.True(Store(box).Restore(old.Id));
+        var back = Store(box);
+        Assert.Equal(["من Claude", "أهلين"], back.Load(old.Id).Select(m => m.Text));
+        Assert.Single(back.Load(ChatStore.LinkId));   // the new session's conversation is its own
+        Assert.Empty(back.Struck());
+    }
+
+    // Review minor 8: the daily prune never removes a struck conversation that has messages, nor its file.
+    [Fact]
+    public void Prune_KeepsStruckChatsWithMessages()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("محذوفة بس محفوظة"));
+        s.Delete(a);
+        _now = _now.AddDays(400);
+        Store(box).Prune();
+        Assert.Contains(ChatStore.FileName(a), box.Files.Keys);
+        Assert.Equal(a, Assert.Single(Store(box).Struck()).Id);
+        Assert.True(Store(box).Restore(a));
     }
 
     [Fact]

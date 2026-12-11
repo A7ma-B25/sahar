@@ -121,6 +121,15 @@ public sealed class MindBridgeRuntimeTests : IDisposable
         Assert.Equal("off-learning", r.GetProperty("memoryState").GetString());
     }
 
+    // Review minor 4: a settings file that cannot be read says nothing about learning: unknown (the page shows no line).
+    [Fact]
+    public async Task JobsList_UnreadableSettings_MemoryStateUnknown()
+    {
+        File.WriteAllText(Path.Combine(_dir, "settings.json"), "{ not json");
+        var r = await Ask("""{"id":1,"type":"jobs.list"}""");
+        Assert.Equal("unknown", r.GetProperty("memoryState").GetString());
+    }
+
     private sealed class Engine : IEngineLink
     {
         public bool Running { get; set; } = true;

@@ -214,13 +214,11 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     public IReadOnlyList<ChatEntry> Load(string id) =>
         Live().FirstOrDefault(c => c.Id == id)?.Messages ?? (IReadOnlyList<ChatEntry>)[];
 
-    /// <summary>Adds a line; a null, unknown or struck id starts a conversation (its id is returned). The link conversation
-    /// struck: its next line brings it back (one link conversation; its file is never written over).</summary>
+    /// <summary>Adds a line; a null, unknown or struck id starts a conversation (its id is returned).</summary>
     public string Append(string? id, ChatEntry m)
     {
         var all = All();
         bool fresh = false;
-        if (id == LinkId && all.TryGetValue(id, out var linked) && linked.StruckAt is not null) Restore(id);
         if (id is null || !all.TryGetValue(id, out var c) || c.StruckAt is not null)
         {
             // 0.21: the link conversation keeps its own id and name (one, created on first use).
@@ -273,9 +271,24 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     /// goes to the archive on «عنك», where he can bring it back. Only «انسي كل شي» removes it.</summary>
     public void Delete(string id)
     {
-        if (!All().TryGetValue(id, out var c) || c.StruckAt is not null) return;
+        var all = All();
+        if (!all.TryGetValue(id, out var c) || c.StruckAt is not null) return;
+        if (id == LinkId) { StrikeLink(all, c); return; }
         c.StruckAt = now();
         WriteIndex();
+    }
+
+    /// <summary>Review ruling: the Claude conversation is struck under an id of its own (its file moves: written under the
+    /// new id first, the old name removed only after), so Claude's next line starts a fresh one and the old never comes back
+    /// unless he asks. ponytail: a link chat that cannot be read this moment is not struck (it would move half).</summary>
+    private void StrikeLink(Dictionary<string, Conversation> all, Conversation c)
+    {
+        if (!Heal(c)) return;
+        var moved = new Conversation { Id = NewId(), Title = c.Title, Named = c.Named, Created = c.Created, Messages = c.Messages, StruckAt = now() };
+        all.Remove(LinkId);
+        all[moved.Id] = moved;
+        Save(moved, writeIndex: true);
+        Try(() => box.Delete(FileName(LinkId)));   // Try skips it when the copy above was not written
     }
 
     /// <summary>The struck conversations, newest first (the archive).</summary>

@@ -353,7 +353,7 @@ test('jobs: the memory department says why it stands still, and its exam stays',
   assert.equal(order.indexOf('jb-mem-state'), order.indexOf(tx('jbMemSection')) + 1, 'right under the section name');
   await byId(brain.roots, 'jb-mem-exam').click();   // the exam stays: it runs on made-up memories
   assert.deepEqual(brain.asks.filter((a) => a[0] === 'jobs.exam'), [['jobs.exam', { dept: 'memory' }]]);
-  for (const s of ['on', undefined]) {
+  for (const s of ['on', 'unknown', undefined]) {
     const on = await draw({ reply: list(s) });
     assert.equal(text(byId(on.roots, 'jb-mem-state')), '', `no line when ${s}`);
     assert.equal(byId(on.roots, 'jb-mem-state').hidden, true);
