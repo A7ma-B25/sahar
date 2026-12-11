@@ -52,9 +52,13 @@ public static partial class ToolOutput
 
     /// <summary><c>&lt;tool_output source="…" trust="untrusted"&gt;</c> around the (already sanitized) text; a tag inside
     /// the text cannot close or open the block.</summary>
-    public static string Block(string source, string text)
+    public static string Block(string source, string text) => Block(source, text, Security.InboundScan.Clean);
+
+    /// <summary>2هـ-1: as the two-argument form; a flagged scan puts <see cref="Security.Inbound.Warning"/> as the first line inside.</summary>
+    public static string Block(string source, string text, Security.InboundScan scan)
     {
         var src = new string(source.Where(c => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '.' or '_' or '-').ToArray());
-        return $"<tool_output source=\"{src}\" trust=\"untrusted\">\n{Tag().Replace(Sanitize(text), "‹")}\n</tool_output>";
+        var warn = scan.Flagged ? Security.Inbound.Warning + "\n" : "";
+        return $"<tool_output source=\"{src}\" trust=\"untrusted\">\n{warn}{Tag().Replace(Sanitize(text), "‹")}\n</tool_output>";
     }
 }

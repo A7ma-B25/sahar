@@ -11,6 +11,7 @@ namespace Sahar.Core.Json;
 [JsonSerializable(typeof(Dictionary<string, MoodColorsDto>))]
 [JsonSerializable(typeof(Rig))]
 [JsonSerializable(typeof(List<ExpressionDto>))]
+[JsonSerializable(typeof(Sahar.Core.Security.SecurityPhrases))]
 internal sealed partial class CoreJson : JsonSerializerContext;
 
 /// <summary>Reads JSON assets embedded in Sahar.Core (logical name "Sahar.(logical name "Sahar.&lt;path with dots&gt;")lt;file name(logical name "Sahar.&lt;path with dots&gt;")gt;"; file names are unique).</summary>
