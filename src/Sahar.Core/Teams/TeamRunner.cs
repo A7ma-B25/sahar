@@ -51,7 +51,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
     public TeamStart Start(string dept, string question)
     {
         if (NotWorking() is { } why) { Log?.Invoke($"team: not working {why}"); return new(null, why, 0); }
-        if (StaffRegistry.Of(dept).Count == 0) return new(null, "dept", 0);
+        if (dept != StaffRegistry.Research) return new(null, "dept", 0);   // 2هـ-1 spec §4.5: the security department takes no asks
         var run = NewRun(dept, question, null);
         if (!book.Change(f => f with { Runs = [.. f.Runs, run] })) { Log?.Invoke("team: book failed"); return new(null, "book", 0); }
         Opened(run);

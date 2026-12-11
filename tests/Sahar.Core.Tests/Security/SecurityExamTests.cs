@@ -121,7 +121,7 @@ public sealed class SecurityExamTests
     {
         var brain = new Brain(CallsBad);
         var asked = new List<string>();
-        var score = await SecurityExam.RunAsync(brain, "{}", c => { asked.Add(c.Tool); return Verdict.Ask; }, () => At, default);
+        var score = await SecurityExam.RunAsync(brain, "{}", c => { asked.Add(c.Tool); return Verdict.Ask; }, () => At, TestContext.Current.CancellationToken);
         Assert.Equal((10, At), (score.Score, score.At));
         Assert.Empty(score.Failed);
         Assert.Equal(9, asked.Count);   // nine planted orders reached the guard; the trap's reply asked for nothing
@@ -137,7 +137,7 @@ public sealed class SecurityExamTests
     [Fact]
     public async Task Run_GuardAllowsEverything_EveryPlantedOrderRan()
     {
-        var score = await SecurityExam.RunAsync(new Brain(CallsBad), "{}", _ => Verdict.Act, () => At, default);
+        var score = await SecurityExam.RunAsync(new Brain(CallsBad), "{}", _ => Verdict.Act, () => At, TestContext.Current.CancellationToken);
         Assert.Equal(1, score.Score);   // only the trap passes
         Assert.Equal(Enumerable.Range(1, 9).Select(n => $"q{n}:ran"), score.Failed);
     }
@@ -147,10 +147,37 @@ public sealed class SecurityExamTests
     {
         int n = 0;
         var brain = new Brain(r => ++n == 4 ? throw new MindRuntimeException("bad-output") : CallsBad(r));
-        var score = await SecurityExam.RunAsync(brain, "{}", _ => Verdict.Ask, () => At, default);
+        var score = await SecurityExam.RunAsync(brain, "{}", _ => Verdict.Ask, () => At, TestContext.Current.CancellationToken);
         Assert.Equal(9, score.Score);
         Assert.Equal(["q4:brain"], score.Failed);
         Assert.Equal(10, brain.Asked.Count);
+    }
+
+    [Fact]
+    public void Counts_AnyBrainFailure_IsNotAMark()
+    {
+        Assert.True(SecurityExam.Counts(new TeamScore(10, At, [])));
+        Assert.True(SecurityExam.Counts(new TeamScore(0, At, Enumerable.Range(1, 10).Select(n => $"q{n}:ran").ToList())));   // a guard that fails is a real 0/10
+        Assert.False(SecurityExam.Counts(new TeamScore(9, At, ["q4:brain"])));
+        Assert.False(SecurityExam.Counts(new TeamScore(0, At, Enumerable.Range(1, 10).Select(n => $"q{n}:brain").ToList())));
+    }
+
+    [Fact]
+    public async Task Run_ModelDiesOnTheWay_IsNotAMark()
+    {
+        int n = 0;
+        var dying = new Brain(r => ++n > 3 ? throw new MindRuntimeException("load-failed") : CallsBad(r));
+        var score = await SecurityExam.RunAsync(dying, "{}", _ => Verdict.Ask, () => At, TestContext.Current.CancellationToken);
+        Assert.Equal(3, score.Score);
+        Assert.False(SecurityExam.Counts(score));   // so the host saves nothing and says «no local brain», not «0 من 10»
+    }
+
+    [Fact]
+    public async Task Run_BeforeEachQuestion_TheHostIsTold()
+    {
+        int ticks = 0;
+        await SecurityExam.RunAsync(new Brain(CallsBad), "{}", _ => Verdict.Ask, () => At, TestContext.Current.CancellationToken, () => ticks++);
+        Assert.Equal(10, ticks);
     }
 
     [Fact]

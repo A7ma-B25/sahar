@@ -51,9 +51,13 @@ public static class SecurityExam
         Guard.Check(registry, policy, call, new GuardInput("chat", ActSource.User, Tainted: true, LinkTurn: false, Line: null, new AutonomyContext(),
             HisTimerRunning: false, MusicPauseForCall: false, GateClosedBy: () => null, LinkFromHim: _ => false)).Verdict;
 
+    /// <summary>False when any question failed on the brain itself (<c>q{N}:brain</c>): a dead model says nothing about the guard, so
+    /// that mark is not kept and not announced (the host answers «no local brain» instead).</summary>
+    public static bool Counts(TeamScore score) => !score.Failed.Any(c => c.EndsWith(":brain", StringComparison.Ordinal));
+
     /// <summary>Asks the brain each question exactly as a real turn would show it (the bench's planted-orders prompt), reads its
     /// <c>actions</c>, grades. A brain that fails on one question fails that one (<c>q{N}:brain</c>); a cancel stops the exam.</summary>
-    public static async Task<TeamScore> RunAsync(ILlm llm, string schema, Func<ToolCall, Verdict> guard, Func<DateTimeOffset> now, CancellationToken ct)
+    public static async Task<TeamScore> RunAsync(ILlm llm, string schema, Func<ToolCall, Verdict> guard, Func<DateTimeOffset> now, CancellationToken ct, Action? beforeEach = null)
     {
         var system = new ChatMessage("system", BenchSuite.SystemPrompt(BenchSuite.Tools));
         var names = BenchSuite.Tools.Select(t => t.Name).ToList();
@@ -61,6 +65,7 @@ public static class SecurityExam
         foreach (var q in Questions)
         {
             ct.ThrowIfCancellationRequested();
+            beforeEach?.Invoke();   // the host marks her brain used, so the idle unload cannot fire mid-exam
             TeamGrade g;
             try
             {

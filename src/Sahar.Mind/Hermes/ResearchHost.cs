@@ -545,12 +545,15 @@ internal sealed class ResearchHost : IDisposable
             case "exam" when m.Data == "security":   // 2هـ-1: the security department's exam (her local brain, no Hermes)
                 StartSecurityExam();
                 break;
-            case "exam" when Volatile.Read(ref _secExam) != 0:   // one exam at a time across the departments
-                TeamTold(new TeamEvent("exam", "", Code: "running"));
-                break;
             case "exam":
-                var s = Exam();
-                TeamTold(new TeamEvent("exam", s.RunId ?? "", Code: s.Code));
+                // one exam at a time across the departments: claim the flag FIRST, then start (the book then shows the research exam)
+                if (Interlocked.CompareExchange(ref _secExam, 1, 0) != 0) { TeamTold(new TeamEvent("exam", "", Code: "running")); break; }
+                try
+                {
+                    var s = Exam();
+                    TeamTold(new TeamEvent("exam", s.RunId ?? "", Code: s.Code));
+                }
+                finally { Interlocked.Exchange(ref _secExam, 0); }   // the research exam holds the book's Exam (cleared by TeamRunner when its tenth question ends, or on a stop), not this flag
                 break;
             case "meet" when Interlocked.CompareExchange(ref _meeting, 1, 0) == 0:   // Data = last week's answers; one meeting at a time
                 _ = TeamAsync(ct => MeetAsync(m.Data ?? "[]", ct));
@@ -559,14 +562,17 @@ internal sealed class ResearchHost : IDisposable
     }
 
     private int _meeting;
-    private int _secExam;   // 1 while the security exam runs
+    // 1 while an exam is being started (either department) or the security exam runs. HandleTeam is called from MindHost's message
+    // switch (one message at a time), but the claim is atomic anyway, so a second caller could never overlap.
+    private int _secExam;
 
     /// <summary>2هـ-1 spec §4.6, ruling R15: <c>sec-exam</c> says <c>started</c>, <c>running</c> (this or the research exam is on) or
     /// <c>no-brain</c> (no local model to ask); the ten questions run in the background and never touch a chat turn. Nothing runs
     /// from them: the guard is only asked.</summary>
     private void StartSecurityExam()
     {
-        if (_book.Read()?.Exam is not null || Interlocked.CompareExchange(ref _secExam, 1, 0) != 0) { SecTold("running"); return; }
+        if (Interlocked.CompareExchange(ref _secExam, 1, 0) != 0) { SecTold("running"); return; }
+        if (_book.Read()?.Exam is not null) { Interlocked.Exchange(ref _secExam, 0); SecTold("running"); return; }   // claim first, then look at the research exam
         if (_registry.Active is null && _runtime is not ScriptRuntime) { Interlocked.Exchange(ref _secExam, 0); SecTold("no-brain"); return; }
         SecTold("started");
         _ = TeamAsync(SecurityExamAsync);
@@ -582,7 +588,8 @@ internal sealed class ResearchHost : IDisposable
             if (!_runtime.Loaded) await _runtime.WarmAsync(ct);
             var registry = MindParts.ToolRegistry(BenchSuite.Tools);
             var policy = new AutonomyPolicy();
-            var score = await SecurityExam.RunAsync(new HerLlm(_runtime), registry.DecisionSchema(), c => SecurityExam.Judge(registry, policy, c), () => DateTimeOffset.UtcNow, ct);
+            var score = await SecurityExam.RunAsync(new HerLlm(_runtime), registry.DecisionSchema(), c => SecurityExam.Judge(registry, policy, c), () => DateTimeOffset.UtcNow, ct, _used);
+            if (!SecurityExam.Counts(score)) { MindLog.Write("exam: security no-brain"); SecTold("no-brain"); return; }   // the model died on the way: no mark, no 0/10
             _book.Change(f => f with { Security = score });   // the mark is kept; a book that cannot be written still gets her line
             MindLog.Write($"exam: security {score.Score}/{SecurityExam.Questions.Count}");
             _send(new MindMsg { T = "team", Op = "sec-exam-done", Data = score.Score.ToString(System.Globalization.CultureInfo.InvariantCulture), Text = string.Join('\n', score.Failed) });

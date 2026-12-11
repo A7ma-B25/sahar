@@ -148,6 +148,15 @@ public sealed class TeamRunnerTests : IDisposable
         Assert.Empty(_started);
     }
 
+    [Theory]
+    [InlineData("الأمن")] [InlineData("home")] [InlineData("")]
+    public void Start_AnyDeptButResearch_IsRefused_NothingWritten(string dept)
+    {
+        Assert.Equal(new TeamStart(null, "dept", 0), Runner().Start(dept, Question));   // spec §4.5: the security department takes no asks
+        Assert.Empty(Book().Read()!.Runs);
+        Assert.Empty(_started);
+    }
+
     [Fact]
     public void Start_Minutes_FollowTheOrder()
     {
