@@ -20,7 +20,7 @@
 # report or sealed file holds a word of it. No real brain anywhere (mind_eval=no).
 
 # 2هـ-2 (قسم الذاكرة): her memory of him is struck and archived, never removed. The tidy of the leaders' meeting (a duplicate pair and an item
-# confirmed 200 days ago, both planted through the real store) asks in the box; his «إي، خلّي وحدة» strikes one item, «شو فهمت عنك» lists
+# confirmed 200 days ago, both planted through the real store) asks in the box; his «خلّي الأولى» strikes one item, «شو فهمت عنك» lists
 # it in the archive and «رجّعيها» brings it back, and the store's row counts (debug-mind-count) never move. The exam buttons: security then
 # memory right after say «في امتحان شغّال هلق» and each reaches its done line; the research one is pressed with her mind off, as in 2د.
 $script:jvHost = 'mic-reviews.example.com'
@@ -827,13 +827,13 @@ function Stage-Jarvis {
             if ($html -match $script:mmWords) { throw 'the meeting report holds a word of his memory' }
             Wait-Until { @(Mm-Fixes).Count -ge 2 } 5000 "the box has $(@(Mm-Fixes).Count) fix rows (two expected)"
             if (@(Mm-Fixes | Where-Object { "$($_.token)" -eq '' }).Count) { throw 'a fix row has no token for his answer' }
-            if (-not (@(Mm-Fixes | Where-Object { @($_.options) -contains 'إي، خلّي وحدة' }).Count)) { throw 'no fix row for the pair («إي، خلّي وحدة»)' }
+            if (-not (@(Mm-Fixes | Where-Object { @($_.options) -contains 'خلّي الأولى' }).Count)) { throw 'no fix row for the pair («خلّي الأولى»)' }
             if (-not (@(Mm-Fixes | Where-Object { @($_.options) -contains 'إي، لسّا' }).Count)) { throw 'no fix row for the old item («إي، لسّا»)' }
         }
-        Step 'jarvis 2هـ-2: «إي، خلّي وحدة» — one item struck, none removed; «شو فهمت عنك» lists it in the archive and «رجّعيها» brings it back; the counts never moved' {
-            $fix = @(Mm-Fixes | Where-Object { @($_.options) -contains 'إي، خلّي وحدة' })[0]
+        Step 'jarvis 2هـ-2: «خلّي الأولى» — one item struck, none removed; «شو فهمت عنك» lists it in the archive and «رجّعيها» brings it back; the counts never moved' {
+            $fix = @(Mm-Fixes | Where-Object { @($_.options) -contains 'خلّي الأولى' })[0]
             $done0 = Jv-Count (Jv-Log) 'memory: fix done strike=1 confirm=0'
-            $r = Kva 'approvals-answer' ('{"id":"' + $fix.id + '","pick":"' + [array]::IndexOf(@($fix.options), 'إي، خلّي وحدة') + '","token":"' + $fix.token + '"}')
+            $r = Kva 'approvals-answer' ('{"id":"' + $fix.id + '","pick":"' + [array]::IndexOf(@($fix.options), 'خلّي الأولى') + '","token":"' + $fix.token + '"}')
             if ($r.ok -ne 'true') { throw "the pick was refused: $($r | ConvertTo-Json -Compress)" }
             Wait-Until { (Jv-Count (Jv-Log) 'memory: fix done strike=1 confirm=0') -gt $done0 } 10000 'the fix did not run once'
             if ((Mm-Count) -ne $script:mmCounts) { throw "a row was removed or added by the strike: '$script:mmCounts' -> '$(Mm-Count)'" }
