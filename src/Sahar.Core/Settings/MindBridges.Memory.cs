@@ -47,6 +47,8 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         t.Add("mind-import-preview", Preview);
         t.Add("mind-import-save", Save);
         t.Add("mind-forget", Forget);
+        t.Add("mind-archive", _ => Ok(Archive));
+        t.Add("mind-restore", r => Item(r, (s, id, _) => s.Restore(id), reply: w => Archive(w)));
         t.Add("mind-export", _ => Ok(w => w.WriteString("json", Store().Export())));
     }
 
@@ -62,7 +64,7 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
 
     // ---- handlers ----
 
-    private Task<MindBridgeReply> Item(JsonElement r, Func<MindStore, string, string?, bool> change, bool needsText = false)
+    private Task<MindBridgeReply> Item(JsonElement r, Func<MindStore, string, string?, bool> change, bool needsText = false, Action<Utf8JsonWriter>? reply = null)
     {
         var id = Str(r, "item");   // never "id": that is the page's request id
         var text = Str(r, "text");
@@ -70,11 +72,33 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         if (needsText && string.IsNullOrWhiteSpace(text)) return Fail("bad-text");
         var store = Store();
         if (store.Status == StoreStatus.Locked) return Fail("store-locked");
-        return change(store, id, text) ? Ok(w => Profile(w, store)) : Fail("not-found");
+        return change(store, id, text) ? Ok(reply ?? (w => Profile(w, store))) : Fail("not-found");
+    }
+
+    /// <summary>2هـ-2: what was struck (nothing is removed), newest first, and what the days hide (R4: hidden, not struck).</summary>
+    private void Archive(Utf8JsonWriter w)
+    {
+        var store = Store();
+        w.WriteStartArray("items");
+        foreach (var a in store.Archive())
+        {
+            w.WriteStartObject();
+            w.WriteString("id", a.Id);
+            w.WriteString("text", a.Text);
+            w.WriteBoolean("memory", a.IsMemory);
+            w.WriteString("struckAt", a.StruckAt);
+            w.WriteString("by", Camel(a.By.ToString()));
+            w.WriteBoolean("rejected", a.WasRejected);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteNumber("oldSamples", store.OldSamples());
+        w.WriteNumber("oldListens", store.OldListens());
     }
 
     private void Profile(Utf8JsonWriter w) => Profile(w, Store());
 
+    // Source snippets (kept in the store, hidden past the days at read time) are never written here: the page shows kind and date.
     private void Profile(Utf8JsonWriter w, MindStore store)
     {
         var all = store.Profile();

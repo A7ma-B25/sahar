@@ -72,7 +72,7 @@ public sealed class BridgeTests : IDisposable
         var t = Table();
         foreach (var type in new[] { "mind-profile", "mind-profile-confirm", "mind-profile-edit", "mind-profile-reject", "mind-profile-delete",
                      "mind-memories", "mind-memory-add", "mind-memory-delete", "mind-style", "mind-style-examples",
-                     "mind-import-preview", "mind-import-save", "mind-forget", "mind-export" })
+                     "mind-import-preview", "mind-import-save", "mind-forget", "mind-export", "mind-archive", "mind-restore" })
             Assert.True(t.ContainsKey(type), type);
         var seam = MindBridges.Table(new MindBridgeContext(SettingsPath, _engine, () => _now));
         Assert.Contains("mind-profile", seam.Keys);
@@ -127,6 +127,78 @@ public sealed class BridgeTests : IDisposable
         (ok, body) = await Ask("mind-profile-confirm", J(new() { ["item"] = "nope" }));
         Assert.False(ok);
         Assert.Equal("not-found", body.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task Bridge_Archive_ListsStruck()
+    {
+        SettingsStore.Save(SettingsPath, new SaharSettings { MindLearnChats = true });
+        var store = Store();
+        var a = store.Propose("بتحب الشاي", ProfileCategory.Likes, new ItemSource(LearnSource.Chats, _now), Sensitivity.None)!;
+        store.Confirm(a.Id);
+        var m = store.AddMemory("عندو قطة", MemoryKind.Fact, Sensitivity.None, ItemSourceKind.ByHand);
+        Assert.True(store.Delete(a.Id));
+        Assert.True(store.Strike(m.Id, StruckBy.Tidy));
+
+        var (ok, body) = await Ask("mind-archive");
+        Assert.True(ok);
+        var items = body.GetProperty("items");
+        Assert.Equal(2, items.GetArrayLength());
+        var row = items.EnumerateArray().Single(i => i.GetProperty("id").GetString() == m.Id);
+        Assert.Equal("عندو قطة", row.GetProperty("text").GetString());
+        Assert.True(row.GetProperty("memory").GetBoolean());
+        Assert.Equal("tidy", row.GetProperty("by").GetString());
+        Assert.False(row.GetProperty("rejected").GetBoolean());
+        Assert.True(row.TryGetProperty("struckAt", out _));
+        Assert.Equal("him", items.EnumerateArray().Single(i => i.GetProperty("id").GetString() == a.Id).GetProperty("by").GetString());
+        Assert.Equal(0, body.GetProperty("oldSamples").GetInt32());
+        Assert.Equal(0, body.GetProperty("oldListens").GetInt32());
+    }
+
+    [Fact]
+    public async Task Bridge_Archive_CountsWhatTheDaysHide()
+    {
+        SettingsStore.Save(SettingsPath, new SaharSettings { MindLearnChats = true, MindLearnMusic = true });
+        var old = new MindStore(new SecretBox(Personal, KeyWrap.Default), () => _now.AddDays(-60),
+            () => LearnConsent.From(SettingsStore.Load(SettingsPath)), () => 30);
+        old.AddSamples(LearnSource.Chats, ["يلا تمام شو الأخبار اليوم", "هلق جاي من الشغل"]);
+        var (_, body) = await Ask("mind-archive");
+        Assert.Equal(2, body.GetProperty("oldSamples").GetInt32());
+    }
+
+    [Fact]
+    public async Task Bridge_Restore_BringsBack()
+    {
+        SettingsStore.Save(SettingsPath, new SaharSettings { MindLearnChats = true });
+        var store = Store();
+        var m = store.AddMemory("عندو قطة", MemoryKind.Fact, Sensitivity.None, ItemSourceKind.ByHand);
+        store.Strike(m.Id, StruckBy.Him);
+
+        var (ok, _) = await Ask("mind-restore", J(new() { ["id"] = 9, ["item"] = m.Id }));
+        Assert.True(ok);
+        Assert.Contains(store.Memories(null), x => x.Id == m.Id);
+        (_, var body) = await Ask("mind-archive");
+        Assert.Equal(0, body.GetProperty("items").GetArrayLength());
+        (ok, body) = await Ask("mind-restore", J(new() { ["item"] = "nope" }));
+        Assert.False(ok);
+        Assert.Equal("not-found", body.GetProperty("error").GetString());
+        (ok, body) = await Ask("mind-restore");
+        Assert.False(ok);
+        Assert.Equal("bad-request", body.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task Bridge_Profile_SnippetPastDaysHidden()
+    {
+        SettingsStore.Save(SettingsPath, new SaharSettings { MindLearnChats = true });
+        var store = Store();
+        store.Propose("بتحب الشاي", ProfileCategory.Likes, new ItemSource(LearnSource.Chats, _now.AddDays(-90), "شاي بالنعنع كل صبح"), Sensitivity.None);
+        store.Propose("بتحب القهوة", ProfileCategory.Likes, new ItemSource(LearnSource.Chats, _now, "قهوة سادة بدون سكر"), Sensitivity.None);
+        var (ok, body) = await Ask("mind-profile");
+        Assert.True(ok);
+        var raw = body.GetRawText();
+        Assert.DoesNotContain("شاي بالنعنع", raw);   // past the days: hidden
+        Assert.DoesNotContain("snippet", raw);
     }
 
     private const string Chat = "13/11/2026, 21:41 - أحمد: يلا تمام\n13/11/2026, 21:42 - سامر: وينك\n13/11/2026, 21:43 - أحمد: هلق جاي 0944123456";
