@@ -4845,12 +4845,12 @@ function Stage-Settings {
             $r = SSend ('{"type":"cmd","name":"nav","args":{"page":"' + $page + '"}}')
             if ($r.ok) { throw "the hidden page '$page' opened" }
         }
-        # 0.27 final fix wave S1: «شغلي» shows only once Hermes is set up (a profile key saved; the jarvis stage proves it shows)
-        if ((Js "!!document.getElementById('nav-jobs')") -eq 'true') { throw '«شغلي» is in the sidebar before Hermes is set up' }
+        # 2هـ-1: «شغلي» is always in the sidebar and opens (the security department needs no Hermes; its research parts follow caps.hermes, the jarvis stage proves both)
+        if ((Js "!!document.getElementById('nav-jobs')") -ne 'true') { throw '«شغلي» is not in the sidebar' }
         $r = SSend '{"type":"cmd","name":"nav","args":{"page":"jobs"}}'
-        if ($r.ok) { throw '«شغلي» opened before Hermes is set up' }
+        if (-not $r.ok) { throw '«شغلي» did not open' }
         $n = [int](Js "document.querySelectorAll('.nav-item, .nav-about').length")
-        if ($n -ne 20) { throw "the sidebar has $n entries" }   # 0.13: «النشاطات»; 0.14: her brain's four; 0.16: «شخصية سحر»; 0.17: «العقل أونلاين»; 0.19: «الأدوات»; 0.21: «باب Claude»; 0.22: «قلبي»; 0.26: «دفتري»; 0.31: «استقلاليتي»
+        if ($n -ne 22) { throw "the sidebar has $n entries" }   # 0.13: «النشاطات»; 0.14: her brain's four; 0.16: «شخصية سحر»; 0.17: «العقل أونلاين»; 0.19: «الأدوات»; 0.21: «باب Claude»; 0.22: «قلبي»; 0.26: «دفتري»; 0.31: «استقلاليتي»; 2ب: «الصندوق»; 2هـ-1: «شغلي» always (22 = SettingsBridge.Pages)
         if ((Text64 (SKv 'state').title64) -ne 'إعدادات سَحَر') { throw 'window title' }
         SNav 'about'
         if ((Text64 (SKv 'state').h1_64) -ne 'عن سحر') { throw 'the last page is not «عن سحر»' }
