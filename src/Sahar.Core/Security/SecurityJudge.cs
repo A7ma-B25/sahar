@@ -45,9 +45,10 @@ public sealed class SecurityJudge(SecurityTally? tally, Func<DateTimeOffset> now
         string text;
         lock (_gate) { if (!_waiting.TryDequeue(out text!)) return null; }
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var work = llm.CompleteAsync(new LlmRequest(Prompt(text), Sampling: Sampler), null, cts.Token);
+        Task<LlmReply>? work = null;
         try
         {
+            work = llm.CompleteAsync(new LlmRequest(Prompt(text), Sampling: Sampler), null, cts.Token);   // a brain that throws at once is «null» too
             if (await Task.WhenAny(work, Delay(Limit, cts.Token)) != work) { ct.ThrowIfCancellationRequested(); return null; }
             var yes = Answer((await work).Text);
             if (yes is { } y) tally?.Judged(y);
@@ -57,7 +58,7 @@ public sealed class SecurityJudge(SecurityTally? tally, Func<DateTimeOffset> now
         finally
         {
             cts.Cancel();
-            _ = work.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+            _ = work?.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
         }
     }
 

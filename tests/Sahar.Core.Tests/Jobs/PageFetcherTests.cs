@@ -48,6 +48,13 @@ public class PageFetcherTests
         Assert.Equal(2, seen.Count);   // the study read counts too
     }
 
+    [Fact]
+    public async Task PageFetcher_SeenThrows_PageStillReturned()
+    {
+        var f = new PageFetcher(new FakeHandler(_ => Page("<p>hello</p>")), PublicDns) { Seen = (_, _) => throw new InvalidOperationException() };
+        Assert.Equal("hello", await f.TextAsync("https://a.test/x", default));
+    }
+
     /// <summary>0.32: a 202 («come back later», a bot wall) or a part of a page is not the page.</summary>
     [Theory] [InlineData(202)] [InlineData(203)] [InlineData(206)] [InlineData(404)]
     public async Task Only200_IsAPage(int code)

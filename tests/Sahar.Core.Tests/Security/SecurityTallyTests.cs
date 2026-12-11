@@ -62,6 +62,18 @@ public sealed class SecurityTallyTests : IDisposable
     }
 
     [Fact]
+    public void SeenAll_SameCountsAsSingleSeen_InOneWrite()
+    {
+        InboundScan[] scans = [Flag(Inbound.Hidden, Inbound.Order), InboundScan.Clean, new([Inbound.Order], true), Flag(Inbound.ToolName)];
+        var one = Tally();
+        foreach (var s in scans) one.Seen(s);
+        var other = new SecurityTally(new SecretBox(Path.Combine(_dir, "other"), new TestKeyWrap()), () => _now);   // another folder
+        Assert.True(other.SeenAll(scans));
+        Assert.Equal(one.Days(), other.Days());
+        Assert.Equal(4, other.Days()![0].Scanned);
+    }
+
+    [Fact]
     public void Days_BeforeAnyWrite_IsEmptyNotNull() => Assert.Empty(Tally().Days()!);
 
     [Fact]

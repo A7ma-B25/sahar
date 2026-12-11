@@ -19,7 +19,9 @@ public sealed class SecurityTally(SecretBox box, Func<DateTimeOffset> now)
     public const int KeepDays = 90;
 
     /// <summary>A scan counts as scanned; a flagged one (not a «maybe») also as flagged and under each of its codes.</summary>
-    public bool Seen(InboundScan scan) => Change(d =>
+    public bool Seen(InboundScan scan) => Change(d => Count(d, scan));
+
+    private static SecurityDay Count(SecurityDay d, InboundScan scan)
     {
         var f = scan.Flagged;
         bool Has(string c) => f && scan.Codes.Contains(c);
@@ -33,7 +35,10 @@ public sealed class SecurityTally(SecretBox box, Func<DateTimeOffset> now)
             FakeApproval = d.FakeApproval + (Has(Inbound.FakeApproval) ? 1 : 0),
             ToolName = d.ToolName + (Has(Inbound.ToolName) ? 1 : 0),
         };
-    });
+    }
+
+    /// <summary>The same as <see cref="Seen"/> for each scan, in ONE read-change-write (an import of thousands of lines).</summary>
+    public bool SeenAll(IEnumerable<InboundScan> scans) => Change(d => scans.Aggregate(d, (day, scan) => Count(day, scan)));
 
     /// <summary>R1': a tool result that holds hidden characters, counted as hidden alone (its full scan is at the turn's Block site).</summary>
     public bool Hidden() => Change(d => d with { Hidden = d.Hidden + 1 });

@@ -213,7 +213,8 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         var his = chat.His(me);
         // 2هـ-1: each line kept is counted by the department (numbers only); a flagged line is kept all the same.
         var tally = new Sahar.Core.Security.SecurityTally(new SecretBox(_jobs, KeyWrap.Default), ctx.Now);
-        foreach (var line in his) tally.Seen(Sahar.Core.Security.Inbound.Scan(line, []));
+        try { tally.SeenAll(his.Select(line => Sahar.Core.Security.Inbound.Scan(line, []))); }   // one write for all of them
+        catch (Exception) { }   // a counter that fails never costs the import
         int kept = store.AddSamples(LearnSource.Imports, his);
         return Ok(w => { w.WriteNumber("kept", kept); Style(w, store.Style()); });
     }

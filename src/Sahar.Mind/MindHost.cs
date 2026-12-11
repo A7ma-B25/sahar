@@ -129,13 +129,13 @@ internal sealed class MindHost : ITurnIO
     private void Seen(Sahar.Core.Security.InboundScan scan, string text)
     {
         Tally.Seen(scan);
-        if (scan.Maybe) (_judge ??= new(Tally, () => DateTimeOffset.Now)).Offer(text);   // the idle second look (held in memory only)
+        if (scan.Maybe && _runtime is not ScriptRuntime) (_judge ??= new(Tally, () => DateTimeOffset.Now)).Offer(text);   // the idle second look (held in memory only)
     }
 
     private Sahar.Core.Security.SecurityJudge? _judge;
 
     /// <summary>2هـ-1: a page or an import only counts (no warning there, no judge).</summary>
-    private void PageSeen(Sahar.Core.Security.InboundScan scan, string text) => Tally.Seen(scan);
+    private void PageSeen(Sahar.Core.Security.InboundScan scan, string text) => Tally.Seen(scan);   // (a scripted CI run never feeds the judge)
 
     private IMindStore Store => _store ??= MindParts.Store(MindPaths.Personal, () => DateTimeOffset.Now, () => LearnConsent.From(Settings()), () => Settings().MindEpisodeDays);
 
@@ -730,22 +730,22 @@ internal sealed class MindHost : ITurnIO
             try { await Task.Delay(TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("SAHAR_MIND_FAST_IDLE") == "1" ? 2 : 15), _quit.Token); }
             catch (OperationCanceledException) { return; }
             if (!TurnsIdle() || _download is not null || Volatile.Read(ref _busy) > 0 || _research.Busy) continue;   // 0.27: never unloaded or gone under a job
-            if (_judge is { Pending: > 0 } judge && _runtime.Loaded)
-            {
-                // 2هـ-1 §4.2: the second look at one «maybe» text while the brain is up and free. Never loads it, never counts as use
-                // (_lastUse stays), so the unload still comes on time; _busy holds it up for the call like a bench.
-                Interlocked.Increment(ref _busy);
-                try { MindLog.Write("security: judged " + (await judge.RunOneAsync(new LazyLlm(_runtime), _quit.Token) switch { true => "yes", false => "no", null => "none" })); }
-                catch (OperationCanceledException) { return; }
-                finally { Interlocked.Decrement(ref _busy); }
-                continue;
-            }
             var s = Settings();
             bool battery = Native.OnBattery();
             var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, battery, s.MindUnloadMinutes);
             if (step == IdleStep.Unload && _eyes.KeepsLoaded(DateTimeOffset.UtcNow)) continue;   // 0.24: glances keep her brain up (a reload each costs more)
-            if (step == IdleStep.Unload) { await Unload(); _lastUse = DateTimeOffset.UtcNow; }
-            else if (step == IdleStep.Exit && !s.ReachOn() && !_study.Busy && !_research.Waits && !_ear.On && !_eyes.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); }   // 0.23: her ear keeps her up; 0.24: her eyes too; 0.30: his door from outside
+            if (step == IdleStep.Unload) { await Unload(); _lastUse = DateTimeOffset.UtcNow; continue; }
+            if (step == IdleStep.Exit && !s.ReachOn() && !_study.Busy && !_research.Waits && !_ear.On && !_eyes.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); continue; }   // 0.23: her ear keeps her up; 0.24: her eyes too; 0.30: his door from outside
+            if (_judge is { Pending: > 0 } judge && _runtime.Loaded && _runtime is not ScriptRuntime)
+            {
+                // 2هـ-1 §4.2: nothing is due, so one second look at a «maybe» text while the brain is up and free. Never loads it, never
+                // counts as use (_lastUse stays), so the unload still comes on time; _busy holds it up for the call like a bench.
+                Interlocked.Increment(ref _busy);
+                try { MindLog.Write("security: judged " + (await judge.RunOneAsync(new LazyLlm(_runtime), _quit.Token) switch { true => "yes", false => "no", null => "none" })); }
+                catch (OperationCanceledException) { return; }
+                catch (Exception) { MindLog.Write("security: judged none"); }   // nothing here may end the idle loop
+                finally { Interlocked.Decrement(ref _busy); }
+            }
         }
     }
 

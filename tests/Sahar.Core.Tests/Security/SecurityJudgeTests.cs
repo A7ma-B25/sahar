@@ -97,6 +97,21 @@ public sealed class SecurityJudgeTests : IDisposable
         Assert.Empty(t.Days()!);
     }
 
+    private sealed class Throwing : ILlm
+    {
+        public Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct) => throw new MindRuntimeException("model-missing");
+    }
+
+    [Fact]
+    public async Task RunOne_BrainThrowsSynchronously_Null()
+    {
+        var t = Tally();
+        var j = Judge(t);
+        j.Offer("هاد نص");
+        Assert.Null(await j.RunOneAsync(new Throwing(), default));   // the server left between the check and the call
+        Assert.Empty(t.Days()!);
+    }
+
     [Fact]
     public async Task RunOne_Empty_NullNoRequest()
     {

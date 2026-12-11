@@ -395,10 +395,14 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         if (f.Servers.FirstOrDefault(s => s.Id == serverId) is not { } s) return;
         // 2هـ-1 R8: a description is scanned (raw, no tool names) once, when its tool is new or its descriptor hash changed; never per turn.
         if (Security is { } security)
-            foreach (var l in listed.Take(McpCatalog.ToolsKeep))
-                if (!string.IsNullOrEmpty(l.Description)
-                    && (s.Tools.FirstOrDefault(o => o.Name == l.Name) is not { } before || before.Hash != McpSchema.Hash(l.Name, l.Description, l.InputSchema, l.Annotations)))
-                    security().Seen(Sahar.Core.Security.Inbound.Scan(l.Description, []));
+            try
+            {
+                foreach (var l in listed.Take(McpCatalog.ToolsKeep))
+                    if (!string.IsNullOrEmpty(l.Description)
+                        && (s.Tools.FirstOrDefault(o => o.Name == l.Name) is not { } before || before.Hash != McpSchema.Hash(l.Name, l.Description, l.InputSchema, l.Annotations)))
+                        security().Seen(Sahar.Core.Security.Inbound.Scan(l.Description, []));
+            }
+            catch (Exception) { }   // a counter that fails never costs the listing
         var merged = McpCatalog.Merge(s, listed);
         foreach (var t in merged.Tools)
             if (McpCatalog.StateOf(t, s.Slug) == McpCatalog.Changed && s.Tools.FirstOrDefault(o => o.Name == t.Name) is { } before && before.Hash != t.Hash)
@@ -521,7 +525,8 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
                 }
                 var o = await link.CallAsync(tool, call.Args, limit.Token);
                 // 2هـ-1 R1': the raw result's hidden characters are counted here (Sanitize strips them); its full scan is at the turn's Block site.
-                if (Security is { } security && Sahar.Core.Security.Inbound.Scan(o.Text, []).Codes.Contains(Sahar.Core.Security.Inbound.Hidden)) security().Hidden();
+                try { if (Security is { } security && Sahar.Core.Security.Inbound.Scan(o.Text, []).Codes.Contains(Sahar.Core.Security.Inbound.Hidden)) security().Hidden(); }
+                catch (Exception) { }   // a counter that fails never costs the tool's result
                 var text = ToolOutput.Sanitize(o.Text);
                 if (o.IsError) return Log(sid, tool, "tool-error", sw, new(false, "text", ToolTemplates.ToolErrored(call.Tool), Text: text.Length > 0 ? text : null, Error: "tool-error"));
                 if (text.Trim().Length == 0 && o.Images is [var (data, mime), ..])

@@ -76,7 +76,8 @@ public sealed class PageFetcher(HttpMessageHandler inner, Func<string, Cancellat
             var body = await ReadCappedAsync(res.Content, max, ct).ConfigureAwait(false);
             if (body is null) return null;
             if (DecodeBody(body, res.Content.Headers.ContentType?.CharSet) is not { } decoded) return null;   // a charset it cannot read: ⚠
-            Seen?.Invoke(Sahar.Core.Security.Inbound.Scan(decoded, []), decoded);
+            try { Seen?.Invoke(Sahar.Core.Security.Inbound.Scan(decoded, []), decoded); }
+            catch (Exception) { }   // a counter that fails never costs the page
             var text = study ? decoded : HtmlText.From(decoded);
             return string.IsNullOrWhiteSpace(text) ? null : text;
         }
