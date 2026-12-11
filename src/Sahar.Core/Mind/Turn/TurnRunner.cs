@@ -30,6 +30,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     public Action<string>? Dropped { get; init; }
     /// <summary>2هـ-2: codes and numbers only («memory: struck by=him»), never his text.</summary>
     public Action<string>? Log { get; init; }
+    /// <summary>«شو بتعرفي عن…» / «انسي إنو…» by meaning (her search model, one per Mind); null = words, as before.</summary>
+    public Memory.MemoryMeaning? Meaning { get; init; }
     /// <summary>0.15.0: where each turn's time went (model, waiting for the engine or him, first word), for the log.</summary>
     public Action<TurnTiming>? Timed { get; init; }
 
@@ -411,7 +413,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
 
     /// <summary>2ج: the turn's tool caller (both brains call her tools through it, so through the same engine guard).</summary>
     public ToolCaller Caller(ITurnIO io, string turnId, IToolRegistry registry, bool link, bool chatLearn, CancellationToken ct, bool online, bool ownTurn, bool chat) =>
-        new(io, turnId, registry, store, prompts, MindTools, ToolEvents, ReplyWait, Now, Dropped, link, chatLearn, ct, online, ownTurn, chat, Log);
+        new(io, turnId, registry, store, prompts, MindTools, ToolEvents, ReplyWait, Now, Dropped, link, chatLearn, ct, online, ownTurn, chat, Log, Meaning);
 
     private static void TimedOut(ITurnIO io, string id)
     {

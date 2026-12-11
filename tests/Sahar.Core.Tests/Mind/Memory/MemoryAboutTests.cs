@@ -37,9 +37,10 @@ public sealed class MemoryAboutTests : IDisposable
 
     private static ToolCall Call(string tool, string arg, string v) => new(tool, JsonDocument.Parse(JsonSerializer.Serialize(new Dictionary<string, string> { [arg] = v })).RootElement.Clone());
 
-    private CallOutcome Run(string tool, string arg, string v, bool online = false, bool chatLearn = true, bool readFirst = false, bool ownTurn = true)
+    private CallOutcome Run(string tool, string arg, string v, bool online = false, bool chatLearn = true, bool readFirst = false, bool ownTurn = true,
+        MemoryMeaning? meaning = null)
     {
-        var runner = new TurnRunner(new FakeLlm(), new FakePrompts(), _store) { Log = _log.Add };
+        var runner = new TurnRunner(new FakeLlm(), new FakePrompts(), _store) { Log = _log.Add, Meaning = meaning };
         var reg = MindParts.ToolRegistry([.. ToolCatalog.All.Where(t => t.Name is "memory.forget" or "memory.about" or "page.read")]);
         var io = new FakeIO();
         var caller = runner.Caller(io, "t1", reg, link: false, chatLearn, default, online, ownTurn, chat: true);
@@ -68,7 +69,7 @@ public sealed class MemoryAboutTests : IDisposable
         var a = Assert.Single(_store.Archive());
         Assert.Equal((id, StruckBy.Him), (a.Id, a.By));
         Assert.DoesNotContain(_store.ForPrompt("الشاي", 1000), i => i.Id == id);
-        Assert.Equal(["memory: struck by=him"], _log);
+        Assert.Equal(["memory: forget meaning=0", "memory: struck by=him"], _log);
     }
 
     [Fact]
@@ -87,7 +88,7 @@ public sealed class MemoryAboutTests : IDisposable
         var o = Run("memory.forget", "text", "الشاي الأخضر");
         Assert.Equal(MemoryLines.ForgetNone, o.Summary);
         Assert.Empty(_store.Archive());
-        Assert.Empty(_log);
+        Assert.Equal(["memory: forget meaning=0"], _log);
     }
 
     [Fact]
@@ -98,7 +99,7 @@ public sealed class MemoryAboutTests : IDisposable
         var o = Run("memory.forget", "text", "الشاي الأخضر");
         Assert.Equal(MemoryLines.ForgetMany, o.Summary);
         Assert.Empty(_store.Archive());
-        Assert.Empty(_log);
+        Assert.Equal(["memory: forget meaning=0"], _log);
     }
 
     [Fact]
@@ -108,7 +109,7 @@ public sealed class MemoryAboutTests : IDisposable
         var o = Run("memory.forget", "text", "انسي إني بسهر مع صحابي");   // only «مع» in common: not what he meant
         Assert.Equal(MemoryLines.ForgetNone, o.Summary);
         Assert.Empty(_store.Archive());
-        Assert.Empty(_log);
+        Assert.Equal(["memory: forget meaning=0"], _log);
     }
 
     [Fact]
@@ -134,7 +135,7 @@ public sealed class MemoryAboutTests : IDisposable
         Confirmed("بيشرب القهوة");
         Assert.Equal(MemoryLines.ForgetMany, Run("memory.forget", "text", "انسي إني بحب القهوة").Summary);   // half of each: not one alone on top
         Assert.Empty(_store.Archive());
-        Assert.Empty(_log);
+        Assert.Equal(["memory: forget meaning=0"], _log);
     }
 
     [Fact]
@@ -355,5 +356,131 @@ public sealed class MemoryAboutTests : IDisposable
         Assert.Equal("topic", Assert.Single(a.Args).Name);
         Assert.Contains("memory.forget", ToolCatalog.MindLocal);
         Assert.Contains("memory.about", ToolCatalog.MindLocal);
+    }
+
+    // ---- by meaning (her search model; words when it is not there) ----
+
+    private static readonly float[] Q = [1, 0, 0];
+
+    private static MemoryMeaning Meaning(out MemoryMeaningTests.Vectors f, Dictionary<string, float[]> map, string code = "ok") =>
+        new(f = new MemoryMeaningTests.Vectors(map, code));
+
+    [Fact]
+    public void About_ByMeaning_NoSharedWord()
+    {
+        Confirmed("بيشتغل بالتسويق");
+        var o = Run("memory.about", "topic", "الشغل", meaning: Meaning(out _, new() { ["الشغل"] = Q, ["بيشتغل بالتسويق"] = [0.8f, 0.6f, 0] }));
+        Assert.True(o.Ok);
+        Assert.Contains("بيشتغل بالتسويق", o.Summary);
+        Assert.Contains("12/3", o.Summary);
+        Assert.EndsWith(MemoryLines.AboutTail, o.Summary);
+        Assert.Equal(["memory: about meaning=1 n=1"], _log);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("failed")]
+    public void About_NoModel_FallsBackToWords(string code)
+    {
+        Confirmed("بيشتغل بالتسويق");
+        var m = Meaning(out _, [], code);
+        Assert.Contains("بيشتغل بالتسويق", Run("memory.about", "topic", "التسويق", meaning: m).Summary);
+        Assert.Equal(MemoryLines.AboutNone, Run("memory.about", "topic", "الشغل", meaning: m).Summary);
+        Assert.Equal(["memory: about meaning=0 n=1", "memory: about meaning=0 n=0"], _log);
+    }
+
+    [Fact]
+    public void About_StruckItem_NotShownByMeaning()
+    {
+        var id = Confirmed("بيشتغل بالتسويق");
+        Assert.True(_store.Strike(id, StruckBy.Him));
+        var o = Run("memory.about", "topic", "الشغل", meaning: Meaning(out var f, new() { ["الشغل"] = Q, ["بيشتغل بالتسويق"] = Q }));
+        Assert.Equal(MemoryLines.AboutNone, o.Summary);
+        Assert.DoesNotContain("بيشتغل بالتسويق", f.Items);
+    }
+
+    [Fact]
+    public void About_Online_OnlyWhatMayLeave()
+    {
+        Confirmed("بيشتغل بالتسويق");
+        _store.AddMemory("عنده سكري", MemoryKind.Fact, Sensitivity.Health);
+        var o = Run("memory.about", "topic", "صحتي", online: true,
+            meaning: Meaning(out var f, new() { ["صحتي"] = Q, ["بيشتغل بالتسويق"] = Q, ["عنده سكري"] = Q }));
+        Assert.Contains("بيشتغل بالتسويق", o.Summary);
+        Assert.DoesNotContain("سكري", o.Summary);
+        Assert.DoesNotContain("عنده سكري", f.Items);
+    }
+
+    [Fact]
+    public void Forget_ByMeaning_ClearTop_Strikes()
+    {
+        var work = Confirmed("بيشتغل بالتسويق");
+        Confirmed("بيحب القهوة");
+        var o = Run("memory.forget", "text", "شغلي",
+            meaning: Meaning(out _, new() { ["شغلي"] = Q, ["بيشتغل بالتسويق"] = [0.8f, 0.6f, 0], ["بيحب القهوة"] = [0, 1, 0] }));
+        Assert.Equal(MemoryLines.Forgot, o.Summary);
+        var a = Assert.Single(_store.Archive());
+        Assert.Equal((work, StruckBy.Him), (a.Id, a.By));
+        Assert.Equal(["memory: forget meaning=1", "memory: struck by=him"], _log);
+    }
+
+    [Fact]
+    public void Forget_ByMeaning_TooClose_StrikesNothing()
+    {
+        Confirmed("بيشتغل بالتسويق");
+        Confirmed("بيدرس إدارة أعمال");
+        var o = Run("memory.forget", "text", "شغلي", meaning: Meaning(out _, new()
+        {
+            ["شغلي"] = Q, ["بيشتغل بالتسويق"] = MemoryMeaningTests.V(0.80, 0.6), ["بيدرس إدارة أعمال"] = MemoryMeaningTests.V(0.78, -0.6),
+        }));
+        Assert.Equal(MemoryLines.ForgetMany, o.Summary);
+        Assert.Empty(_store.Archive());
+    }
+
+    [Fact]
+    public void Forget_ByMeaning_NothingNear_SaysNone()
+    {
+        Confirmed("بيحب القهوة");
+        var o = Run("memory.forget", "text", "شغلي", meaning: Meaning(out _, new() { ["شغلي"] = Q, ["بيحب القهوة"] = MemoryMeaningTests.V(0.3, 0.9) }));
+        Assert.Equal(MemoryLines.ForgetNone, o.Summary);
+        Assert.Empty(_store.Archive());
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void Forget_Tainted_EmbedsNothing(bool readFirst, bool ownTurn)
+    {
+        Confirmed("بيحب القهوة");
+        var o = Run("memory.forget", "text", "القهوة", readFirst: readFirst, ownTurn: ownTurn,
+            meaning: Meaning(out var f, new() { ["القهوة"] = Q, ["بيحب القهوة"] = Q }));
+        NothingStruck(o);
+        Assert.Equal(0, f.Total);
+    }
+
+    [Fact]
+    public void Forget_Missing_SameAsToday()
+    {
+        var id = Confirmed("بيحب الشاي الأخضر");
+        _store.AddMemory("بيشرب الشاي الأخضر بالصبح", MemoryKind.Preference);
+        var m = Meaning(out _, [], "missing");
+        Assert.Equal(MemoryLines.ForgetMany, Run("memory.forget", "text", "الشاي الأخضر", meaning: m).Summary);
+        Assert.Empty(_store.Archive());
+        Assert.Equal(MemoryLines.Forgot, Run("memory.forget", "text", "الشاي الأخضر بالصبح", meaning: m).Summary);
+        Assert.NotEqual(id, Assert.Single(_store.Archive()).Id);
+    }
+
+    [Fact]
+    public void MemoryLog_NeverCarriesText()
+    {
+        Confirmed("بيشتغل بالتسويق");
+        Confirmed("بيحب القهوة");
+        var m = Meaning(out _, new() { ["الشغل"] = Q, ["شغلي"] = Q, ["بيشتغل بالتسويق"] = [0.8f, 0.6f, 0], ["بيحب القهوة"] = [0, 1, 0] });
+        Run("memory.about", "topic", "الشغل", meaning: m);
+        Run("memory.about", "topic", "القهوة", meaning: Meaning(out _, [], "missing"));
+        Run("memory.forget", "text", "شغلي", meaning: m);
+        Assert.NotEmpty(_log);
+        Assert.All(_log, l => Assert.Matches("^memory: [a-z]+( [a-z]+=[0-9a-z]+)*$", l));
+        Assert.All(_log, l => Assert.DoesNotMatch("شغل|قهوة|تسويق", l));
     }
 }
