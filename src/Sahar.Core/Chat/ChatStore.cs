@@ -46,6 +46,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     /// a failed read would orphan every older chat — and the read is tried again at most once a minute.</summary>
     private bool _loaded;
     private DateTimeOffset _lastTry = DateTimeOffset.MinValue;
+    private bool _indexDamaged;
     private bool _saving = true;
 
     /// <summary>False once the box refused a write this session, or while its index cannot be read (the list says
@@ -66,6 +67,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         public List<ChatEntry> Messages { get; set; } = [];
         /// <summary>The file could not be read this moment: not pruned, not written over; Messages hold only what was said since.</summary>
         public bool Pending { get; set; }
+        public DateTimeOffset LastTry { get; set; }
     }
 
 
@@ -81,13 +83,27 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         try { ok = box.TryRead(IndexName, out data); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ok = false; data = null; }
         if (!ok) return _all;
-        var index = Parse(data, ChatJson.Default.ListChatIndexRow) ?? [];
+        var index = Parse(data, ChatJson.Default.ListChatIndexRow);
+        if (index is null)
+        {
+            if (data is not null || box.Names().Contains(IndexName))
+            {
+                // a damaged index: moved aside (never deleted), and no sweep of "orphan" chat files this session
+                bool moved;
+                try { moved = box.KeepAside(IndexName); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { moved = false; }
+                if (!moved) return _all;
+                KeptAside?.Invoke();
+                _indexDamaged = true;
+            }
+            index = [];
+        }
         var session = _all.Values.ToList();   // what he said while the box could not be read
         _all = [];
         foreach (var row in index)
         {
             bool loaded = TryLoadFile(row.Id, out var messages);
-            _all[row.Id] = new Conversation { Id = row.Id, Title = row.Title, Named = row.Named, Created = row.Created, Messages = messages, Pending = !loaded };
+            _all[row.Id] = new Conversation { Id = row.Id, Title = row.Title, Named = row.Named, Created = row.Created, Messages = messages, Pending = !loaded, LastTry = now() };
         }
         _loaded = true;
         if (session.Count > 0)
@@ -128,6 +144,8 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     private bool Heal(Conversation c)
     {
         if (!c.Pending) return true;
+        if (now() - c.LastTry < RetryRead) return false;   // the real box can make us wait: one try a minute
+        c.LastTry = now();
         if (!TryLoadFile(c.Id, out var disk)) return false;
         c.Messages = [.. disk, .. c.Messages];
         c.Pending = false;
@@ -247,6 +265,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
             Try(() => box.Delete(FileName(c.Id)));
         }
         if (changed) WriteIndex();
+        if (_indexDamaged) return;
         foreach (var name in box.Names())
             if (name.StartsWith("chat-", StringComparison.Ordinal) && !all.ContainsKey(name["chat-".Length..]))
                 Try(() => box.Delete(name));

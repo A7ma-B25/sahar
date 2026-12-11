@@ -19,7 +19,8 @@ public class ChatStoreTests
         /// <summary>Files that cannot be read this moment (busy, locked): TryRead is false.</summary>
         public readonly HashSet<string> BusyFiles = [];
         public byte[]? Read(string name) => Locked || Busy || Damaged.Contains(name) || BusyFiles.Contains(name) ? null : Files.TryGetValue(name, out var b) ? b : null;
-        public bool TryRead(string name, out byte[]? data) { data = Read(name); return !Locked && !Busy && !BusyFiles.Contains(name); }
+        public readonly List<string> TryReads = [];
+        public bool TryRead(string name, out byte[]? data) { TryReads.Add(name); data = Read(name); return !Locked && !Busy && !BusyFiles.Contains(name); }
         public IReadOnlyList<string> Names() => [.. Files.Keys.Where(k => !k.EndsWith(".bad", StringComparison.Ordinal))];
         public bool KeepAside(string name)
         {
@@ -184,8 +185,43 @@ public class ChatStoreTests
         var s = Store(box);
         s.Append(id, Me("بعد"));
         box.BusyFiles.Clear();
+        _now = _now.AddMinutes(2);
         s.Prune();   // the file reads again: his line is written next to what was there
         Assert.Equal(["قبل", "بعد"], Store(box).Load(id).Select(m => m.Text));
+    }
+
+    [Fact]
+    public void Heal_WaitsItsTurn_OneTryPerWindow()
+    {
+        var box = new Box();
+        var id = Store(box).Append(null, Me("قبل"));
+        var file = ChatStore.FileName(id);
+        box.BusyFiles.Add(file);
+        var s = Store(box);
+        box.TryReads.Clear();
+        s.Append(id, Me("1"));   // loads the chat: one try, busy
+        s.Append(id, Me("2"));
+        s.Append(id, Me("3"));
+        Assert.Equal(1, box.TryReads.Count(n => n == file));
+        box.BusyFiles.Clear();
+        _now = _now.AddMinutes(2);
+        s.Append(id, Me("4"));   // the window passed: tried again, healed, written
+        Assert.Equal(2, box.TryReads.Count(n => n == file));
+        Assert.Equal(["قبل", "1", "2", "3", "4"], Store(box).Load(id).Select(m => m.Text));
+    }
+
+    [Fact]
+    public void Prune_DamagedIndex_NeverSweepsTheChats_AndIsKeptAside()
+    {
+        var box = new Box();
+        var a = Store(box).Append(null, Me("أول"));
+        var b = Store(box).Append(null, Me("تاني"));
+        var bad = new byte[] { 9, 9, 9 };
+        box.Files[ChatStore.IndexName] = bad;
+        Store(box).Prune();
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(a)));
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(b)));
+        Assert.Equal(bad, box.Files[ChatStore.IndexName + ".bad"]);
     }
 
     [Fact]
