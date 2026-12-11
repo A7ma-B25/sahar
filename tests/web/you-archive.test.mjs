@@ -79,6 +79,16 @@ test('you: archive empty says so, and old samples and songs are counted', async 
   assert.match(strings.ar.youArchiveOld, /كتابتك/);
 });
 
+test('you: archive shows old chats line', async () => {
+  let roots = await draw({ ok: true, items: [], oldSamples: 0, oldListens: 0 });
+  assert.ok(!byId(roots, 'you-archive-old-chats'));
+  roots = await draw({ ok: true, items: [], oldSamples: 0, oldListens: 0, oldChats: 3 });
+  assert.match(byId(roots, 'you-archive-old-chats').textContent, /3|٣/);
+  assert.match(byId(roots, 'you-archive-old-chats').textContent, /30|٣٠/);
+  assert.match(strings.en.youArchiveOldChats, /\{n\} chats older than \{d\} days are kept in the archive\./);
+  assert.match(strings.ar.youArchiveOldChats, /محادثات أقدم من/);
+});
+
 test('you: restore button sends mind-restore', async () => {
   const calls = [];
   const roots = await draw({ ok: true, items: struck, oldSamples: 0, oldListens: 0 }, calls);

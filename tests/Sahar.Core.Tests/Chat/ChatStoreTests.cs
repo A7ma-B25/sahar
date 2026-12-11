@@ -73,11 +73,11 @@ public class ChatStoreTests
     }
 
     [Fact]
-    public void Prune_DropsMessagesPastTheDays_AndEmptyConversationsDisappear()
+    public void Prune_PastCut_KeptButHidden()
     {
         var box = new Box();
         var s = Store(box);
-        var old = s.Append(null, Me("قديم"));
+        var old = s.Append(null, Me("OLDMARK"));
         _now = _now.AddDays(20);
         var mixed = s.Append(null, Me("بالنص"));
         _now = _now.AddDays(11);   // the first is now 31 days old, the second 11
@@ -88,7 +88,81 @@ public class ChatStoreTests
         _now = _now.AddDays(20);   // «بالنص» is 31 days old now, «جديد» 20
         s.Prune();
         Assert.Equal(["جديد"], s.Load(mixed).Select(m => m.Text));
-        Assert.False(box.Files.ContainsKey(ChatStore.FileName(old)));
+        Assert.Empty(s.Load(old));
+        Assert.True(box.Files.ContainsKey(ChatStore.FileName(old)));   // kept in the box
+        Assert.Contains("OLDMARK", Encoding.UTF8.GetString(box.Files[ChatStore.FileName(old)]));
+        Assert.Equal(2, System.Text.Json.JsonDocument.Parse(box.Files[ChatStore.FileName(mixed)]).RootElement.GetArrayLength());
+    }
+
+    [Fact]
+    public void Save_PastCut_KeptButHidden()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var id = s.Append(null, Me("OLDMARK"));
+        _now = _now.AddDays(31);
+        s.Append(id, Her("جديد"));   // Save runs on every append
+        Assert.Equal(["جديد"], s.Load(id).Select(m => m.Text));
+        Assert.Contains("OLDMARK", Encoding.UTF8.GetString(box.Files[ChatStore.FileName(id)]));
+    }
+
+    [Fact]
+    public void ReplaceAt_IndexIsWhatLoadShowed_HiddenOldLinesAreNotCounted()
+    {
+        var s = Store(new Box());
+        var id = s.Append(null, Me("OLDMARK"));
+        _now = _now.AddDays(31);
+        s.Append(id, new ChatEntry(_now, ChatWho.Her, ChatLine.Ask, "بتسمحلي؟"));
+        s.ReplaceAt(id, 0, m => m with { Answer = "yes" });
+        Assert.Equal("yes", s.Load(id)[0].Answer);
+        _days = 90;
+        Assert.Null(s.Load(id)[0].Answer);
+    }
+
+    [Fact]
+    public void RaiseDays_ShowsKeptAgain()
+    {
+        var s = Store(new Box());
+        var id = s.Append(null, Me("قديم"));
+        _now = _now.AddDays(31);
+        s.Prune();
+        Assert.Empty(s.List());
+        _days = 90;
+        Assert.Equal(["قديم"], s.Load(id).Select(m => m.Text));
+    }
+
+    [Fact]
+    public void OldCount_CountsHiddenConversations()
+    {
+        var s = Store(new Box());
+        s.Append(null, Me("قديم 1"));
+        s.Append(null, Me("قديم 2"));
+        _now = _now.AddDays(20);
+        var mixed = s.Append(null, Me("بالنص"));
+        _now = _now.AddDays(11);
+        s.Append(mixed, Her("جديد"));   // «بالنص» is hidden, but «جديد» keeps the conversation alive
+        Assert.Equal(2, s.OldCount());
+        _days = 90;
+        Assert.Equal(0, s.OldCount());
+    }
+
+    [Fact]
+    public void ForgetAll_StillDeletesOldChats()
+    {
+        var dir = Directory.CreateTempSubdirectory("chatold").FullName;
+        try
+        {
+            var box = new SecretBox(dir, new TestKeyWrap());
+            var s = new ChatStore(box, () => _now, () => _days);
+            var id = s.Append(null, Me("SENTINEL قديم"));
+            _now = _now.AddDays(31);
+            s.Prune();
+            Assert.Equal(1, s.OldCount());
+            box.ForgetAll();
+            Assert.Equal(0, new ChatStore(new SecretBox(dir, new TestKeyWrap()), () => _now, () => 3650).OldCount());
+            Assert.Empty(new ChatStore(new SecretBox(dir, new TestKeyWrap()), () => _now, () => 3650).Load(id));
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 
     [Fact]

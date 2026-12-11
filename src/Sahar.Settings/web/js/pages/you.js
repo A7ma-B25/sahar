@@ -126,6 +126,8 @@ export async function render({ S, tx, set, ask, render: rerender }) {
     ghost(tx('youRestore'), () => act('mind-restore', { item: a.id }), { id: `you-restore-${a.id}` }))));
   if (archive.ok && (archive.oldSamples > 0 || archive.oldListens > 0))
     archiveBox.append(h('p', { class: 'note', id: 'you-archive-old', text: tx('youArchiveOld', { n: num(archive.oldSamples), m: num(archive.oldListens), d: num(S.value.mindEpisodeDays ?? 30) }) }));
+  if (archive.ok && archive.oldChats > 0)
+    archiveBox.append(h('p', { class: 'note', id: 'you-archive-old-chats', text: tx('youArchiveOldChats', { n: num(archive.oldChats), d: num(S.value.mindEpisodeDays ?? 30) }) }));
   // ---- طريقتك بالحكي ----
   const st = data.style;
   const styleRow = h('div', { class: 'm-item', id: 'style-card' },

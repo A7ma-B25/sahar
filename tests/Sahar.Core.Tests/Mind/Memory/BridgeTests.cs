@@ -167,6 +167,15 @@ public sealed class BridgeTests : IDisposable
     }
 
     [Fact]
+    public async Task Bridge_Archive_CountsChatsTheDaysHide()
+    {
+        var chats = new Sahar.Core.Chat.ChatStore(new SecretBox(Personal, KeyWrap.Default), () => _now.AddDays(-60), () => 30);
+        chats.Append(null, new Sahar.Core.Chat.ChatEntry(_now.AddDays(-60), Sahar.Core.Chat.ChatWho.Me, Sahar.Core.Chat.ChatLine.Text, "قديم"));
+        var (_, body) = await Ask("mind-archive");
+        Assert.Equal(1, body.GetProperty("oldChats").GetInt32());
+    }
+
+    [Fact]
     public async Task Bridge_Restore_BringsBack()
     {
         SettingsStore.Save(SettingsPath, new SaharSettings { MindLearnChats = true });

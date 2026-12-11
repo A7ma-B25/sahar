@@ -94,6 +94,13 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         w.WriteEndArray();
         w.WriteNumber("oldSamples", store.OldSamples());
         w.WriteNumber("oldListens", store.OldListens());
+        // his chats past the days (kept, hidden): left out when the chats box cannot be read, and the page shows no line
+        try
+        {
+            var chats = new Sahar.Core.Chat.ChatStore(new SecretBox(personal, KeyWrap.Default), ctx.Now, () => Settings().MindEpisodeDays);
+            if (chats.OldCount() is > 0 and var n) w.WriteNumber("oldChats", n);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { }
     }
 
     private void Profile(Utf8JsonWriter w) => Profile(w, Store());

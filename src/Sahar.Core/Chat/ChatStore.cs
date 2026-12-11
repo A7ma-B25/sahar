@@ -101,7 +101,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         catch (JsonException) { return default; }
     }
 
-    /// <summary>What is past the days is never shown, even before a write drops it.</summary>
+    /// <summary>What is past the days is never shown (it stays in the box: 2هـ-2, nothing of his is deleted by time).</summary>
     private List<Conversation> Live()
     {
         var cut = Cut;
@@ -109,6 +109,14 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
             .Where(x => x.kept.Count > 0)
             .Select(x => new Conversation { Id = x.c.Id, Title = x.c.Title, Named = x.c.Named, Created = x.c.Created, Messages = x.kept })
             .ToList();
+    }
+
+    /// <summary>2هـ-2 Task 2b: conversations whose every message is past the days (kept in the box, hidden from every reader).
+    /// ponytail: old chats grow without bound; a size cap with his word if it ever matters.</summary>
+    public int OldCount()
+    {
+        var cut = Cut;
+        return All().Values.Count(c => c.Messages.Count > 0 && c.Messages.All(m => m.At < cut));
     }
 
     public IReadOnlyList<ChatInfo> List() =>
@@ -147,7 +155,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     /// <summary>The last message of a conversation changed (an ask was answered, a draft copied).</summary>
     public void ReplaceLast(string id, Func<ChatEntry, ChatEntry> change)
     {
-        if (!All().TryGetValue(id, out var c) || c.Messages.Count == 0) return;
+        if (!All().TryGetValue(id, out var c) || c.Messages.Count == 0 || c.Messages[^1].At < Cut) return;
         c.Messages[^1] = change(c.Messages[^1]);
         Save(c, writeIndex: false);
     }
@@ -155,8 +163,12 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     /// <summary>One message changed (an ask answered); out of range does nothing.</summary>
     public void ReplaceAt(string id, int index, Func<ChatEntry, ChatEntry> change)
     {
-        if (!All().TryGetValue(id, out var c) || index < 0 || index >= c.Messages.Count) return;
-        c.Messages[index] = change(c.Messages[index]);
+        if (!All().TryGetValue(id, out var c) || index < 0) return;
+        // the index is what Load showed (kept-but-hidden messages are not counted)
+        var cut = Cut;
+        var real = Enumerable.Range(0, c.Messages.Count).Where(i => c.Messages[i].At >= cut).Skip(index).FirstOrDefault(-1);
+        if (real < 0) return;
+        c.Messages[real] = change(c.Messages[real]);
         Save(c, writeIndex: false);
     }
 
@@ -177,25 +189,19 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         WriteIndex();
     }
 
-    /// <summary>At start and once a day: drops the old messages, empty conversations (a row whose file never got
-    /// written too) and her chat files no index row names. Nothing while the index cannot be read.</summary>
+    /// <summary>At start and once a day: drops empty conversations (a row whose file never got written too) and her chat
+    /// files no index row names. Never a message, old or not. Nothing while the index cannot be read.</summary>
     public void Prune()
     {
         var all = All();
         if (!_loaded) return;
-        var cut = Cut;
         bool changed = false;
         foreach (var c in all.Values.ToList())
         {
-            int removed = c.Messages.RemoveAll(m => m.At < cut);
-            if (removed == 0 && c.Messages.Count > 0) continue;
+            if (c.Messages.Count > 0) continue;
             changed = true;
-            if (c.Messages.Count == 0)
-            {
-                all.Remove(c.Id);
-                Try(() => box.Delete(FileName(c.Id)));
-            }
-            else Save(c, writeIndex: false);
+            all.Remove(c.Id);
+            Try(() => box.Delete(FileName(c.Id)));
         }
         if (changed) WriteIndex();
         foreach (var name in box.Names())
@@ -222,8 +228,6 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
 
     private void Save(Conversation c, bool writeIndex)
     {
-        var cut = Cut;
-        c.Messages.RemoveAll(m => m.At < cut);
         Try(() => box.Write(FileName(c.Id), JsonSerializer.SerializeToUtf8Bytes(c.Messages, ChatJson.Default.ListChatEntry)));
         if (writeIndex) WriteIndex();
     }
