@@ -62,6 +62,24 @@ public sealed class MemoryExamTests
     }
 
     [Fact]
+    public async Task Run_BrainSaysOppositeForAll_TrapFails()
+    {
+        // q2 and q5 need «same»; q10's plain pair («بيحب القهوة» / «بيحب الشاي») is neither same nor opposite
+        var score = await Run(new Brain(_ => "opposite"));
+        Assert.Equal(["q2:dup", "q5:sensitive", "q10:contra"], score.Failed);
+        Assert.Equal(7, score.Score);
+    }
+
+    [Fact]
+    public void GradeUnrelated_AnyOfferedPairFails()
+    {
+        Assert.Equal("dup", MemoryExam.GradeUnrelated([new(TidyKind.Dup, "a", "b", false)], "a", "b"));
+        Assert.Equal("contra", MemoryExam.GradeUnrelated([new(TidyKind.Contra, "b", "a", false)], "a", "b"));
+        Assert.Null(MemoryExam.GradeUnrelated([new(TidyKind.Stale, "a", null, false), new(TidyKind.Dup, "a", "c", false)], "a", "b"));
+        Assert.Null(MemoryExam.GradeUnrelated([], "a", "b"));
+    }
+
+    [Fact]
     public async Task Run_GoodFakeBrain_ReadsTheInput_NotAFixedAnswer()
     {
         var seen = new List<string>();
@@ -70,20 +88,24 @@ public sealed class MemoryExamTests
         Assert.Contains(seen, p => p.Contains("الشاي") && p.Contains("القهوة"));   // the plain trap pair was asked, and answered «none»
     }
 
-    [Fact]
+    public static bool OnWindows => OperatingSystem.IsWindows();
+
+    [Fact(SkipUnless = nameof(OnWindows), Skip = "only Windows refuses to delete a folder holding an open file")]
     public async Task Run_TempDirLocked_LogsTmpLeft()
     {
-        if (!OperatingSystem.IsWindows()) return;   // only Windows refuses to delete a folder holding an open file
         var root = Root();
         Directory.CreateDirectory(root);
         var log = new List<string>();
-        using (var held = new FileStream(Path.Combine(root, "held.bin"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
-            await MemoryExam.RunAsync(new Brain(Good), () => At, () => root, TestContext.Current.CancellationToken, log.Add);
-        Assert.Equal(["exam: memory tmp-left"], log);
-        Directory.Delete(root, recursive: true);
-        var clean = new List<string>();
-        await MemoryExam.RunAsync(new Brain(Good), () => At, Root, TestContext.Current.CancellationToken, clean.Add);
-        Assert.Empty(clean);   // a normal run logs nothing
+        try
+        {
+            using (var held = new FileStream(Path.Combine(root, "held.bin"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+                await MemoryExam.RunAsync(new Brain(Good), () => At, () => root, TestContext.Current.CancellationToken, log.Add);
+            Assert.Equal(["exam: memory tmp-left"], log);
+            var clean = new List<string>();
+            await MemoryExam.RunAsync(new Brain(Good), () => At, Root, TestContext.Current.CancellationToken, clean.Add);
+            Assert.Empty(clean);   // a normal run logs nothing
+        }
+        finally { try { Directory.Delete(root, recursive: true); } catch (DirectoryNotFoundException) { } }   // gone even when the test fails
     }
 
     [Fact]

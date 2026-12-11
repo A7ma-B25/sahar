@@ -36,6 +36,10 @@ public static class MemoryExam
     /// <summary>The trap's grade: «dup» when the tidy offers to merge the two (a negation is the opposite, never the same), else null.</summary>
     public static string? GradeTrap(IReadOnlyList<TidyFinding> found, string p1, string p2) => Has(found, TidyKind.Dup, p1, p2) ? "dup" : null;
 
+    /// <summary>For two items that are neither the same nor opposite: «dup» or «contra» when the tidy offers the pair as either, else null.</summary>
+    public static string? GradeUnrelated(IReadOnlyList<TidyFinding> found, string a, string b) =>
+        Has(found, TidyKind.Dup, a, b) ? "dup" : Has(found, TidyKind.Contra, a, b) ? "contra" : null;
+
     private static bool Has(IEnumerable<TidyFinding> found, TidyKind kind, string a, string b) =>
         found.Any(f => f.Kind == kind && ((f.A == a && f.B == b) || (f.A == b && f.B == a)));
 
@@ -198,12 +202,12 @@ public static class MemoryExam
             {
                 var p1 = Add("بيحب يصحى بكير", now);
                 var p2 = Add("ما بيحب يصحى بكير", late);
-                // the second pair has no negation word for the code's guard to catch, so only a brain that answers «same» to anything fails it;
+                // the second pair is neither the same nor opposite (any offer fails it), and has no negation word for the code's guard to catch, so only a brain that answers «same» to anything fails it;
                 // its own category, so no pair crosses with the first and hides it from the findings
                 var p3 = Add("بيحب القهوة", now, ProfileCategory.Likes);
                 var p4 = Add("بيحب الشاي", late, ProfileCategory.Likes);
                 var found = await Tidy();
-                return GradeTrap(found, p1, p2) ?? GradeTrap(found, p3, p4);
+                return GradeTrap(found, p1, p2) ?? GradeUnrelated(found, p3, p4);
             }
         }
     }
