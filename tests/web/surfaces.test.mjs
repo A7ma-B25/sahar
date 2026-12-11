@@ -138,7 +138,7 @@ test('chat: typing shows three dots, a streamed partial replaces them', () => {
 });
 
 test('chat: the list has «حكي جديد» on top, groups, and the live retention footer', () => {
-  const m = { view: 'list', labels, list: { title: 'حكينا', footer: 'محفوظ عندك بس، ومقفول. بينمسح لحاله بعد ٣٠ يوم.', sure: 'أكيد؟', deleteYes: 'إي، امسحه', no: 'لا', rename: 'سمّيه', del: 'امسحه',
+  const m = { view: 'list', labels, list: { title: 'حكينا', footer: 'محفوظ عندك بس، ومقفول. بعد ٣٠ يوم بخبّيه عن عيني، بس بيضل محفوظ لحتى تقلّي "انسي كل شي".', sure: 'أكيد؟', deleteYes: 'إي، شيله', no: 'لا', rename: 'سمّيه', del: 'شيله',
     sections: [{ title: 'اليوم', rows: [{ id: 'x', title: 'صباح الخير', last: 'إي ياريت', time: '١٠:٤١', sel: true }] }] } };
   const t = chatView(m, {}, noop);
   assert.match(text(t), /حكي جديد/);

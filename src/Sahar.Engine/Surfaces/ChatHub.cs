@@ -618,8 +618,8 @@ internal sealed class ChatHub
             .End().End();
         // the list
         int days = Math.Clamp(_settings().MindEpisodeDays, 1, 3650);
-        j.O("list").S("title", "حكينا").S("sure", "أكيد؟").S("deleteYes", "إي، امسحه").S("no", "لا").S("rename", "سمّيه").S("del", "امسحه").T("unsaved", !_store.Saving)
-            .S("footer", _store.Saving ? Num($"محفوظ عندك بس، ومقفول. بينمسح لحاله بعد {days} يوم.") : "ما قدرت احفظ الحكي هلق.");
+        j.O("list").S("title", "حكينا").S("sure", "أكيد؟").S("deleteYes", "إي، شيله").S("no", "لا").S("rename", "سمّيه").S("del", "شيله").T("unsaved", !_store.Saving)
+            .S("footer", _store.Saving ? Num($"محفوظ عندك بس، ومقفول. بعد {days} يوم بخبّيه عن عيني، بس بيضل محفوظ لحتى تقلّي \"انسي كل شي\".") : "ما قدرت احفظ الحكي هلق.");
         j.A("sections");
         var today = _now().ToLocalTime().Date;
         foreach (var group in _store.List().GroupBy(c => c.Last.ToLocalTime().Date == today ? 0 : c.Last.ToLocalTime().Date > today.AddDays(-7) ? 1 : 2))
