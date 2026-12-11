@@ -112,11 +112,29 @@ public sealed class MemoryAboutTests : IDisposable
     }
 
     [Fact]
-    public void Forget_HalfTheWordsShared_StrikesNothing()
+    public void Forget_UnderHalfOfTheItem_StrikesNothing()
     {
-        Confirmed("بيسهر مع أهلو");
-        Assert.Equal(MemoryLines.ForgetNone, Run("memory.forget", "text", "بيسهر مع صحابي كل خميس").Summary);   // 2 of 4: not more than half
+        Confirmed("بيسهر مع أهلو كل جمعة");
+        Assert.Equal(MemoryLines.ForgetNone, Run("memory.forget", "text", "بيسهر مع صحابي").Summary);   // 2 of the item's 5: under half
         Assert.Empty(_store.Archive());
+    }
+
+    [Fact]
+    public void Forget_FullSentence_StrikesMatch()
+    {
+        var id = Confirmed("بيحب القهوة");
+        Assert.Equal(MemoryLines.Forgot, Run("memory.forget", "text", "انسي إني بحب القهوة").Summary);   // his whole sentence: the words of the ask don't count against it
+        Assert.Equal(id, Assert.Single(_store.Archive()).Id);
+    }
+
+    [Fact]
+    public void Forget_TieBetweenTwo_StrikesNothing()
+    {
+        Confirmed("بيحب القهوة");
+        Confirmed("بيشرب القهوة");
+        Assert.Equal(MemoryLines.ForgetMany, Run("memory.forget", "text", "انسي إني بحب القهوة").Summary);   // half of each: not one alone on top
+        Assert.Empty(_store.Archive());
+        Assert.Empty(_log);
     }
 
     [Fact]
