@@ -23,6 +23,8 @@ public static class MemoryLines
     public const string Forgot = "تمام، شطبتها وحطيتها بالأرشيف. فيك ترجّعها من صفحة «شو فهمت عنك».";
     public const string ForgetNone = "ما لقيت شي بهالمعنى بذاكرتي.";
     public const string ForgetMany = "لقيت كذا شغلة بهالمعنى، قلّي شو بالزبط بدك انسى.";
+    /// <summary>memory.forget on a turn that is not his own clean chat: nothing struck, no log.</summary>
+    public const string OutsideText = "هالطلب إجا من نص برّا، إذا بدك انساها هلق قلّي ياها إنت بكلامك.";
     public const string AboutNone = "ما بعرف شي عنك بهالموضوع لسا.";
     public const string AboutTail = "إذا في شي غلط، صلّحو من صفحة «شو فهمت عنك».";
     public const string ExamStarted = "تمام، رح امتحن قسم الذاكرة هلق، بياخد كم دقيقة.";

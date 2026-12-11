@@ -17,9 +17,12 @@ public sealed record CallOutcome(string Tool, bool Ok, string Summary, string? D
 /// </summary>
 public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IMindStore store, IPromptParts prompts, IMindTools? mindTools,
     ToolEvents? events, TimeSpan replyWait, Func<DateTimeOffset> now, Action<string>? dropped, bool link, bool chatLearn, CancellationToken ct,
-    bool online = false, Action<string>? log = null)
+    bool online, Action<string>? log = null)
 {
     private int _calls, _mindRuns;
+    /// <summary>Set once something untrusted was read in this turn (the engine's own list, <see cref="Hands.HandsCatalog.ReadsUntrusted"/>, or
+    /// a Mind-side tool's text, as the engine taints on): his memory is then not struck by words that may be someone else's.</summary>
+    private volatile bool _tainted;
 
     public IToolRegistry Registry => registry;
 
@@ -50,6 +53,7 @@ public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IM
             return new(call.Tool, false, r.Text is { Length: > 0 } t ? t : r.Error == "asked-no" ? ToolTemplates.AskedNo : ToolTemplates.Failed, null, false);
         if (mindTools is not { } tools || ++_mindRuns > TurnRunner.MaxMindRuns) { dropped?.Invoke("tool-limit"); return new(call.Tool, false, ToolTemplates.Failed, null, false, Stop: true); }
         var res = await tools.RunAsync(call, line => io.Send(new MindMsg { T = "say", Id = id, Text = line, Final = false, Kind = "note", Brain = "local" }), ct);
+        if (res.Ok && res.Kind == "text" && res.Text is { Length: > 0 }) _tainted = true;
         io.Send(new MindMsg { T = "tool-out", Id = id, Call = n, Tool = call.Tool, Ok = res.Ok, Kind = res.Kind, Text = res.Text, Data = res.File, Error = res.Ok ? null : res.Error ?? "failed" });
         if (!link) events?.Add(call.Tool, res.Ok, res.Ok ? null : res.Error ?? "failed");   // 0.21 review M2: Claude's are not his events
         bool media = res.Ok && res.Kind is "image" or "voice";
@@ -70,6 +74,7 @@ public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IM
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new(call.Tool, false, ToolTemplates.NoAnswer, null, read); }
         if (r.T == "answer") return new(call.Tool, false, ToolTemplates.AskedNo, null, read);   // a yes comes as the tool-result of the run
         bool ok = r.Ok == true;
+        if (ok && Hands.HandsCatalog.ReadsUntrusted(call.Tool)) _tainted = true;
         var summary = r.Text is { Length: > 0 } t ? t
             : ok ? ToolTemplates.Done(call, r.Data)
             : r.Error switch { "asked-no" => ToolTemplates.AskedNo, "unavailable" => ToolTemplates.Unavailable, _ => ToolTemplates.Failed };
@@ -81,6 +86,8 @@ public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IM
     private CallOutcome Memory(ToolCall call, string text)
     {
         if (link || text.Trim().Length == 0) return new(call.Tool, false, ToolTemplates.Failed, null, false);
+        // Spec §2: only his own words in a clean chat turn change his memory (not a page, a file, outside text, reflection, initiative).
+        if (call.Tool == "memory.forget" && (!chatLearn || _tainted)) return new(call.Tool, false, MemoryLines.OutsideText, null, false, Fixed: true);
         if (call.Tool == "memory.about") return new(call.Tool, true, MemoryAbout.Answer(store, text, online, now), null, false, Fixed: true);
         var found = MemoryAbout.Match(store, text);
         if (found.Count == 0) return new(call.Tool, true, MemoryLines.ForgetNone, null, false, Fixed: true);

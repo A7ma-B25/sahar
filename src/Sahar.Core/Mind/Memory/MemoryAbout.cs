@@ -12,15 +12,14 @@ public static class MemoryAbout
     public static IReadOnlyList<(string Id, double Score)> Match(IMindStore s, string text)
     {
         var want = MindStore.Words(text);
-        return [.. s.Profile().Where(i => i.ShapesHer).Select(i => (i.Id, i.Text))
+        return [.. s.Profile().Select(i => (i.Id, i.Text))
             .Concat(s.Memories().Select(m => (m.Id, m.Text)))
             .Select(x => (x.Id, Score: (double)MindStore.Overlap(want, MindStore.Words(x.Text))))
             .Where(x => x.Score > 0).OrderByDescending(x => x.Score)];
     }
 
     /// <summary>Up to <see cref="Most"/> live confirmed items, the topic's closest first, one per line with when and from where.
-    /// <paramref name="online"/>: only what may leave the laptop (confirmed, not sensitive). The topic only ranks (a word that
-    /// is not in the item's words still shows it).</summary>
+    /// <paramref name="online"/>: only what may leave the laptop (confirmed, not sensitive). Only items that share a word with the topic.</summary>
     public static string Answer(IMindStore s, string topic, bool online, Func<DateTimeOffset> now)
     {
         _ = now;
@@ -30,7 +29,8 @@ public static class MemoryAbout
         var want = MindStore.Words(topic);
         var rows = profile.Select(i => (i.Text, At: i.ConfirmedAt ?? i.CreatedAt, Src: Word(i)))
             .Concat(memories.Select(m => (m.Text, At: m.ConfirmedAt ?? m.At, Src: Word(m.Source))))
-            .OrderByDescending(r => MindStore.Overlap(want, MindStore.Words(r.Text))).ThenByDescending(r => r.At).Take(Most).ToList();
+            .Select(r => (r.Text, r.At, r.Src, Score: MindStore.Overlap(want, MindStore.Words(r.Text)))).Where(r => r.Score > 0)   // «يلي إلها علاقة» (spec §5.3)
+            .OrderByDescending(r => r.Score).ThenByDescending(r => r.At).Take(Most).ToList();
         if (rows.Count == 0) return MemoryLines.AboutNone;
         var lines = rows.Select(r => string.Create(CultureInfo.InvariantCulture, $"{r.Text.Replace('\n', ' ')} (انحفظت {r.At.Day}/{r.At.Month}، من {r.Src})"));
         return string.Join('\n', lines) + "\n" + MemoryLines.AboutTail;

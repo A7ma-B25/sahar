@@ -35,14 +35,24 @@ public sealed class MemoryAboutTests : IDisposable
 
     private static ToolCall Call(string tool, string arg, string v) => new(tool, JsonDocument.Parse(JsonSerializer.Serialize(new Dictionary<string, string> { [arg] = v })).RootElement.Clone());
 
-    private CallOutcome Run(string tool, string arg, string v, bool online = false)
+    private CallOutcome Run(string tool, string arg, string v, bool online = false, bool chatLearn = true, bool readFirst = false)
     {
         var runner = new TurnRunner(new FakeLlm(), new FakePrompts(), _store) { Log = _log.Add };
-        var reg = MindParts.ToolRegistry([.. ToolCatalog.Core.Where(t => t.Name is "memory.forget" or "memory.about")]);
+        var reg = MindParts.ToolRegistry([.. ToolCatalog.All.Where(t => t.Name is "memory.forget" or "memory.about" or "page.read")]);
         var io = new FakeIO();
-        var o = runner.Caller(io, "t1", reg, link: false, chatLearn: true, default, online).Start(Call(tool, arg, v))!.Result;
-        Assert.Empty(io.Of("call"));   // never the engine's
+        var caller = runner.Caller(io, "t1", reg, link: false, chatLearn, default, online);
+        if (readFirst) Assert.True(caller.Start(new ToolCall("page.read", JsonDocument.Parse("{}").RootElement.Clone()))!.Result.Ok);   // the engine's untrusted read
+        var o = caller.Start(Call(tool, arg, v))!.Result;
+        Assert.Empty(io.Of("call").Where(c => c.Tool != "page.read"));   // never the engine's
         return o;
+    }
+
+    private void NothingStruck(CallOutcome o)
+    {
+        Assert.False(o.Ok);
+        Assert.Equal(MemoryLines.OutsideText, o.Summary);
+        Assert.Empty(_store.Archive());
+        Assert.Empty(_log);
     }
 
     [Fact]
@@ -89,13 +99,42 @@ public sealed class MemoryAboutTests : IDisposable
         Assert.Empty(_log);
     }
 
+    private void Planted() => Confirmed("بيحب القهوة");
+
     [Fact]
-    public void Forget_TaintedTurn_Asks()
+    public void Forget_LibraryTurn_StrikesNothing() { Planted(); NothingStruck(Run("memory.forget", "text", "القهوة", chatLearn: false)); }
+
+    [Fact]
+    public void Forget_OutsideTextTurn_StrikesNothing() { Planted(); NothingStruck(Run("memory.forget", "text", "القهوة", chatLearn: false, online: true)); }
+
+    [Fact]
+    public void Forget_ReflectionTurn_StrikesNothing() { Planted(); NothingStruck(Run("memory.forget", "text", "القهوة", chatLearn: false)); }
+
+    [Fact]
+    public void Forget_AfterUntrustedRead_StrikesNothing() { Planted(); NothingStruck(Run("memory.forget", "text", "القهوة", readFirst: true)); }
+
+    [Fact]
+    public void Forget_MatchesProposedToo()
     {
-        var spec = ToolCatalog.Get("memory.forget")!;
-        var call = Call("memory.forget", "text", "الشاي");
-        Assert.Equal(new AutonomyDecision(Verdict.Ask, "tainted"),
-            MindParts.Policy().Decide(spec, call, spec.Class, ActSource.User, new AutonomyContext(Tainted: true)));
+        var p = _store.Propose("بيحب الكاكاو", ProfileCategory.Likes, new ItemSource(LearnSource.Chats, _now), Sensitivity.None)!;
+        Assert.Equal(MemoryLines.Forgot, Run("memory.forget", "text", "الكاكاو").Summary);
+        Assert.Equal(p.Id, Assert.Single(_store.Archive()).Id);
+    }
+
+    [Fact]
+    public void About_UnrelatedTopic_SaysNone()
+    {
+        Confirmed("بيشتغل بالتسويق");
+        Assert.Equal(MemoryLines.AboutNone, Run("memory.about", "topic", "السفر").Summary);
+    }
+
+    [Fact]
+    public void Texts_AllPassDialect()
+    {
+        var f = Call("memory.forget", "text", "الشاي"); var a = Call("memory.about", "topic", "الشغل");
+        foreach (var t in new[] { ToolTemplates.Done(f), ToolTemplates.Done(a), ToolTemplates.Question(f), ToolTemplates.Question(a), MemoryLines.OutsideText })
+            Assert.True(DialectScore.Pass(t), t);
+        Assert.Equal("هالطلب إجا من نص برّا، إذا بدك انساها هلق قلّي ياها إنت بكلامك.", MemoryLines.OutsideText);
     }
 
     [Fact]
@@ -104,7 +143,7 @@ public sealed class MemoryAboutTests : IDisposable
         Confirmed("بيشتغل بالتسويق");
         _store.AddMemory("بيحب الجبل", MemoryKind.Preference, source: ItemSourceKind.ByHand);
         _store.AddMemory("عنده قطة", MemoryKind.Fact);
-        var o = Run("memory.about", "topic", "الشغل");
+        var o = Run("memory.about", "topic", "التسويق والجبل والقطة");
         Assert.True(o.Ok);
         Assert.Contains("بيشتغل بالتسويق (انحفظت 12/3، من محادثة)", o.Summary);
         Assert.Contains("بيحب الجبل (انحفظت 12/3، من إيدك)", o.Summary);
@@ -117,17 +156,17 @@ public sealed class MemoryAboutTests : IDisposable
     {
         _store.AddMemory("بيحب الجبل", MemoryKind.Preference);
         _store.AddMemory("عنده سكري", MemoryKind.Fact, Sensitivity.Health);
-        var text = MemoryAbout.Answer(_store, "الصحة", online: true, () => _now);
+        var text = MemoryAbout.Answer(_store, "الجبل والسكري", online: true, () => _now);
         Assert.Contains("الجبل", text);
         Assert.DoesNotContain("سكري", text);
-        Assert.DoesNotContain("سكري", Run("memory.about", "topic", "الصحة", online: true).Summary);
+        Assert.DoesNotContain("سكري", Run("memory.about", "topic", "الجبل والسكري", online: true).Summary);
     }
 
     [Fact]
     public void About_Local_ShowsSensitive()
     {
         _store.AddMemory("عنده سكري", MemoryKind.Fact, Sensitivity.Health);
-        Assert.Contains("سكري", MemoryAbout.Answer(_store, "الصحة", online: false, () => _now));
+        Assert.Contains("سكري", MemoryAbout.Answer(_store, "السكري", online: false, () => _now));
     }
 
     [Fact]
