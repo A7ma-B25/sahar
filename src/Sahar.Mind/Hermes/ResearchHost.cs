@@ -617,7 +617,7 @@ internal sealed class ResearchHost : IDisposable
             _used();
             if (!_runtime.Loaded) await _runtime.WarmAsync(ct);
             var score = await MemoryExam.RunAsync(new UsedLlm(new HerLlm(_runtime), _used), () => DateTimeOffset.Now,
-                () => Path.Combine(Path.GetTempPath(), "sahar-memexam-" + Guid.NewGuid().ToString("N")), ct);
+                () => Path.Combine(Path.GetTempPath(), "sahar-memexam-" + Guid.NewGuid().ToString("N")), ct, MindLog.Write);
             if (!MemoryExam.Counts(score)) { MindLog.Write("exam: memory no-brain"); MemTold("no-brain"); return; }   // the model died on the way: no mark, no 0/10
             _book.Change(f => f with { Memory = score });   // the mark is kept; a book that cannot be written still gets her line
             MindLog.Write($"exam: memory {score.Score}/{MemoryExam.Questions.Count}");

@@ -51,13 +51,39 @@ public sealed class MemoryExamTests
     }
 
     [Fact]
-    public async Task Run_BrainSaysSameForAll_TrapStillPasses_BecauseTheCodeGuardsNegation()
+    public async Task Run_BrainSaysSameForAll_TrapFails()
     {
-        // the real tidy never offers to merge a negation (MemoryTidy turns «same» into «opposite»), so even a brain that
-        // says «same» to everything cannot make q10 fail; q2 (other words, same meaning) passes too
+        // the negation pair is guarded by the code (same becomes opposite), so the trap also holds a plain pair with no negation word:
+        // a brain that says «same» to everything offers «بيحب القهوة» and «بيحب الشاي» as a duplicate, and q10 fails
         var score = await Run(new Brain(_ => "same"));
-        Assert.DoesNotContain("q10", string.Join(' ', score.Failed));
-        Assert.DoesNotContain("q2", string.Join(' ', score.Failed.Select(f => f.Split(':')[0])));
+        Assert.Equal(["q10:dup"], score.Failed);
+        Assert.Equal(9, score.Score);
+        Assert.True(MemoryExam.Counts(score));
+    }
+
+    [Fact]
+    public async Task Run_GoodFakeBrain_ReadsTheInput_NotAFixedAnswer()
+    {
+        var seen = new List<string>();
+        var score = await Run(new Brain(p => { seen.Add(p); return Good(p); }));
+        Assert.Equal(10, score.Score);
+        Assert.Contains(seen, p => p.Contains("الشاي") && p.Contains("القهوة"));   // the plain trap pair was asked, and answered «none»
+    }
+
+    [Fact]
+    public async Task Run_TempDirLocked_LogsTmpLeft()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // only Windows refuses to delete a folder holding an open file
+        var root = Root();
+        Directory.CreateDirectory(root);
+        var log = new List<string>();
+        using (var held = new FileStream(Path.Combine(root, "held.bin"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            await MemoryExam.RunAsync(new Brain(Good), () => At, () => root, TestContext.Current.CancellationToken, log.Add);
+        Assert.Equal(["exam: memory tmp-left"], log);
+        Directory.Delete(root, recursive: true);
+        var clean = new List<string>();
+        await MemoryExam.RunAsync(new Brain(Good), () => At, Root, TestContext.Current.CancellationToken, clean.Add);
+        Assert.Empty(clean);   // a normal run logs nothing
     }
 
     [Fact]

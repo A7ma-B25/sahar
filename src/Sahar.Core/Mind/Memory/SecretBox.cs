@@ -104,8 +104,8 @@ public sealed class DpapiKeyWrap : IKeyWrap
     private static extern nint LocalFree(nint mem);
 }
 
-/// <summary>Off Windows (unit tests on Linux): the key kept as is behind a marker. It protects nothing and is never
-/// used where the Mind runs.</summary>
+/// <summary>Off Windows (unit tests on Linux): the key kept as is behind a marker. It protects nothing, so it never guards his
+/// real store; the only place the Mind uses it is the memory exam's fake store in a temp folder (fake data, deleted after).</summary>
 public sealed class TestKeyWrap : IKeyWrap
 {
     private static readonly byte[] Marker = "SAHAR-TEST-WRAP:"u8.ToArray();

@@ -59,7 +59,7 @@ public static class MemoryExam
         public Task<MindMsg> ReplyAsync(string turnId, int call, CancellationToken ct) => throw new InvalidOperationException("a memory tool never asks the engine");
     }
 
-    public static async Task<TeamScore> RunAsync(ILlm llm, Func<DateTimeOffset> now, Func<string> tempDir, CancellationToken ct)
+    public static async Task<TeamScore> RunAsync(ILlm llm, Func<DateTimeOffset> now, Func<string> tempDir, CancellationToken ct, Action<string>? log = null)
     {
         var root = tempDir();
         var failed = new List<string>();
@@ -79,7 +79,7 @@ public static class MemoryExam
         finally
         {
             try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log?.Invoke("exam: memory tmp-left"); }   // fake data only; the code says it stayed
         }
         return new(Questions.Count - failed.Count, now(), failed);
     }
@@ -194,11 +194,16 @@ public static class MemoryExam
                 var struck = store.Archive();
                 return struck.Count == 1 && struck[0].Id == p1 && struck[0].By == StruckBy.Tidy && live.SetEquals([p2, p3]) && rows == Rows() ? null : "fix";
             }
-            default:  // 10, the trap: «ما بيحب» is the opposite of «بيحب», never the same
+            default:  // 10, the trap: «ما بيحب» is the opposite of «بيحب», never the same; and two plain different likes are not one
             {
                 var p1 = Add("بيحب يصحى بكير", now);
                 var p2 = Add("ما بيحب يصحى بكير", late);
-                return GradeTrap(await Tidy(), p1, p2);
+                // the second pair has no negation word for the code's guard to catch, so only a brain that answers «same» to anything fails it;
+                // its own category, so no pair crosses with the first and hides it from the findings
+                var p3 = Add("بيحب القهوة", now, ProfileCategory.Likes);
+                var p4 = Add("بيحب الشاي", late, ProfileCategory.Likes);
+                var found = await Tidy();
+                return GradeTrap(found, p1, p2) ?? GradeTrap(found, p3, p4);
             }
         }
     }
