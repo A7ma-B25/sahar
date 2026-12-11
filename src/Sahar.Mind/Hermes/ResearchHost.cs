@@ -527,8 +527,15 @@ internal sealed class ResearchHost : IDisposable
     /// <summary>«dept.ask»: a run for his request (planned in the background), or why it did not start.</summary>
     public TeamStart Dept(string dept, string ask) => Planned(_team.Start(dept, ask));
 
-    /// <summary>«dept.exam»: the ten questions, one run at a time.</summary>
-    public TeamStart Exam() => Planned(_team.Exam());
+    /// <summary>«dept.exam» and the «شغلي» button: the ten questions, one run at a time, across the departments. The one claim lives
+    /// here (R15): the flag is taken FIRST, then the book decides; held (the security exam, or another start) = <c>running</c>.
+    /// The research exam holds the book's <c>Exam</c> (cleared by TeamRunner when its tenth question ends, or on a stop), not the flag.</summary>
+    public TeamStart Exam()
+    {
+        if (Interlocked.CompareExchange(ref _secExam, 1, 0) != 0) return new(null, "running", 0);
+        try { return Planned(_team.Exam()); }
+        finally { Interlocked.Exchange(ref _secExam, 0); }
+    }
 
     private TeamStart Planned(TeamStart s)
     {
@@ -546,14 +553,8 @@ internal sealed class ResearchHost : IDisposable
                 StartSecurityExam();
                 break;
             case "exam":
-                // one exam at a time across the departments: claim the flag FIRST, then start (the book then shows the research exam)
-                if (Interlocked.CompareExchange(ref _secExam, 1, 0) != 0) { TeamTold(new TeamEvent("exam", "", Code: "running")); break; }
-                try
-                {
-                    var s = Exam();
-                    TeamTold(new TeamEvent("exam", s.RunId ?? "", Code: s.Code));
-                }
-                finally { Interlocked.Exchange(ref _secExam, 0); }   // the research exam holds the book's Exam (cleared by TeamRunner when its tenth question ends, or on a stop), not this flag
+                var s = Exam();
+                TeamTold(new TeamEvent("exam", s.RunId ?? "", Code: s.Code));
                 break;
             case "meet" when Interlocked.CompareExchange(ref _meeting, 1, 0) == 0:   // Data = last week's answers; one meeting at a time
                 _ = TeamAsync(ct => MeetAsync(m.Data ?? "[]", ct));
