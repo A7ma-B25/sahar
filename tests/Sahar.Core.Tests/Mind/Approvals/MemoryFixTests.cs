@@ -27,6 +27,8 @@ public sealed class MemoryFixTests : IDisposable
 
     private static TidyFinding Dup(MemoryItem a, MemoryItem b, bool sens = false) => new(TidyKind.Dup, a.Id, b.Id, sens);
     private static TidyFinding Contra(MemoryItem a, MemoryItem b) => new(TidyKind.Contra, a.Id, b.Id, false);
+    private static TidyFinding Contra(string a, string b) => new(TidyKind.Contra, a, b, false);
+    private static TidyFinding Stale(string a) => new(TidyKind.Stale, a, null, false);
     private static TidyFinding Stale(MemoryItem a) => new(TidyKind.Stale, a.Id, null, false);
     private static bool Live(IMindStore s, string id) => s.Memories().Any(m => m.Id == id);
 
@@ -35,24 +37,48 @@ public sealed class MemoryFixTests : IDisposable
     {
         var s = Store();
         var older = Mem(s, "بحب القهوة"); var newer = Mem(s, "بحب القهوة كتير");
-        var (q, opts) = MemoryFix.Build(Dup(newer, older), s);   // A is the newer one: «newer» is by time, not by position
+        var (q, opts) = MemoryFix.Build(Dup(newer, older), s);   // A is the newer one: the one he touched last stays, by time not position
         Assert.Equal(MemoryLines.Dup("بحب القهوة كتير", "بحب القهوة"), q);
         Assert.Equal(["إي، خلّي وحدة", "لا، خلّين التنتين"], opts!.Select(o => o.Label));
-        Assert.Equal([newer.Id], opts[0].Strike);
+        Assert.Equal([older.Id], opts[0].Strike);
         Assert.Empty(opts[0].Confirm);
         Assert.Empty(opts[1].Strike);
         Assert.Empty(opts[1].Confirm);
+    }
+
+    /// <summary>What the tidy really sends: live confirmed profile items and live memories (a Proposed one never reaches it).</summary>
+    private ProfileItem Prof(MindStore s, string text)
+    {
+        _now += TimeSpan.FromMinutes(1);
+        var p = s.Propose("tmp " + Guid.NewGuid().ToString("N"), ProfileCategory.Likes, new ItemSource(LearnSource.Chats, _now), Sensitivity.None)!;
+        s.Confirm(p.Id);
+        s.Edit(p.Id, text);
+        return p;
     }
 
     [Fact]
     public void Build_Dup_OnlyOneConfirmed_TheConfirmedStays()
     {
         var s = Store();
-        _now += TimeSpan.FromMinutes(1);
-        var p = s.Propose("بشرب شاي", ProfileCategory.Likes, new ItemSource(LearnSource.Chats, _now), Sensitivity.None)!;   // proposed: not confirmed
-        var m = Mem(s, "بشرب شاي كل يوم");                                                                                    // newer memory, confirmed
+        var m = Mem(s, "بشرب شاي كل يوم");   // a memory, added first
+        var p = Prof(s, "بشرب شاي");          // a profile item he confirmed after it: it stays, the memory goes
         var (_, opts) = MemoryFix.Build(new TidyFinding(TidyKind.Dup, m.Id, p.Id, false), s);
-        Assert.Equal([p.Id], opts![0].Strike);
+        Assert.Equal([m.Id], opts![0].Strike);
+    }
+
+    [Fact]
+    public void Build_Dup_HisLatestEditStays()
+    {
+        var s = Store();
+        var first = Prof(s, "بحب الشاي");
+        var second = Prof(s, "بحب الشاي كتير");
+        _now += TimeSpan.FromHours(1);
+        s.Edit(first.Id, "بحب الشاي المرّ");   // he touched the older one last: it stays, whatever its creation time
+        var (_, opts) = MemoryFix.Build(new TidyFinding(TidyKind.Dup, first.Id, second.Id, false), s);
+        Assert.Equal([second.Id], opts![0].Strike);
+        _now += TimeSpan.FromHours(1);
+        s.Confirm(second.Id);   // and now the other one
+        Assert.Equal([first.Id], MemoryFix.Build(new TidyFinding(TidyKind.Dup, first.Id, second.Id, false), s).Options![0].Strike);
     }
 
     [Fact]
@@ -211,7 +237,7 @@ public sealed class MemoryFixTests : IDisposable
         var book = Book(box);
         var r = book.AddFix(q, opts!, "m1")!;
         var root = JsonNode.Parse(box.Read(ApprovalBook.File)!)!;
-        root["items"]![0]!["args"] = r.Args.Replace(b.Id, c.Id);   // the strike now names another memory
+        root["items"]![0]!["args"] = r.Args.Replace(a.Id, c.Id);   // the strike now names another memory
         box.Write(ApprovalBook.File, Encoding.UTF8.GetBytes(root.ToJsonString()));
         var (got, opt, first) = book.Choose(r.Id, 0);
         Assert.False(first);
@@ -299,5 +325,86 @@ public sealed class MemoryFixTests : IDisposable
         Assert.DoesNotContain(ApprovalBook.FixTool, ToolCatalog.MindLocal);
         var reg = new ToolRegistry(ToolCatalog.All);
         Assert.False(reg.Validate(new ToolCall(ApprovalBook.FixTool, JsonDocument.Parse("""{"options":[]}""").RootElement)).Ok);
+    }
+
+    // ---- Task 5 review: all or nothing ----
+
+    /// <summary>A store that hands the real one's answers, but can fail a single strike or show a stale read.</summary>
+    private sealed class Spy(IMindStore inner) : IMindStore
+    {
+        public int Strikes;
+        public IReadOnlyList<ProfileItem>? FrozenProfile;
+        public IReadOnlyList<MemoryItem>? FrozenMemories;
+        public IReadOnlyList<ProfileItem> Profile() => FrozenProfile ?? inner.Profile();
+        public IReadOnlyList<MemoryItem> Memories(string? search = null) => FrozenMemories ?? inner.Memories(search);
+        public bool Strike(string id, StruckBy by) => ++Strikes == 1 && inner.Strike(id, by);   // the second single strike would fail
+        public bool Confirm(string id) => false;
+        public bool ApplyFix(IReadOnlyDictionary<string, string> seen, IReadOnlyList<string> strike, IReadOnlyList<string> confirm, StruckBy by) => inner.ApplyFix(seen, strike, confirm, by);
+        public ProfileItem? Propose(string text, ProfileCategory category, ItemSource source, Sensitivity sensitive) => inner.Propose(text, category, source, sensitive);
+        public bool Edit(string id, string text) => inner.Edit(id, text);
+        public bool Reject(string id) => inner.Reject(id);
+        public bool Delete(string id) => inner.Delete(id);
+        public bool Restore(string id) => inner.Restore(id);
+        public int OldSamples() => inner.OldSamples();
+        public int OldListens() => inner.OldListens();
+        public IReadOnlyList<ArchivedItem> Archive() => inner.Archive();
+        public IReadOnlyList<ProfileItem> ForPrompt(string line, int maxTokens) => inner.ForPrompt(line, maxTokens);
+        public MemoryItem AddMemory(string text, MemoryKind kind, Sensitivity sensitive = Sensitivity.None, ItemSourceKind? source = null) => inner.AddMemory(text, kind, sensitive, source);
+        public bool DeleteMemory(string id) => inner.DeleteMemory(id);
+        public StyleCard Style() => inner.Style();
+        public int AddSamples(LearnSource source, IEnumerable<string> lines) => inner.AddSamples(source, lines);
+        public IReadOnlyList<string> Samples(string topic, int count) => inner.Samples(topic, count);
+        public void ForgetAll() => inner.ForgetAll();
+        public string Export() => inner.Export();
+    }
+
+    [Fact]
+    public void Apply_SecondTargetFails_NothingMoves()
+    {
+        var real = Store();
+        var a = Mem(real, "بسكن بالشام"); var b = Mem(real, "بسكن بحلب");
+        var (_, opts) = MemoryFix.Build(Contra(a, b), real);
+        var spy = new Spy(real);   // its single Strike works once, then fails: a fix made of two single strikes would half-apply
+        Assert.True(MemoryFix.Apply(opts![2], spy));   // one store call does it all: the single strikes are never used
+        Assert.Equal(0, spy.Strikes);
+        Assert.False(Live(real, a.Id) || Live(real, b.Id));
+    }
+
+    [Fact]
+    public void Apply_RealWriteFails_NothingMoves()
+    {
+        var real = Store();
+        var a = Mem(real, "بسكن بالشام"); var b = Mem(real, "بسكن بحلب");
+        var (_, opts) = MemoryFix.Build(Contra(a, b), real);
+        var tmp = Path.Combine(_dir, "mind", "store.enc.tmp");
+        Directory.CreateDirectory(tmp);   // the write cannot make its temp file: the box cannot be written
+        Assert.False(MemoryFix.Apply(opts![2], real));
+        Directory.Delete(tmp);
+        Assert.True(Live(real, a.Id) && Live(real, b.Id));
+        Assert.True(MemoryFix.Apply(opts[2], real));   // and once it can write, the same fix still applies, whole
+        Assert.False(Live(real, a.Id) || Live(real, b.Id));
+    }
+
+    [Fact]
+    public void Apply_ChangedBetweenCheckAndWrite_NothingMoves()
+    {
+        var real = Store();
+        var a = Prof(real, "اسمي أحمد"); var b = Prof(real, "اسمي محمد");
+        var (_, opts) = MemoryFix.Build(Contra(a.Id, b.Id), real);
+        var spy = new Spy(real) { FrozenProfile = real.Profile(), FrozenMemories = real.Memories() };   // a check that still sees the old words
+        real.Edit(b.Id, "اسمي مصطفى");   // he changed one after the question was built
+        Assert.False(MemoryFix.Apply(opts![2], spy));
+        Assert.True(real.Profile().Any(x => x.Id == a.Id) && real.Profile().Any(x => x.Id == b.Id));
+    }
+
+    [Fact]
+    public void Apply_BecameSensitive_Refused()
+    {
+        var real = Store();
+        var a = Prof(real, "بشتغل بالمطعم");
+        var (_, opts) = MemoryFix.Build(Stale(a.Id), real);
+        real.Propose("بشتغل بالمطعم", ProfileCategory.Likes, new ItemSource(LearnSource.Chats, _now), Sensitivity.Health);   // he marked it sensitive since: same words, same status
+        Assert.False(MemoryFix.Apply(opts![1], real));
+        Assert.Contains(real.Profile(), x => x.Id == a.Id);
     }
 }

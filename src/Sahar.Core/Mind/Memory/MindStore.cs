@@ -63,19 +63,47 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
     }
 
     public bool Confirm(string id) =>
-        Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d =>
+        Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d => ConfirmIn(d, id, now()));
+
+    private static bool ConfirmIn(StoreData d, string id, DateTimeOffset at)
+    {
+        if (d.Profile.FirstOrDefault(r => r.Item.Id == id && r.Item.IsLive) is { } row)
         {
-            var at = now();
-            if (d.Profile.FirstOrDefault(r => r.Item.Id == id && r.Item.IsLive) is { } row)
-            {
-                row.Item = row.Item with { Status = ItemStatus.Confirmed, ConfirmedAt = at };
-                return true;
-            }
-            int i = d.Memories.FindIndex(m => m.Id == id && m.IsLive);   // «إي، لسّا»
-            if (i < 0) return false;
-            d.Memories[i] = d.Memories[i] with { ConfirmedAt = at };
+            row.Item = row.Item with { Status = ItemStatus.Confirmed, ConfirmedAt = at };
             return true;
-        });
+        }
+        int i = d.Memories.FindIndex(m => m.Id == id && m.IsLive);   // «إي، لسّا»
+        if (i < 0) return false;
+        d.Memories[i] = d.Memories[i] with { ConfirmedAt = at };
+        return true;
+    }
+
+    /// <summary>What a box fix saw of one item: its words (normalised), its status and whether it is sensitive. A change of any of
+    /// the three after the question was built makes the fix refuse.</summary>
+    internal static string Seen(string text, string status, Sensitivity marked) =>
+        Hash(text) + "|" + status + "|" + (marked != Sensitivity.None || Safety.Sensitive.Check(text) != Sensitivity.None ? "s" : "-");
+
+    public bool ApplyFix(IReadOnlyDictionary<string, string> seen, IReadOnlyList<string> strike, IReadOnlyList<string> confirm, StruckBy by)
+    {
+        try
+        {
+            return Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d =>
+            {
+                var ids = strike.Concat(confirm).Distinct().ToList();
+                foreach (var id in ids)   // every target, checked under this one lock, before anything moves
+                {
+                    string? have = d.Profile.FirstOrDefault(r => r.Item.Id == id && r.Item.IsLive) is { } p ? Seen(p.Item.Text, p.Item.Status.ToString(), p.Item.Sensitive)
+                        : d.Memories.FirstOrDefault(m => m.Id == id && m.IsLive) is { } m ? Seen(m.Text, "m", m.Sensitive) : null;
+                    if (have is null || !seen.TryGetValue(id, out var want) || want != have) return false;
+                }
+                var at = now();
+                foreach (var id in strike) StrikeIn(d, id, by, at);
+                foreach (var id in confirm) ConfirmIn(d, id, at);
+                return true;   // the one write follows; a write that fails leaves the file as it was
+            });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }   // nothing was written
+    }
 
     public bool Edit(string id, string text)
     {

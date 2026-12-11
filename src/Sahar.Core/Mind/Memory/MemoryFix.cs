@@ -12,16 +12,16 @@ public sealed record FixOption(string Label, IReadOnlyList<string> Strike, IRead
 /// no tool: nothing in a registry or catalog names it, so the brain can never call it.</summary>
 public static class MemoryFix
 {
-    private sealed record Look(string Id, string Text, string Seen, bool Confirmed, DateTimeOffset At, bool Sensitive);
+    private sealed record Look(string Id, string Text, string Seen, DateTimeOffset At, bool Sensitive);
 
     private static Look? Find(IMindStore s, string id)
     {
         static bool Sens(Sensitivity k, string t) => k != Sensitivity.None || Safety.Sensitive.Check(t) != Sensitivity.None;
         // live rows only: a struck one is not found, so «struck since» and «changed since» are the same refusal
         if (s.Profile().FirstOrDefault(i => i.Id == id && i.IsLive) is { } p)
-            return new(p.Id, p.Text, MindStore.Hash(p.Text) + "|" + p.Status, p.ShapesHer, p.ConfirmedAt ?? p.CreatedAt, Sens(p.Sensitive, p.Text));
+            return new(p.Id, p.Text, MindStore.Seen(p.Text, p.Status.ToString(), p.Sensitive), p.ConfirmedAt ?? p.CreatedAt, Sens(p.Sensitive, p.Text));
         if (s.Memories().FirstOrDefault(m => m.Id == id && m.IsLive) is { } m)
-            return new(m.Id, m.Text, MindStore.Hash(m.Text) + "|m", true, m.At, Sens(m.Sensitive, m.Text));
+            return new(m.Id, m.Text, MindStore.Seen(m.Text, "m", m.Sensitive), m.ConfirmedAt ?? m.At, Sens(m.Sensitive, m.Text));
         return null;
     }
 
@@ -40,8 +40,8 @@ public static class MemoryFix
         switch (f.Kind)
         {
             case TidyKind.Dup:
-                // the newer goes; a confirmed one stays over one that is not (a tie goes to B)
-                var gone = a.Confirmed != b!.Confirmed ? (a.Confirmed ? b : a) : a.At > b.At ? a : b;
+                // the one he last confirmed or edited stays, the other goes (a tie: B goes)
+                var gone = b!.At > a.At ? a : b;
                 return (MemoryLines.Dup(a.Text, b.Text), [Opt("إي، خلّي وحدة", [gone.Id], []), Opt("لا، خلّين التنتين", [], [])]);
             case TidyKind.Contra:
                 return (MemoryLines.Contra(a.Text, b!.Text), [Opt("الأولى", [b.Id], []), Opt("التانية", [a.Id], []), Opt("التنتين غلط", [a.Id, b.Id], [])]);
@@ -50,16 +50,10 @@ public static class MemoryFix
         }
     }
 
-    /// <summary>Runs the option, or nothing at all: false when any target is struck, gone or no longer what it was when asked.</summary>
-    public static bool Apply(FixOption o, IMindStore s)
-    {
-        var targets = o.Strike.Concat(o.Confirm).Distinct().ToList();
-        foreach (var id in targets)
-            if (o.Seen is null || !o.Seen.TryGetValue(id, out var seen) || Find(s, id) is not { } now || now.Seen != seen) return false;
-        foreach (var id in o.Strike) if (!s.Strike(id, StruckBy.Tidy)) return false;
-        foreach (var id in o.Confirm) if (!s.Confirm(id)) return false;
-        return true;
-    }
+    /// <summary>Runs the option, or nothing at all: false when any target is struck, gone or no longer what it was when asked (words,
+    /// status, sensitive), or the store could not write. The store does the check and the change together.</summary>
+    public static bool Apply(FixOption o, IMindStore s) =>
+        o.Seen is not null && s.ApplyFix(o.Seen, o.Strike, o.Confirm, StruckBy.Tidy);   // one call, one lock, one write: all or nothing
 
     /// <summary>The args a fix is sealed with: <c>{"options":[{label, strike, confirm, seen}]}</c>.</summary>
     internal static JsonElement ArgsOf(IReadOnlyList<FixOption> options)

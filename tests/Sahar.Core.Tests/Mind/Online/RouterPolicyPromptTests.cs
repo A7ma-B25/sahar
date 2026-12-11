@@ -227,6 +227,7 @@ public sealed class RouterPolicyPromptTests
         public bool Reject(string id) => false;
         public bool Delete(string id) => false;
         public bool Strike(string id, StruckBy by) => false;
+        public bool ApplyFix(IReadOnlyDictionary<string, string> seen, IReadOnlyList<string> strike, IReadOnlyList<string> confirm, StruckBy by) => false;
         public bool Restore(string id) => false;
         public IReadOnlyList<ArchivedItem> Archive() => [];
         public int OldSamples() => 0;

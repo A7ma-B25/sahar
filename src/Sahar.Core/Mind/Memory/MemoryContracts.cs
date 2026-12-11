@@ -87,6 +87,10 @@ public interface IMindStore
     bool Delete(string id);
     /// <summary>2هـ-2: strikes a live profile item or memory (dated, kept in <see cref="Archive"/>); false when none live has the id.</summary>
     bool Strike(string id, StruckBy by);
+    /// <summary>2هـ-2 Task 5 review: a box fix moves all or nothing. Under ONE hold of the lock and ONE write: every target in
+    /// <paramref name="strike"/> and <paramref name="confirm"/> must be live and still what <paramref name="seen"/> says (its
+    /// <c>MindStore.Seen</c> fingerprint); only then are all struck / confirmed. False (nothing written) otherwise.</summary>
+    bool ApplyFix(IReadOnlyDictionary<string, string> seen, IReadOnlyList<string> strike, IReadOnlyList<string> confirm, StruckBy by);
     /// <summary>Brings a struck item back: a rejected one as a proposal with its block lifted, the rest as they were.</summary>
     bool Restore(string id);
     /// <summary>R4: chat samples / listens the days hide (not struck; raising the days brings them back).</summary>
