@@ -80,8 +80,8 @@ public sealed class StoreTests : IDisposable
         Assert.Empty(store.Profile());   // struck, not gone
         Assert.Null(store.Propose("بتحب القهوة بلا سكر", ProfileCategory.Likes, Chat(), Sensitivity.None));
         Assert.Null(store.Propose("  بتحب  القهوة بلا سكر. ", ProfileCategory.Likes, Chat(1), Sensitivity.None));   // same words, other spacing
-        // Kept as a hash only: the words are nowhere in the store.
-        Assert.DoesNotContain("القهوة", store.Export());
+        // 2هـ-2 (R5): the struck row is still his data, so the export lists it, marked struck.
+        Assert.Contains("struckAt", store.Export());
 
         var d = store.Propose("بتصحى بكير", ProfileCategory.Routines, Chat(), Sensitivity.None)!;
         Assert.True(store.Delete(d.Id));

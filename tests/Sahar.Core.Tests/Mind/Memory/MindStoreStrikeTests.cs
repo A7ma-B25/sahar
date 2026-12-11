@@ -176,25 +176,70 @@ public sealed class MindStoreStrikeTests : IDisposable
         for (int i = 0; i < MindStore.MaxSamples + 3; i++) s.AddSamples(LearnSource.Examples, [$"مثال {i}"]);
         Assert.Equal(MindStore.MaxSamples, s.Style().Samples);
         Assert.Equal(MindStore.MaxSamples + 3, Raw()[2]);
+        Assert.Equal(0, s.OldSamples());   // struck by the cap, not hidden by the days
         for (int i = 0; i < MindStore.MaxListens + 2; i++) s.AddListen($"أغنية {i}", _now.AddSeconds(i));
         Assert.Equal(MindStore.MaxListens, s.Listens().Count);
         Assert.Equal(MindStore.MaxListens + 2, Raw()[3]);
     }
 
     [Fact]
-    public void Retain_ChatSamplesPastDays_StruckNotRemoved()
+    public void Retain_ChatSamplesAndListensPastDays_HiddenCountedNotStruck()
     {
-        var s = Store(days: 7);
+        var days = 7;
+        var s = new MindStore(Box(), () => _now, () => _consent, () => days);
         s.AddSamples(LearnSource.Chats, ["شو عم تعمل هلق"]);
         s.AddSamples(LearnSource.Examples, ["هلا والله"]);
         s.AddListen("Shams", _now);
         _now = _now.AddDays(8);
-        s.AddMemory("بعد أسبوع", MemoryKind.Event);   // any write applies the rule
-        s.AddSamples(LearnSource.Examples, ["تاني مثال"]);
-        Assert.Equal(2, s.Samples("", 10).Count);   // the chat line is not shown
-        Assert.Equal(3, Raw()[2]);   // the chat line is struck, not gone
+        s.AddMemory("بعد أسبوع", MemoryKind.Event);   // any write
+        Assert.Equal(["هلا والله"], s.Samples("", 10));
+        Assert.Equal(1, s.Style().Samples);
         Assert.Empty(s.Listens());
-        Assert.Equal(1, Raw()[3]);
+        Assert.Equal(1, s.OldSamples());
+        Assert.Equal(1, s.OldListens());
+        Assert.Empty(s.Archive());   // hidden by the days, not struck
+        Assert.Equal([2, 1], [Raw()[2], Raw()[3]]);
+
+        days = 30;   // raising the days brings them back
+        Assert.Equal(2, s.Samples("", 10).Count);
+        Assert.Single(s.Listens());
+        Assert.Equal(0, s.OldSamples());
+        Assert.Equal(0, s.OldListens());
+    }
+
+    [Fact]
+    public void Export_HidesSnippetsPastDays_KeepsStruckRowsMarked()
+    {
+        var s = Store(days: 7);
+        s.Propose("بتحب المشي", ProfileCategory.Likes, Chat("طلعت مشيت ساعة"), Sensitivity.None);
+        var gone = Propose(s, "بتحب الشاي");
+        s.Delete(gone.Id);
+        var mem = s.AddMemory("بيحب البحر", MemoryKind.Fact);
+        s.Strike(mem.Id, StruckBy.Tidy);
+        Assert.Contains("طلعت مشيت ساعة", s.Export());
+        _now = _now.AddDays(8);
+        var json = s.Export();
+        Assert.DoesNotContain("طلعت مشيت ساعة", json);
+        Assert.Contains("بتحب الشاي", json);   // struck rows are still his data
+        Assert.Contains("بيحب البحر", json);
+        using var d = JsonDocument.Parse(json);
+        Assert.Equal("Him", d.RootElement.GetProperty("profile").EnumerateArray().First(x => x.GetProperty("text").GetString() == "بتحب الشاي").GetProperty("by").GetString());
+        var m = d.RootElement.GetProperty("memories")[0];
+        Assert.Equal("Tidy", m.GetProperty("by").GetString());
+        Assert.True(m.TryGetProperty("struckAt", out _));
+    }
+
+    [Fact]
+    public void Restore_Rejected_CreatedAtNow_NotPrunedAtOnce()
+    {
+        var s = Store();
+        var old = Propose(s, "قديم مرفوض");
+        s.Reject(old.Id);
+        for (int i = 0; i < MindStore.MaxProfile; i++) { _now = _now.AddMinutes(1); Propose(s, $"اقتراح {i}"); }
+        _now = _now.AddMinutes(1);
+        Assert.True(s.Restore(old.Id));
+        Assert.Contains(s.Profile(), i => i.Id == old.Id);   // the oldest by creation would have been the victim
+        Assert.Equal(_now, s.Profile().First(i => i.Id == old.Id).CreatedAt);
     }
 
     [Fact]
@@ -276,22 +321,33 @@ public sealed class MindStoreStrikeTests : IDisposable
         var m = s.AddMemory("ذكرى", MemoryKind.Fact);
         s.AddSamples(LearnSource.Examples, ["مثال واحد"]);
         s.AddListen("Shams", _now);
-        var before = Raw();
-        Assert.Equal([2, 1, 1, 1], before);
+        var last = Raw();
+        Assert.Equal([2, 1, 1, 1], last);
 
-        s.Confirm(p.Id); s.Edit(p.Id, "اقتراح أول معدّل"); s.Confirm(m.Id);
-        s.Reject(q.Id); s.Restore(q.Id); s.Delete(q.Id); s.Restore(q.Id);
-        s.Strike(p.Id, StruckBy.Tidy); s.Restore(p.Id);
-        s.DeleteMemory(m.Id); s.Restore(m.Id);
-        s.Propose("اقتراح تاني", ProfileCategory.Likes, Chat(), Sensitivity.None);
-        s.AddSamples(LearnSource.Examples, ["مثال واحد", "مثال اتنين"]);
-        s.AddListen("Shams", _now);
-        _ = s.Profile(); _ = s.Memories(); _ = s.ForPrompt("", 100); _ = s.Archive(); _ = s.Style(); _ = s.Samples("", 5); _ = s.Listens(); _ = s.Export();
-
-        var after = Raw();
-        Assert.Equal(before[0], after[0]);
-        Assert.Equal(before[1], after[1]);
-        Assert.Equal(before[2] + 1, after[2]);
-        Assert.Equal(before[3] + 1, after[3]);
+        // After EACH operation no raw count drops (the over-cap Propose of a live proposal is the one allowed removal, tested apart).
+        void Step(Action op)
+        {
+            op();
+            var now = Raw();
+            for (int i = 0; i < 4; i++) Assert.True(now[i] >= last[i], $"count {i} dropped {last[i]} -> {now[i]}");
+            last = now;
+        }
+        Step(() => s.Confirm(p.Id));
+        Step(() => s.Edit(p.Id, "اقتراح أول معدّل"));
+        Step(() => s.Confirm(m.Id));
+        Step(() => s.Reject(q.Id));
+        Step(() => s.Restore(q.Id));
+        Step(() => s.Delete(q.Id));
+        Step(() => s.Restore(q.Id));
+        Step(() => s.Strike(p.Id, StruckBy.Tidy));
+        Step(() => s.Restore(p.Id));
+        Step(() => s.DeleteMemory(m.Id));
+        Step(() => s.Restore(m.Id));
+        Step(() => s.Propose("اقتراح تاني", ProfileCategory.Likes, Chat(), Sensitivity.None));
+        Step(() => s.AddMemory("ذكرى تانية", MemoryKind.Fact));
+        Step(() => s.AddSamples(LearnSource.Examples, ["مثال واحد", "مثال اتنين"]));
+        Step(() => s.AddListen("Shams", _now));
+        Step(() => { _ = s.Profile(); _ = s.Memories(); _ = s.ForPrompt("", 100); _ = s.Archive(); _ = s.Style(); _ = s.Samples("", 5); _ = s.Listens(); _ = s.Export(); _ = s.OldSamples(); _ = s.OldListens(); });
+        Assert.Equal([2, 2, 2, 2], last);
     }
 }

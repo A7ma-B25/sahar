@@ -73,6 +73,8 @@ public sealed class TurnRunnerTests
         public bool Strike(string id, StruckBy by) => false;
         public bool Restore(string id) => false;
         public IReadOnlyList<ArchivedItem> Archive() => [];
+        public int OldSamples() => 0;
+        public int OldListens() => 0;
         public readonly List<ProfileItem> Known = [];   // 0.21: what the personal block would carry
         public IReadOnlyList<ProfileItem> ForPrompt(string line, int maxTokens) => Known;
         public IReadOnlyList<MemoryItem> Memories(string? search = null) => [];

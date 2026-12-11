@@ -229,6 +229,8 @@ public sealed class RouterPolicyPromptTests
         public bool Strike(string id, StruckBy by) => false;
         public bool Restore(string id) => false;
         public IReadOnlyList<ArchivedItem> Archive() => [];
+        public int OldSamples() => 0;
+        public int OldListens() => 0;
         public IReadOnlyList<ProfileItem> ForPrompt(string line, int maxTokens) => [];
         public IReadOnlyList<MemoryItem> Memories(string? search = null) => [];
         public MemoryItem AddMemory(string text, MemoryKind kind, Sensitivity sensitive = Sensitivity.None, ItemSourceKind? source = null) => throw new NotSupportedException();

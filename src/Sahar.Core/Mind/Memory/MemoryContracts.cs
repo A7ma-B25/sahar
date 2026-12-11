@@ -89,6 +89,9 @@ public interface IMindStore
     bool Strike(string id, StruckBy by);
     /// <summary>Brings a struck item back: a rejected one as a proposal with its block lifted, the rest as they were.</summary>
     bool Restore(string id);
+    /// <summary>R4: chat samples / listens the days hide (not struck; raising the days brings them back).</summary>
+    int OldSamples();
+    int OldListens();
     /// <summary>Everything struck (profile items and memories), newest strike first.</summary>
     IReadOnlyList<ArchivedItem> Archive();
     /// <summary>The confirmed items for a turn, most relevant to <paramref name="line"/> first, within a token budget.</summary>
