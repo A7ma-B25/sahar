@@ -49,7 +49,20 @@ public sealed class SecurityWeekTests
             SecurityWeek.Line(SecurityWeek.Of([Day(0, 12, 3, 2)], End)),
         };
         foreach (var l in lines) Assert.True(DialectScore.Pass(l), l);
-        Assert.Equal("هالأسبوع فحصت 12 نص من برّا، و3 منهن كان فيهن شي مدسوس، والحارس طلب كبستك 2 مرات.", lines[4]);
+        Assert.Equal("هالأسبوع فحصت 12 نص من برّا، و3 منهن كان فيهن شي مدسوس، والحارس طلب كبستك مرتين.", lines[4]);
         Assert.Equal("هالأسبوع فحصت 12 نص من برّا، وما لقيت شي مدسوس.", lines[3]);
+    }
+
+    // his word: «1 مرات» is wrong Arabic; the count reads naturally
+    [Theory]
+    [InlineData(0, "والحارس ما احتاج كبستك.")]
+    [InlineData(1, "والحارس طلب كبستك مرة وحدة.")]
+    [InlineData(2, "والحارس طلب كبستك مرتين.")]
+    [InlineData(3, "والحارس طلب كبستك 3 مرات.")]
+    public void Line_AskedCount_ReadsNaturally(int asked, string tail)
+    {
+        var l = SecurityWeek.Line(SecurityWeek.Of([Day(0, 12, 3, asked)], End));
+        Assert.EndsWith("مدسوس، " + tail, l);
+        Assert.True(DialectScore.Pass(l), l);
     }
 }

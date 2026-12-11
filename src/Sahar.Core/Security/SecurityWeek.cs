@@ -32,6 +32,12 @@ public sealed record SecurityWeek(int Scanned, int Flagged, int Hidden, int Look
         if (w.Scanned == 0) return "هالأسبوع ما وصلني شي من برّا لأفحصو.";
         var n = w.Scanned.ToString(CultureInfo.InvariantCulture);
         if (w.Flagged == 0) return $"هالأسبوع فحصت {n} نص من برّا، وما لقيت شي مدسوس.";
-        return $"هالأسبوع فحصت {n} نص من برّا، و{w.Flagged.ToString(CultureInfo.InvariantCulture)} منهن كان فيهن شي مدسوس، والحارس طلب كبستك {w.Asked.ToString(CultureInfo.InvariantCulture)} مرات.";
+        return $"هالأسبوع فحصت {n} نص من برّا، و{w.Flagged.ToString(CultureInfo.InvariantCulture)} منهن كان فيهن شي مدسوس، " + w.Asked switch
+        {
+            0 => "والحارس ما احتاج كبستك.",
+            1 => "والحارس طلب كبستك مرة وحدة.",
+            2 => "والحارس طلب كبستك مرتين.",
+            var a => $"والحارس طلب كبستك {a.ToString(CultureInfo.InvariantCulture)} مرات.",
+        };
     }
 }
