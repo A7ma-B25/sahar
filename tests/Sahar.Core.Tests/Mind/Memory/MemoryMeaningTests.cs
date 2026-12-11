@@ -154,4 +154,15 @@ public sealed class MemoryMeaningTests
         Assert.Equal(list.Count, f.Items.Count);
         Assert.Equal(3, f.ItemCalls);
     }
+
+    [Fact]
+    public async Task Clear_EmbedsAgain()   // 0.41: after a purge she forgets the vectors she had worked out
+    {
+        var f = new Vectors(new() { ["س"] = [1, 0, 0], ["أ"] = V(0.8, 0.6) });
+        var m = new MemoryMeaning(f);
+        await m.RankAsync("س", [("a", "أ")], Ct);
+        m.Clear();
+        await m.RankAsync("س", [("a", "أ")], Ct);
+        Assert.Equal(["أ", "أ"], f.Items);
+    }
 }

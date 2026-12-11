@@ -617,6 +617,69 @@ public class ChatStoreTests
         Assert.Null(again[0].Brain);
         Assert.Equal("online", again[1].Brain);
     }
+
+    // «مكان الخصوصية» (0.41): «امسح نهائياً» and «فضّي الأرشيف»
+    [Fact]
+    public void PurgeChat_Struck_GoneWithItsFile()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("سفرة حلب"));
+        s.Delete(a);
+        Assert.True(Store(box).Purge(a));
+        var after = Store(box);
+        Assert.Empty(after.Struck());
+        Assert.DoesNotContain(ChatStore.FileName(a), box.Files.Keys);
+        Assert.False(after.Restore(a));
+        Assert.False(after.Purge(a));
+    }
+
+    [Fact]
+    public void PurgeChat_Live_Refused()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("لسا حيّة"));
+        Assert.False(s.Purge(a));
+        Assert.False(s.Purge("nope"));
+        Assert.Equal([a], Store(box).List().Select(c => c.Id));
+    }
+
+    [Fact]
+    public void PurgeArchive_OldMessagesInLiveChat_RestStays()
+    {
+        var box = new Box();
+        var real = _now;
+        _now = real.AddDays(-40);
+        var a = Store(box).Append(null, Me("حكي قديم"));
+        _now = real;
+        Store(box).Append(a, Me("حكي اليوم"));
+        Assert.Equal(new ChatPurge(0, 1), Store(box).PurgeArchive());
+        Assert.Equal([a], Store(box).List().Select(c => c.Id));
+        _days = 3650;   // raising the days brings back nothing: the old line is gone, not hidden
+        Assert.Equal(["حكي اليوم"], Store(box).Load(a).Select(m => m.Text));
+    }
+
+    [Fact]
+    public void PurgeArchive_CountsWhatGoes()
+    {
+        var box = new Box();
+        var real = _now;
+        _now = real.AddDays(-40);
+        var old = Store(box).Append(null, Me("كلها قديمة"));
+        var mixed = Store(box).Append(null, Me("قديم"));
+        _now = real;
+        Store(box).Append(mixed, Me("جديد"));
+        var struck = Store(box).Append(null, Me("مشطوبة"));
+        var live = Store(box).Append(null, Me("حيّة"));
+        Store(box).Delete(struck);
+        Assert.Equal(new ChatPurge(2, 1), Store(box).Purgeable());
+        Assert.Equal(new ChatPurge(2, 1), Store(box).PurgeArchive());
+        Assert.Equal(new ChatPurge(0, 0), Store(box).Purgeable());
+        Assert.DoesNotContain(ChatStore.FileName(old), box.Files.Keys);
+        Assert.DoesNotContain(ChatStore.FileName(struck), box.Files.Keys);
+        Assert.Equal(new[] { live, mixed }.Order(), Store(box).List().Select(c => c.Id).Order());
+    }
 }
 
 public class ChatStoreRealBoxTests : IDisposable

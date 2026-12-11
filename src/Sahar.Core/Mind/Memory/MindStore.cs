@@ -159,6 +159,38 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
             return true;
         });
 
+    /// <summary>0.41 «امسح نهائياً»: removes one struck profile row or struck memory for good (the file is written again without it).
+    /// A live item is never removed here; a rejected item's hashes stay in <see cref="StoreData.Rejected"/>, so she never
+    /// proposes it again. false = live, not there, or the store refused.</summary>
+    public bool Purge(string id) =>
+        Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(),
+            d => d.Profile.RemoveAll(r => r.Item.Id == id && !r.Item.IsLive) + d.Memories.RemoveAll(m => m.Id == id && !m.IsLive) > 0);
+
+    /// <summary>0.41 «فضّي الأرشيف», the confirmation: what <see cref="PurgeArchive"/> would remove (the same rule): struck profile
+    /// rows and memories, and the writing samples and songs that are struck or hidden by the days.</summary>
+    public PurgeCounts Purgeable()
+    {
+        var cut = Cut();
+        var d = Read(StoreFile, MemoryJson.Default.StoreData, () => new StoreData());
+        return new(d.Profile.Count(r => !r.Item.IsLive) + d.Memories.Count(m => !m.IsLive),
+            Read(StyleFile, MemoryJson.Default.StyleData, () => new StyleData()).Samples.Count(x => !Shown(x, cut)),
+            Read(MusicFile, MemoryJson.Default.MusicData, () => new MusicData()).Listens.Count(x => !Shown(x, cut)));
+    }
+
+    /// <summary>0.41 «فضّي الأرشيف»: removes for good what <see cref="Purgeable"/> counts. Null = a file refused (what an
+    /// earlier file already removed stays removed).</summary>
+    public PurgeCounts? PurgeArchive()
+    {
+        var cut = Cut();   // once, and before the lock: it reads her settings
+        int items = Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(),
+            d => d.Profile.RemoveAll(r => !r.Item.IsLive) + d.Memories.RemoveAll(m => !m.IsLive), -1);
+        if (items < 0) return null;
+        int samples = Change(StyleFile, MemoryJson.Default.StyleData, () => new StyleData(), d => d.Samples.RemoveAll(x => !Shown(x, cut)), -1);
+        if (samples < 0) return null;
+        int listens = Change(MusicFile, MemoryJson.Default.MusicData, () => new MusicData(), d => d.Listens.RemoveAll(x => !Shown(x, cut)), -1);
+        return listens < 0 ? null : new(items, samples, listens);
+    }
+
     public IReadOnlyList<ArchivedItem> Archive()
     {
         var d = Read(StoreFile, MemoryJson.Default.StoreData, () => new StoreData());
@@ -513,6 +545,9 @@ public static class Tokens
 {
     public static int Estimate(string? text) => string.IsNullOrEmpty(text) ? 0 : (text.Length + 2) / 3;
 }
+
+/// <summary>0.41: what «فضّي الأرشيف» removes from her memory of him: struck items and memories, writing samples, songs.</summary>
+public sealed record PurgeCounts(int Items, int Samples, int Listens);
 
 public readonly record struct RowCounts(int Profile, int Memories, int Samples, int Listens)
 {
