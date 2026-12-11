@@ -30,8 +30,8 @@ public static class MemoryAbout
         var ranked = meaning is null ? null : await meaning.RankAsync(text,
             [.. s.Profile().Select(i => (i.Id, i.Text)).Concat(s.Memories().Select(m => (m.Id, m.Text)))], ct);
         if (ranked is not null)
-            return ranked.Count == 0 ? (ForgetPick.None, null, true)
-                : ranked.Count > 1 && ranked[0].Score - ranked[1].Score < MemoryMeaning.Margin ? (ForgetPick.Many, null, true)
+            return ranked.Count == 0 || ranked[0].Score < MemoryMeaning.Min ? (ForgetPick.None, null, true)
+                : ranked.Count > 1 && ranked[0].Score - ranked[1].Score < MemoryMeaning.Margin ? (ForgetPick.Many, null, true)   // the runner-up even under Min
                 : (ForgetPick.One, ranked[0].Id, true);
         var found = Match(s, text);
         return found.Count == 0 ? (ForgetPick.None, null, false)
@@ -52,7 +52,7 @@ public static class MemoryAbout
             return (text, false, text == MemoryLines.AboutNone ? 0 : text.Count(c => c == '\n'));
         }
         var byId = rows.ToDictionary(r => r.Id, StringComparer.Ordinal);
-        var shown = ranked.Take(Most).Select(r => byId[r.Id]).ToList();
+        var shown = ranked.Where(r => r.Score >= MemoryMeaning.Min).Take(Most).Select(r => byId[r.Id]).ToList();
         return shown.Count == 0 ? (MemoryLines.AboutNone, true, 0) : (Lines(shown), true, shown.Count);
     }
 

@@ -242,7 +242,7 @@ public sealed class MemoryExamTests
         var host = Src("Sahar.Mind", "MindHost.cs");
         var runner = host[host.IndexOf("private TurnRunner NewRunner()", StringComparison.Ordinal)..];
         Assert.Contains("Meaning = _meaning", runner[..runner.IndexOf("};", StringComparison.Ordinal)]);   // the local brain; the online one's caller comes from this runner
-        Assert.Contains("_meaning = new(_study.Embed.Chat)", host);
+        Assert.Contains("_meaning = new(_study.Embed.Chat, _study.Embed.Study)", host);   // the question under 4 s, the items filled by the waiting one
         Assert.Contains("ExamMeaning = () => _study.Embed.Ready ? new MemoryMeaning(_study.Embed.Study) : null", host);
         var exam = Src("Sahar.Mind", "Hermes", "ResearchHost.cs");
         Assert.Contains("var meaning = ExamMeaning?.Invoke();", exam);

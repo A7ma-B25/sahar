@@ -80,7 +80,7 @@ internal sealed class MindHost : ITurnIO
         if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
         _study = new Learn.StudyHost(Send, () => new LazyLlm(_runtime), Life, _eyes.ReadAsync, testMode) { PageSeen = PageSeen };   // 2هـ-1
         _teach = new Sahar.Core.Mind.Learn.Teach(_study.Skills, () => DateTimeOffset.Now, MindLog.Write);
-        _meaning = new(_study.Embed.Chat);   // a chat turn: no vector in 4 s (a cold start) and she answers by words this time
+        _meaning = new(_study.Embed.Chat, _study.Embed.Study);   // his line under 4 s (a cold start: words this time); his items filled by the waiting one
         _research.ExamMeaning = () => _study.Embed.Ready ? new MemoryMeaning(_study.Embed.Study) : null;   // the exam waits for the model
     }
 

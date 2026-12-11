@@ -10,12 +10,14 @@ public sealed class MemoryMeaningTests
     internal sealed class Vectors(Dictionary<string, float[]> map, string code = "ok", int short_ = 0) : IEmbedder
     {
         public readonly List<string> Items = [], Queries = [];
+        public int ItemCalls;
         public int Total => Items.Count + Queries.Count;
         public string Code { get; set; } = code;
 
         public Task<EmbedResult> EmbedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct)
         {
             (query ? Queries : Items).AddRange(texts);
+            if (!query) ItemCalls++;
             if (Code != "ok") return Task.FromResult(new EmbedResult(Code, []));
             var v = texts.Select(t => map.TryGetValue(t, out var x) ? x : new float[] { 0, 0, 1 }).ToList();
             return Task.FromResult(new EmbedResult("ok", [.. v.Take(Math.Max(0, v.Count - short_))]));
@@ -32,9 +34,9 @@ public sealed class MemoryMeaningTests
         var m = new MemoryMeaning(new Vectors(new() { ["الشغل"] = [1, 0, 0], ["بيشتغل بالتسويق"] = [0.8f, 0.6f, 0], ["بيحب القهوة"] = [0, 1, 0] }));
         var r = await m.RankAsync("الشغل", [("work", "بيشتغل بالتسويق"), ("coffee", "بيحب القهوة")], Ct);
         Assert.NotNull(r);
-        var one = Assert.Single(r);
-        Assert.Equal("work", one.Id);
-        Assert.Equal(0.8, one.Score, 1e-6);
+        Assert.Equal(["work", "coffee"], r.Select(x => x.Id));
+        Assert.Equal(0.8, r[0].Score, 1e-6);
+        Assert.True(r[1].Score < MemoryMeaning.Min);
     }
 
     [Fact]
@@ -46,10 +48,12 @@ public sealed class MemoryMeaningTests
     }
 
     [Fact]
-    public async Task Rank_BelowMin_LeftOut()
+    public async Task Rank_BelowMin_StillScored_CallersCut()   // final review I1: «انسي» compares the top with every other item, not only those over Min
     {
         var m = new MemoryMeaning(new Vectors(new() { ["س"] = [1, 0, 0], ["أ"] = V(0.4, 0.9) }));
-        Assert.Empty((await m.RankAsync("س", [("a", "أ")], Ct))!);
+        var one = Assert.Single((await m.RankAsync("س", [("a", "أ")], Ct))!);
+        Assert.Equal(0.4, one.Score, 1e-6);
+        Assert.False(one.Score >= MemoryMeaning.Min);
     }
 
     [Fact]
@@ -102,9 +106,52 @@ public sealed class MemoryMeaningTests
     {
         var f = new Vectors(new() { ["س"] = [1, 0, 0], ["قديم"] = [0, 1, 0], ["جديد"] = [1, 0, 0] });
         var m = new MemoryMeaning(f);
-        Assert.Empty((await m.RankAsync("س", [("a", "قديم")], Ct))!);
+        Assert.Equal(0.0, Assert.Single((await m.RankAsync("س", [("a", "قديم")], Ct))!).Score, 1e-6);
         var r = await m.RankAsync("س", [("a", "جديد")], Ct);
         Assert.Equal(1.0, Assert.Single(r!).Score, 1e-6);
         Assert.Equal(["قديم", "جديد"], f.Items);
+    }
+
+    /// <summary>Item texts answer only when <see cref="Release"/> is called (a slow CPU on a big memory); counts the item calls.</summary>
+    private sealed class SlowItems(Dictionary<string, float[]> map) : IEmbedder
+    {
+        private readonly TaskCompletionSource _go = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Calls, Texts;
+        public void Release() => _go.TrySetResult();
+        public async Task<EmbedResult> EmbedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Calls);
+            Interlocked.Add(ref Texts, texts.Count);
+            await _go.Task;
+            return new("ok", [.. texts.Select(t => map.TryGetValue(t, out var x) ? x : new float[] { 0, 0, 1 })]);
+        }
+    }
+
+    [Fact]
+    public async Task Rank_SlowItems_WordsNow_MeaningNext_EmbeddedOnce()   // final review C1: the item batch is not under the chat's 4 s
+    {
+        var map = new Dictionary<string, float[]> { ["الشغل"] = [1, 0, 0], ["بيشتغل بالتسويق"] = [0.8f, 0.6f, 0] };
+        var items = new SlowItems(map);
+        var m = new MemoryMeaning(new Vectors(map), items) { ItemWait = TimeSpan.FromMilliseconds(50) };
+        (string, string)[] list = [("work", "بيشتغل بالتسويق")];
+        Assert.Null(await m.RankAsync("الشغل", list, Ct));   // still filling: words this time
+        Assert.Null(await m.RankAsync("الشغل", list, Ct));   // one fill at a time, not a second batch
+        Assert.Equal(1, items.Calls);
+        items.Release();
+        await m.Filling!;
+        var r = await m.RankAsync("الشغل", list, Ct);
+        Assert.Equal(0.8, Assert.Single(r!).Score, 1e-6);
+        Assert.Equal((1, 1), (items.Calls, items.Texts));
+    }
+
+    [Fact]
+    public async Task Rank_ManyItems_FilledInChunks()   // a library question can slip in between two chunks
+    {
+        var f = new Vectors([]);
+        var m = new MemoryMeaning(f);
+        var list = Enumerable.Range(0, MemoryMeaning.Chunk * 2 + 1).Select(i => ("i" + i, "نص " + i)).ToList();
+        Assert.Equal(list.Count, (await m.RankAsync("س", list, Ct))!.Count);
+        Assert.Equal(list.Count, f.Items.Count);
+        Assert.Equal(3, f.ItemCalls);
     }
 }

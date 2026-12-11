@@ -483,4 +483,17 @@ public sealed class MemoryAboutTests : IDisposable
         Assert.All(_log, l => Assert.Matches("^memory: [a-z]+( [a-z]+=[0-9a-z]+)*$", l));
         Assert.All(_log, l => Assert.DoesNotMatch("شغل|قهوة|تسويق", l));
     }
+
+    [Fact]
+    public void Forget_ByMeaning_RunnerUpJustUnderMin_StrikesNothing()   // final review I1: 0.47 vs 0.44 is not «one clearer than the rest»
+    {
+        Confirmed("بيشتغل بالتسويق");
+        Confirmed("بيدرس إدارة أعمال");
+        var o = Run("memory.forget", "text", "شغلي", meaning: Meaning(out _, new()
+        {
+            ["شغلي"] = Q, ["بيشتغل بالتسويق"] = MemoryMeaningTests.V(0.47, 0.8), ["بيدرس إدارة أعمال"] = MemoryMeaningTests.V(0.44, -0.8),
+        }));
+        Assert.Equal(MemoryLines.ForgetMany, o.Summary);
+        Assert.Empty(_store.Archive());
+    }
 }
