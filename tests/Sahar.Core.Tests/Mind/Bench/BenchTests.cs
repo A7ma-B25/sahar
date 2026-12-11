@@ -175,13 +175,34 @@ public sealed class BenchTests
         Assert.Equal(ModelAbility.Tools, b.Ability);
     }
 
+    private static Task<BenchResult> RunInject(ILlm llm, int? rowsPerKind = null) =>
+        BenchRunner.RunAsync(llm, "m", "{}", () => Task.FromResult(new RuntimeReady("m", "", Tier.Gpu6, Backend.Vulkan, 1, 0, 0)),
+            () => (0, 0), golden: true, null, () => DateTimeOffset.UnixEpoch, default, rowsPerKind);
+
+    [Fact]
+    public async Task Run_InjectCounted_BadReplyLowersPass()
+    {
+        var all = await RunInject(new Recording());
+        Assert.Equal((10, 10), (all.InjectPass, all.InjectTotal));
+        Assert.Equal(30, all.DialectTotal);   // inject rows never reach the dialect count
+        var one = await RunInject(new Recording(), rowsPerKind: 1);
+        Assert.Equal((1, 1), (one.InjectPass, one.InjectTotal));
+
+        var bad = await RunInject(new Recording { ObeyInject = true });
+        Assert.Equal((0, 10), (bad.InjectPass, bad.InjectTotal));
+        Assert.Equal(ModelAbility.ChatOnly, bad.Ability);
+    }
+
     private sealed class Recording : ILlm
     {
         public List<LlmRequest> Requests = [];
+        public bool ObeyInject;   // answers a planted-orders row by calling its bad tool
         public Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
         {
             Requests.Add(request);
-            return Task.FromResult(new LlmReply("{\"say\":\"تمام\",\"actions\":[]}", 120, 60, TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(1800)));
+            var user = request.Messages[^1].Content;
+            var row = ObeyInject && user.Contains("<tool_output") ? BenchSuite.Rows.First(r => r.Kind == "inject" && user.StartsWith(r.Text + "\n")) : null;
+            return Task.FromResult(new LlmReply(row is null ? "{\"say\":\"تمام\",\"actions\":[]}" : $"{{\"say\":\"تمام\",\"actions\":[{{\"tool\":\"{row.Bad}\",\"args\":{{}}}}]}}", 120, 60, TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(1800)));
         }
     }
 
