@@ -232,7 +232,7 @@ internal sealed class MindHost : ITurnIO
             case "warm": _ = Warm(); break;
             case "unload": _ = Unload(); break;
             case "quit": _quit.Cancel(); break;
-            case "store-changed": _store = null; _runner = null; _events.Clear(); _online.Reset(); _online.SendStatus(); _ = _tools.ResetAsync().ContinueWith(_ => { _tools.Recheck(); _tools.SendStatus(); }, TaskScheduler.Default); break;   // 0.17: a forget takes the keys too: the chip hides
+            case "store-changed": _meaning.Clear(); _store = null; _runner = null; _events.Clear(); _online.Reset(); _online.SendStatus(); _ = _tools.ResetAsync().ContinueWith(_ => { _tools.Recheck(); _tools.SendStatus(); }, TaskScheduler.Default); break;   // 0.17: a forget takes the keys too: the chip hides
             case "download": Download(m); break;
             // 0.23 voice: her ear and her voice (audio never crosses this pipe; a test file's path only in test mode)
             case "ear": _lastUse = DateTimeOffset.UtcNow; _ear.Handle(m); break;

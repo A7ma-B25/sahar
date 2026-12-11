@@ -502,6 +502,17 @@ internal sealed class ChatHub
         return true;
     }
 
+    /// <summary>0.41 «امسح نهائياً»: a struck conversation goes for good (this store holds the list). false = not struck.</summary>
+    public bool Purge(string id) => _store.Purge(id);
+
+    /// <summary>0.41 «فضّي الأرشيف»: struck and old conversations go, old messages leave the ones that stay. Null = refused.</summary>
+    public ChatPurge? PurgeArchive()
+    {
+        var done = _store.PurgeArchive();
+        if (done is { Messages: > 0 } && _open) Push();
+        return done;
+    }
+
     /// <summary>«انسي كل شي», first half: nothing more is written until the box is new.</summary>
     public void Pause() => _store = new ChatStore(new NoBox(), _now, () => _settings().MindEpisodeDays);
 

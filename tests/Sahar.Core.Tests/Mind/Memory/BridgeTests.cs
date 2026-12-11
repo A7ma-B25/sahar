@@ -27,6 +27,7 @@ public sealed class BridgeTests : IDisposable
         public List<string> Commands = [];
         public Func<string, bool>? KeyAt;   // was the key still there when this command came?
         public bool Up = true;
+        public Func<string, Dictionary<string, string>?>? Answer;   // 0.41: what a command says back (default ok=true)
         public bool Running => Up;
         public readonly List<Dictionary<string, string>?> Args = [];
         public Task<bool> ReloadAsync(bool askHello = false) => Task.FromResult(true);
@@ -38,7 +39,7 @@ public sealed class BridgeTests : IDisposable
         {
             Commands.Add(name + (KeyAt?.Invoke(name) == true ? ":key" : ""));
             Args.Add(args);
-            return Task.FromResult<IReadOnlyDictionary<string, string>?>(new Dictionary<string, string> { ["ok"] = "true" });
+            return Task.FromResult<IReadOnlyDictionary<string, string>?>(Answer?.Invoke(name) ?? new Dictionary<string, string> { ["ok"] = "true" });
         }
     }
 
@@ -419,5 +420,146 @@ public sealed class BridgeTests : IDisposable
         Assert.Equal(2, DataEraser.EraseAll(roaming, order.Add));
         Assert.Equal(SecretBox.KeyFile, order[0]);
         Assert.Empty(Directory.EnumerateFileSystemEntries(roaming));
+    }
+
+    // ---- 0.41 «مكان الخصوصية»: «امسح نهائياً» and «فضّي الأرشيف» ----
+
+    private Sahar.Core.Chat.ChatStore Chats() => new(new SecretBox(Personal, KeyWrap.Default), () => _now, () => 30);
+
+    private Dictionary<string, string>? Told(string kind) =>
+        _engine.Commands.Select((c, i) => (c, i)).Where(x => x.c == "privacy-purged").Select(x => _engine.Args[x.i])
+            .LastOrDefault(a => a?["kind"] == kind);
+
+    [Fact]
+    public async Task Bridge_PurgeMemory_GoneAndToldOnce()
+    {
+        var store = Store();
+        var m = store.AddMemory("رحنا عالبحر", MemoryKind.Fact);
+        store.DeleteMemory(m.Id);
+        var (ok, body) = await Ask("mind-purge", J(new() { ["item"] = m.Id }));
+        Assert.True(ok);
+        Assert.Equal(0, body.GetProperty("items").GetArrayLength());
+        Assert.Equal(0, Store().RowCounts().Memories);
+        Assert.Equal("1", Told("memory")!["n"]);
+        Assert.Single(_engine.Commands, "privacy-purged");
+    }
+
+    [Fact]
+    public async Task Bridge_PurgeLive_Refused()
+    {
+        var m = Store().AddMemory("لسا حيّة", MemoryKind.Fact);
+        var (ok, body) = await Ask("mind-purge", J(new() { ["item"] = m.Id }));
+        Assert.False(ok);
+        Assert.Equal("not-found", body.GetProperty("error").GetString());
+        Assert.Single(Store().Memories());
+        Assert.DoesNotContain("privacy-purged", _engine.Commands);
+    }
+
+    [Fact]
+    public async Task Bridge_PurgeChat_ThroughEngine_OrOnDisk()
+    {
+        var id = Chats().Append(null, new Sahar.Core.Chat.ChatEntry(_now, Sahar.Core.Chat.ChatWho.Me, Sahar.Core.Chat.ChatLine.Text, "سفرة حلب"));
+        Chats().Delete(id);
+
+        _engine.Answer = n => n == "chat-purge" ? new() { ["ok"] = "true", ["chats"] = "1", ["messages"] = "0" } : null;
+        var (ok, _) = await Ask("mind-purge", J(new() { ["item"] = "chat:" + id }));
+        Assert.True(ok);
+        Assert.Equal(id, _engine.Args[_engine.Commands.IndexOf("chat-purge")]!["item"]);
+        Assert.Equal("1", Told("chat")!["n"]);
+        Assert.Single(Chats().Struck());   // the engine was to do it: the bridge did not touch the box
+
+        _engine.Answer = n => n == "chat-purge" ? new() { ["ok"] = "false", ["why"] = "link" } : null;
+        (ok, var body) = await Ask("mind-purge", J(new() { ["item"] = "chat:" + id }));
+        Assert.False(ok);
+        Assert.Equal("busy", body.GetProperty("error").GetString());
+
+        _engine.Up = false;
+        (ok, _) = await Ask("mind-purge", J(new() { ["item"] = "chat:" + id }));
+        Assert.True(ok);
+        Assert.Empty(Chats().Struck());
+
+        var live = Chats().Append(null, new Sahar.Core.Chat.ChatEntry(_now, Sahar.Core.Chat.ChatWho.Me, Sahar.Core.Chat.ChatLine.Text, "حيّة"));
+        (ok, body) = await Ask("mind-purge", J(new() { ["item"] = "chat:" + live }));
+        Assert.False(ok);
+        Assert.Equal("not-found", body.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task Bridge_PurgeCounts_MatchPurgeAll()
+    {
+        _engine.Up = false;
+        var store = Store();
+        var m = store.AddMemory("مشطوبة", MemoryKind.Fact);
+        store.DeleteMemory(m.Id);
+        var old = new Sahar.Core.Chat.ChatStore(new SecretBox(Personal, KeyWrap.Default), () => _now.AddDays(-40), () => 30);
+        old.Append(null, new Sahar.Core.Chat.ChatEntry(_now.AddDays(-40), Sahar.Core.Chat.ChatWho.Me, Sahar.Core.Chat.ChatLine.Text, "قديمة"));
+
+        var (ok, counts) = await Ask("mind-purge-counts");
+        Assert.True(ok);
+        Assert.Equal((1, 1, 0, 0, 0), (counts.GetProperty("items").GetInt32(), counts.GetProperty("chats").GetInt32(),
+            counts.GetProperty("messages").GetInt32(), counts.GetProperty("samples").GetInt32(), counts.GetProperty("songs").GetInt32()));
+        (ok, var done) = await Ask("mind-purge-all");
+        Assert.True(ok);
+        foreach (var k in new[] { "items", "chats", "messages", "samples", "songs" })
+            Assert.Equal(counts.GetProperty(k).GetInt32(), done.GetProperty(k).GetInt32());
+        (_, counts) = await Ask("mind-purge-counts");
+        Assert.Equal(0, counts.GetProperty("items").GetInt32() + counts.GetProperty("chats").GetInt32());
+    }
+
+    [Fact]
+    public async Task Bridge_PurgeAll_ThroughEngine_WhenRunning()
+    {
+        _engine.Answer = n => n == "chat-purge" ? new() { ["ok"] = "true", ["chats"] = "2", ["messages"] = "3" } : null;
+        var (ok, done) = await Ask("mind-purge-all");
+        Assert.True(ok);
+        Assert.Equal("true", _engine.Args[_engine.Commands.IndexOf("chat-purge")]!["all"]);
+        Assert.Equal((2, 3), (done.GetProperty("chats").GetInt32(), done.GetProperty("messages").GetInt32()));
+        Assert.Equal("5", Told("archive")!["n"]);
+    }
+
+    [Fact]
+    public async Task Bridge_PurgeAll_Failed_SaysFailed()
+    {
+        _engine.Up = false;
+        var store = Store();
+        var m = store.AddMemory("مشطوبة", MemoryKind.Fact);
+        store.DeleteMemory(m.Id);
+        File.WriteAllBytes(Path.Combine(Personal, SecretBox.KeyFile), [1, 2, 3]);   // a key that does not open
+        var (ok, body) = await Ask("mind-purge-all");
+        Assert.False(ok);
+        Assert.Equal("failed", body.GetProperty("error").GetString());
+        Assert.DoesNotContain("privacy-purged", _engine.Commands);
+    }
+
+    [Fact]
+    public void Wiring_PurgeOnlyFromSettings()
+    {
+        static string Root()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
+            return dir!.FullName;
+        }
+        static string Src(params string[] path) => File.ReadAllText(Path.Combine([Root(), "src", .. path])).Replace("\r\n", "\n");
+
+        var engine = Src("Sahar.Engine", "Mind", "MindEngine.Memory.cs");
+        var handler = engine[engine.IndexOf("Pipe.Register(\"chat-purge\"", StringComparison.Ordinal)..];
+        handler = handler[..handler.IndexOf("});", StringComparison.Ordinal)];
+        int gate = handler.IndexOf("ApprovalGate.Why(", StringComparison.Ordinal);
+        Assert.True(gate > 0, "chat-purge is not gated");
+        int first = handler.IndexOf("?.Purge", StringComparison.Ordinal);
+        Assert.True(first > gate, "chat-purge purges before the gate");
+        Assert.Contains("Log.Write($\"privacy: purge kind={kind} n={n}\")", engine);
+        var host = Src("Sahar.Mind", "MindHost.cs");
+        var changed = host[host.IndexOf("case \"store-changed\":", StringComparison.Ordinal)..];
+        Assert.Contains("_meaning.Clear()", changed[..changed.IndexOf("break;", StringComparison.Ordinal)]);
+
+        // clause 2: nothing she, a message, a file or a page reaches can purge
+        var purge = new System.Text.RegularExpressions.Regex("\"(mind|chat|privacy)-purge");
+        Assert.Matches(purge, "Pipe.Register(\"chat-purge\", r =>");   // the check trips on what it looks for
+        var mindSide = Directory.EnumerateFiles(Path.Combine(Root(), "src", "Sahar.Mind"), "*.cs", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(Path.Combine(Root(), "src", "Sahar.Core", "Mind"), "*.cs", SearchOption.AllDirectories))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
+        Assert.Empty(mindSide.Where(f => purge.IsMatch(File.ReadAllText(f))));
     }
 }
