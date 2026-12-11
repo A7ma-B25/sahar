@@ -148,6 +148,7 @@ public sealed class MeetingRunner(TeamBook book, Func<CancellationToken, Task<IL
     /// </summary>
     public async Task<MeetingResult> RunAsync(string answersJson, bool researchOn, IReadOnlyList<SecurityDay>? securityDays, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();   // R17: a stop already asked writes nothing
         var at = now();
         TeamFile? f = null;
         if (researchOn && (f = book.Read()) is null) { Log?.Invoke("meet: book"); return new MeetingResult(null, [], "book"); }   // never numbers made up from an unreadable book
@@ -165,6 +166,7 @@ public sealed class MeetingRunner(TeamBook book, Func<CancellationToken, Task<IL
         var week = securityDays is null ? null : SecurityWeek.Of(securityDays, today);
         var lastWeek = securityDays is null ? null : SecurityWeek.Of(securityDays, today.AddDays(-7));
         if (securityDays is not null && SecurityWeek.Spike(securityDays, today)) suggestions = [.. suggestions, SecurityWeek.SpikeQuestion];
+        ct.ThrowIfCancellationRequested();   // R17: a stop that landed while the report was being built
         var file = writeHtml(TeamHtml.Meeting(f is null ? null : MeetingInput.Facts(f, at), week, lastWeek, summary, suggestions, at.LocalDateTime));
         if (file is null) { Log?.Invoke("meet: file-failed"); return new MeetingResult(null, [], "file-failed"); }
         if (noBrain) { Log?.Invoke("meet: no-brain"); return new MeetingResult(file, suggestions, "no-brain"); }

@@ -92,7 +92,7 @@ public sealed class SettingsBridgeTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task PagesShown_NoHermes_HasJobs(bool setUp)
+    public async Task Get_NoHermes_ListsJobs_HermesFalse(bool setUp)
     {
         _hermesSetUp = setUp;
         var caps = (await Ask("""{"id":1,"type":"get"}""")).GetProperty("caps");

@@ -295,6 +295,24 @@ public sealed class MeetingTests : IDisposable
         Assert.Matches(new Regex("^[0-9]+$"), Regex.Match(a, @"أوامر: ([0-9]+)").Groups[1].Value);
     }
 
+    [Fact]
+    public async Task Meeting_StopAfterTheBrainAnswersNull_StillThrows()
+    {
+        using var cts = new CancellationTokenSource();
+        var runner = Runner(_ => { cts.Cancel(); return Task.FromResult<ILlm?>(null); });   // the brain ends normally (null) AFTER his stop
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runner.RunAsync("[]", true, [], cts.Token));
+        Assert.Empty(_html);
+    }
+
+    [Fact]
+    public async Task Meeting_ResearchOff_StopAlreadyAsked_ThrowsAndWritesNothing()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Runner(Brain(Reply)).RunAsync("[]", false, [], cts.Token));
+        Assert.Empty(_html);
+    }
+
     private sealed class DeadBox : ISecretBox
     {
         public byte[]? Read(string name) => null;

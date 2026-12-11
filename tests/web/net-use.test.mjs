@@ -42,6 +42,12 @@ test('bug 21: an online brain, Groq, online vision — named, never «بلا ن�
   assert.deepEqual(onlineParts({ mindEnabled: true, mindOnlineKeys: ['openrouter'], mindOnlineConsent: true }), ['brain', 'find']);
 });
 
+test('2هـ-1: «شغلي» is always listed — research is named by caps.hermes, not by the page being listed', () => {
+  const v = { mindEnabled: true, hermesEnabled: true };
+  assert.deepEqual(onlineParts(v, { pages: ['online', 'jobs'], hermes: false }), ['find']);
+  assert.deepEqual(onlineParts(v, { pages: ['online', 'jobs'], hermes: true }), ['research', 'find']);
+});
+
 test('0.27: research by Hermes is named once Hermes is set up, on and not local-only', () => {
   const caps = { pages: ['jobs'] };
   assert.deepEqual(onlineParts({ mindEnabled: true, hermesEnabled: true }, caps), ['research', 'find']);
