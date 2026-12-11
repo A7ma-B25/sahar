@@ -45,17 +45,18 @@ public static class MemoryTidy
                 bool sens = a.Sensitive || b.Sensitive;
                 if (ChatCommands.Normalize(a.Text) == ChatCommands.Normalize(b.Text)) { dups.Add(new(TidyKind.Dup, a.Id, b.Id, sens)); continue; }
             }
-        var codeDup = dups.Select(d => (d.A, d.B)).ToHashSet();
+        var inDup = dups.SelectMany(d => new[] { d.A, d.B! }).ToHashSet(StringComparer.Ordinal);   // no brain ask for an id already in a code dup
         if (local is not null)
             for (int i = 0; i < rows.Count; i++)
                 for (int j = i + 1; j < rows.Count; j++)
                 {
                     Row a = rows[i], b = rows[j];
-                    if (a.Group != b.Group || codeDup.Contains((a.Id, b.Id)) || !SharesWord(a.Text, b.Text)) continue;
+                    if (a.Group != b.Group || inDup.Contains(a.Id) || inDup.Contains(b.Id) || !SharesWord(a.Text, b.Text)) continue;
                     if (asks >= MaxBrainAsks) goto done;
                     asks++;
                     var f = await Ask(local, a.Text, b.Text, ct);
                     bool sens = a.Sensitive || b.Sensitive;
+                    if (f == "same" && HasNegation(a.Text) != HasNegation(b.Text)) f = "opposite";   // the trap: never offer to merge a negation
                     if (f == "same") dups.Add(new(TidyKind.Dup, a.Id, b.Id, sens));
                     else if (f == "opposite") contras.Add(new(TidyKind.Contra, a.Id, b.Id, sens));
                 }
@@ -77,6 +78,10 @@ public static class MemoryTidy
         return result;
     }
 
+    private static readonly HashSet<string> Negations = new(["ما", "مو", "مش", "لا", "مانو", "ماني", "بطل"], StringComparer.Ordinal);
+
+    private static bool HasNegation(string text) => ChatCommands.Normalize(text).Split(' ').Any(Negations.Contains);
+
     private static DateTimeOffset Newest(DateTimeOffset[] at) => at.Length == 0 ? DateTimeOffset.MinValue : at.Max();
 
     private static bool SharesWord(string a, string b)
@@ -88,7 +93,7 @@ public static class MemoryTidy
     /// <summary>same | opposite | none; anything else, or a brain that fails, is none. Only her own stop throws.</summary>
     private static async Task<string> Ask(ILlm llm, string a, string b, CancellationToken ct)
     {
-        var user = $"{PromptBuilder.DataOpen}\nA: {a.Replace('\n', ' ')}\nB: {b.Replace('\n', ' ')}\n{PromptBuilder.DataClose}";
+        var user = PromptBuilder.Data("notes", $"A: {a.Replace('\n', ' ')}\nB: {b.Replace('\n', ' ')}");   // his text can never close the block
         try
         {
             var r = await llm.CompleteAsync(new LlmRequest([new ChatMessage("system", System), new ChatMessage("user", user)], null, new Sampling(0, 1, 1, 8)), null, ct);
