@@ -29,7 +29,7 @@ public sealed class ToolCallerTests
         var store = new FakeStore();
         var mind = new FakeMindTools();
         var runner = new TurnRunner(new FakeLlm(), new FakePrompts(), store) { MindTools = mind };
-        return (runner.Caller(io, "t1", MindParts.ToolRegistry(tools), link: false, chatLearn: true, default, online: false), io, store, mind);
+        return (runner.Caller(io, "t1", MindParts.ToolRegistry(tools), link: false, chatLearn: true, default, online: false, ownTurn: true, chat: true), io, store, mind);
     }
 
     [Fact]

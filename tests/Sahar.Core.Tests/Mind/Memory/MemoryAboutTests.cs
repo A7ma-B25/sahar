@@ -5,6 +5,8 @@ using Sahar.Core.Mind.Bench;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Tools;
+using Sahar.Core.Mind.Learn;
+using Sahar.Core.Settings;
 using Sahar.Core.Mind.Turn;
 using Sahar.Core.Mind.Online;
 using static Sahar.Core.Tests.Mind.Turn.TurnRunnerTests;
@@ -35,12 +37,12 @@ public sealed class MemoryAboutTests : IDisposable
 
     private static ToolCall Call(string tool, string arg, string v) => new(tool, JsonDocument.Parse(JsonSerializer.Serialize(new Dictionary<string, string> { [arg] = v })).RootElement.Clone());
 
-    private CallOutcome Run(string tool, string arg, string v, bool online = false, bool chatLearn = true, bool readFirst = false)
+    private CallOutcome Run(string tool, string arg, string v, bool online = false, bool chatLearn = true, bool readFirst = false, bool ownTurn = true)
     {
         var runner = new TurnRunner(new FakeLlm(), new FakePrompts(), _store) { Log = _log.Add };
         var reg = MindParts.ToolRegistry([.. ToolCatalog.All.Where(t => t.Name is "memory.forget" or "memory.about" or "page.read")]);
         var io = new FakeIO();
-        var caller = runner.Caller(io, "t1", reg, link: false, chatLearn, default, online);
+        var caller = runner.Caller(io, "t1", reg, link: false, chatLearn, default, online, ownTurn, chat: true);
         if (readFirst) Assert.True(caller.Start(new ToolCall("page.read", JsonDocument.Parse("{}").RootElement.Clone()))!.Result.Ok);   // the engine's untrusted read
         var o = caller.Start(Call(tool, arg, v))!.Result;
         Assert.Empty(io.Of("call").Where(c => c.Tool != "page.read"));   // never the engine's
@@ -102,13 +104,92 @@ public sealed class MemoryAboutTests : IDisposable
     private void Planted() => Confirmed("بيحب القهوة");
 
     [Fact]
-    public void Forget_LibraryTurn_StrikesNothing() { Planted(); NothingStruck(Run("memory.forget", "text", "القهوة", chatLearn: false)); }
+    public void Forget_LearningOff_StillStrikes()
+    {
+        Planted();
+        var o = Run("memory.forget", "text", "القهوة", chatLearn: false);   // he turned chat learning off: he can still forget
+        Assert.Equal(MemoryLines.Forgot, o.Summary);
+        Assert.Single(_store.Archive());
+    }
+
+    private static MindMsg Hello => new()
+    {
+        T = "hello", Version = "1", Lang = "ar", Address = new MindAddress(Gender.Male, null), Tools = ToolCatalog.All,
+        Caps = new MindCaps(true, true, MindVoice.Complementary),
+    };
+
+    private static MindMsg Turn(string source, string text) => new() { T = "turn", Id = "t1", Source = source, Text = text, Situation = new Situation("10:12", "fri") };
 
     [Fact]
-    public void Forget_OutsideTextTurn_StrikesNothing() { Planted(); NothingStruck(Run("memory.forget", "text", "القهوة", chatLearn: false, online: true)); }
+    public async Task Forget_DistressQuiet_StillStrikes()
+    {
+        Planted();
+        var llm = new FakeLlm();
+        var io = new FakeIO();
+        var r = new TurnRunner(llm, new FakePrompts(), _store) { Log = _log.Add };
+        await r.RunAsync(Turn("chat", "CUE"), Hello, io, default);   // the distress cue: her quiet day starts (learning pauses)
+        llm.Reply(Decision("""[{"tool":"memory.forget","args":{"text":"القهوة"},"why":"x"}]"""));
+        await r.RunAsync(Turn("chat", "انسي إني بحب القهوة"), Hello, io, default);
+        Assert.Equal(MemoryLines.Forgot, io.Final.Text);
+        Assert.Single(_store.Archive());
+    }
 
     [Fact]
-    public void Forget_ReflectionTurn_StrikesNothing() { Planted(); NothingStruck(Run("memory.forget", "text", "القهوة", chatLearn: false)); }
+    public async Task Forget_ReflectTurn_StrikesNothing_NoLine()
+    {
+        Planted();
+        var llm = new FakeLlm();
+        llm.Reply(Decision("""[{"tool":"memory.forget","args":{"text":"القهوة"},"why":"x"}]"""));
+        var io = new FakeIO();
+        await new TurnRunner(llm, new FakePrompts(), _store) { Log = _log.Add }.RunAsync(Turn("reflect", "فكّري"), Hello, io, default);
+        Assert.Empty(_store.Archive());
+        Assert.Empty(_log);
+        Assert.DoesNotContain(MemoryLines.OutsideText, io.Of("say").Select(m => m.Text ?? ""));
+        Assert.DoesNotContain(MemoryLines.Forgot, io.Of("say").Select(m => m.Text ?? ""));
+    }
+
+    [Fact]
+    public async Task Forget_LibraryTurn_StrikesNothing()
+    {
+        Planted();
+        var learn = Path.Combine(_dir, "learn");
+        var lib = Library.Open(learn, new TestKeyWrap());
+        var src = Source.New(SourceKind.Text, "دفتر القهوة", "x", false, _now);
+        lib.Add(src);
+        lib.SetPieces(src.Id, [new Piece("القهوة العربية بتنغلى خمس دقايق على نار هادية", "صفحة 3")]);
+        lib.SetNote(src.Id, 0, "ملاحظة", null);
+        var skills = SkillStore.Open(learn, new TestKeyWrap(), () => _now, null);
+        var skill = Skill.Start("دفتر القهوة", "", SkillOrigin.Source, [], [], false) with { Stage = SkillStage.Understood, QuizScore = 5 };
+        skills.Save(skill);
+        lib.Update(src.Id, x => x with { State = SourceState.Ready, Skill = skill.Slug });
+        var ctx = await LibraryContext.ForAsync("كيف بعمل قهوة عربية؟", lib, skills, new NoModel(), default);
+        Assert.True(ctx.Any);
+        var llm = new FakeLlm();
+        llm.Reply(Decision("""[{"tool":"memory.forget","args":{"text":"القهوة"},"why":"x"}]"""));
+        var io = new FakeIO();
+        await new TurnRunner(llm, new FakePrompts(), _store) { Library = ctx, Log = _log.Add }.RunAsync(Turn("chat", "كيف بعمل قهوة عربية؟"), Hello, io, default);
+        Assert.Empty(_store.Archive());
+        Assert.Empty(_log);
+        Assert.Equal(MemoryLines.OutsideText, io.Final.Text);
+    }
+
+    [Fact]
+    public void Forget_OnlineOwnTurn_Term()
+    {
+        // MindHost's online path calls this with (true, turn.Link, turn.Outside, lib.Any)
+        Assert.True(TurnRunner.OwnTurn(true, false, false, false));
+        Assert.False(TurnRunner.OwnTurn(true, true, false, false));
+        Assert.False(TurnRunner.OwnTurn(true, false, true, false));
+        Assert.False(TurnRunner.OwnTurn(true, false, false, true));
+        Assert.False(TurnRunner.OwnTurn(false, false, false, false));
+        Planted();
+        NothingStruck(Run("memory.forget", "text", "القهوة", online: true, ownTurn: false));   // online library turn
+    }
+
+    private sealed class NoModel : IEmbedder
+    {
+        public Task<EmbedResult> EmbedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct) => Task.FromResult(new EmbedResult("missing", []));
+    }
 
     [Fact]
     public void Forget_AfterUntrustedRead_StrikesNothing() { Planted(); NothingStruck(Run("memory.forget", "text", "القهوة", readFirst: true)); }

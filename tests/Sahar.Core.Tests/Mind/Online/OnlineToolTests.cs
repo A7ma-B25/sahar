@@ -53,7 +53,7 @@ public sealed class OnlineToolTests
         ids.Select(i => (i == "groq" ? ProviderProfiles.Groq() : ProviderProfiles.OpenRouter(), "key-" + i)).ToList();
 
     private static Func<IToolRegistry, ToolCaller> Caller(FakeIO io) =>
-        reg => new TurnRunner(new FakeLlm(), new FakePrompts(), new FakeStore()).Caller(io, "c1", reg, link: false, chatLearn: true, default, online: true);
+        reg => new TurnRunner(new FakeLlm(), new FakePrompts(), new FakeStore()).Caller(io, "c1", reg, link: false, chatLearn: true, default, online: true, ownTurn: true, chat: true);
 
     private Task<OnlineOutcome> Run(FakeIO io, string line = "شغّلي مؤقت خمس دقايق", TimeSpan? cap = null, params string[] chain) =>
         Turn(cap).RunAsync(Line(line), Hello, Chain(chain.Length > 0 ? chain : ["groq", "openrouter"]), io, default, Caller(io));
@@ -249,7 +249,7 @@ public sealed class OnlineToolTests
         var io = new FakeIO { Engine = c => new MindMsg { T = "answer", Id = c.Id, Call = c.Call, Yes = true } };   // his yes; it runs in the Mind
         var runner = new TurnRunner(new FakeLlm(), new FakePrompts(), new FakeStore()) { MindTools = new Program(mcp) };
         var r = await Turn().RunAsync(Line("شو بملفاتي؟"), Hello with { Tools = [Spec("timer.start"), mcp] }, Chain("groq", "openrouter"), io, default,
-            reg => runner.Caller(io, "c1", reg, link: false, chatLearn: true, default, online: true));
+            reg => runner.Caller(io, "c1", reg, link: false, chatLearn: true, default, online: true, ownTurn: true, chat: true));
         Assert.False(r.Answered);
         Assert.Equal("mcp.files.read_file", r.Local!.Tool);
         Assert.Contains(Planted, r.Local.Text);

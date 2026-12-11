@@ -17,7 +17,7 @@ public sealed record CallOutcome(string Tool, bool Ok, string Summary, string? D
 /// </summary>
 public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IMindStore store, IPromptParts prompts, IMindTools? mindTools,
     ToolEvents? events, TimeSpan replyWait, Func<DateTimeOffset> now, Action<string>? dropped, bool link, bool chatLearn, CancellationToken ct,
-    bool online, Action<string>? log = null)
+    bool online, bool ownTurn, bool chat, Action<string>? log = null)
 {
     private int _calls, _mindRuns;
     /// <summary>Set once something untrusted was read in this turn (the engine's own list, <see cref="Hands.HandsCatalog.ReadsUntrusted"/>, or
@@ -87,7 +87,8 @@ public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IM
     {
         if (link || text.Trim().Length == 0) return new(call.Tool, false, ToolTemplates.Failed, null, false);
         // Spec §2: only his own words in a clean chat turn change his memory (not a page, a file, outside text, reflection, initiative).
-        if (call.Tool == "memory.forget" && (!chatLearn || _tainted)) return new(call.Tool, false, MemoryLines.OutsideText, null, false, Fixed: true);
+        if (call.Tool == "memory.forget" && (!ownTurn || _tainted))   // not the learning switch: he forgets exactly when he limited her learning
+            return chat ? new(call.Tool, false, MemoryLines.OutsideText, null, false, Fixed: true) : new(call.Tool, false, "", null, false);
         if (call.Tool == "memory.about") return new(call.Tool, true, MemoryAbout.Answer(store, text, online, now), null, false, Fixed: true);
         var found = MemoryAbout.Match(store, text);
         if (found.Count == 0) return new(call.Tool, true, MemoryLines.ForgetNone, null, false, Fixed: true);
