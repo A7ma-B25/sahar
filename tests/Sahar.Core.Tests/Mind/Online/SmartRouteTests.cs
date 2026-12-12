@@ -1,3 +1,4 @@
+using Sahar.Core.Mind.Runtime;
 using Sahar.Core.Chat;
 using Sahar.Core.Mind.Online;
 
@@ -49,6 +50,29 @@ public sealed class SmartRouteTests
     [InlineData(ChatKind.FindStop, false, true, true)]    // stopping a running find is a button, not a choice
     public void FastPath_OnlyWithoutABrain(ChatKind kind, bool outOfRange, bool brain, bool fast) =>
         Assert.Equal(fast, ChatCommands.FastPath(kind, outOfRange, brain));
+
+    // 12/12 laptop trial: Qwen failed the tool rows (19/30, chat-only) and «حطّيلي مؤقت 5 دقايق» went to it anyway: it said
+    // «ما بقدر» and her parser never ran. A brain that cannot call tools cannot take a command.
+    [Theory]
+    [InlineData(true, ModelAbility.Tools, false, true)]
+    [InlineData(true, ModelAbility.Unknown, false, true)]     // never judged: tools offered, it decides
+    [InlineData(true, ModelAbility.ChatOnly, false, false)]   // chat-only: the parser runs the command
+    [InlineData(true, ModelAbility.ChatOnly, true, true)]     // CI's script model always acts
+    [InlineData(false, ModelAbility.Tools, false, false)]     // no brain
+    [InlineData(true, null, false, true)]
+    public void BrainActs_OnlyWithTools(bool ready, ModelAbility? ability, bool script, bool acts) =>
+        Assert.Equal(acts, ChatCommands.BrainActs(ready, ability, script));
+
+    [Fact]
+    public void ChatOnlyBrain_TimerRunsOnTheFastPath() =>
+        Assert.True(ChatCommands.FastPath(ChatKind.Timer, false, ChatCommands.BrainActs(true, ModelAbility.ChatOnly, false)));
+
+    [Fact]
+    public void Engine_FastPathAsksWhetherTheBrainActs()
+    {
+        var src = File.ReadAllText(Path.Combine(Tests.Mind.Hands.HandsTests.Repo(), "src", "Sahar.Engine", "Mind", "MindEngine.Chat.cs"));
+        Assert.Contains("ChatCommands.FastPath(c.Kind, c.OutOfRange, ChatCommands.BrainActs(MindReady() || (_fromWindowNext && online), ActiveModel()?.Ability, Script is not null))", src);
+    }
 
     // His call (09/12, «القواعد بتضل اختصار للأكيد بس»): only the sure screen asks are the shortcut; a question that
     // merely names a screen is the brain's.

@@ -37,14 +37,26 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_41_1_everywhere(self):
-        self.assertIn("<Version>0.41.1</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.41.1"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.41.1"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_41_2_everywhere(self):
+        self.assertIn("<Version>0.41.2</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.41.2"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.41.2"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_41_2_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.41.2", "What's new in 0.41.2", "test build 0.41.2", "Sahar-Setup-0.41.2.exe"):
+            self.assertIn(needle, text)
+        ar = text.split("شو الجديد بـ 0.41.2", 1)[1].split("شو الجديد بـ 0.41.1", 1)[0]
+        en = text.split("What's new in 0.41.2", 1)[1].split("What's new in 0.41.1", 1)[0]
+        # a chat-only brain no longer swallows commands, tool brains unchanged, the online limit said, not tried yet
+        for needle in ("19 من 30", "بس حكي", "محلّل", "ما تغيّر شي", "حد معروف", "لابتوب حقيقي"):
+            self.assertIn(needle, ar)
+        for needle in ("19 of 30", "chat only", "parser", "nothing changed", "Known limit", "real laptop"):
+            self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_41_1_honestly(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.41.1", "What's new in 0.41.1", "test build 0.41.1", "Sahar-Setup-0.41.1.exe"):
+        for needle in ("شو الجديد بـ 0.41.1", "What's new in 0.41.1"):
             self.assertIn(needle, text)
         ar = text.split("شو الجديد بـ 0.41.1", 1)[1].split("شو الجديد بـ 0.41.0", 1)[0]
         en = text.split("What's new in 0.41.1", 1)[1].split("What's new in 0.41.0", 1)[0]
