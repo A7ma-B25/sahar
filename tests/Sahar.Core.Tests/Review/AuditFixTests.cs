@@ -111,6 +111,13 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void KillWithMe_MakesOneJobOnly_EvenFromTwoThreads()
+    {
+        var kill = Body(Src("Sahar.Mind", "Native.cs"), "public static void KillWithMe(nint process)");
+        Assert.Contains("lock (JobGate)", kill);   // two starts at once made two jobs, one of them lost
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");
