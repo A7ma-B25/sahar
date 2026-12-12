@@ -136,6 +136,15 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void Dance_HisAskedDanceIsNotEndedForNoMusic()
+    {
+        // «ارقصي» with no music ended after a second: only her own dance (to his music) waits on the music.
+        var life = Src("Sahar.Engine", "Life", "LifeDirector.cs");
+        Assert.Contains("_ownDance && (!_media.MusicPlaying || _media.VideoPlaying)", life);
+        Assert.Contains("_ownDance = action == LifeAction.Dance;", life);
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");
