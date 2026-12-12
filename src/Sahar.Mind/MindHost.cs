@@ -204,6 +204,7 @@ internal sealed class MindHost : ITurnIO
         _eyes.Dispose();
         _study.Dispose();               // 0.28: what was read and noted is kept; the next start goes on
         _research.Dispose();            // 0.27: a running job stays in the ledger; the next start resumes it (spec §8)
+        _big?.Dispose();                // audit 2026-12-12: its watchers and timer close with her brain
         MindLog.Write("mind: exit");
         return 0;
     }

@@ -19,7 +19,7 @@ internal sealed class BigWatch(ModelRegistry registry, Action<MindMsg> send, Fun
     private readonly BadFiles _bad = new(Path.Combine(MindPaths.Models, "big-bad"));
     private FileSystemWatcher? _watcher, _models;
     private Timer? _debounce;
-    private int _busy;
+    private int _busy, _again;
 
     private static string Marker => Path.Combine(MindPaths.Models, "big-auto-used");
 
@@ -60,7 +60,8 @@ internal sealed class BigWatch(ModelRegistry registry, Action<MindMsg> send, Fun
 
     private async Task CheckAsync()
     {
-        if (Interlocked.Exchange(ref _busy, 1) == 1) return;
+        // Audit 2026-12-12: a file that lands while a check runs was dropped; it is remembered and checked right after.
+        if (Interlocked.Exchange(ref _busy, 1) == 1) { Volatile.Write(ref _again, 1); return; }
         try
         {
             var pins = registry.List().Where(m => m.Origin == ModelOrigin.Recommended && !m.Installed).ToList();
@@ -97,7 +98,11 @@ internal sealed class BigWatch(ModelRegistry registry, Action<MindMsg> send, Fun
             }
         }
         catch (Exception e) { MindLog.Write($"big: check failed ({e.GetType().Name})"); }
-        finally { Volatile.Write(ref _busy, 0); }
+        finally
+        {
+            Volatile.Write(ref _busy, 0);
+            if (Interlocked.Exchange(ref _again, 0) == 1) Soon(TimeSpan.FromSeconds(1));
+        }
     }
 
     private void Report(ModelEntry pin, string state) =>

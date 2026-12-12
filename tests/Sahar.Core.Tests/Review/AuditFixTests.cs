@@ -102,6 +102,15 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void BigWatch_AFileThatLandsDuringACheckIsCheckedNext_AndTheWatchCloses()
+    {
+        var watch = Src("Sahar.Mind", "BigWatch.cs");
+        Assert.Contains("Volatile.Write(ref _again, 1)", watch);   // busy: remembered, not dropped
+        Assert.Contains("Interlocked.Exchange(ref _again, 0) == 1", watch);
+        Assert.Contains("_big?.Dispose();", Src("Sahar.Mind", "MindHost.cs"));   // its watchers and timer go with her brain
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");
