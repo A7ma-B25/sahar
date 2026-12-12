@@ -94,7 +94,7 @@ addStrings({
     addFind: 'دوّري',
     addLocalLabel: 'عندك ملف ‎.gguf‎؟',
     addLocalHint: 'باخده من مكانه، وبجرّبه قبل ما استعمله.',
-    addPick: 'اختاري ملف',
+    addPick: 'اختار ملف',
     addAdded: 'زدته. نزّله أو جرّبه من «نماذجك».',
     addChecking: 'عم دوّر…',
     groupBig: 'مكان الملفات الكبيرة',

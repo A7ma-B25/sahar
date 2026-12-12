@@ -44,7 +44,7 @@ addStrings({
     youStyleMeta: 'من {n} مثال · {imports} من محادثات صدّرتها، {examples} كتبتهن إنت',
     youImport: 'استوردي محادثة',
     youImportHint: 'واتساب (‎.txt‎) أو تيليغرام (‎.json‎). بخلّي سطورك بس، وبتشوفهن قبل ما احفظهن.',
-    youImportPick: 'اختاري ملف',
+    youImportPick: 'اختار ملف',
     youImportWho: 'مين إنت؟',
     youImportWhoNone: 'اختار اسمك',
     youImportKept: 'رح خلّي {n} سطر من سطورك بس، والباقي ما بحفظو. هيك بيطلعوا:',
