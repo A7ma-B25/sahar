@@ -205,6 +205,12 @@ internal sealed class BrowserClient(bool testMode) : IDisposable
             if (_host is { } h && !h.WaitForExit(FindLimits.StopWithin)) End("idle");
             Log.Write("browser: window closed after 2 min idle");
         }
+        catch (Exception e)
+        {
+            // Audit 2026-12-12: async void — a process that went meanwhile (WaitForExit throws) must never end her.
+            Log.Write($"browser: idle quit failed ({e.GetType().Name})");
+            End("idle");
+        }
         finally { _one.Release(); }
     }
 

@@ -17,6 +17,7 @@ public class AuditFixTests
     /// <summary>A body from <paramref name="start"/> to the next blank-line-separated member (enough to pin one method).</summary>
     private static string Body(string text, string start)
     {
+        text = text.Replace("\r\n", "\n");   // a working copy may be CRLF
         int i = text.IndexOf(start, StringComparison.Ordinal);
         Assert.True(i >= 0, $"not found: {start}");
         int end = text.IndexOf("\n    }\n", i, StringComparison.Ordinal);
@@ -37,6 +38,13 @@ public class AuditFixTests
         // Stop() hides only once no job runs, but the cancelled job ends later: the job's own end must hide it.
         var host = Src("Sahar.Settings", "Browser", "BrowserHost.cs");
         Assert.Contains("Hide(reply.Code == FindCode.Stopped ? TimeSpan.Zero : HideAfter);", host);
+    }
+
+    [Fact]
+    public void Browser_IdleQuitNeverThrowsOutOfItsAsyncVoid()
+    {
+        var quit = Body(Src("Sahar.Engine", "Browser", "BrowserClient.cs"), "private async void QuitWhenIdle()");
+        Assert.Contains("catch (Exception e)", quit);   // a process that went meanwhile (WaitForExit) must not end her
     }
 
     [Fact]
