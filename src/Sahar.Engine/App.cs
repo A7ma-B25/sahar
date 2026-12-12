@@ -386,7 +386,7 @@ internal sealed unsafe class App
             else AskCity("بس لأعرف إذا رح تشتي.");
         });
         // 🕌 Prayer times: the city search is the weather's (same stub in tests).
-        using var prayer = new PrayerTool(ui, panel, () => motion.Body, weather.FindAsync, director,
+        using var prayer = new PrayerTool(ui, panel, weather.FindAsync, director,
             line => speech.Say(line), () => settings, Save, _options.TestMode);
         lifeDirector.AdhanOn = () => director.Adhan;
 
@@ -443,7 +443,7 @@ internal sealed unsafe class App
             motion.DriftAway();
         });
         // 🎮 Games (0.9): while one runs, life waits and the game moves her.
-        using var games = new GamePlayer(ui, host, sahar, motion, line => speech.Say(line), Express, _options.Capturable);
+        using var games = new GamePlayer(ui, host, sahar, motion, line => speech.Say(line), Express);
         games.Hush = () => speech.Clear(fade: true);   // hide-and-seek: a wordless count; the result card replaces her last line (not his click: review I1)
         lifeDirector.Sulking = () => Sulking() || games.Running;
         games.RunningChanged += on => Safe(() => input.SetVisible(!on && !_state.Hidden));   // the game gets every click
@@ -490,7 +490,7 @@ internal sealed unsafe class App
             helloTimer.Start();
         }
         var music = new MusicTool(ui, media, line => speech.Say(line));
-        using var quran = new QuranTool(ui, panel, () => motion.Body, media, line => speech.Say(line),
+        using var quran = new QuranTool(ui, panel, media, line => speech.Say(line),
             () => settings, Save, _options.QuranBase);
         quran.PlayingChanged += on => Safe(() => director.SetQuran(on));
         menu.State = () => new Sahar.Core.Menu.MenuState(timerTool.Running, dndTool.On, quran.Playing);
@@ -531,7 +531,7 @@ internal sealed unsafe class App
         };
         using var activities = acts;
         // 0.16: the Quran on her tag, and the bar it grows into (its tag hides while the bar is open).
-        using var quranBar = new QuranBar(ui, host, _options.Capturable, quran, acts, sahar, () => motion.Body) { Need = stage.Need, Dark = () => menu.Dark() };
+        using var quranBar = new QuranBar(ui, host, quran, acts, () => motion.Body) { Need = stage.Need, Dark = () => menu.Dark() };
         acts.MenuOpen = () => menu.IsOpen || quranBar.IsOpen;
         quranBar.OpenChanged += _ => Safe(acts.Refresh);
         host.DeviceLost += () => Safe(quranBar.DeviceLost);
@@ -787,7 +787,7 @@ internal sealed unsafe class App
         tipClear.IsRepeating = false;
         tipClear.Interval = Sahar.Core.Update.UpdateText.TipFor;
         tipClear.Tick += (_, _) => Safe(() => tray.Status(null));
-        using var updates = new UpdateTool(ui, new Updater(updateHost, updateKey), panel, () => motion.Body,
+        using var updates = new UpdateTool(ui, new Updater(updateHost, updateKey), panel,
             line => speech.Say(line),
             (line, notify) => { tray.Status(line); tipClear.Stop(); tipClear.Start(); if (notify && _state.Hidden) tray.Notify(line); },   // 0.15.0 T6
             () => settings, Save,
@@ -1536,7 +1536,7 @@ internal sealed unsafe class App
             pipe.Register("timer", r => { timerTool.Start(TimeSpan.FromSeconds(Arg(r, "seconds"))); return new PipeReply(true, timerTool.Describe()); });
             pipe.Register("debug-dnd", _ => new PipeReply(true, dndTool.Describe()));
             pipe.Register("debug-bubble", _ => new PipeReply(true, panel.Spec?.Kind is "input" ? panel.Describe() : "open=false"));
-            Sahar.Engine.Surfaces.SurfaceTests.Register(pipe, ui, surfaces, panel, chat);
+            Sahar.Engine.Surfaces.SurfaceTests.Register(pipe, surfaces, panel, chat);
             pipe.Register("debug-life", _ => new PipeReply(true, lifeDirector.Describe()));
             pipe.Register("life", r =>
             {

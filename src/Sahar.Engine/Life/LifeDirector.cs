@@ -234,7 +234,7 @@ internal sealed unsafe class LifeDirector : IDisposable
         var cursor = Native.CursorPos();
         var body = _motion.Body;
         Mouse(now, new Vector2(cursor.X, cursor.Y));
-        WatchWindow(now);
+        WatchWindow();
         _cursorResting = _cursorRest.Update(now, new Vector2(cursor.X, cursor.Y),
             new Vector2(body.X + body.Width / 2, body.Y + body.Height / 2), _motion.DpiScale);
         if (_motion.Current == MotionKind.Dance && (!_media.MusicPlaying || _media.VideoPlaying || DndOn() || CameraMicOn() || AdhanOn() || QuranOn()))
@@ -442,7 +442,7 @@ internal sealed unsafe class LifeDirector : IDisposable
     }
 
     /// <summary>Sheet M3 #51–53: the window in front closed, went down to the bar, or filled the screen.</summary>
-    private void WatchWindow(DateTimeOffset now)
+    private void WatchWindow()
     {
         var (fg, rect, zoomed) = ForegroundInfo.Watchable();
         // Only real windows (at least 320 × 240 DIP): a closing dialog or popup is not worth a flight.

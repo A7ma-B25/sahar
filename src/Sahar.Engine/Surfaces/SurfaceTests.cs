@@ -17,7 +17,7 @@ internal static class SurfaceTests
         a?.TryGetValue(key, out var v) == true ? Encoding.UTF8.GetString(Convert.FromBase64String(v)) : null;
     private static string Js(string s) => System.Text.Json.JsonSerializer.Serialize(s, SurfaceTestJson.Default.String);
 
-    public static void Register(PipeServer pipe, DispatcherQueue ui, SurfaceClient client, Panel panel, ChatHub chat)
+    public static void Register(PipeServer pipe, SurfaceClient client, Panel panel, ChatHub chat)
     {
         async Task<PipeReply> Eval(string surface, string script)
         {

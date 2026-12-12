@@ -49,7 +49,7 @@ internal sealed class ActivityCard : IDisposable
         DragOut?.Invoke(id);
     }
 
-    public ActivityCard(Host.CompositionHost host, bool capturable)
+    public ActivityCard(Host.CompositionHost host)
     {
         _visual = new CardVisual(host) { Clasp = false };
         _catcher = new MenuCatcher()

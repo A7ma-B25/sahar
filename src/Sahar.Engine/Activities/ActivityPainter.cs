@@ -56,7 +56,7 @@ internal static class ActivityPainter
         if (lead > 0)
         {
             x -= lead;
-            if (a.Kind is ActivityKind.Music or ActivityKind.MusicPaused) Cover(dc, R(x, cy - 12, 24, 24), 6, cover, coverColour, dark, t);
+            if (a.Kind is ActivityKind.Music or ActivityKind.MusicPaused) Cover(dc, R(x, cy - 12, 24, 24), 6, cover, coverColour, dark);
             else if (a.Kind == ActivityKind.Screenshot) Shot(dc, R(x, cy - 11, 30, 22), 5, dark, t);
             else
             {
@@ -147,7 +147,7 @@ internal static class ActivityPainter
         // Header: the cover (56) at the start, the title and «artist · app».
         float y = 8, h = 84;
         p.Fill(R(8, y, Inner, h), 14, p.T.HeaderTint());
-        if (p.Bg) Cover(p.Dc!, R(p.X(8 + 16, 56), y + 14, 56, 56), 12, m.Cover, m.CoverColour, p.Dark, p.T);
+        if (p.Bg) Cover(p.Dc!, R(p.X(8 + 16, 56), y + 14, 56, 56), 12, m.Cover, m.CoverColour, p.Dark);
         float tx = 8 + 16 + 56 + 14, tw = Inner - 16 - 56 - 14 - 16;
         p.Text(m.Title, 16, 600, R(p.X(tx, tw), y + 19, tw, 22), p.T.Ink);
         p.Text(string.Join(" · ", new[] { m.Artist, m.App }.Where(s => s.Length > 0)), 13, 400, R(p.X(tx, tw), y + 45, tw, 20), p.T.Text2);
@@ -521,7 +521,7 @@ internal static class ActivityPainter
     // ---- small pictures ----
 
     /// <summary>A cover: the real one, or the mockup's placeholder (a sun over hills) in the cover's colour.</summary>
-    public static void Cover(D2DContext dc, RectF r, float radius, Pixels? cover, Rgba? colour, bool dark, ThemeTokens t)
+    public static void Cover(D2DContext dc, RectF r, float radius, Pixels? cover, Rgba? colour, bool dark)
     {
         if (cover is { } px) dc.FillRoundedImage(D(r), radius, dc.Bitmap(px.Bgra, px.Width, px.Height), px.Width, px.Height);
         else

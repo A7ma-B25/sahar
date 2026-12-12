@@ -24,7 +24,6 @@ internal sealed class KnockWindow : IDisposable
     private readonly SwapSurface _surface;
     private readonly DispatcherQueueTimer _timer;
     private readonly Compositor _c;
-    private float _dpi = 1;
 
     public KnockWindow(CompositionHost host, DispatcherQueue ui, bool capturable)
     {
@@ -49,7 +48,6 @@ internal sealed class KnockWindow : IDisposable
 
     public void Show(Activity a, RectI monitor, float dpi, bool dark)
     {
-        _dpi = dpi;
         var t = Tokens.For(dark);
         float w = ActivityPainter.TagWidth(a);
         var size = new SizeI((int)MathF.Ceiling(w * dpi), (int)MathF.Ceiling(TagPlace.HeightDip * dpi));

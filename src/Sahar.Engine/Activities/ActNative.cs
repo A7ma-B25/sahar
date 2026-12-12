@@ -38,8 +38,6 @@ internal static unsafe partial class ActNative
     [LibraryImport("user32.dll")]
     public static partial int ShowWindow(nint hwnd, int cmd);
 
-    [LibraryImport("user32.dll")]
-    public static partial int ChangeWindowMessageFilterEx(nint hwnd, uint message, uint action, nint filter);
 
     public static string ClassOf(nint hwnd)
     {

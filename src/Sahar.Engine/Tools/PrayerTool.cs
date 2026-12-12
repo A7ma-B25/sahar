@@ -23,7 +23,6 @@ internal sealed class PrayerTool : IDisposable
     private static readonly P[] Shown = [P.Fajr, P.Sunrise, P.Dhuhr, P.Asr, P.Maghrib, P.Isha];
 
     private readonly Panel _panel;
-    private readonly Func<RectF> _body;
     private readonly Func<string, Task<(GeoResult? Place, string? Error)>> _find;
     private readonly Director _director;
     private readonly Action<string> _say;
@@ -36,12 +35,12 @@ internal sealed class PrayerTool : IDisposable
     private DateTimeOffset? _fakeBase;
     private readonly Stopwatch _fakeClock = new();
 
-    public PrayerTool(DispatcherQueue ui, Panel panel, Func<RectF> body,
+    public PrayerTool(DispatcherQueue ui, Panel panel,
         Func<string, Task<(GeoResult? Place, string? Error)>> find, Director director, Action<string> say,
         Func<SaharSettings> get, Action<Func<SaharSettings, SaharSettings>> set, bool testMode)
     {
-        (_ui, _panel, _body, _find, _director, _say, _get, _set, _testMode) =
-            (ui, panel, body, find, director, say, get, set, testMode);
+        (_ui, _panel, _find, _director, _say, _get, _set, _testMode) =
+            (ui, panel, find, director, say, get, set, testMode);
         Rebuild();
         _timer = ui.CreateTimer();
         _timer.Interval = TimeSpan.FromSeconds(testMode ? 1 : 20);

@@ -24,7 +24,6 @@ internal sealed class UpdateTool : IDisposable
     private readonly DispatcherQueue _ui;
     private readonly Updater _updater;
     private readonly Surfaces.Panel _panel;
-    private readonly Func<RectF> _body;
     private readonly Action<string> _say;
     /// <summary>The tray tooltip's line ("" = her name only); true = worth a notification when she is hidden (an answer
     /// you asked for).</summary>
@@ -55,10 +54,10 @@ internal sealed class UpdateTool : IDisposable
     /// <param name="reachable">False in test mode without a fake GitHub: no request ever leaves (CI never hits GitHub).</param>
     /// <param name="installed">She runs from the installer's folder (else portable: the wizard, not a silent setup).</param>
     /// <param name="marker">Where a portable her notes that she left for the wizard (in %LocalAppData%\Sahar).</param>
-    public UpdateTool(DispatcherQueue ui, Updater updater, Surfaces.Panel panel, Func<RectF> body, Action<string> say, Action<string, bool> tray,
+    public UpdateTool(DispatcherQueue ui, Updater updater, Surfaces.Panel panel, Action<string> say, Action<string, bool> tray,
         Func<SaharSettings> get, Action<Func<SaharSettings, SaharSettings>> save, Func<bool> busy, bool automatic, bool reachable, bool installed, string marker)
     {
-        (_ui, _updater, _panel, _body, _say, _tray, _get, _save, _busy, _marker) = (ui, updater, panel, body, say, tray, get, save, busy, marker);
+        (_ui, _updater, _panel, _say, _tray, _get, _save, _busy, _marker) = (ui, updater, panel, say, tray, get, save, busy, marker);
         (Reachable, Installed) = (reachable, installed);
         _timer = ui.CreateTimer();
         _timer.Interval = TimeSpan.FromMinutes(1);
