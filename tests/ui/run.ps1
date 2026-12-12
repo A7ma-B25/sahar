@@ -5286,6 +5286,21 @@ function Stage-Activities {
         $r = Run-Hook (Hook-Json 'Stop')
         if ($r.code -ne 0 -or $r.out -ne '' -or $r.ms -gt 3000) { throw "exit $($r.code) out '$($r.out)' in $($r.ms) ms" }
     }
+    Step 'the timer tag keeps counting after a full collection (audit 2026-12-12: it froze at 4:55)' {
+        Stop-Engine
+        Write-Settings '{ "helloDone": true }'
+        Start-Engine
+        Act 'activity-clear' | Out-Null
+        Send '{"type":"cmd","name":"timer","args":{"seconds":"600"}}' | Out-Null
+        Wait-Until { (Acts).frontId -eq 'timer' } 3000 'no timer tag'
+        Kv 'debug-gc' | Out-Null; Kv 'debug-gc' | Out-Null
+        $before = [int](Acts).drawn
+        Start-Sleep -Milliseconds 3500
+        $after = [int](Acts).drawn
+        Send '{"type":"cmd","name":"menu-open"}' | Out-Null
+        Press 'timer'; Press 'timer-cancel'
+        if ($after -lt $before + 2) { throw "the tag stopped after a collection: drawn $before -> $after in 3.5 s" }
+    }
     # The next stages start from no settings (a weather city or a prayer place here would change their menus).
     Remove-Item $script:SettingsFile -ErrorAction SilentlyContinue
     $sheet = @(Get-ChildItem $Out -Filter 'app-*-tag-light.png' | Select-Object -First 16 | ForEach-Object FullName)

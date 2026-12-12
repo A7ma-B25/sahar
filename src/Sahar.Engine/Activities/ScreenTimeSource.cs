@@ -32,7 +32,7 @@ internal sealed class ScreenTimeSource : IDisposable
         _idle = idle;
         _locked = locked;
         _video = video;
-        var t = ui.CreateTimer();
+        var t = ui.CreateHeldTimer();
         t.Interval = TimeSpan.FromSeconds(30);
         t.Tick += (_, _) => Safe(Step);
         t.Start();

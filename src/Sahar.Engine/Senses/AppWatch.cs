@@ -30,7 +30,7 @@ internal sealed unsafe class AppWatch
         _away = away;
         _say = say;
         Foreground.Changed += () => Safe(Front);
-        var t = ui.CreateTimer();
+        var t = ui.CreateHeldTimer();
         t.Interval = TimeSpan.FromMinutes(1);
         t.Tick += (_, _) => Safe(() => { if (_away()) _time.Away(); else Front(); if (ownComments) Consider(); });
         t.Start();
