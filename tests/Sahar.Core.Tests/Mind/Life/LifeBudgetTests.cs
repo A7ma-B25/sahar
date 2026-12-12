@@ -22,16 +22,16 @@ public class LifeBudgetTests
     public void Budget_ZeroIsOff()
     {
         var b = new LifeBudget(0);
-        Assert.False(b.Allows(Day, 0));
-        Assert.False(b.Allows(Day, 30));
+        Assert.False(b.Allows(0));
+        Assert.False(b.Allows(30));
     }
 
     [Fact]
     public void Budget_Limit()
     {
         var b = new LifeBudget(20);
-        Assert.True(b.Allows(Day, 1199));
-        Assert.False(b.Allows(Day, 1200));
+        Assert.True(b.Allows(1199));
+        Assert.False(b.Allows(1200));
     }
 
     [Theory]

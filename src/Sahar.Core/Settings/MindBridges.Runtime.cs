@@ -27,7 +27,7 @@ public static partial class MindBridges
         t["mind-model"] = async req =>
         {
             var op = Str(req, "op");
-            if (op == "add") return await Add(ctx, Str(req, "query"));
+            if (op == "add") return await Add(Str(req, "query"));
             if (op is not ("use" or "remove") || Str(req, "model") is not { } id) return MindBridgeReply.Fail("bad-op");
             if (ctx.Engine.Running)
             {
@@ -68,7 +68,7 @@ public static partial class MindBridges
         t["mind-pick"] = async _ =>
         {
             if (PickGguf is null || await PickGguf() is not { } path) return MindBridgeReply.Fail("cancelled");
-            return await Add(ctx, path);
+            return await Add(path);
         };
     }
 
@@ -111,7 +111,7 @@ public static partial class MindBridges
     }
 
     /// <summary>«زيدي نموذج»: a local .gguf (hashed here, kept where it is) or a Hugging Face link/name (pinned now).</summary>
-    private static async Task<MindBridgeReply> Add(MindBridgeContext ctx, string? query)
+    private static async Task<MindBridgeReply> Add(string? query)
     {
         var reg = new ModelRegistry(ModelsFolder());
         if (ModelRegistry.LocalGguf(query) is { } path)

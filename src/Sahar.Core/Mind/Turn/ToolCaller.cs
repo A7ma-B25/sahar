@@ -94,7 +94,7 @@ public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IM
             return chat ? new(call.Tool, false, MemoryLines.OutsideText, null, false, Fixed: true) : new(call.Tool, false, "", null, false);
         if (call.Tool == "memory.about")
         {
-            var (answer, byMeaning, n) = await MemoryAbout.AnswerAsync(store, text, online, now, meaning, ct);
+            var (answer, byMeaning, n) = await MemoryAbout.AnswerAsync(store, text, online, meaning, ct);
             log?.Invoke(FormattableString.Invariant($"memory: about meaning={(byMeaning ? 1 : 0)} n={n}"));
             return new(call.Tool, true, answer, null, false, Fixed: true);
         }

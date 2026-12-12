@@ -93,9 +93,6 @@ public static class QuranBar
         return Digits.Shown(text);
     }
 
-    /// <summary>The slider's spoken value: «12:04 من 43:10».</summary>
-    public static string ValueText(TimeSpan? at, TimeSpan? duration) => $"{Clock(at)} من {Clock(duration)}";
-
     /// <summary>The bar folds back into the tag after 6 s with no pointer over it.</summary>
     public static bool Collapse(DateTimeOffset lastActivity, DateTimeOffset now, bool pointerOver) =>
         !pointerOver && now - lastActivity >= IdleCollapse;

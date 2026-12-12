@@ -22,20 +22,11 @@ public class PrayerTextTests
         Assert.Equal(expected, PrayerText.Duration(TimeSpan.FromMinutes(minutes)));
 
     [Fact]
-    public void NextLine() =>
-        Assert.Equal("الجاية: العصر بعد ساعة و12 دقيقة", PrayerText.NextLine(P.Asr, TimeSpan.FromMinutes(72)));
-
-    [Fact]
     public void ReminderLine() => Assert.Equal("بعد 10 دقايق العصر", PrayerText.Reminder(P.Asr, 10));
 
     [Fact]
-    public void TimeLine_UsesTheTimesOwnClock() =>
-        Assert.Equal("الفجر — 05:01", PrayerText.TimeLine(P.Fajr, new DateTimeOffset(2026, 11, 7, 5, 1, 40, TimeSpan.FromHours(3))));
-
-    [Fact]
-    public void CityAndMethodLines()
+    public void MethodLine()
     {
-        Assert.Equal("المدينة: دمشق — غيّر", PrayerText.CityLine("دمشق"));
         Assert.Equal("طريقة الحساب: أم القرى", PrayerText.MethodLine(PrayerMethod.UmmAlQura));
     }
 

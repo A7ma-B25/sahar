@@ -52,7 +52,7 @@ public static class ProviderProfiles
     /// <summary>CI only: <c>SAHAR_MIND_ONLINE_BASE</c> (a loopback URL) stands in for the real hosts; anything else is ignored.</summary>
     public static string? TestBase { get; set; } = Environment.GetEnvironmentVariable("SAHAR_MIND_ONLINE_BASE") is { Length: > 0 } b && IsLoopback(b) ? b.TrimEnd('/') + "/" : null;
 
-    public static ProviderProfile Local(int port, string key) =>
+    public static ProviderProfile Local(int port) =>
         new(LocalId, "محلي", new Uri($"http://127.0.0.1:{port}/v1/"), "sahar", LlamaFields: true, UseProxy: false, QuotaKind.None, null, []);
 
     public static ProviderProfile Groq(string? model = null)

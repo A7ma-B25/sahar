@@ -193,7 +193,7 @@ internal sealed unsafe class LifeDirector : IDisposable
         Active = sinceInput < TimeSpan.FromMinutes(1);
         _routine.Tick(now, Active);
         HeartTick(now);
-        bool typing = _typing.Update(now, _sinceKeyboard());
+        bool typing = _typing.Update(_sinceKeyboard());
         if (typing != Typing)
         {
             Typing = typing;

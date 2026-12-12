@@ -68,7 +68,7 @@ public sealed class Sight
     }
 
     /// <summary>He was away: the work clock starts again.</summary>
-    public void Break(DateTimeOffset now) => (_workStart, _lastWork) = (null, null);
+    public void Break() => (_workStart, _lastWork) = (null, null);
 
     /// <summary>How long he has worked without a break (zero when the last work was more than ten minutes ago).</summary>
     public TimeSpan Working(DateTimeOffset now) =>

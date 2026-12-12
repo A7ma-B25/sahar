@@ -21,7 +21,7 @@ public class DigitsTests
     [Fact]
     public void Format_IsLatinInBothLanguages()
     {
-        Assert.Equal("42", Digits.Format(42, Sahar.Core.Settings.UiLanguage.Arabic));
-        Assert.Equal("42", Digits.Format(42, Sahar.Core.Settings.UiLanguage.English));
+        Assert.Equal("42", Digits.Format(42));
+        Assert.Equal("42", Digits.Format(42));
     }
 }

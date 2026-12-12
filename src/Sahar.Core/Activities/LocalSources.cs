@@ -35,7 +35,7 @@ public sealed class CopyPace
     }
 
     /// <summary>The dialog closed.</summary>
-    public void Gone(DateTimeOffset t)
+    public void Gone()
     {
         if (_last is not null) Done = true;
     }
@@ -391,7 +391,7 @@ public sealed class CopyWatch
         if (_window == 0 || _pace is null) return new(CopyStep.None, 0, null);
         if (!exists)
         {
-            _pace.Gone(now);
+            _pace.Gone();
             return End(_pace.Done ? CopyStep.Done : CopyStep.Closed);
         }
         if (CopyTitle.Percent(title) is not { } p) return new(CopyStep.None, _pace.Percent, _pace.Left);

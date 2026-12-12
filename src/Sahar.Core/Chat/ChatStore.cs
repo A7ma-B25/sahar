@@ -244,14 +244,6 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         return id;
     }
 
-    /// <summary>The last message of a conversation changed (an ask was answered, a draft copied).</summary>
-    public void ReplaceLast(string id, Func<ChatEntry, ChatEntry> change)
-    {
-        if (!All().TryGetValue(id, out var c) || c.Messages.Count == 0 || c.Messages[^1].At < Cut) return;
-        c.Messages[^1] = change(c.Messages[^1]);
-        Save(c, writeIndex: false);
-    }
-
     /// <summary>One message changed (an ask answered); out of range does nothing.</summary>
     public void ReplaceAt(string id, int index, Func<ChatEntry, ChatEntry> change)
     {

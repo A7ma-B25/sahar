@@ -115,7 +115,7 @@ public static class SoulIdle
     /// <summary>An idle act only while she rests and nothing else is going on: not busy (menu, show, game, hidden,
     /// sulking, you away), not quiet (do not disturb, camera or mic, adhan, Quran, quiet hours), not while you type, and
     /// no hops or glances at all under reduced motion.</summary>
-    public static bool MayAct(MotionKind current, SoulIdleKind kind, bool busy, bool quiet, bool typing, bool reduced) =>
+    public static bool MayAct(MotionKind current, bool busy, bool quiet, bool typing, bool reduced) =>
         current is MotionKind.Hover or MotionKind.EyesFollow && !busy && !quiet && !typing && !reduced;
 
     public static (TimeSpan Wait, SoulIdleKind Kind) Next(Random rng)

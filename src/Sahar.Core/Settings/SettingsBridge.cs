@@ -111,7 +111,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
                 "reset" => await Reset(id),
                 "claude-status" => Claude(id, "claude-status", null),
                 "claude-link" => Claude(id, "claude-link", j => Activities.ClaudeLink.Install(j, EnginePath!)),
-                "claude-unlink" => Claude(id, "claude-unlink", j => Activities.ClaudeLink.Remove(j, EnginePath!)),
+                "claude-unlink" => Claude(id, "claude-unlink", j => Activities.ClaudeLink.Remove(j)),
                 "weather-prayer" => await WeatherPrayer(id),
                 "persona-get" => Persona(id, "persona-get", null),
                 "persona-save" => PersonaSave(id, req),

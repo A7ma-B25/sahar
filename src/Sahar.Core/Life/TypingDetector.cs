@@ -9,5 +9,5 @@ public sealed class TypingDetector
 {
     public static readonly TimeSpan Hold = TimeSpan.FromSeconds(3);
 
-    public bool Update(DateTimeOffset now, TimeSpan sinceKeyboard) => sinceKeyboard <= Hold;
+    public bool Update(TimeSpan sinceKeyboard) => sinceKeyboard <= Hold;
 }

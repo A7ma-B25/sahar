@@ -106,13 +106,6 @@ public sealed class JobLedger(ISecretBox box, Func<DateTimeOffset> now)
                 .OrderBy(j => j.Created)];
     }
 
-    /// <summary>«امسح كل شي عني»: every job goes (each one deleted; the folder's key is shredded by <c>DataEraser</c>).</summary>
-    public void EraseAll()
-    {
-        lock (_gate)
-            foreach (var n in box.Names().Where(n => n.StartsWith(Prefix, StringComparison.Ordinal)))
-                box.Delete(n);
-    }
 
     private Job? Load(string id)
     {

@@ -24,11 +24,6 @@ public sealed record WhisperPins(WhisperRuntimePin WhisperCpp, IReadOnlyList<Whi
 
     public static Uri Url(WhisperModelPin m) => new($"https://huggingface.co/{m.Repo}/resolve/{m.Commit}/{Uri.EscapeDataString(m.File)}");
 
-    /// <summary>Whether a file name from the release zip is kept beside her (the server, its DLLs; never the other tools).</summary>
-    public bool Keeps(string fileName) => WhisperCpp.Keep.Any(k => k.IndexOf('*') is var star and >= 0
-        ? fileName.Length > k.Length - 1 && fileName.StartsWith(k[..star], StringComparison.OrdinalIgnoreCase) && fileName.EndsWith(k[(star + 1)..], StringComparison.OrdinalIgnoreCase)
-        : string.Equals(k, fileName, StringComparison.OrdinalIgnoreCase));
-
     private static WhisperPins? _loaded;
 
     public static WhisperPins Load()

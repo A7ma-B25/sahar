@@ -13,7 +13,6 @@ public sealed class AppTime
     private DateTimeOffset _since;
     private string? _left;
     private DateTimeOffset _leftAt, _leftRunSince;
-    private DateOnly? _lastDay;
 
     public string? Current => _exe;
 
@@ -33,7 +32,7 @@ public sealed class AppTime
         _since = now;
     }
 
-    public void Away(DateTimeOffset now)
+    public void Away()
     {
         _exe = null;
         _left = null;
@@ -45,15 +44,6 @@ public sealed class AppTime
         var midnight = new DateTimeOffset(now.Date, now.Offset);
         var from = _since > midnight ? _since : midnight;
         return now > from ? now - from : TimeSpan.Zero;
-    }
-
-    /// <summary>True the first time it is asked on a new local day.</summary>
-    public bool FirstToday(DateTimeOffset now)
-    {
-        var day = DateOnly.FromDateTime(now.Date);
-        if (_lastDay == day) return false;
-        _lastDay = day;
-        return true;
     }
 
 }

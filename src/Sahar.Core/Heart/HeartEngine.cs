@@ -50,7 +50,6 @@ public sealed class HeartEngine
     internal HeartRules Rules { get; } = new();
     public IReadOnlyList<HeartReason> Reasons => _reasons;
     public bool Away => _awaySince is not null;
-    public DateTimeOffset LastTick => _last;
 
     /// <summary>0.26 «دفتري»: today's marks (≤ 40, reset at local midnight; event ids only).</summary>
     public IReadOnlyList<HeartMark> Day => _day.Marks;

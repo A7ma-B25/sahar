@@ -31,7 +31,7 @@ internal static class HookMode
         try
         {
             ClaudeLinkFile.Apply(ClaudeLinkFile.DefaultPath, j => ClaudeLink.Follow(j, Exe).Error == "not-linked"
-                ? new LinkResult(false, null, "not-linked") : ClaudeLink.Remove(j, Exe));
+                ? new LinkResult(false, null, "not-linked") : ClaudeLink.Remove(j));
         }
         catch (Exception) { }
         return 0;

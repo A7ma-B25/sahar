@@ -117,19 +117,19 @@ public class TypingAndMediaTests
 
     [Fact]
     public void Typing_RecentKey_IsTyping() =>
-        Assert.True(new TypingDetector().Update(T0, sinceKeyboard: TimeSpan.FromMilliseconds(300)));
+        Assert.True(new TypingDetector().Update(sinceKeyboard: TimeSpan.FromMilliseconds(300)));
 
     [Fact]
     public void Typing_StopsThreeSecondsAfterLastKey()
     {
         var d = new TypingDetector();
-        Assert.True(d.Update(T0, TimeSpan.FromSeconds(2.9)));
-        Assert.False(d.Update(T0, TimeSpan.FromSeconds(3.1)));
+        Assert.True(d.Update(TimeSpan.FromSeconds(2.9)));
+        Assert.False(d.Update(TimeSpan.FromSeconds(3.1)));
     }
 
     [Fact]
     public void Typing_NoKeyEver_IsNotTyping() =>
-        Assert.False(new TypingDetector().Update(T0, TimeSpan.MaxValue));
+        Assert.False(new TypingDetector().Update(TimeSpan.MaxValue));
 
     [Fact]
     public void Media_MusicStartStop_Edges()

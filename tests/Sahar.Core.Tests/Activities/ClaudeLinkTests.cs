@@ -78,19 +78,19 @@ public class ClaudeLinkTests
     {
         const string mine = """{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"say.sh"}]}]},"theme":"dark"}""";
         var linked = ClaudeLink.Install(mine, Exe).Json!;
-        var removed = Root(ClaudeLink.Remove(linked, Exe).Json!);
+        var removed = Root(ClaudeLink.Remove(linked).Json!);
         Assert.Equal("dark", (string?)removed["theme"]);
         Assert.Equal(["Stop"], removed["hooks"]!.AsObject().Select(e => e.Key));
         Assert.Equal("say.sh", (string?)removed["hooks"]!["Stop"]![0]!["hooks"]![0]!["command"]);
         Assert.False(ClaudeLink.Linked(removed.ToJsonString(), Exe));
-        Assert.Null(Root(ClaudeLink.Remove(ClaudeLink.Install(null, Exe).Json!, Exe).Json!)["hooks"]);
+        Assert.Null(Root(ClaudeLink.Remove(ClaudeLink.Install(null, Exe).Json!).Json!)["hooks"]);
     }
 
     [Fact]
     public void NotOurs_SameNameOtherArgs_Untouched()
     {
         const string mine = """{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"C:\\x\\Sahar.Engine.exe","args":["--version"]}]}]}}""";
-        var removed = Root(ClaudeLink.Remove(ClaudeLink.Install(mine, Exe).Json!, Exe).Json!);
+        var removed = Root(ClaudeLink.Remove(ClaudeLink.Install(mine, Exe).Json!).Json!);
         Assert.Equal("--version", (string?)removed["hooks"]!["Stop"]![0]!["hooks"]![0]!["args"]![0]);
     }
 

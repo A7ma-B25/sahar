@@ -60,5 +60,5 @@ public static class Digits
     public static string ToLatin(string s) => Shown(s);
 
     /// <summary>A number as she shows it: Latin digits in every language.</summary>
-    public static string Format(long n, Settings.UiLanguage language) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public static string Format(long n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

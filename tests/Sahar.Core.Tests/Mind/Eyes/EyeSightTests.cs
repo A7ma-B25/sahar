@@ -46,7 +46,7 @@ public sealed class EyeSightTests
     {
         var s = new Sight();
         for (int m = 0; m <= 100; m += 2) s.Saw(G("code"), T0.AddMinutes(m));
-        s.Break(T0.AddMinutes(101));
+        s.Break();
         var events = new List<string>();
         for (int m = 110; m <= 200; m += 2) events.AddRange(s.Saw(G("code"), T0.AddMinutes(m)));
         Assert.DoesNotContain("saw.longwork", events);

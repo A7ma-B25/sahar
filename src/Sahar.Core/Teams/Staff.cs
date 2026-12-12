@@ -48,7 +48,6 @@ public static class StaffRegistry
     });
 
     /// <summary>A department works when its leader does.</summary>
-    public static bool DeptWorking(string dept, ToolsNow now) => Working(Leader(dept), now);
 
     private static Staff[] Load()
     {

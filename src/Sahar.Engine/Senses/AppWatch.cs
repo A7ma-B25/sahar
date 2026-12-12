@@ -32,7 +32,7 @@ internal sealed unsafe class AppWatch
         Foreground.Changed += () => Safe(Front);
         var t = ui.CreateTimer();
         t.Interval = TimeSpan.FromMinutes(1);
-        t.Tick += (_, _) => Safe(() => { if (_away()) _time.Away(Now); else Front(); if (ownComments) Consider(); });
+        t.Tick += (_, _) => Safe(() => { if (_away()) _time.Away(); else Front(); if (ownComments) Consider(); });
         t.Start();
         Front();
     }
@@ -52,7 +52,7 @@ internal sealed unsafe class AppWatch
         if (fg == 0 || Win.Own.Contains(fg)) return;
         char* title = stackalloc char[256];
         int n = Native.GetWindowText(fg, title, 256);
-        if (n > 0 && PrivacyLists.IsPrivateWindow(new string(title, 0, n))) { _time.Away(Now); return; }
+        if (n > 0 && PrivacyLists.IsPrivateWindow(new string(title, 0, n))) { _time.Away(); return; }
         var exe = Native.WindowProcessPath(fg);
         if (exe.Length == 0) return;
         _time.Front(exe, Now);

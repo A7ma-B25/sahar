@@ -21,7 +21,7 @@ public sealed class UpdateTextTests
         var d = new TheoryData<string>
         {
             UpdateText.Checking, UpdateText.StillChecking, UpdateText.Retrying, UpdateText.UpToDate,
-            UpdateText.Available(V), UpdateText.ListTitle(V), UpdateText.Yes, UpdateText.Later,
+            UpdateText.Available(V), UpdateText.Yes, UpdateText.Later,
             UpdateText.Downloading(null), UpdateText.Downloading(42), UpdateText.Ready, UpdateText.ReadyPortable,
             UpdateText.NotStarted, UpdateText.SetupFailed(2), UpdateRules.MovedLine,
         };
@@ -47,7 +47,6 @@ public sealed class UpdateTextTests
         Assert.Contains("⏳", UpdateText.Downloading(42));
         Assert.EndsWith("💜", UpdateText.Ready);
         Assert.Contains("✨", UpdateText.ReadyPortable);
-        Assert.EndsWith("✨", UpdateText.ListTitle(V));
         Assert.EndsWith("💜", UpdateText.SetupFailed(2));
     }
 
@@ -59,7 +58,6 @@ public sealed class UpdateTextTests
     {
         Assert.Contains("0.16.0", UpdateText.Available(V));
         Assert.Contains("نسخة جديدة", UpdateText.Available(V));
-        Assert.Contains("0.16.0", UpdateText.ListTitle(V));
         Assert.Contains("قائمة ابدأ", UpdateText.ReadyPortable);
         Assert.Contains("ما زبط التحديث", UpdateText.SetupFailed(2));
         Assert.Contains("2", UpdateText.SetupFailed(2));

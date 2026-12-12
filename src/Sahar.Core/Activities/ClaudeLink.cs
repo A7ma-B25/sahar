@@ -37,7 +37,7 @@ public static class ClaudeLink
         }
     });
 
-    public static LinkResult Remove(string? json, string exePath) => Edit(json, _ => { });
+    public static LinkResult Remove(string? json) => Edit(json, _ => { });
 
     /// <summary>At her start (review #6): linked hooks that point at another Sahar.Engine.exe are repointed here;
     /// not linked, or already here, nothing to write (Ok false).</summary>

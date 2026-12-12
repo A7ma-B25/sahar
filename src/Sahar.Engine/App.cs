@@ -631,7 +631,7 @@ internal sealed unsafe class App
         stopShow = flyHome => show.Stop(flyHome);
         showRunning = () => show.Running;
         // Now and then, at rest, a small hop or a glance aside (spec §4); never while you are away (0.10a pre-flight ruling).
-        using var soulDirector = new SoulDirector(ui, soul, kind => SoulIdle.MayAct(motion.Current, kind,
+        using var soulDirector = new SoulDirector(ui, soul, _ => SoulIdle.MayAct(motion.Current,
             busy: menu.IsOpen || show.Running || games.Running || _state.Hidden || Sulking() || idle.Away,
             quiet: director.Quiet, typing: lifeDirector.Typing, reduced: soul.Reduced))
         {
@@ -1173,7 +1173,7 @@ internal sealed unsafe class App
         {
             player.SetLinked(on);   // the drawn sign beside her
             tray.Status(on ? Sahar.Core.Link.LinkWords.Tooltip : null);
-            if (on) { gone.Stop(); if (presence.Connected(DateTimeOffset.Now)) speech.Say(Sahar.Core.Link.LinkWords.Connected); }
+            if (on) { gone.Stop(); if (presence.Connected()) speech.Say(Sahar.Core.Link.LinkWords.Connected); }
             else { presence.Left(DateTimeOffset.Now); gone.Stop(); gone.Start(); }
         });
         door.Apply(LinkLevelNow());

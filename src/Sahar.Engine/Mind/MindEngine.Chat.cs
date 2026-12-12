@@ -761,7 +761,7 @@ internal sealed partial class MindEngine
                 else
                 {
                     Rec(ActionOutcome.AskedNo, "سألتك: " + ask);
-                    if (id == _chatTurn) _work.Ran(false, false, declined: true);
+                    if (id == _chatTurn) _work.Ran(false, false);
                     Reply(id, n, false, "asked-no", ToolTemplates.AskedNo);
                 }
             }));
@@ -786,7 +786,7 @@ internal sealed partial class MindEngine
                     {
                         Rec(ActionOutcome.AskedNo, "سألتك: " + question);
                         if (d.Reason == "trust-ask" && Trust.KindOf(call) is { } kind) _trustAsked.No(kind, DateTimeOffset.Now);   // 0.31
-                        if (id == _chatTurn) _work.Ran(false, false, declined: true);
+                        if (id == _chatTurn) _work.Ran(false, false);
                         Reply(id, n, false, "asked-no", ToolTemplates.AskedNo);
                     }
                 }));
@@ -808,7 +808,7 @@ internal sealed partial class MindEngine
         tool.RunAsync(call).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
         {
             var o = t.IsCompletedSuccessfully ? t.Result : ToolOutcome.Fail("failed", ToolTemplates.Failed);
-            if (id == _chatTurn && _work.Ran(o.Ok, tool.Spec.ReadOnly, false) is { } back && _workShown) WorkFace(back);
+            if (id == _chatTurn && _work.Ran(o.Ok, tool.Spec.ReadOnly) is { } back && _workShown) WorkFace(back);
             if (o.Ok && Sahar.Core.Mind.Hands.HandsCatalog.ReadsUntrusted(call.Tool)) _tainted.Add(id);   // his files' names, his clipboard: untrusted
             Log.Write($"mind: ran {LogName(call.Tool)} {(o.Ok ? "ok" : o.Error ?? "failed")}");
             if (!tool.Spec.ReadOnly && !link)

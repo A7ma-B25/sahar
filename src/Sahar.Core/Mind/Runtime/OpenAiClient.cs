@@ -32,7 +32,7 @@ public sealed class OpenAiClient : ILlm, IDisposable
     /// <summary>Online: no byte for this long while streaming → timeout (spec §7: 20 s).</summary>
     public TimeSpan Stall { get; init; } = TimeSpan.FromSeconds(20);
 
-    public OpenAiClient(HttpMessageHandler handler, int port, string apiKey) : this(handler, ProviderProfiles.Local(port, apiKey), apiKey) { }
+    public OpenAiClient(HttpMessageHandler handler, int port, string apiKey) : this(handler, ProviderProfiles.Local(port), apiKey) { }
 
     public OpenAiClient(HttpMessageHandler handler, ProviderProfile profile, string apiKey)
     {

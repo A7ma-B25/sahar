@@ -39,12 +39,11 @@ public class CaptureTests
         var r = new CaptureRegistry();
         Assert.True(r.Add(1, wanted: true));
         Assert.False(r.Add(2, wanted: false));   // --capturable (CI): never excluded
-        Assert.Equal((2, 1), (r.Count, r.ExcludedCount));
+        Assert.Equal(2, r.Count);
         Assert.Equal([(1, false), (2, false)], Ints(r.SetAllowed(true)));
-        Assert.Equal((2, 0), (r.Count, r.ExcludedCount));
+        Assert.Equal(2, r.Count);
         Assert.False(r.Add(3, wanted: true));    // a window opened while allowed (a bubble) is capturable too
         Assert.Equal([(1, true), (2, false), (3, true)], Ints(r.SetAllowed(false)));
-        Assert.Equal(2, r.ExcludedCount);
     }
 
     [Fact]

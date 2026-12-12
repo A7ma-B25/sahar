@@ -263,14 +263,14 @@ public sealed class LinkReviewTests
     public void Presence_OneLinePerVisit()
     {
         var p = new LinkPresence();
-        Assert.True(p.Connected(Now));
+        Assert.True(p.Connected());
         p.Left(Now.AddSeconds(1));
         Assert.False(p.Gone(Now.AddSeconds(20)));
-        Assert.False(p.Connected(Now.AddSeconds(25)));   // a reconnect within 30 s: no line
+        Assert.False(p.Connected());   // a reconnect within 30 s: no line
         p.Left(Now.AddSeconds(26));
         Assert.True(p.Gone(Now.AddSeconds(57)));          // gone 30 s: «طلع» once
         Assert.False(p.Gone(Now.AddSeconds(90)));
-        Assert.True(p.Connected(Now.AddSeconds(100)));
+        Assert.True(p.Connected());
     }
 
     // ---- M6 ----

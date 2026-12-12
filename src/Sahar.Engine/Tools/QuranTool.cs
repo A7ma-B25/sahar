@@ -86,7 +86,7 @@ internal sealed class QuranTool : IDisposable
     /// the reciter is a drill in the same panel. Nothing typed or picked is logged beyond the surah number.</summary>
     public void Open() => _panel.Show(SurahSpec(), OnPanel);
 
-    private string D(int n) => Sahar.Core.Text.Digits.Format(n, _get().Language);
+    private string D(int n) => Sahar.Core.Text.Digits.Format(n);
 
     private PanelSpec SurahSpec()
     {

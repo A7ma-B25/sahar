@@ -38,10 +38,10 @@ public class LocalSourcesTests
         Assert.True(p.Done);
         var q = new CopyPace();
         q.Sample(40, T);
-        q.Gone(T.AddSeconds(2));
+        q.Gone();
         Assert.True(q.Done);
         var none = new CopyPace();
-        none.Gone(T);
+        none.Gone();
         Assert.False(none.Done);   // a dialog that never showed progress finished nothing we saw
     }
 

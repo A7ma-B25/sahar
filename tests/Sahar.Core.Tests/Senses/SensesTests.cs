@@ -273,7 +273,7 @@ public class AppTimeTests
     {
         var a = new AppTime();
         a.Front("Code.exe", T0);
-        a.Away(T0.AddMinutes(30));
+        a.Away();
         a.Front("Code.exe", T0.AddMinutes(90));
         Assert.Equal(TimeSpan.FromMinutes(10), a.Continuous(T0.AddMinutes(100)));
     }
@@ -284,7 +284,6 @@ public class AppTimeTests
         var a = new AppTime();
         a.Front("Code.exe", T0.AddHours(14.5));   // 23:30
         Assert.True(a.Continuous(T0.AddHours(15.5)) <= TimeSpan.FromMinutes(60));
-        Assert.True(a.FirstToday(T0.AddDays(1)));
     }
 
     [Fact]

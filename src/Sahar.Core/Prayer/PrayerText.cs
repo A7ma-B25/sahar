@@ -24,14 +24,7 @@ public static class PrayerText
         _ => $"{n} {one}",
     };
 
-    public static string NextLine(Prayer p, TimeSpan left) => $"الجاية: {PrayerNames.Arabic(p)} بعد {Duration(left)}";
-
     public static string Reminder(Prayer p, int minutes) => $"بعد {Duration(TimeSpan.FromMinutes(minutes))} {PrayerNames.Arabic(p)}";
-
-    public static string TimeLine(Prayer p, DateTimeOffset at) =>
-        $"{PrayerNames.Arabic(p)} — {at.ToString("HH:mm", CultureInfo.InvariantCulture)}";
-
-    public static string CityLine(string city) => $"المدينة: {city} — غيّر";
 
     public static string MethodLine(PrayerMethod m) => $"طريقة الحساب: {PrayerNames.Method(m)}";
 }

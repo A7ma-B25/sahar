@@ -131,20 +131,6 @@ public sealed class JobLedgerTests : IDisposable
         Assert.True(back.Verified.Options[0].Confirmed);
     }
 
-    [Fact]
-    public void EraseAll_Empties()
-    {
-        var l = Ledger();
-        l.Add("research", "a", 10);
-        l.Add("research", "b", 10);
-        l.EraseAll();
-        Assert.Empty(l.All());
-        Assert.Empty(Ledger().All());
-        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_dir, DataEraser.JobsFolder), "*.enc"));   // only the key is left
-        Assert.NotNull(l.Add("research", "after", 10));   // usable again with a fresh key
-        Assert.Single(l.All());
-    }
-
     /// <summary>«امسح كل شي عني» also erases <c>jobs\</c>: key first, so nothing left can open.</summary>
     [Fact]
     public void ForgetAll_ErasesJobs()

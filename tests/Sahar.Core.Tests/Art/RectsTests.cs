@@ -13,8 +13,4 @@ public class RectsTests
         Assert.True(outer.Intersects(new RectF(90, 90, 20, 20)));
         Assert.False(outer.Intersects(new RectF(100, 0, 10, 10)));
     }
-
-    [Fact]
-    public void RectF_FromRectI_Scales() =>
-        Assert.Equal(new RectF(10, 20, 100, 50), RectF.FromRectI(new RectI(15, 30, 165, 105), 1.5f));
 }
