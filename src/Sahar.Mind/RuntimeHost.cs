@@ -296,8 +296,7 @@ internal static class Probe
 /// No llama-server runs; the protocol, the tool calls and the unload are tested around it.</summary>
 internal sealed class ScriptRuntime(string file) : IMindRuntime, ILlm
 {
-    private readonly string[] _lines = File.ReadAllLines(file).Where(l => l.Trim().Length > 0).ToArray();
-    private int _next;
+    private readonly Sahar.Core.Mind.Runtime.ScriptLines _lines = new(File.ReadAllLines(file));   // diary lines answer by schema
     private bool _loaded;
 
     public bool Loaded => _loaded;
@@ -332,11 +331,11 @@ internal sealed class ScriptRuntime(string file) : IMindRuntime, ILlm
             partial?.Invoke(seen);
             return new LlmReply(seen, 300, 20, TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(150));
         }
-        var text = _lines.Length == 0 ? "{\"say\":\"\"}" : _lines[Math.Min(_next++, _lines.Length - 1)];
+        var text = _lines.Next(request.JsonSchema) ?? "{\"say\":\"\"}";
         if (text.StartsWith("#sleep ", StringComparison.Ordinal))
         {
             await Task.Delay(int.Parse(text[7..], CultureInfo.InvariantCulture), ct);
-            text = _lines.Length > _next ? _lines[_next++] : "{\"say\":\"\"}";
+            text = _lines.Following() ?? "{\"say\":\"\"}";
         }
         int third = Math.Max(1, text.Length / 3);
         for (int i = 0; i < text.Length; i += third)

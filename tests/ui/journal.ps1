@@ -32,7 +32,9 @@ function Stage-Journal {
     $page = @{ entry = "$para`n`n$para" } | ConvertTo-Json -Compress
     $review = @{ summary = 'نهار هادي مع موسيقا وحكي حلو.'; ideas = @('فكرةالسنجاب عن فنجان قهوة الصبح') } | ConvertTo-Json -Compress
     $script_ = Join-Path $jrHome 'script.txt'
-    (@($page, $review) + (1..30 | ForEach-Object { '{"actions":[],"next":"done","say":"محلي ✓","mood":null,"remember":[]}' })) | Set-Content -Path $script_ -Encoding UTF8
+    # Tagged (ScriptLines): her page answers every part it asks for (after 23:00 she is sleepy, one more part) and the review
+    # its own ask, so neither takes a chat line nor the other's line, whatever the hour.
+    (@("#journal $page", "#review $review") + (1..30 | ForEach-Object { '{"actions":[],"next":"done","say":"محلي ✓","mood":null,"remember":[]}' })) | Set-Content -Path $script_ -Encoding UTF8
     $env:SAHAR_MIND_HOME = $jrHome
     $env:SAHAR_MIND_SCRIPT = $script_
     $env:SAHAR_MIND_ONLINE_BASE = "http://127.0.0.1:$jrPort"
