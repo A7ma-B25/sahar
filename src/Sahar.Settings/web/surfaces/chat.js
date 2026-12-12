@@ -1,7 +1,7 @@
 // The chat window page (V15Chat): the engine sends the whole model on every change; the page keeps only what he is
 // typing, the scroll position and the list's little menus. Nothing here is logged or sent anywhere but the host.
 import { mount } from './h.js';
-import { chatView, afterRender, mergePartial } from './chatviews.js';
+import { chatView, afterRender, mergePartial, typedDue } from './chatviews.js';
 
 const web = window.chrome && window.chrome.webview;
 // The focus ring only for keyboard use (a programmatic focus on open shows none).
@@ -14,6 +14,7 @@ let margin = { l: 24, t: 20 };
 const st = { draft: '', newBelow: false };
 let composing = false;
 let lastCount = 0;
+let typedAt = -Infinity;
 
 function emit(kind, value) {
   if (kind === 'menu') { st.menu = value; st.confirmDelete = null; render(); return; }
@@ -66,7 +67,11 @@ function render() {
     grow(box);
     box.addEventListener('compositionstart', () => { composing = true; });
     box.addEventListener('compositionend', () => { composing = false; st.draft = box.value; sendState(box); if (st.pending) { st.pending = false; render(); } });
-    box.addEventListener('input', () => { st.draft = box.value; grow(box); if (!composing) sendState(box); });
+    box.addEventListener('input', () => {
+      st.draft = box.value; grow(box); if (!composing) sendState(box);
+      const now = Date.now();
+      if (box.value.trim() && typedDue(typedAt, now)) { typedAt = now; post({ t: 'event', kind: 'typed' }); }   // 0.41.4: warms her brain
+    });
     box.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !composing) { e.preventDefault(); emit('send', box.value); }
     });

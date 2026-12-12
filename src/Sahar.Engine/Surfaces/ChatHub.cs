@@ -58,6 +58,8 @@ internal sealed class ChatHub
 
     /// <summary>0.17.2: the window just opened (the Mind warms the online connection before his first line).</summary>
     public Action? Opened { get; set; }
+    /// <summary>0.41.4: he typed in the window (at most once per half minute): her local brain may load now.</summary>
+    public Action? Typed { get; set; }
 
     /// <summary>He was answered while the window was closed: her content-free say bubble («ردّيت عليك»).</summary>
     public Action? AnsweredWhileClosed { get; set; }
@@ -131,6 +133,7 @@ internal sealed class ChatHub
                     if (e.Kind == "failed") Log.Write("chat: no window (host missing)");
                     break;
                 case "close": Close(); break;
+                case "typed": Typed?.Invoke(); break;
                 case "send" when !string.IsNullOrWhiteSpace(e.Value):
                     var text = e.Value!.Trim();
                     if (text.Length > Max) text = text[..Max];

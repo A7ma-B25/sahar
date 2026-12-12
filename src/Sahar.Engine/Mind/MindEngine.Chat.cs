@@ -137,6 +137,8 @@ internal sealed partial class MindEngine
             // 0.17.2: warm the online connection when the window opens (no chat quota; the Mind throttles it). Only a
             // running Mind (opening the window never starts her brain; a Mind that starts asks OpenRouter's counter anyway).
             chatHub.Opened = () => Safe(() => { if (Sahar.Core.Mind.Online.OnlineChain.Usable(Settings())) SendIfRunning(new MindMsg { T = "online", Op = "warm" }); });
+            // 0.41.4 laptop trial: the window's typing never warmed her local brain (the 18 s load waited for «إرسال»).
+            chatHub.Typed = () => Safe(() => { if (Ready() && ChatGoesLocal()) WarmUp(); });
             chatHub.SetBrain = v => { Save(x => x with { MindChatBrain = v }); Ui.TryEnqueue(() => Safe(chatHub.Refresh)); };
             // Review I1: a new or deleted conversation: the online brain's pairs go (same box, the Mind reads it fresh).
             chatHub.Cleared = () => Safe(() =>
@@ -184,6 +186,14 @@ internal sealed partial class MindEngine
     }
 
     private bool MindReady() => _fake || Ready();
+
+    /// <summary>0.41.4: the window's next line would go to her local brain (the router's own rule, no line yet).</summary>
+    private bool ChatGoesLocal()
+    {
+        var s = Settings();
+        return Sahar.Core.Mind.Online.BrainRouter.Decide(new Sahar.Core.Mind.Online.RouteInput("chat", true, s.MindChatBrain, s.MindLocalOnly,
+            s.MindOnlineConsent, "", Sahar.Core.Mind.Online.OnlineChain.Usable(s))).Brain == Sahar.Core.Mind.Online.BrainChoice.Local;
+    }
 
     /// <summary>0.16: the turn he started from the chat window (its words, thinking and errors go back there, and closing
     /// the card never cancels it).</summary>

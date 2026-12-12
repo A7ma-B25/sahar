@@ -140,6 +140,10 @@ function message(x, first, emit) {
     x.brain ? h('span', { cls: `brainbadge ${x.brainId || ''}`, 'data-brain': x.brainId || '' }, x.brain) : null);
 }
 
+/** 0.41.4: his typing tells the engine (it warms her local brain), at most once per half minute. */
+export const TYPED_EVERY = 30000;
+export const typedDue = (last, now) => now - last >= TYPED_EVERY;
+
 export function threadView(m, st, emit) {
   const inner = [];
   for (const day of m.days || []) {

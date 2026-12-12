@@ -163,6 +163,16 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void ChatWindow_HisTyping_WarmsHerLocalBrain()
+    {
+        // 0.41.4: the window's first keystroke loads her local model while he types (only when the chat would go local).
+        Assert.Contains("kind: 'typed'", Src("Sahar.Settings", "web", "surfaces", "chat.js"));
+        Assert.Contains("case \"typed\": Typed?.Invoke(); break;", Src("Sahar.Engine", "Surfaces", "ChatHub.cs"));
+        var chat = Src("Sahar.Engine", "Mind", "MindEngine.Chat.cs");
+        Assert.Contains("chatHub.Typed = () => Safe(() => { if (Ready() && ChatGoesLocal()) WarmUp(); });", chat);
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");
