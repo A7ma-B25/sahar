@@ -75,6 +75,17 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void Whisper_ReadyOnlyOnceItAnswers_ACancelledStartKillsIt()
+    {
+        var ear = Src("Sahar.Mind", "Voice", "Whisper.cs");
+        var ensure = Body(ear, "private async Task<bool> EnsureAsync(");
+        Assert.DoesNotContain("if (_server is { HasExited: false }) return true;", ensure);   // started is not ready
+        Assert.Contains("if (_up is { HasExited: false }) return true;", ensure);
+        Assert.Contains("_up = p;", ensure);
+        Assert.Contains("catch (OperationCanceledException)", ensure);   // a start he cancelled never runs on alone
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");

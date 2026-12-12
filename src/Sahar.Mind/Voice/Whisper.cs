@@ -25,6 +25,8 @@ internal sealed class WhisperHost(bool big = false) : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly HttpClient _http = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
     private Process? _server;
+    /// <summary>Audit 2026-12-12: the server once it answered (_server is set at its start, so Stop can end it while it loads).</summary>
+    private Process? _up;
     private int _port;
     private CancellationTokenSource? _download;
 
@@ -97,7 +99,7 @@ internal sealed class WhisperHost(bool big = false) : IAsyncDisposable
 
     private async Task<bool> EnsureAsync(CancellationToken ct)
     {
-        if (_server is { HasExited: false }) return true;
+        if (_up is { HasExited: false }) return true;
         if (big && _bigPath is null)
         {
             if (_pins.Large is not { } pin) return false;
@@ -109,7 +111,9 @@ internal sealed class WhisperHost(bool big = false) : IAsyncDisposable
         await _gate.WaitAsync(ct);
         try
         {
-            if (_server is { HasExited: false }) return true;
+            if (_up is { HasExited: false }) return true;
+            if (_server is { HasExited: false } old) { try { old.Kill(); } catch (Exception) { } }   // a start that never answered
+            _up = null;
             _port = FreePort();
             var psi = new ProcessStartInfo(Exe)
             {
@@ -130,15 +134,24 @@ internal sealed class WhisperHost(bool big = false) : IAsyncDisposable
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
             _server = p;
-            for (int i = 0; i < 120 && !p.HasExited; i++)
+            try
             {
-                try
+                for (int i = 0; i < 120 && !p.HasExited; i++)
                 {
-                    using var res = await _http.GetAsync($"http://127.0.0.1:{_port}/health", ct);
-                    if (res.IsSuccessStatusCode) { MindLog.Write($"ear: whisper ready {sw.ElapsedMilliseconds}ms"); return true; }
+                    try
+                    {
+                        using var res = await _http.GetAsync($"http://127.0.0.1:{_port}/health", ct);
+                        if (res.IsSuccessStatusCode) { MindLog.Write($"ear: whisper ready {sw.ElapsedMilliseconds}ms"); _up = p; return true; }
+                    }
+                    catch (HttpRequestException) { }
+                    await Task.Delay(500, ct);
                 }
-                catch (HttpRequestException) { }
-                await Task.Delay(500, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                try { p.Kill(); } catch (Exception) { }
+                _server = null;
+                throw;
             }
             MindLog.Write("ear: whisper did not start");
             try { p.Kill(); } catch (Exception) { }
@@ -211,7 +224,7 @@ internal sealed class WhisperHost(bool big = false) : IAsyncDisposable
     public void Stop()
     {
         try { if (_server is { HasExited: false } p) p.Kill(); } catch (Exception) { }
-        _server = null;
+        _server = _up = null;
     }
 
     public ValueTask DisposeAsync()
