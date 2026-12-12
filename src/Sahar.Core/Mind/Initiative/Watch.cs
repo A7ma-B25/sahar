@@ -123,7 +123,8 @@ public sealed class WatchBook(ISecretBox box, Func<DateTimeOffset> now)
     public bool Looked(string id, string? marks)
     {
         if (Find(id) is not { Stopped: null } w) return false;
-        if (string.IsNullOrEmpty(marks)) { Set(w with { Looked = now(), Failed = w.Failed + 1 }); return false; }
+        // Audit 2026-12-12: empty marks are a page that opened with only short lines on it, not a failure.
+        if (marks is null) { Set(w with { Looked = now(), Failed = w.Failed + 1 }); return false; }
         var (all, news) = WatchRules.Merge(w.Marks, marks);
         news &= w.Marks is not null;
         w = w with { Looked = now(), Marks = all, Failed = 0, LostSaid = false, News = w.News || news };

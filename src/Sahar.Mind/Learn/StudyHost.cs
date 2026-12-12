@@ -91,7 +91,7 @@ internal sealed class StudyHost : IDisposable
             if (!LocalOnly && UrlGuard.PublicHost(url) && await _pages.HtmlAsync(url, _quit.Token) is { } html) marks = Sahar.Core.Mind.Initiative.WatchRules.Marks(ArticleText.From(html).Text);
         }
         catch (Exception e) when (e is not OutOfMemoryException) { MindLog.Write($"watch: {e.GetType().Name}"); }
-        _send(new MindMsg { T = "watch", Id = id, Ok = marks is { Length: > 0 }, Data = marks });
+        _send(new MindMsg { T = "watch", Id = id, Ok = marks is not null, Data = marks });
     }
 
     /// <summary>His game, his film, a call or a low battery: the reading waits (a recording goes on where it stopped).</summary>

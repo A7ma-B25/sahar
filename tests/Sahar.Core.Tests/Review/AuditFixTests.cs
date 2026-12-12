@@ -23,6 +23,14 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void Watch_APageOfShortLinesIsOpened_NotFailed()
+    {
+        var look = Src("Sahar.Mind", "Learn", "StudyHost.cs");
+        Assert.Contains("Ok = marks is not null", look);   // empty marks: the page opened, nothing long on it
+        Assert.DoesNotContain("Ok = marks is { Length: > 0 }", look);
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");

@@ -56,7 +56,7 @@ internal sealed partial class MindEngine
         if (m.T != "watch" || m.Id is not { } id || _look?.Id != id) return;
         _look = null;
         if (Settings().MindLocalOnly) return;   // her Mind may have refused it
-        bool news = Watches.Looked(id, m.Ok == true ? m.Data : null);
+        bool news = Watches.Looked(id, m.Ok == true ? m.Data ?? "" : null);   // ok with no long line: opened, not failed
         Log.Write($"mind: watch {(m.Ok != true ? "unreachable" : news ? "news" : "same")}");
     }
 
