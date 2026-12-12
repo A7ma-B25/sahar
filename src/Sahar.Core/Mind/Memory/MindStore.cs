@@ -233,12 +233,13 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
     public MemoryItem AddMemory(string text, MemoryKind kind, Sensitivity sensitive = Sensitivity.None, ItemSourceKind? source = null)
     {
         var item = new MemoryItem(NewId(), Clean(text, MaxItemChars), kind, now(), sensitive, Source: source);
-        Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d =>
+        bool kept = Change(StoreFile, MemoryJson.Default.StoreData, () => new StoreData(), d =>
         {
             d.Memories.Add(item);   // never trimmed: a memory of him is only ever struck by him (MaxMemories is no longer a cap)
             return true;
         });
-        return item;
+        // Audit 2026-12-12: a refused write (busy, key gone, a forget under this store) is said, never a silent loss.
+        return kept ? item : throw new MindStoreException("not-kept");
     }
 
     public bool DeleteMemory(string id) => Strike(id, StruckBy.Him);

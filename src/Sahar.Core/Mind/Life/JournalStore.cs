@@ -101,9 +101,10 @@ public sealed class JournalStore(ISecretBox diary, ISecretBox life)
 
     public bool AddUsed(DateOnly day, int seconds)
     {
-        int before = UsedOn(day);
         try
         {
+            if (!life.TryRead(BudgetName, out _)) return false;   // audit 2026-12-12: busy is not "nothing used" (it reset the budget)
+            int before = UsedOn(day);
             life.Write(BudgetName, JsonSerializer.SerializeToUtf8Bytes(
                 new BudgetData(day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), before + Math.Max(0, seconds)), JournalJson.Default.BudgetData));
             return true;
@@ -135,12 +136,23 @@ public sealed class JournalStore(ISecretBox diary, ISecretBox life)
     {
         try
         {
-            var d = Load(day) ?? new DiaryDay();
+            // Audit 2026-12-12: busy or locked is not an empty day (it wrote the page over), nor is a page that will not parse.
+            if (!diary.TryRead(Name(day), out var bytes)) return false;
+            DiaryDay d;
+            if (bytes is null) d = new DiaryDay();
+            else if (Parse(bytes) is { } read) d = read;
+            else return false;
             if (!change(d)) return false;
             diary.Write(Name(day), JsonSerializer.SerializeToUtf8Bytes(d, JournalJson.Default.DiaryDay));
             return true;
         }
         catch (Exception e) when (e is MindStoreException or IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static DiaryDay? Parse(byte[] bytes)
+    {
+        try { return JsonSerializer.Deserialize(bytes, JournalJson.Default.DiaryDay); }
+        catch (JsonException) { return null; }
     }
 
     private static T? Read<T>(ISecretBox box, string name, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info) where T : class
