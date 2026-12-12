@@ -70,6 +70,9 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
 
     /// <summary>0.13: the engine's exe (Claude Code's hooks run it) and Claude Code's settings file.</summary>
     public string? EnginePath { get; init; }
+
+    /// <summary>0.41: settings.log, for the Mind pages' lines while her engine is off (kinds and counts only).</summary>
+    public Action<string>? Log { get; init; }
     public string ClaudeSettingsPath { get; init; } = Activities.ClaudeLinkFile.DefaultPath;
 
     /// <summary>0.15 T7: the settings app makes «ابعت سجلّي»'s zip itself when she is not running (the zip's file name and
@@ -378,7 +381,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
     /// <summary>0.14: the Mind pages' requests, routed to the handlers each stream registers (<see cref="MindBridges"/>).</summary>
     private async Task<string> Mind(long? id, string type, JsonElement req)
     {
-        _mind ??= MindBridges.Table(new MindBridgeContext(settingsPath, engine, now));
+        _mind ??= MindBridges.Table(new MindBridgeContext(settingsPath, engine, now, Log));
         if (!_mind.TryGetValue(type, out var handler)) return Reply(id, "error", w => Fail(w, "bad-type"));
         var r = await handler(req);
         return Reply(id, type, r.Body, r.Ok);

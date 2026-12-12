@@ -4,7 +4,8 @@ namespace Sahar.Core.Settings;
 
 /// <summary>What a Mind page handler gets: the settings file, the engine, the clock. Folders come from
 /// <see cref="Sahar.Core.Mind.MindPaths"/>.</summary>
-public sealed record MindBridgeContext(string SettingsPath, IEngineLink Engine, Func<DateTimeOffset> Now);
+/// <param name="Log">0.41: the settings app's own log (kinds and counts only), for what happens while her engine is off.</param>
+public sealed record MindBridgeContext(string SettingsPath, IEngineLink Engine, Func<DateTimeOffset> Now, Action<string>? Log = null);
 
 /// <summary>A handler's answer: ok, and the body it writes into the reply object (beside id/type/ok).</summary>
 public sealed record MindBridgeReply(bool Ok, Action<Utf8JsonWriter> Body)

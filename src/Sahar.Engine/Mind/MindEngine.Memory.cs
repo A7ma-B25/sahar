@@ -92,6 +92,38 @@ internal sealed partial class MindEngine
             return new PipeReply(true, ok ? "ok=true" : "ok=false");
         });
 
+        // 0.41 «امسح نهائياً» / «فضّي الأرشيف»: for good, and only from her settings app with its window in front and no
+        // Claude-door turn running (the pipe is open to every process of his: the approvals box's gate, without its token).
+        Pipe.Register("chat-purge", r =>
+        {
+            string? why = Sahar.Core.Mind.Approvals.ApprovalGate.Why(r.ClientPath, Sahar.Engine.Host.SettingsLauncher.ExePath, r.ClientPid,
+                Native.WindowProcessId(Native.GetForegroundWindow()), TestMode, _linkTurns.Count > 0, () => true);
+            if (why is not null)
+            {
+                Log.Write($"privacy: purge refused {why}");
+                return new PipeReply(true, "ok=false why=" + why);
+            }
+            if (r.Args?.GetValueOrDefault("all") == "true")
+                return Chat?.PurgeArchive() is { } done ? new PipeReply(true, $"ok=true chats={done.Chats} messages={done.Messages}") : new PipeReply(true, "ok=false");
+            bool ok = r.Args?.GetValueOrDefault("item") is { Length: > 0 } id && Chat?.Purge(id) == true;
+            return new PipeReply(true, ok ? "ok=true chats=1 messages=0" : "ok=false");
+        });
+        // 0.41: after a purge the settings app tells her: one log line (kind and count only), and her Mind forgets its vectors.
+        Pipe.Register("privacy-purged", r =>
+        {
+            // note 3: only her settings app writes this line (a Claude-door turn running does not hold it back: the purge itself is done)
+            if (Sahar.Core.Mind.Approvals.ApprovalGate.Why(r.ClientPath, Sahar.Engine.Host.SettingsLauncher.ExePath, r.ClientPid,
+                    Native.WindowProcessId(Native.GetForegroundWindow()), TestMode, false, () => true) is { } why)
+                return new PipeReply(true, "ok=false why=" + why);
+            var kind = r.Args?.GetValueOrDefault("kind");
+            if (kind is not ("memory" or "chat" or "archive")
+                || !int.TryParse(r.Args!.GetValueOrDefault("n"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n))
+                return new PipeReply(false, "bad privacy-purged");
+            Log.Write($"privacy: purge kind={kind} n={n}");
+            SendIfRunning(new MindMsg { T = "store-changed" });
+            return new PipeReply(true, "ok=true");
+        });
+
         // A draft in his voice (Ruling 6): shown with «بصوتك» and one tap to copy. She never sends it anywhere.
         Received += msg =>
         {

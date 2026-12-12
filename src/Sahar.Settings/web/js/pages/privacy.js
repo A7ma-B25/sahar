@@ -1,9 +1,12 @@
 // الخصوصية (plan 0.10c Task 7; mockup PSettingsPrivacy): clear what you copied, the one thing that uses the internet by
-// itself (the weather), and «امسح كل شي عني» (Ruling 9: she forgets everything and starts again).
+// itself (the weather), and «المسح النهائي» (0.41): «فضّي الأرشيف», «انسي كل شي» and «امسح كل شي عني» (Ruling 9).
 import { h, title, sub, section, group, switchRow, note, pri, dng, ghost } from '../controls.js';
 import '../strings/mind-memory.js';
 import '../strings/diag-capture.js';
 import { netLine } from '../net-use.js';
+import { shown } from '../digits.js';
+import { getLang } from '../i18n.js';
+import { forgotten } from './you.js';
 
 // Which «أكيد؟» is open and what each action last said: kept across a redraw (the window coming back redraws).
 const kept = { open: null, status: {} };
@@ -66,6 +69,67 @@ export function render({ S, tx, set, ask, reload }) {
       return line;
     },
   });
+  // ---- 0.41 «المسح النهائي»: «فضّي الأرشيف» (it names what goes, by kind, before), and «انسي كل شي» moved here from «عنك» ----
+  const num = (n) => (getLang() === 'ar' ? shown(String(n)) : String(n));
+  const KINDS = [['items', 'purgeKindItems'], ['chats', 'purgeKindChats'], ['messages', 'purgeKindMessages'], ['samples', 'purgeKindSamples'], ['songs', 'purgeKindSongs']];
+  const what = (c) => KINDS.filter(([k]) => c[k] > 0).map(([k, s]) => `${tx(s)}: ${num(c[k])}`).join('، ');
+  const purgeAll = h('div', { id: 'purge-all' });
+  function purgeAllAsk() {
+    purgeAll.replaceChildren(h('div', { class: 'row' },
+      h('span', { class: 'label-col' }, h('span', { class: 'action-label danger', text: tx('purgeAll') }),
+        h('span', { class: 'desc', id: 'purge-all-status', 'aria-live': 'polite', text: kept.status.purgeAll ?? tx('purgeAllHint') })),
+      dng(tx('purgeAllBtn'), purgeAllConfirm, { id: 'purge-all-ask' })));
+  }
+  async function purgeAllConfirm() {
+    const c = await ask('mind-purge-counts');
+    if (!c.ok) { kept.status.purgeAll = tx('purgeFailed'); purgeAllAsk(); return; }
+    const list = what(c);
+    if (!list) { kept.status.purgeAll = tx('purgeEmpty'); purgeAllAsk(); return; }
+    const yes = dng(tx('purgeYes'), async () => {
+      yes.disabled = true;
+      // note 1: what goes is what was shown; changed meanwhile → the new counts and «أكيد؟» again
+      const r = await ask('mind-purge-all', { items: c.items, chats: c.chats, messages: c.messages, samples: c.samples, songs: c.songs });
+      if (r.error === 'changed') { purgeAllConfirm(); return; }
+      kept.status.purgeAll = r.ok ? tx('purgeAllDone', { what: what(r) || '—' })
+        : r.error === 'busy' ? tx('youPurgeBusy') : what(r) ? tx('purgePartial', { what: what(r) }) : tx('purgeFailed');
+      purgeAllAsk();
+      document.getElementById('purge-all-ask')?.focus();
+    }, { id: 'purge-all-yes' });
+    purgeAll.replaceChildren(h('div', { class: 'row', role: 'group', 'aria-label': tx('purgeAll') },
+      h('span', { class: 'label-col' }, h('span', { class: 'label', text: tx('confirmTitle') }),
+        h('span', { class: 'desc pr', id: 'purge-all-counts', text: list }),
+        h('span', { class: 'desc pr', text: tx('purgeGone') })),
+      h('span', { class: 'btn-row' }, yes, ghost(tx('no'), () => { purgeAllAsk(); document.getElementById('purge-all-ask')?.focus(); }, { id: 'purge-all-no' }))));
+    yes.focus();
+  }
+  purgeAllAsk();
+
+  // «انسي كل شي» (spec §7.8), as it was on «عنك»: same ids, same words, same «أكيد؟» in place.
+  const forget = h('div', { id: 'forget' });
+  function forgetAsk() {
+    forget.replaceChildren(h('div', { class: 'row' },
+      h('span', { class: 'label-col' }, h('span', { class: 'm-danger-label', text: tx('youForget') }),
+        h('span', { class: 'desc', id: 'forget-status', 'aria-live': 'polite', text: kept.status.forget ?? tx('youForgetHint') })),
+      dng(tx('youForgetBtn'), forgetConfirm, { id: 'forget-ask' })));
+  }
+  function forgetConfirm() {
+    const yes = dng(tx('youForgetBtn'), async () => {
+      yes.disabled = true;
+      const res = await ask('mind-forget', {});
+      kept.status.forget = res.ok ? tx('youForgetDone') : tx('youForgetFailed');
+      if (res.ok) forgotten();
+      forgetAsk();
+      document.getElementById('forget-ask')?.focus();
+    }, { id: 'forget-yes' });
+    forget.replaceChildren(h('div', { class: 'row', role: 'group', 'aria-label': tx('youForget') },
+      h('span', { class: 'label-col' }, h('span', { class: 'label', text: tx('confirmTitle') }), h('span', { class: 'desc pr', text: tx('youForgetConfirm') }),
+        h('span', { class: 'desc pr', id: 'forget-diary', text: tx('youForgetDiary') }),   // 0.26 (owner 30/11): the diary goes too
+        h('span', { class: 'desc pr', id: 'forget-work', text: tx('youForgetWork') })),   // 0.32: and the reminders and the research
+      h('span', { class: 'btn-row' }, yes, ghost(tx('no'), () => { forgetAsk(); document.getElementById('forget-ask')?.focus(); }, { id: 'forget-no' }))));
+    yes.focus();
+  }
+  forgetAsk();
+
   const weather = switchRow(tx('swWeatherNet'), tx('swWeatherNetHint'), !!S.value.weatherEnabled, async (on, btn) => {
     const r = await set('weatherEnabled', on);
     if (!r.ok) {
@@ -89,7 +153,7 @@ export function render({ S, tx, set, ask, reload }) {
     group(weather, note(tx('netNote'))),
     section(tx('groupCapture')),
     group(capture),
-    section(tx('groupAll')),
-    group(erase),
+    section(tx('groupPurge')),
+    group(purgeAll, forget, erase),
   ];
 }

@@ -50,6 +50,9 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         t.Add("mind-archive", _ => Ok(Archive));
         t.Add("mind-restore", r => Str(r, "item") is { } c && c.StartsWith(ChatPrefix, StringComparison.Ordinal)
             ? RestoreChat(c[ChatPrefix.Length..]) : Item(r, (s, id, _) => s.Restore(id), reply: w => Archive(w)));
+        t.Add("mind-purge", Purge);
+        t.Add("mind-purge-counts", _ => PurgeCounts());
+        t.Add("mind-purge-all", PurgeAll);
         t.Add("mind-export", _ => Ok(w => w.WriteString("json", Store().Export())));
     }
 
@@ -102,6 +105,119 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { ok = false; }
         }
         return ok ? new MindBridgeReply(true, Archive) : MindBridgeReply.Fail("not-found");
+    }
+
+    // ---- 0.41 «مكان الخصوصية»: for good, from this app only (the engine gates its half: ApprovalGate) ----
+
+    /// <summary>«امسح نهائياً» on one archive row: a memory here; a conversation through a running engine (its window holds
+    /// the list), else on disk. busy = a Claude-door turn is running; refused = not her settings app in front.</summary>
+    private async Task<MindBridgeReply> Purge(JsonElement r)
+    {
+        var id = Str(r, "item");
+        if (string.IsNullOrEmpty(id)) return MindBridgeReply.Fail("bad-request");
+        if (id.StartsWith(ChatPrefix, StringComparison.Ordinal))
+        {
+            var chat = id[ChatPrefix.Length..];
+            if (chat.Length == 0) return MindBridgeReply.Fail("bad-request");
+            bool ok;
+            string? why = null;
+            if (ctx.Engine.Running)
+            {
+                var said = await ctx.Engine.CommandAsync("chat-purge", new() { ["item"] = chat });
+                ok = said?.GetValueOrDefault("ok") == "true";
+                why = said?.GetValueOrDefault("why");
+            }
+            else
+            {
+                try { ok = Chats().Purge(chat); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { ok = false; }
+            }
+            if (!ok) return MindBridgeReply.Fail(why switch { "link" => "busy", "caller" or "front" => "refused", _ => "not-found" });
+            await Purged("chat", 1);
+            return new MindBridgeReply(true, Archive);
+        }
+        var store = Store();
+        if (store.Status == StoreStatus.Locked) return MindBridgeReply.Fail("store-locked");
+        if (!store.Purge(id)) return MindBridgeReply.Fail("not-found");
+        await Purged("memory", 1);
+        return new MindBridgeReply(true, Archive);
+    }
+
+    /// <summary>«فضّي الأرشيف», the confirmation: what would go, by kind (the stores count with the rule they purge by).</summary>
+    private Task<MindBridgeReply> PurgeCounts()
+    {
+        var store = Store();
+        if (store.Status == StoreStatus.Locked) return Fail("store-locked");
+        var m = store.Purgeable();
+        Sahar.Core.Chat.ChatPurge c;
+        try { c = Chats().Purgeable(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { return Fail("failed"); }
+        return Ok(w => Five(w, m.Items, c.Chats, c.Messages, m.Samples, m.Listens));
+    }
+
+    /// <summary>«فضّي الأرشيف»: the conversations first, through a running engine (its gate may refuse: then nothing went),
+    /// else on disk; then her memory of him here. busy = a Claude-door turn; failed = a store refused (what went is in the
+    /// reply and the log, and stays gone).</summary>
+    private async Task<MindBridgeReply> PurgeAll(JsonElement r)
+    {
+        var store = Store();
+        if (store.Status == StoreStatus.Locked) return MindBridgeReply.Fail("failed");
+        // note 1: only what he was shown goes; if it changed while «أكيد؟» stood open, nothing goes and he is asked again
+        if (Shown(r) is not { } shown) return MindBridgeReply.Fail("bad-request");
+        var nowM = store.Purgeable();
+        Sahar.Core.Chat.ChatPurge nowC;
+        try { nowC = Chats().Purgeable(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { return MindBridgeReply.Fail("failed"); }
+        if (shown != (nowM.Items, nowC.Chats, nowC.Messages, nowM.Samples, nowM.Listens)) return MindBridgeReply.Fail("changed");
+        Sahar.Core.Chat.ChatPurge? c = null;
+        string? why = null;
+        if (ctx.Engine.Running)
+        {
+            var said = await ctx.Engine.CommandAsync("chat-purge", new() { ["all"] = "true" });
+            if (said?.GetValueOrDefault("ok") == "true") c = new(Num(said.GetValueOrDefault("chats")), Num(said.GetValueOrDefault("messages")));
+            else why = said?.GetValueOrDefault("why");
+        }
+        else
+        {
+            try { c = Chats().PurgeArchive(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { c = null; }
+        }
+        if (c is null) return MindBridgeReply.Fail(why == "link" ? "busy" : "failed");
+        var m = store.PurgeArchive();
+        int total = c.Chats + c.Messages + (m is null ? 0 : m.Items + m.Samples + m.Listens);
+        if (total > 0) await Purged("archive", total);
+        if (m is null)
+            return new MindBridgeReply(false, w => { w.WriteString("error", "failed"); Five(w, 0, c.Chats, c.Messages, 0, 0); });
+        return new MindBridgeReply(true, w => Five(w, m.Items, c.Chats, c.Messages, m.Samples, m.Listens));
+    }
+
+    /// <summary>The engine writes the one log line (kind and count) and tells her Mind, which forgets the vectors it worked
+    /// out; with the engine off (or not taking it) the settings app's own log gets the same line.</summary>
+    private async Task Purged(string kind, int n)
+    {
+        var count = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var said = ctx.Engine.Running ? await ctx.Engine.CommandAsync("privacy-purged", new() { ["kind"] = kind, ["n"] = count }) : null;
+        if (said?.GetValueOrDefault("ok") != "true") ctx.Log?.Invoke($"privacy: purge kind={kind} n={count}");
+    }
+
+    /// <summary>The five counts the confirmation showed (whole numbers ≥ 0), or null.</summary>
+    private static (int, int, int, int, int)? Shown(JsonElement r)
+    {
+        int? N(string k) => r.ValueKind == JsonValueKind.Object && r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number
+            && v.TryGetInt32(out var n) && n >= 0 ? n : null;
+        return (N("items"), N("chats"), N("messages"), N("samples"), N("songs")) is ({ } a, { } b, { } c, { } d, { } e) ? (a, b, c, d, e) : null;
+    }
+
+    private static int Num(string? s) =>
+        int.TryParse(s, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0;
+
+    private static void Five(Utf8JsonWriter w, int items, int chats, int messages, int samples, int songs)
+    {
+        w.WriteNumber("items", items);
+        w.WriteNumber("chats", chats);
+        w.WriteNumber("messages", messages);
+        w.WriteNumber("samples", samples);
+        w.WriteNumber("songs", songs);
     }
 
     /// <summary>2هـ-2: what was struck (nothing is removed), newest first, and what the days hide (R4: hidden, not struck).

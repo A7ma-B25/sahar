@@ -59,6 +59,9 @@ public sealed class MemoryMeaning(IEmbedder query, IEmbedder? items = null)
         return [.. scored.OrderByDescending(x => x.Score)];   // stable: ties keep the input order
     }
 
+    /// <summary>0.41: after a purge she forgets every vector she worked out (the next ask works them out again).</summary>
+    public void Clear() { lock (_gate) _cache.Clear(); }
+
     private async Task<bool> FillAsync(IEmbedder embed, List<string> texts, CancellationToken ct)
     {
         try

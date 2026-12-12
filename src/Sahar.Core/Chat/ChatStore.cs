@@ -27,6 +27,10 @@ public sealed record ChatEntry(DateTimeOffset At, ChatWho Who, ChatLine Kind, st
 public sealed record ChatInfo(string Id, string Title, DateTimeOffset Created, DateTimeOffset Last, int Count, string LastLine);
 
 /// <summary>2هـ-2 (Ahmed's decision 2): a conversation he deleted is struck, never removed: its title and when.</summary>
+/// <summary>0.41 «فضّي الأرشيف»: whole conversations removed (struck, or every message past the days) and old messages
+/// removed from conversations that stay.</summary>
+public sealed record ChatPurge(int Chats, int Messages);
+
 public sealed record StruckChat(string Id, string Title, DateTimeOffset StruckAt);
 
 /// <summary>
@@ -311,6 +315,87 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
         c.StruckAt = null;
         WriteIndex();
         return true;
+    }
+
+    /// <summary>0.41 «امسح نهائياً»: a struck conversation goes for good, its file first (a file without a row would be
+    /// adopted back as live), then its row. false = live, not there, or the box refused (nothing changed).</summary>
+    public bool Purge(string id)
+    {
+        var all = All();
+        if (!_loaded || !_saving || !all.TryGetValue(id, out var c) || c.StruckAt is null) return false;
+        DropLinkLeftover(id);
+        if (!Remove(id)) return false;
+        all.Remove(id);
+        WriteIndex();
+        return _saving;   // note 2: the index refused: not «done» (the row stays listed until the next start's Prune)
+    }
+
+    /// <summary>0.41 «فضّي الأرشيف», the confirmation: what <see cref="PurgeArchive"/> would remove (the same rule). A
+    /// conversation that cannot be read this moment is neither counted nor touched.</summary>
+    public ChatPurge Purgeable()
+    {
+        var (gone, trim) = PurgePlan();
+        return new(gone.Count, trim.Sum(x => x.C.Messages.Count - x.Keep.Count));
+    }
+
+    /// <summary>0.41 «فضّي الأرشيف»: struck conversations and those whose every message is past the days go (files, then rows);
+    /// in the others the messages past the days go and the rest stays. Null = the box refused (what went before stays gone).</summary>
+    public ChatPurge? PurgeArchive()
+    {
+        var all = All();
+        if (!_loaded || !_saving) return null;
+        var (gone, trim) = PurgePlan();
+        int chats = 0, messages = 0;
+        bool failed = false;
+        foreach (var c in gone)
+        {
+            DropLinkLeftover(c.Id);
+            if (!Remove(c.Id)) { failed = true; break; }
+            all.Remove(c.Id);
+            chats++;
+        }
+        if (!failed)
+            foreach (var (c, keep) in trim)
+            {
+                int was = c.Messages.Count;
+                try { box.Write(FileName(c.Id), JsonSerializer.SerializeToUtf8Bytes(keep, ChatJson.Default.ListChatEntry)); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or MindStoreException) { failed = true; break; }
+                c.Messages = keep;
+                messages += was - keep.Count;
+            }
+        if (chats > 0) WriteIndex();
+        return failed || !_saving ? null : new(chats, messages);
+    }
+
+    private (List<Conversation> Gone, List<(Conversation C, List<ChatEntry> Keep)> Trim) PurgePlan()
+    {
+        var cut = Cut;
+        var gone = new List<Conversation>();
+        var trim = new List<(Conversation, List<ChatEntry>)>();
+        foreach (var c in All().Values)
+        {
+            if (c.Pending) continue;
+            if (c.StruckAt is not null || (c.Messages.Count > 0 && c.Messages.All(m => m.At < cut))) { gone.Add(c); continue; }
+            var keep = c.Messages.Where(m => m.At >= cut).ToList();
+            if (keep.Count < c.Messages.Count) trim.Add((c, keep));
+        }
+        return (gone, trim);
+    }
+
+    /// <summary>Final review I2: an old Claude file whose emptying failed at strike time is hidden by Adopt only while its
+    /// struck copy exists; the copy going for good takes the leftover with it (emptied, as StrikeLink would have).</summary>
+    private void DropLinkLeftover(string id)
+    {
+        if (id == LinkId || _all!.ContainsKey(LinkId) || !TryLoadFile(id, out var mine) || mine.Count == 0) return;
+        if (!TryLoadFile(LinkId, out var left) || left.Count == 0 || left[0] != mine[0]) return;
+        try { box.Write(FileName(LinkId), JsonSerializer.SerializeToUtf8Bytes(new List<ChatEntry>(), ChatJson.Default.ListChatEntry)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or MindStoreException) { }
+    }
+
+    private bool Remove(string id)
+    {
+        try { box.Delete(FileName(id)); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or MindStoreException) { return false; }
     }
 
     /// <summary>At start and once a day: drops empty conversations (a row whose file never got written too). Never a

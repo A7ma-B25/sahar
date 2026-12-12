@@ -617,6 +617,105 @@ public class ChatStoreTests
         Assert.Null(again[0].Brain);
         Assert.Equal("online", again[1].Brain);
     }
+
+    // «مكان الخصوصية» (0.41): «امسح نهائياً» and «فضّي الأرشيف»
+    [Fact]
+    public void PurgeChat_Struck_GoneWithItsFile()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("سفرة حلب"));
+        s.Delete(a);
+        Assert.True(Store(box).Purge(a));
+        var after = Store(box);
+        Assert.Empty(after.Struck());
+        Assert.DoesNotContain(ChatStore.FileName(a), box.Files.Keys);
+        Assert.False(after.Restore(a));
+        Assert.False(after.Purge(a));
+    }
+
+    // final review I2: a Claude chat whose emptying failed at strike time stays hidden only while its struck copy exists;
+    // purging the copy takes the leftover with it, or the next load would adopt the purged words back as live.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PurgeChat_StruckLinkCopy_LeftoverDoesNotComeBack(bool all)
+    {
+        var box = new Box();
+        var s = Store(box);
+        s.Append(ChatStore.LinkId, Me("سر من Claude"));
+        var full = box.Files[ChatStore.FileName(ChatStore.LinkId)];
+        s.Delete(ChatStore.LinkId);
+        box.Files[ChatStore.FileName(ChatStore.LinkId)] = full;   // the emptying failed
+        var copy = Assert.Single(Store(box).Struck()).Id;
+        if (all) Assert.NotNull(Store(box).PurgeArchive());
+        else Assert.True(Store(box).Purge(copy));
+        var after = Store(box);
+        Assert.DoesNotContain(after.List(), c => c.Id == ChatStore.LinkId);
+        Assert.Empty(after.Load(ChatStore.LinkId));
+    }
+
+    // 0.41 note 2: the index could not be written: not «done» (its row would stay listed until the next start).
+    [Fact]
+    public void Purge_IndexWriteFails_NotDone()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("سفرة حلب"));
+        var b = s.Append(null, Me("سفرة حمص"));
+        s.Delete(a);
+        s.Delete(b);
+        box.FailNames.Add(ChatStore.IndexName);
+        Assert.False(Store(box).Purge(a));
+        Assert.Null(Store(box).PurgeArchive());
+    }
+
+    [Fact]
+    public void PurgeChat_Live_Refused()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("لسا حيّة"));
+        Assert.False(s.Purge(a));
+        Assert.False(s.Purge("nope"));
+        Assert.Equal([a], Store(box).List().Select(c => c.Id));
+    }
+
+    [Fact]
+    public void PurgeArchive_OldMessagesInLiveChat_RestStays()
+    {
+        var box = new Box();
+        var real = _now;
+        _now = real.AddDays(-40);
+        var a = Store(box).Append(null, Me("حكي قديم"));
+        _now = real;
+        Store(box).Append(a, Me("حكي اليوم"));
+        Assert.Equal(new ChatPurge(0, 1), Store(box).PurgeArchive());
+        Assert.Equal([a], Store(box).List().Select(c => c.Id));
+        _days = 3650;   // raising the days brings back nothing: the old line is gone, not hidden
+        Assert.Equal(["حكي اليوم"], Store(box).Load(a).Select(m => m.Text));
+    }
+
+    [Fact]
+    public void PurgeArchive_CountsWhatGoes()
+    {
+        var box = new Box();
+        var real = _now;
+        _now = real.AddDays(-40);
+        var old = Store(box).Append(null, Me("كلها قديمة"));
+        var mixed = Store(box).Append(null, Me("قديم"));
+        _now = real;
+        Store(box).Append(mixed, Me("جديد"));
+        var struck = Store(box).Append(null, Me("مشطوبة"));
+        var live = Store(box).Append(null, Me("حيّة"));
+        Store(box).Delete(struck);
+        Assert.Equal(new ChatPurge(2, 1), Store(box).Purgeable());
+        Assert.Equal(new ChatPurge(2, 1), Store(box).PurgeArchive());
+        Assert.Equal(new ChatPurge(0, 0), Store(box).Purgeable());
+        Assert.DoesNotContain(ChatStore.FileName(old), box.Files.Keys);
+        Assert.DoesNotContain(ChatStore.FileName(struck), box.Files.Keys);
+        Assert.Equal(new[] { live, mixed }.Order(), Store(box).List().Select(c => c.Id).Order());
+    }
 }
 
 public class ChatStoreRealBoxTests : IDisposable
