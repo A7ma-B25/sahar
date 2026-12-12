@@ -2854,6 +2854,8 @@ function Stage-Prayer {
         Remove-Item (Join-Path $roaming 'data-version') -ErrorAction SilentlyContinue
         # Old test builds' data: no settings saved by this version (an earlier stage in the same job may have saved some).
         Remove-Item (Join-Path $roaming 'settings.json') -ErrorAction SilentlyContinue
+        # Nor a sealed box (key.dpapi): the old test builds never made one, and it marks the data as this version's.
+        Get-ChildItem $roaming -Recurse -Filter 'key.dpapi' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
         '["old note"]' | Set-Content (Join-Path $roaming 'notes.json')
         'x' | Set-Content (Join-Path $roaming 'clip-old.bmp')
         Start-Engine
