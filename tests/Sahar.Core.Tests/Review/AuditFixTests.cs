@@ -118,6 +118,14 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void Mind_HerWordsForHimAreSetAtHello_NotByAFind()
+    {
+        // Set by a find thread only, every other line of the Mind used the last find's gender (or none before the first).
+        Assert.DoesNotContain("Address.You =", Src("Sahar.Mind", "Find", "FindHost.cs"));
+        Assert.Contains("Address.You = m.Address?.Gender", Body(Src("Sahar.Mind", "MindHost.cs"), "private void Dispatch(MindMsg m)"));
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");

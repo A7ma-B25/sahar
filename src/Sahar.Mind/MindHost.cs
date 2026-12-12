@@ -215,6 +215,8 @@ internal sealed class MindHost : ITurnIO
         {
             case "hello":
                 _hello = m;
+                // Audit 2026-12-12: her words for him agree everywhere in the Mind from hello on (a find set it before, alone).
+                Sahar.Core.Settings.Address.You = m.Address?.Gender ?? Sahar.Core.Settings.Gender.Unknown;
                 Send(Models());
                 _tools.SendStatus();   // 0.19: the engine knows her tools before any turn can call one
                 _tools.StartChecks(_quit.Token);   // 0.20: the picture and the voice are checked by themselves (no «جرّب» needed)
