@@ -187,6 +187,12 @@ internal sealed class ResearchHost : IDisposable
         await _sending.WaitAsync(_quit.Token);   // one at a time, in their order
         string code = "off";
         try { if (_settings().ReachOn()) code = await HermesSend.RunAsync(GatewayProcess.Find(_testMode), text, _quit.Token); }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Audit 2026-12-12: a throw left his page at «sending» forever; it says failed instead.
+            MindLog.Write($"reach: {e.GetType().Name}");
+            code = "failed";
+        }
         finally { _sending.Release(); }
         MindLog.Write($"reach: sent {code}");
         _send(new MindMsg { T = "reach-status", Data = code });

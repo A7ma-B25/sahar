@@ -86,6 +86,13 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void Research_AReachThatThrowsStillSaysFailed()
+    {
+        var reach = Body(Src("Sahar.Mind", "Hermes", "ResearchHost.cs"), "public void ReachOut(string text)");
+        Assert.Contains("code = \"failed\";", reach);   // the page left at «sending» forever otherwise
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");
