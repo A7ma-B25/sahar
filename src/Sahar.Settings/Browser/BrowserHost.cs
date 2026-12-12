@@ -215,7 +215,8 @@ internal sealed class BrowserHost
         }
         SettingsLog.Write($"browser: {m.T} {reply.Code} hits={reply.Hits?.Count ?? 0} text={reply.Text?.Length ?? 0} ms={clock.ElapsedMilliseconds}");
         Send(reply);
-        if (reply.Code != FindCode.Stopped) Hide(HideAfter);
+        // Audit 2026-12-12: Stop() hid only if no job ran, and the cancelled job ends later: a stopped job hides at once here.
+        Hide(reply.Code == FindCode.Stopped ? TimeSpan.Zero : HideAfter);
     }
 
     private void Stop()

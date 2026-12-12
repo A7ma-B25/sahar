@@ -32,6 +32,14 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void Browser_AStoppedJobHidesItsWindowWhenItEnds()
+    {
+        // Stop() hides only once no job runs, but the cancelled job ends later: the job's own end must hide it.
+        var host = Src("Sahar.Settings", "Browser", "BrowserHost.cs");
+        Assert.Contains("Hide(reply.Code == FindCode.Stopped ? TimeSpan.Zero : HideAfter);", host);
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");
