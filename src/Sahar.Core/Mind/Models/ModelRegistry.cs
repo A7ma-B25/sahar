@@ -9,7 +9,7 @@ namespace Sahar.Core.Mind.Models;
 /// plus what he added. One is active. Writes go through a temp file and replace. Switching models never touches his
 /// memory (it lives elsewhere). A broken file is kept aside as models.json.broken and the list starts fresh.
 /// </summary>
-public sealed class ModelRegistry
+public sealed partial class ModelRegistry
 {
     private readonly string _path;
     private List<ModelEntry> _models;
@@ -19,7 +19,8 @@ public sealed class ModelRegistry
     {
         Directory.CreateDirectory(folder);
         _path = Path.Combine(folder, "models.json");
-        (_models, _active) = Load();
+        _models = [.. ModelCatalog.Recommended];
+        Reload();
     }
 
     public ModelEntry? Active { get { Reload(); return _models.FirstOrDefault(m => m.Id == _active && m.Installed); } }
@@ -32,7 +33,12 @@ public sealed class ModelRegistry
 
     /// <summary>Two programs write models.json (the Mind and the settings app): every read and change starts from the
     /// file as it is now, under a named mutex, so neither drops the other's change.</summary>
-    private void Reload() => (_models, _active) = Load();
+    /// <summary>Audit 2026-12-12: the file in use (the other program mid-write) keeps the last state read, never a throw.</summary>
+    private bool Reload()
+    {
+        try { (_models, _active) = Load(); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
 
     private T Locked<T>(Func<T> f)
     {
@@ -40,7 +46,12 @@ public sealed class ModelRegistry
         bool owned = false;
         try { owned = m.WaitOne(TimeSpan.FromSeconds(5)); }
         catch (AbandonedMutexException) { owned = true; }
-        try { Reload(); return f(); }
+        try
+        {
+            // A change never writes over a state it could not read.
+            if (!Reload()) throw new IOException("models.json is busy");
+            return f();
+        }
         finally { if (owned) m.ReleaseMutex(); }
     }
 
@@ -141,10 +152,13 @@ public sealed class ModelRegistry
     {
         var stem = Path.GetFileNameWithoutExtension(file);
         foreach (var part in stem.Split('-', '.').Reverse())
-            if (part.Length >= 2 && part[0] is 'Q' or 'q' or 'I' or 'i' && char.IsDigit(part[^1]) | part.Contains('_') || part.Equals("F16", StringComparison.OrdinalIgnoreCase) || part.Equals("BF16", StringComparison.OrdinalIgnoreCase))
-                return part.ToUpperInvariant();
+            if (QuantToken().IsMatch(part)) return part.ToUpperInvariant();
         return "";
     }
+
+    /// <summary>Q4_K_M, Q8_0, IQ4_XS, F16, BF16, F32 — never a name word that starts with Q (audit 2026-12-12: «Qwen_Qwen3»).</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?:I?Q\d+(?:_[A-Z0-9]+)*|B?F16|F32)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex QuantToken();
 
     private static string NameOf(string file)
     {
