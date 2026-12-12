@@ -38,7 +38,7 @@ internal sealed partial class MindEngine
 
         // What he listens to: only with «شو عم تسمع» on and music playing; the title is read and kept encrypted, never
         // logged. Checked every 30 s on the UI thread; the store's work runs off it.
-        var timer = Ui.CreateTimer();
+        var timer = Ui.CreateHeldTimer();
         timer.Interval = TimeSpan.FromSeconds(30);
         timer.Tick += async (_, _) =>
         {

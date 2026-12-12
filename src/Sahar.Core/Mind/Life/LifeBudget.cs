@@ -8,7 +8,7 @@ public sealed class LifeBudget(int limitMinutes)
 {
     public int LimitMinutes { get; } = Math.Clamp(limitMinutes, 0, 60);
 
-    public bool Allows(DateOnly day, int usedSeconds) => LimitMinutes > 0 && usedSeconds < LimitMinutes * 60;
+    public bool Allows(int usedSeconds) => LimitMinutes > 0 && usedSeconds < LimitMinutes * 60;
 
     public static (DateOnly Day, int Seconds) Charge(DateTimeOffset started, TimeSpan used) =>
         (DateOnly.FromDateTime(started.DateTime), (int)Math.Max(0, Math.Round(used.TotalSeconds)));

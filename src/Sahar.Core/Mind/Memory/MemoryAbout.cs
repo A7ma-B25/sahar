@@ -41,14 +41,14 @@ public static class MemoryAbout
 
     /// <summary>«شو بتعرفي عن…» by meaning: the same rows and lines as <see cref="Answer"/>, ranked by her search model; no meaning this
     /// time → <see cref="Answer"/> itself. Count = the lines shown.</summary>
-    public static async Task<(string Text, bool Meaning, int Count)> AnswerAsync(IMindStore s, string topic, bool online, Func<DateTimeOffset> now,
+    public static async Task<(string Text, bool Meaning, int Count)> AnswerAsync(IMindStore s, string topic, bool online,
         MemoryMeaning? meaning, CancellationToken ct)
     {
         var rows = Rows(s, online);
         var ranked = meaning is null ? null : await meaning.RankAsync(topic, [.. rows.Select(r => (r.Id, r.Text))], ct);
         if (ranked is null)
         {
-            var text = Answer(s, topic, online, now);
+            var text = Answer(s, topic, online);
             return (text, false, text == MemoryLines.AboutNone ? 0 : text.Count(c => c == '\n'));
         }
         var byId = rows.ToDictionary(r => r.Id, StringComparer.Ordinal);
@@ -71,9 +71,8 @@ public static class MemoryAbout
 
     /// <summary>Up to <see cref="Most"/> live confirmed items, the topic's closest first, one per line with when and from where.
     /// <paramref name="online"/>: only what may leave the laptop (confirmed, not sensitive). Only items that share a word with the topic.</summary>
-    public static string Answer(IMindStore s, string topic, bool online, Func<DateTimeOffset> now)
+    public static string Answer(IMindStore s, string topic, bool online)
     {
-        _ = now;
         var want = MindStore.Words(topic);
         var rows = Rows(s, online)
             .Select(r => (Row: r, Score: MindStore.Overlap(want, MindStore.Words(r.Text)))).Where(r => r.Score > 0)   // «يلي إلها علاقة» (spec §5.3)

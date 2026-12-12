@@ -125,4 +125,17 @@ public class PrayerTests
 
     [Fact]
     public void ArabicNames() => Assert.Equal("العصر", PrayerNames.Arabic(Sahar.Core.Prayer.Prayer.Asr));
+
+    [Fact]
+    public void Schedule_EachDayUsesItsOwnOffset_AcrossADaylightSwitch()   // audit 2026-12-12: today's offset was used for tomorrow
+    {
+        var switchDay = new DateOnly(2026, 3, 29);
+        TimeSpan Off(DateTimeOffset at) => DateOnly.FromDateTime(at.Date) >= switchDay ? TimeSpan.FromHours(3) : TimeSpan.FromHours(2);
+        var s = new PrayerSchedule(36.2, 37.16, PrayerMethod.MuslimWorldLeague, false, Off);
+        var now = new DateTimeOffset(2026, 3, 28, 22, 0, 0, TimeSpan.FromHours(2));
+        var tomorrow = s.Day(switchDay, now);
+        Assert.Equal(TimeSpan.FromHours(3), tomorrow[Sahar.Core.Prayer.Prayer.Dhuhr].Offset);
+        var direct = PrayerTimes.For(switchDay, 36.2, 37.16, TimeSpan.FromHours(3), PrayerMethod.MuslimWorldLeague, false);
+        Assert.Equal(direct[Sahar.Core.Prayer.Prayer.Dhuhr], tomorrow[Sahar.Core.Prayer.Prayer.Dhuhr]);
+    }
 }

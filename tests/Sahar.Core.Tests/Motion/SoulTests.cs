@@ -185,14 +185,14 @@ public class SoulTests
     [Fact]
     public void SoulIdle_MayAct_OnlyWhenRestingAndUndisturbed()
     {
-        Assert.True(SoulIdle.MayAct(MotionKind.Hover, SoulIdleKind.Hop, busy: false, quiet: false, typing: false, reduced: false));
-        Assert.True(SoulIdle.MayAct(MotionKind.EyesFollow, SoulIdleKind.LookLeft, false, false, false, false));
-        Assert.False(SoulIdle.MayAct(MotionKind.Wander, SoulIdleKind.Hop, false, false, false, false));
-        Assert.False(SoulIdle.MayAct(MotionKind.Hover, SoulIdleKind.Hop, busy: true, false, false, false));
-        Assert.False(SoulIdle.MayAct(MotionKind.Hover, SoulIdleKind.LookRight, false, quiet: true, false, false));
-        Assert.False(SoulIdle.MayAct(MotionKind.Hover, SoulIdleKind.Hop, false, false, typing: true, false));
-        Assert.False(SoulIdle.MayAct(MotionKind.Hover, SoulIdleKind.LookLeft, false, false, false, reduced: true));
-        Assert.False(SoulIdle.MayAct(MotionKind.Hover, SoulIdleKind.Hop, false, false, false, reduced: true));
+        Assert.True(SoulIdle.MayAct(MotionKind.Hover, busy: false, quiet: false, typing: false, reduced: false));
+        Assert.True(SoulIdle.MayAct(MotionKind.EyesFollow, false, false, false, false));
+        Assert.False(SoulIdle.MayAct(MotionKind.Wander, false, false, false, false));
+        Assert.False(SoulIdle.MayAct(MotionKind.Hover, busy: true, false, false, false));
+        Assert.False(SoulIdle.MayAct(MotionKind.Hover, false, quiet: true, false, false));
+        Assert.False(SoulIdle.MayAct(MotionKind.Hover, false, false, typing: true, false));
+        Assert.False(SoulIdle.MayAct(MotionKind.Hover, false, false, false, reduced: true));
+        Assert.False(SoulIdle.MayAct(MotionKind.Hover, false, false, false, reduced: true));
     }
 
     [Fact]

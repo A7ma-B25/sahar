@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using Sahar.Core.Heart;
 using Sahar.Core.Mind.Log;
@@ -37,7 +36,7 @@ public sealed class LifeRunner(
         var chargeDay = LifeSchedule.Today(started);
         var data = Data.Parse(req.Data, started);
         string op = req.Op == "note" ? "note" : "journal";
-        if (!budget.Allows(chargeDay, journal.UsedOn(chargeDay)))
+        if (!budget.Allows(journal.UsedOn(chargeDay)))
         {
             log($"life: {op} refused (budget)");
             return Done(req, op, false, Budget, null, chargeDay, budget);
@@ -63,7 +62,7 @@ public sealed class LifeRunner(
             // bug 8 (owner 08/12): her page in parts — what she felt and why, through the whole day
             var (digest, did) = Digest(data, ctx);
             var past = Past(data.Day, digest.Last7);
-            bool Allows() => budget.Allows(chargeDay, journal.UsedOn(chargeDay));
+            bool Allows() => budget.Allows(journal.UsedOn(chargeDay));
             var parts = new List<string>();
             bool first = true;
             foreach (var (part, notes) in Parts(digest, did, started.Offset))

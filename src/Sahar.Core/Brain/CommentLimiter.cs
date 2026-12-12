@@ -24,7 +24,15 @@ public sealed class CommentLimiter
         Gap = doubled > MaxGap ? MaxGap : doubled;
     }
 
-    public void Accepted() => Gap = MinGap;
+    /// <summary>How soon after her comment his own line counts as an answer to it.</summary>
+    public static readonly TimeSpan AnswerWindow = TimeSpan.FromMinutes(3);
+
+    /// <summary>His line (typed or said) soon after her comment: she was welcome, her pace is back to normal
+    /// (audit 2026-12-12: nothing ever brought the gap back down before the next day).</summary>
+    public void Answered(DateTimeOffset now)
+    {
+        if (_last is { } last && now - last <= AnswerWindow) Gap = MinGap;
+    }
 
     /// <summary>A new day: back to her normal pace.</summary>
     public void NewDay() => Gap = MinGap;

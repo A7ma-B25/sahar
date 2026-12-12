@@ -20,7 +20,6 @@ public sealed partial class SentenceFeed
     private bool _capped, _anySpoken;
 
     public bool Capped => _capped;
-    public int SpokenChars => _spokenChars;
 
     /// <summary>The text so far (a partial): the complete sentences not spoken yet.</summary>
     public IReadOnlyList<string> Partial(string textSoFar) => Take(textSoFar, final: false);
@@ -123,8 +122,6 @@ public sealed partial class SentenceFeed
 /// on a call, in his quiet hours or during the adhan. Pure.</summary>
 public static class VoiceRoute
 {
-    public static bool ReplyAloud(bool heardByVoice) => heardByVoice;
-
     public static bool OwnLineAloud(bool hushed, bool fullscreen, bool videoPlaying, bool cameraMic, bool quietHours, bool adhan) =>
         !hushed && !fullscreen && !videoPlaying && !cameraMic && !quietHours && !adhan;
 }

@@ -74,7 +74,7 @@ internal sealed class MindHost : ITurnIO
         _find = new Find.FindHost(Settings, this, _runtime, _online, () => _tier, () => _research.Busy || Volatile.Read(ref _busy) > 0, testMode);
         _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m) => _research.Start(q, m), () => _research.QuotaShort,   // 0.27: research.start
             _research.Dept, _research.Exam) { Security = () => Tally };   // 2د: dept.ask, dept.exam; 2هـ-1: descriptions and hidden marks counted
-        _voice = new Voice.VoiceHost(() => _online.GroqKey, Send, testMode);
+        _voice = new Voice.VoiceHost(() => _online.GroqKey, Send);
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
         _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => TurnBusy, () => _hello, testMode);
         if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
@@ -166,11 +166,16 @@ internal sealed class MindHost : ITurnIO
         }
     }
 
-    public Task<MindMsg> ReplyAsync(string turnId, int call, CancellationToken ct)
+    /// <summary>Audit 2026-12-12: the slot and the cancel hook go once the wait ends (one of each stayed per tool call).</summary>
+    public async Task<MindMsg> ReplyAsync(string turnId, int call, CancellationToken ct)
     {
-        var tcs = _replies.GetOrAdd((turnId, call), _ => new TaskCompletionSource<MindMsg>(TaskCreationOptions.RunContinuationsAsynchronously));
-        ct.Register(() => tcs.TrySetCanceled(ct));
-        return tcs.Task;
+        var key = (turnId, call);
+        var tcs = _replies.GetOrAdd(key, _ => new TaskCompletionSource<MindMsg>(TaskCreationOptions.RunContinuationsAsynchronously));
+        using (ct.Register(() => tcs.TrySetCanceled(ct)))
+        {
+            try { return await tcs.Task; }
+            finally { _replies.TryRemove(key, out _); }
+        }
     }
 
     public async Task<int> RunAsync(int parentPid)
@@ -199,6 +204,7 @@ internal sealed class MindHost : ITurnIO
         _eyes.Dispose();
         _study.Dispose();               // 0.28: what was read and noted is kept; the next start goes on
         _research.Dispose();            // 0.27: a running job stays in the ledger; the next start resumes it (spec §8)
+        _big?.Dispose();                // audit 2026-12-12: its watchers and timer close with her brain
         MindLog.Write("mind: exit");
         return 0;
     }
@@ -209,6 +215,8 @@ internal sealed class MindHost : ITurnIO
         {
             case "hello":
                 _hello = m;
+                // Audit 2026-12-12: her words for him agree everywhere in the Mind from hello on (a find set it before, alone).
+                Sahar.Core.Settings.Address.You = m.Address?.Gender ?? Sahar.Core.Settings.Gender.Unknown;
                 Send(Models());
                 _tools.SendStatus();   // 0.19: the engine knows her tools before any turn can call one
                 _tools.StartChecks(_quit.Token);   // 0.20: the picture and the voice are checked by themselves (no «جرّب» needed)
@@ -711,6 +719,8 @@ internal sealed class MindHost : ITurnIO
     {
         if (_registry.Active is not { } model && _runtime is not ScriptRuntime) { Send(new MindMsg { T = "error", Error = "model-missing" }); return; }
         var id = _registry.Active?.Id ?? "script";
+        // Audit 2026-12-12: one measure at a time, never under a turn (a second one disposed the server the first was loading).
+        if (!TurnsIdle() || Interlocked.CompareExchange(ref _benching, 1, 0) != 0) { MindLog.Write("bench: busy"); Send(new MindMsg { T = "error", Error = "busy" }); return; }
         Interlocked.Increment(ref _busy);
         try
         {
@@ -728,8 +738,10 @@ internal sealed class MindHost : ITurnIO
         catch (MindRuntimeException e) { MindLog.Write($"bench: failed ({e.Code})"); Send(new MindMsg { T = "error", Error = e.Code }); }
         catch (OperationCanceledException) { MindLog.Write("bench: cancelled"); }
         catch (Exception e) { MindLog.Write($"bench: failed ({e.GetType().Name})"); Send(new MindMsg { T = "error", Error = "bad-output" }); }
-        finally { Interlocked.Decrement(ref _busy); _lastUse = DateTimeOffset.UtcNow; Send(new MindMsg { T = "state", Phase = "idle" }); }
+        finally { Interlocked.Decrement(ref _busy); Volatile.Write(ref _benching, 0); _lastUse = DateTimeOffset.UtcNow; Send(new MindMsg { T = "state", Phase = "idle" }); }
     }
+
+    private int _benching;   // 1 while a measure runs
 
     private async Task IdleLoop()
     {

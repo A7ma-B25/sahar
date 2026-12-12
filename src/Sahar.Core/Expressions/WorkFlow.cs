@@ -9,7 +9,6 @@ namespace Sahar.Core.Expressions;
 public sealed class WorkFlow
 {
     public static readonly TimeSpan LongAfter = TimeSpan.FromSeconds(15);
-    public static readonly TimeSpan EndShown = TimeSpan.FromSeconds(2.5);
 
     private DateTimeOffset _started;
     private bool _acted, _failed, _active;
@@ -30,7 +29,7 @@ public sealed class WorkFlow
     public WorkState Ask() => (Now = WorkState.Asking).Value;
 
     /// <summary>A call ended: back to thinking while the turn goes on.</summary>
-    public WorkState? Ran(bool ok, bool readOnly, bool declined)
+    public WorkState? Ran(bool ok, bool readOnly)
     {
         if (!readOnly && ok) _acted = true;
         if (!ok) _failed = true;

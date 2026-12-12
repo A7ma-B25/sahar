@@ -12,7 +12,4 @@ public class RigScaleTests
     [InlineData(48f, 1.25f, 113)]
     public void Rig_RasterSize_ScalesWithDpi(float bodyDip, float dpiScale, int px) =>
         Assert.Equal(new SizeI(px, px), RigScale.RasterSize(bodyDip, dpiScale));
-
-    [Fact]
-    public void Rig_DipPerUnit_MatchesBodyWidth() => Assert.Equal(0.5f, RigScale.DipPerUnit(80f), 0.0001f);
 }

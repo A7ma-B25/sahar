@@ -104,6 +104,22 @@ public sealed class TaskRunnerTests
         lock (_log) Assert.Contains(_log, l => l.Contains("not written (MindStoreException)", StringComparison.Ordinal));
     }
 
+    private sealed class BusyBox : Sahar.Core.Mind.Memory.ISecretBox
+    {
+        public byte[]? Read(string name) => null;
+        public bool TryRead(string name, out byte[]? data) { data = null; return false; }
+        public void Write(string name, ReadOnlySpan<byte> data) { }
+        public void Delete(string name) { }
+    }
+
+    [Fact]
+    public void BusyBox_GetAndMoved_NeverThrow()   // audit 2026-12-12: the store's busy escaped Get and Moved
+    {
+        var r = new TaskRunner(new TaskStore(new BusyBox()), () => DateTimeOffset.UnixEpoch, _ => { });
+        Assert.Null(r.Get("kept-1"));
+        r.Moved("kept-1", TaskState.Stopped);
+    }
+
     [Fact]
     public void Timeout_CancelsTheWork()
     {

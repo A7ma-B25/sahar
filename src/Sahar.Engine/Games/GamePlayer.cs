@@ -42,7 +42,7 @@ internal sealed class GamePlayer : IDisposable
     private readonly Windows.System.DispatcherQueueTimer _watch;
 
     public GamePlayer(Windows.System.DispatcherQueue ui, CompositionHost host, SaharVisual v, MotionController motion, Action<string> say,
-        Action<string, bool> express, bool capturable)
+        Action<string, bool> express)
     {
         (_host, _v, _motion, _say, _express) = (host, v, motion, say, express);
         // Something else took her over (hidden for fullscreen, her goodbye, a drag): the game ends quietly.
@@ -69,7 +69,6 @@ internal sealed class GamePlayer : IDisposable
     // The game's screen is fixed when it starts: hiding half off an edge never flips it to a neighbour.
     private MonitorInfo? _gameMonitor;
     private MonitorInfo Monitor => _gameMonitor ?? Monitors.At(new Vector2(_motion.Body.X + _motion.Body.Width / 2, _motion.Body.Y + _motion.Body.Height / 2));
-    private static RectF ToF(RectI r) => new(r.Left, r.Top, r.Width, r.Height);
 
     /// <summary>A game started (true) or ended (false): her own input window steps aside so the game gets every click.</summary>
     public event Action<bool>? RunningChanged;

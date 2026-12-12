@@ -34,7 +34,7 @@ public static class ChatImport
     /// <summary>The largest export read (a few years of one chat); bigger files are refused by the page.</summary>
     public const int MaxChars = 8 * 1024 * 1024;
 
-    public static ChatExport? Parse(string content, string? fileName = null)
+    public static ChatExport? Parse(string content)
     {
         if (string.IsNullOrWhiteSpace(content) || content.Length > MaxChars) return null;
         var start = content.TrimStart('﻿', ' ', '\r', '\n', '\t');

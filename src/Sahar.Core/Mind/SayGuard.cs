@@ -1,5 +1,4 @@
 using Sahar.Core.Mind.Protocol;
-using Sahar.Core.Mind.Safety;
 
 namespace Sahar.Core.Mind;
 

@@ -154,7 +154,11 @@ public sealed class StoreTests : IDisposable
         var writer = Task.Run(() =>
         {
             int n = 0;
-            while (!stop.IsCancellationRequested) mind.AddMemory("ذكرى " + n++, MemoryKind.Fact);
+            while (!stop.IsCancellationRequested)
+            {
+                try { mind.AddMemory("ذكرى " + n++, MemoryKind.Fact); }
+                catch (MindStoreException) { }   // refused once the key is gone: said, not silent
+            }
         });
         Thread.Sleep(50);
         var settingsApp = Store();   // the second writer
@@ -194,7 +198,7 @@ public sealed class StoreTests : IDisposable
         Assert.Equal(StoreStatus.Locked, locked.Status);
         Assert.Null(locked.Propose("بتحب الشاي", ProfileCategory.Likes, Chat(), Sensitivity.None));
         Assert.Equal(0, locked.AddSamples(LearnSource.Examples, ["يلا"]));
-        locked.AddMemory("شي جديد", MemoryKind.Fact);
+        Assert.Throws<MindStoreException>(() => locked.AddMemory("شي جديد", MemoryKind.Fact));
         Assert.Equal(key, File.ReadAllBytes(Path.Combine(_dir, SecretBox.KeyFile)));   // never a new key over his
         Assert.Equal(data, File.ReadAllBytes(Path.Combine(_dir, "store.enc")));        // never an empty store over his
         Assert.Equal("بدو يخلّص المشروع", Assert.Single(Store().Memories()).Text);
@@ -270,7 +274,7 @@ public sealed class StoreTests : IDisposable
         try
         {
             var store = new MindStore(new SecretBox(_dir, new TestKeyWrap(), TimeSpan.FromMilliseconds(30)), () => _now, () => _consent);
-            store.AddMemory("بلا قفل", MemoryKind.Fact);
+            Assert.Throws<MindStoreException>(() => store.AddMemory("بلا قفل", MemoryKind.Fact));
             Assert.False(Directory.Exists(_dir));
         }
         finally { release.Set(); holder.Join(); }

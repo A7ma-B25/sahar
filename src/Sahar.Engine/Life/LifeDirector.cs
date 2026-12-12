@@ -51,6 +51,8 @@ internal sealed unsafe class LifeDirector : IDisposable
     private LifeAction _lastAction = LifeAction.None;
     private LifeAction? _forceNext;
     private bool _sleepingForAway, _ownSleep;
+    /// <summary>Audit 2026-12-12: her own dance (to his music), not one he asked for.</summary>
+    private bool _ownDance;
     private DateTimeOffset _lastSave = DateTimeOffset.Now;
     private DateOnly _lastDecay;
     private ActivityLevel _level;
@@ -193,7 +195,7 @@ internal sealed unsafe class LifeDirector : IDisposable
         Active = sinceInput < TimeSpan.FromMinutes(1);
         _routine.Tick(now, Active);
         HeartTick(now);
-        bool typing = _typing.Update(now, _sinceKeyboard());
+        bool typing = _typing.Update(_sinceKeyboard());
         if (typing != Typing)
         {
             Typing = typing;
@@ -234,10 +236,12 @@ internal sealed unsafe class LifeDirector : IDisposable
         var cursor = Native.CursorPos();
         var body = _motion.Body;
         Mouse(now, new Vector2(cursor.X, cursor.Y));
-        WatchWindow(now);
+        WatchWindow();
         _cursorResting = _cursorRest.Update(now, new Vector2(cursor.X, cursor.Y),
             new Vector2(body.X + body.Width / 2, body.Y + body.Height / 2), _motion.DpiScale);
-        if (_motion.Current == MotionKind.Dance && (!_media.MusicPlaying || _media.VideoPlaying || DndOn() || CameraMicOn() || AdhanOn() || QuranOn()))
+        if (_motion.Current != MotionKind.Dance) _ownDance = false;
+        // His «ارقصي» runs its 12 s with or without music; her own dance waits on the music. Quiet times end either.
+        if (_motion.Current == MotionKind.Dance && (DndOn() || CameraMicOn() || AdhanOn() || QuranOn() || _ownDance && (!_media.MusicPlaying || _media.VideoPlaying)))
         {
             Log.Write("life: the music stopped (or a video is in front), dance ends");
             _motion.Play(MotionKind.Hover);
@@ -343,6 +347,7 @@ internal sealed unsafe class LifeDirector : IDisposable
         }
         _waiting = null;
         _ownSleep = action == LifeAction.SleepInCorner;
+        _ownDance = action == LifeAction.Dance;
         _memory.Started(action, now);
         _lastAction = action;
         Actions++;
@@ -442,7 +447,7 @@ internal sealed unsafe class LifeDirector : IDisposable
     }
 
     /// <summary>Sheet M3 #51–53: the window in front closed, went down to the bar, or filled the screen.</summary>
-    private void WatchWindow(DateTimeOffset now)
+    private void WatchWindow()
     {
         var (fg, rect, zoomed) = ForegroundInfo.Watchable();
         // Only real windows (at least 320 × 240 DIP): a closing dialog or popup is not worth a flight.

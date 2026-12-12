@@ -35,7 +35,7 @@ public sealed class CopyPace
     }
 
     /// <summary>The dialog closed.</summary>
-    public void Gone(DateTimeOffset t)
+    public void Gone()
     {
         if (_last is not null) Done = true;
     }
@@ -316,9 +316,15 @@ public static class ShelfThings
         var part = target + ".part";
         try
         {
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using (var zip = System.IO.Compression.ZipFile.Open(part, System.IO.Compression.ZipArchiveMode.Create))
                 foreach (var f in files)
-                    System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(zip, f, Path.GetFileName(f), System.IO.Compression.CompressionLevel.Optimal);
+                {
+                    // Audit 2026-12-12: two files of one name (from two folders) each get their own: «report (2).pdf».
+                    var name = Path.GetFileName(f);
+                    for (int n = 2; !used.Add(name); n++) name = $"{Path.GetFileNameWithoutExtension(f)} ({n}){Path.GetExtension(f)}";
+                    System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(zip, f, name, System.IO.Compression.CompressionLevel.Optimal);
+                }
             File.Move(part, target);
             return true;
         }
@@ -391,7 +397,7 @@ public sealed class CopyWatch
         if (_window == 0 || _pace is null) return new(CopyStep.None, 0, null);
         if (!exists)
         {
-            _pace.Gone(now);
+            _pace.Gone();
             return End(_pace.Done ? CopyStep.Done : CopyStep.Closed);
         }
         if (CopyTitle.Percent(title) is not { } p) return new(CopyStep.None, _pace.Percent, _pace.Left);

@@ -126,8 +126,6 @@ public static class ActivityText
     /// <summary>The resting tag «24° صحو».</summary>
     public static string WeatherToday(Forecast f) => $"{Degrees(f.TempNow)} {Sky(f.CodeNow)}".Trim();
 
-    public static string WeatherCityLabel(WeatherPlace p) => p.FromPrayer ? $"نفس مدينة الصلاة: {p.Label}" : p.Label;
-
     public static string AwayBubble(int count) => $"أهلين! صار {N(count)} شغلات وإنت غايب.";
 
     public static string AwayRow(ActivityKind k, int count) => k switch

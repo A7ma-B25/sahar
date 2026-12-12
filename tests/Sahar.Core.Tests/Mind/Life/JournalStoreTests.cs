@@ -135,4 +135,31 @@ public sealed class JournalStoreTests : IDisposable
         }
         Assert.Contains(Directory.EnumerateFiles(Path.Combine(_dir, "life", "journal")), f => f.EndsWith(".enc", StringComparison.Ordinal));
     }
+
+    /// <summary>Busy reads as "nothing" (like SecretBox); TryRead says so.</summary>
+    private sealed class BusyBox(ISecretBox inner) : ISecretBox
+    {
+        public bool Busy { get; set; }
+        public byte[]? Read(string name) => Busy ? null : inner.Read(name);
+        public bool TryRead(string name, out byte[]? data) { data = null; return !Busy && inner.TryRead(name, out data); }
+        public void Write(string name, ReadOnlySpan<byte> data) => inner.Write(name, data);
+        public void Delete(string name) => inner.Delete(name);
+        public IReadOnlyList<string> Names() => inner.Names();
+    }
+
+    [Fact]
+    public void ABusyBox_NeverWritesADayOver_NorResetsTheBudget()   // audit 2026-12-12
+    {
+        var diary = new BusyBox(new SecretBox(Path.Combine(_dir, "life", "journal"), new TestKeyWrap()));
+        var life = new BusyBox(new SecretBox(Path.Combine(_dir, "life"), new TestKeyWrap()));
+        var s = new JournalStore(diary, life);
+        Assert.True(s.Write(D10, Out("صفحة اليوم"), At(10, 22), catchUp: false));
+        Assert.True(s.AddUsed(D10, 300));
+        diary.Busy = life.Busy = true;
+        Assert.False(s.AddNote(D10, At(10, 23), "ملاحظة وقت الانشغال"));
+        Assert.False(s.AddUsed(D10, 60));
+        diary.Busy = life.Busy = false;
+        Assert.Equal("صفحة اليوم", s.Day(D10)!.Entry);
+        Assert.Equal(300, s.UsedOn(D10));
+    }
 }

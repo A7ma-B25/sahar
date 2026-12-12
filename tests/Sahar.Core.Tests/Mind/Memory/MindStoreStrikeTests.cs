@@ -396,4 +396,13 @@ public sealed class MindStoreStrikeTests : IDisposable
         Step(() => { _ = s.Profile(); _ = s.Memories(); _ = s.ForPrompt("", 100); _ = s.Archive(); _ = s.Style(); _ = s.Samples("", 5); _ = s.Listens(); _ = s.Export(); _ = s.OldSamples(); _ = s.OldListens(); });
         Assert.Equal([2, 2, 2, 2], last);
     }
+
+    [Fact]
+    public void AddMemory_NotKept_SaysSo_NeverASilentLoss()
+    {
+        var s = Store();
+        s.AddMemory("أول وحدة", MemoryKind.Fact);   // the store has seen its key
+        File.Delete(Path.Combine(_dir, SecretBox.KeyFile));   // a forget under this store: nothing more may be written
+        Assert.Throws<MindStoreException>(() => s.AddMemory("تانية", MemoryKind.Fact));   // audit 2026-12-12: it returned an item it never kept
+    }
 }

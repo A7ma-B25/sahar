@@ -65,6 +65,22 @@ public sealed class ModelRegistryTests : IDisposable
     public void LocalPath_OnlyGguf(string text, bool ok) => Assert.Equal(ok, ModelRegistry.LocalGguf(text) is not null);
 
     [Fact]
+    public void Registry_AFileInUse_ReadsTheLastState_NeverThrows()   // audit 2026-12-12
+    {
+        var reg = new ModelRegistry(_dir);
+        var id = reg.List()[0].Id;
+        reg.MarkInstalled(id, Path.Combine(_dir, "m.gguf"));
+        Assert.True(reg.Use(id));
+        using (new FileStream(Path.Combine(_dir, "models.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal(id, reg.Active?.Id);                 // the other writer holds the file: the last state stands
+            Assert.Contains(reg.List(), m => m.Id == id && m.Active);
+            Assert.NotEmpty(new ModelRegistry(_dir).List());  // a new one starts from the catalog
+            Assert.ThrowsAny<IOException>(() => reg.Use(id)); // a change never writes over a state it could not read
+        }
+    }
+
+    [Fact]
     public void Registry_StartsWithRecommended_NoneActive()
     {
         var reg = new ModelRegistry(_dir);

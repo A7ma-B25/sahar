@@ -15,7 +15,6 @@ namespace Sahar.Engine.Mind;
 // STREAM A owns this file (feat/0.14-brain): the Mind process, its private pipe, warm/unload, models and downloads.
 internal sealed partial class MindEngine
 {
-    private NamedPipeServerStream? _mindPipe;
     private System.Threading.Channels.Channel<string>? _outbox;
     private Process? _mindProc;
     /// <summary>Task 19: her Mind is running now (the «شغلي» page says «unknown» rather than «none» while it sleeps).</summary>
@@ -25,7 +24,6 @@ internal sealed partial class MindEngine
     private DownloadProgress? _lastProgress;
     private int _saidQuarter;
     private bool _wantsReady;   // the download just finished: say «هلق صرت فكّر لحالي» on ready
-    private ModelManifest? _models;
     private int _starts;
 
     /// <summary>The Mind's exe next to the engine; tests may point elsewhere.</summary>
@@ -172,7 +170,6 @@ internal sealed partial class MindEngine
         Log.Write("mind: started");
         var outbox = System.Threading.Channels.Channel.CreateUnbounded<string>(new() { SingleReader = true });
         _outbox = outbox;
-        _mindPipe = pipe;
         // The first line on the connection, before anything queued: the tools this engine has (stream C's registry),
         // none for a model the bench marked chat-only (its commands stay with the parser).
         outbox.Writer.TryWrite(MindWire.Encode(Hello(toolCalls: Script is not null || ActiveModel()?.Ability != ModelAbility.ChatOnly)));
@@ -207,7 +204,7 @@ internal sealed partial class MindEngine
             lock (_mindGate)
             {
                 outbox.Writer.TryComplete();
-                if (ReferenceEquals(_outbox, outbox)) { _outbox = null; _mindPipe = null; }
+                if (ReferenceEquals(_outbox, outbox)) { _outbox = null; }
             }
             try { pipe.Dispose(); } catch (Exception) { }
             Ui.TryEnqueue(() => { _phase = "none"; ThinkingFace(false); Log.Write("mind: gone"); Safe(TurnsGone); });   // 0.17: her focus face never outlives the Mind
@@ -235,7 +232,6 @@ internal sealed partial class MindEngine
                 OnlineKeysSeen(info);
                 break;
             case "models":
-                _models = new ModelManifest(m.Models ?? [], m.Model);
                 _activeAt = 0;   // read again on the next ask
                 break;
             case "progress" when m.Progress is { } p: Progress(p); break;

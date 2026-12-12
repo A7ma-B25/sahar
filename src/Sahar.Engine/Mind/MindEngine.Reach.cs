@@ -1,10 +1,8 @@
 using Sahar.Core.Mind.Autonomy;
-using Sahar.Core.Mind.Log;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Reach;
 using Sahar.Core.Protocol;
 using Sahar.Core.Settings;
-using Sahar.Core.Text;
 using Sahar.Engine.Diagnostics;
 
 namespace Sahar.Engine.Mind;

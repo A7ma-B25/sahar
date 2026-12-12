@@ -69,20 +69,29 @@ internal static unsafe partial class Native
     private static partial int CreateDXGIFactory1(Guid* riid, void** factory);
 
     private static nint _job;
+    private static readonly Lock JobGate = new();
 
-    /// <summary>Every child goes into one job that dies with the Mind (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE).</summary>
+    /// <summary>Every child goes into one job that dies with the Mind (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE). Audit 2026-12-12:
+    /// one job only, even when two children start at once (two jobs were made, one handle lost).</summary>
     public static void KillWithMe(nint process)
     {
-        if (_job == 0)
+        lock (JobGate)
         {
-            var job = CreateJobObject(0, 0);
-            if (job == 0) return;
-            var info = new ExtendedLimit { Basic = { LimitFlags = 0x2000 } };
-            if (!SetInformationJobObject(job, 9, &info, (uint)sizeof(ExtendedLimit))) return;
-            _job = job;
+            if (_job == 0)
+            {
+                var job = CreateJobObject(0, 0);
+                if (job == 0) return;
+                var info = new ExtendedLimit { Basic = { LimitFlags = 0x2000 } };
+                if (!SetInformationJobObject(job, 9, &info, (uint)sizeof(ExtendedLimit))) { CloseHandle(job); return; }
+                _job = job;
+            }
+            AssignProcessToJobObject(_job, process);
         }
-        AssignProcessToJobObject(_job, process);
     }
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseHandle(nint handle);
 
     [LibraryImport("shell32.dll")]
     private static partial int SHGetKnownFolderPath(Guid* id, uint flags, nint token, out nint path);

@@ -36,7 +36,6 @@ internal sealed class FindHost(Func<SaharSettings> settings, ITurnIO io, IMindRu
         var kind = turn.Kind switch { "chrome" => FindKind.Chrome, "page" => FindKind.ThisPage, "deeper" => FindKind.Deeper, _ => FindKind.Hers };
         var q = turn.Text ?? "";
         var s = settings();
-        Address.You = hello.Address?.Gender ?? Gender.Unknown;   // her words for him (FindWords, the prompt)
         io.Send(new MindMsg { T = "state", Id = id, Phase = "thinking" });
         // The brain loads while she searches; the first call that needs it waits for it.
         var warm = runtime.Loaded ? Task.CompletedTask : Task.Run(async () => io.Send(new MindMsg { T = "ready", Ready = await runtime.WarmAsync(ct) }), ct);

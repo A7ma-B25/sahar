@@ -219,10 +219,6 @@ internal static unsafe partial class Native
     public const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
     public const int IDC_ARROW = 32512;
 
-    public const int SM_XVIRTUALSCREEN = 76;
-    public const int SM_YVIRTUALSCREEN = 77;
-    public const int SM_CXVIRTUALSCREEN = 78;
-    public const int SM_CYVIRTUALSCREEN = 79;
     public const uint MONITOR_DEFAULTTOPRIMARY = 1;
     public const uint MONITOR_DEFAULTTONEAREST = 2;
 
@@ -246,9 +242,6 @@ internal static unsafe partial class Native
 
     [LibraryImport("user32.dll", EntryPoint = "DefWindowProcW")]
     public static partial nint DefWindowProc(nint hwnd, uint msg, nuint wParam, nint lParam);
-
-    [LibraryImport("user32.dll", EntryPoint = "GetMessageW")]
-    public static partial int GetMessage(MSG* msg, nint hwnd, uint min, uint max);
 
     [LibraryImport("user32.dll")]
     public static partial int TranslateMessage(MSG* msg);
@@ -449,9 +442,6 @@ internal static unsafe partial class Native
 
     [LibraryImport("gdi32.dll")]
     public static partial int GetRgnBox(nint rgn, RECT* box);
-
-    [LibraryImport("gdi32.dll")]
-    public static partial nint GetStockObject(int index);
 
     [LibraryImport("user32.dll")]
     public static partial int FillRect(nint hdc, RECT* rect, nint brush);
@@ -666,17 +656,6 @@ internal static unsafe partial class Native
         char* buf = stackalloc char[128];
         int n = GetClassName(hwnd, buf, 128);
         return new string(buf, 0, n);
-    }
-
-    /// <summary>The bounding box of all monitors, in physical pixels.</summary>
-    public static RECT VirtualScreen()
-    {
-        int x = GetSystemMetrics(SM_XVIRTUALSCREEN), y = GetSystemMetrics(SM_YVIRTUALSCREEN);
-        return new RECT
-        {
-            Left = x, Top = y,
-            Right = x + GetSystemMetrics(SM_CXVIRTUALSCREEN), Bottom = y + GetSystemMetrics(SM_CYVIRTUALSCREEN),
-        };
     }
 
     /// <summary>Monitor and work-area rects plus effective DPI of the monitor nearest to a point.</summary>

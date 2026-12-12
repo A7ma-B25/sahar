@@ -48,8 +48,11 @@ internal static class SettingsLauncher
             var p = Process.Start(psi);
             Log.Write("settings: opened");
             // 0.16: no Windows message box from the settings app any more — it exits 2 and she says why, in her voice.
-            if (p is not null && StartFailed is { } failed)
-                _ = p.WaitForExitAsync().ContinueWith(_ => { try { if (p.ExitCode == 2) failed(); } catch (Exception) { } });
+            // Audit 2026-12-12: every handle is let go (one leaked per open).
+            if (p is null) return true;
+            if (StartFailed is { } failed)
+                _ = p.WaitForExitAsync().ContinueWith(_ => { try { if (p.ExitCode == 2) failed(); } catch (Exception) { } finally { p.Dispose(); } });
+            else p.Dispose();
             return true;
         }
         catch (Exception e)

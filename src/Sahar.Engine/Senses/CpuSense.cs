@@ -17,7 +17,7 @@ internal sealed unsafe class CpuSense
     {
         _post = post;
         Sample();
-        var t = ui.CreateTimer();
+        var t = ui.CreateHeldTimer();
         t.Interval = TimeSpan.FromSeconds(10);
         t.Tick += (_, _) =>
         {

@@ -8,9 +8,6 @@ public static class RigScale
     public const float CanvasUnits = 300f;
     public const float BodyUnits = 160f;
 
-    /// <summary>DIPs per design unit for a body <paramref name="bodyDip"/> DIPs wide.</summary>
-    public static float DipPerUnit(float bodyDip) => bodyDip / BodyUnits;
-
     /// <summary>0.27 live bug 9: where her body window takes his clicks, in pixels from its corner (rig 70,30): the sprout, her
     /// dome in three steps and her lower body. The rectangle's empty corners belong to the window under her.</summary>
     public static RectI[] HitParts(float scale)

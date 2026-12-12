@@ -346,7 +346,7 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
     {
         var content = Str(r, "content") ?? "";
         if (content.Length > ChatImport.MaxChars) return Fail("too-big");
-        if (ChatImport.Parse(content, Str(r, "name")) is not { } chat) return Fail("not-a-chat");
+        if (ChatImport.Parse(content) is not { } chat) return Fail("not-a-chat");
         var senders = chat.Senders;
         // "me" is a sender key: the export's id when it has ids, else the name. A name from settings picks him only
         // when exactly one sender has it.
@@ -385,7 +385,7 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         var me = Str(r, "me");
         if (content.Length > ChatImport.MaxChars) return Fail("too-big");
         if (!Settings().MindLearnImports) return Fail("no-consent");
-        if (ChatImport.Parse(content, Str(r, "name")) is not { } chat) return Fail("not-a-chat");
+        if (ChatImport.Parse(content) is not { } chat) return Fail("not-a-chat");
         if (string.IsNullOrEmpty(me) || chat.Senders.All(s => (s.Id ?? s.Name) != me)) return Fail("bad-sender");
         var store = Store();
         var his = chat.His(me);

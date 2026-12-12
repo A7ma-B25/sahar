@@ -42,6 +42,7 @@ public static partial class DiagBundle
     {
         "userName", "weatherCity", "weatherLatitude", "weatherLongitude", "prayerCity", "prayerLatitude", "prayerLongitude",
         "userBirthday",   // 0.25 «عنك»
+        "mindCustomUrl", "voiceMic",   // audit 2026-12-12: an address, a device often named after him
     };
 
     /// <summary>Her short line once the zip is made (the file's name, never its path), or that it did not work; the

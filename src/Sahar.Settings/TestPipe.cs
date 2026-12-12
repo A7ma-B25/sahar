@@ -2,7 +2,6 @@ using System.Globalization;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Web.WebView2.Core;
 using Sahar.Core.Protocol;
 
 namespace Sahar.Settings;

@@ -185,7 +185,7 @@ public sealed class OpenAiClientTests
         Assert.Null(ProviderProfiles.Custom("https://x.ai/v1", "bad model"));
         Assert.Equal("https://x.ai/v1/", ProviderProfiles.Custom("https://x.ai/v1", "grok-4")!.BaseUrl.ToString());
         Assert.True(ProviderProfiles.Groq().UseProxy);
-        Assert.False(ProviderProfiles.Local(1, "k").UseProxy);
+        Assert.False(ProviderProfiles.Local(1).UseProxy);
         Assert.Equal(ProviderProfiles.GroqDefault, ProviderProfiles.Groq("bad id!").Model);
     }
 

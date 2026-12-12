@@ -1,8 +1,5 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Sahar.Core.Brain;
-using Sahar.Core.Senses;
 using Sahar.Engine.Diagnostics;
 using Windows.System;
 
@@ -33,7 +30,7 @@ internal sealed class Weather : IDisposable
         _stub = stubDir;
         (Latitude, Longitude) = (lat, lon);
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Sahar/1.0 (desktop companion)");
-        var t = ui.CreateTimer();
+        var t = ui.CreateHeldTimer();
         t.Interval = TimeSpan.FromMinutes(10);
         t.Tick += (_, _) => _ = CheckAsync();
         t.Start();

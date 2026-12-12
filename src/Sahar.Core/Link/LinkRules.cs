@@ -99,7 +99,7 @@ public sealed class LinkPresence
     private bool _away = true;   // nothing said yet: the first connect says hello
 
     /// <summary>A client connected: true when she says she sees Claude.</summary>
-    public bool Connected(DateTimeOffset now)
+    public bool Connected()
     {
         bool say = _away;
         _left = null;

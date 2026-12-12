@@ -23,7 +23,6 @@ internal sealed class QuranTool : IDisposable
 
     private readonly DispatcherQueue _ui;
     private readonly Panel _panel;
-    private readonly Func<RectF> _body;
     private readonly Media _media;
     private readonly Action<string> _say;
     private readonly Func<SaharSettings> _get;
@@ -35,10 +34,10 @@ internal sealed class QuranTool : IDisposable
     private readonly DispatcherQueueTimer _keep;
     private bool _resumeWanted;
 
-    public QuranTool(DispatcherQueue ui, Panel panel, Func<RectF> body, Media media, Action<string> say,
+    public QuranTool(DispatcherQueue ui, Panel panel, Media media, Action<string> say,
         Func<SaharSettings> get, Action<Func<SaharSettings, SaharSettings>> set, string? baseUrl)
     {
-        (_ui, _panel, _body, _media, _say, _get, _set, _base) = (ui, panel, body, media, say, get, set, baseUrl);
+        (_ui, _panel, _media, _say, _get, _set, _base) = (ui, panel, media, say, get, set, baseUrl);
         // A recitation that never opens (a network that hangs) gives up once, gently: no endless "playing".
         _openTimeout = ui.CreateTimer();
         _openTimeout.IsRepeating = false;
@@ -87,7 +86,7 @@ internal sealed class QuranTool : IDisposable
     /// the reciter is a drill in the same panel. Nothing typed or picked is logged beyond the surah number.</summary>
     public void Open() => _panel.Show(SurahSpec(), OnPanel);
 
-    private string D(int n) => Sahar.Core.Text.Digits.Format(n, _get().Language);
+    private string D(int n) => Sahar.Core.Text.Digits.Format(n);
 
     private PanelSpec SurahSpec()
     {

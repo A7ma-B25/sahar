@@ -91,7 +91,7 @@ public class WeatherNowTests
     {
         var p = WeatherCity.Resolve(new SaharSettings { PrayerCity = "دمشق", PrayerLatitude = 33.5138, PrayerLongitude = 36.2765 })!;
         Assert.True(p.FromPrayer);
-        Assert.Equal("نفس مدينة الصلاة: دمشق", ActivityText.WeatherCityLabel(p));
+        Assert.Equal("دمشق", p.Label);
         Assert.Equal((33.51, 36.28), (p.Lat, p.Lon));
     }
 
@@ -99,7 +99,8 @@ public class WeatherNowTests
     public void City_WindowsLocationLabel()
     {
         var p = WeatherCity.Resolve(new SaharSettings { PrayerCity = SettingsBridge.WindowsLocation, PrayerLatitude = 24.7, PrayerLongitude = 46.7 })!;
-        Assert.Equal("نفس مدينة الصلاة: موقع الويندوز", ActivityText.WeatherCityLabel(p));
+        Assert.True(p.FromPrayer);
+        Assert.Equal("موقع الويندوز", p.Label);
     }
 
     [Fact]

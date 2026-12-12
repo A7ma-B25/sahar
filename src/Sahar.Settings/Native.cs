@@ -12,7 +12,6 @@ internal static unsafe partial class Native
     public const int SW_SHOW = 5, SW_RESTORE = 9;
     public const uint SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
     public const uint MONITOR_DEFAULTTONEAREST = 2;
-    public const uint MB_OK = 0, MB_ICONINFORMATION = 0x40, MB_RTLREADING = 0x2000, MB_RIGHT = 0x80000;
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20, DWMWA_CAPTION_COLOR = 35, DWMWA_TEXT_COLOR = 36;
     public const int IDC_ARROW = 32512;
 
@@ -81,8 +80,6 @@ internal static unsafe partial class Native
     [LibraryImport("user32.dll")] public static partial uint GetDpiForWindow(nint hwnd);
     [LibraryImport("user32.dll")] public static partial nint LoadCursorW(nint instance, nint name);
     [LibraryImport("user32.dll")] public static partial nint LoadIconW(nint instance, nint name);
-    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial int MessageBoxW(nint hwnd, string text, string caption, uint type);
-    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool AllowSetForegroundWindow(uint processId);
     [LibraryImport("user32.dll")] public static partial nint GetForegroundWindow();
     [LibraryImport("user32.dll")] public static partial uint GetWindowThreadProcessId(nint hwnd, uint* pid);
     [LibraryImport("kernel32.dll")] public static partial uint GetCurrentThreadId();
@@ -91,6 +88,4 @@ internal static unsafe partial class Native
     [LibraryImport("shcore.dll")] public static partial int GetDpiForMonitor(nint monitor, int type, uint* dpiX, uint* dpiY);
     [LibraryImport("dwmapi.dll")] public static partial int DwmSetWindowAttribute(nint hwnd, int attr, void* value, int size);
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint GetModuleHandleW(string? name);
-
-    public static nint MakeLParam(int lo, int hi) => (nint)((hi << 16) | (lo & 0xFFFF));
 }

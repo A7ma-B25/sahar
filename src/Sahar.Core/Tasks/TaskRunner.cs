@@ -128,7 +128,14 @@ public sealed class TaskRunner(TaskStore store, Func<DateTimeOffset> now, Action
     {
         lock (_gate)
             if (_live.TryGetValue(id, out var e)) return e.Task;
-        return store.Get(id);
+        return Kept(id);
+    }
+
+    /// <summary>A kept task, or null while the box is busy or locked (audit 2026-12-12: the store's throw escaped).</summary>
+    private SaharTask? Kept(string id)
+    {
+        try { return store.Get(id); }
+        catch (Exception e) when (e is Mind.Memory.MindStoreException or IOException or UnauthorizedAccessException) { return null; }
     }
 
     public IReadOnlyList<SaharTask> Running(Lane lane)
@@ -143,7 +150,7 @@ public sealed class TaskRunner(TaskStore store, Func<DateTimeOffset> now, Action
         lock (_gate)
         {
             if (_live.TryGetValue(id, out var e)) t = e.Task = e.Task with { State = state, Error = error ?? e.Task.Error };
-            else t = store.Get(id) is { } kept ? kept with { State = state, Error = error ?? kept.Error } : null;
+            else t = Kept(id) is { } kept ? kept with { State = state, Error = error ?? kept.Error } : null;
         }
         if (t is not null) Save(t);
     }

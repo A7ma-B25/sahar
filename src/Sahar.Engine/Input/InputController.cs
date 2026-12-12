@@ -1,5 +1,4 @@
 using System.Numerics;
-using Sahar.Core.Motion;
 using Sahar.Engine.Host;
 using Sahar.Engine.Motion;
 
@@ -15,7 +14,6 @@ internal sealed unsafe class InputController
     public const int DragThresholdPx = 4;
     public const uint HoverMs = 400;
 
-    private readonly InputWindow _window;
     private readonly MotionController _motion;
     private readonly Action _poke;
     private readonly Action<string> _menu;
@@ -26,7 +24,6 @@ internal sealed unsafe class InputController
     /// <param name="menu">"right" for a right-click, "double" for a double-click (the app decides what that opens).</param>
     public InputController(InputWindow window, MotionController motion, Action poke, Action<string> menu)
     {
-        _window = window;
         _motion = motion;
         _poke = poke;
         _menu = menu;

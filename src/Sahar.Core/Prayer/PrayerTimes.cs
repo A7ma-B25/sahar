@@ -134,8 +134,10 @@ public sealed class PrayerSchedule(double lat, double lon, PrayerMethod method, 
     private static readonly Prayer[] Five = [Prayer.Fajr, Prayer.Dhuhr, Prayer.Asr, Prayer.Maghrib, Prayer.Isha];
     private readonly HashSet<(DateOnly, Prayer)> _reminded = [], _adhan = [];
 
+    /// <summary>Each day at its own offset, read at its noon (audit 2026-12-12: today's was used for the days around a
+    /// daylight switch, an hour off).</summary>
     public IReadOnlyDictionary<Prayer, DateTimeOffset> Day(DateOnly d, DateTimeOffset now) =>
-        PrayerTimes.For(d, lat, lon, utcOffset(now), method, hanafiAsr);
+        PrayerTimes.For(d, lat, lon, utcOffset(new DateTimeOffset(d.ToDateTime(new TimeOnly(12, 0)), now.Offset)), method, hanafiAsr);
 
     private IEnumerable<(Prayer P, DateTimeOffset At, DateOnly Day)> Around(DateTimeOffset now)
     {

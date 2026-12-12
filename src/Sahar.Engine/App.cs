@@ -155,7 +155,7 @@ internal sealed unsafe class App
             _state.Expression = key;
         }
         // Expressions from motions and the mouse are transient: after a moment she returns to the brain's face.
-        var revert = ui.CreateTimer();
+        var revert = ui.CreateHeldTimer();
         revert.IsRepeating = false;
         revert.Tick += (_, _) => Safe(() => Show(director?.CurrentKey ?? "idle"));
         void Express(string key, bool transient)
@@ -170,7 +170,7 @@ internal sealed unsafe class App
             }
         }
         // A passing face (a moment, a curious look): back to her expression's own face afterwards.
-        var faceTimer = ui.CreateTimer();
+        var faceTimer = ui.CreateHeldTimer();
         faceTimer.IsRepeating = false;
         faceTimer.Tick += (_, _) => Safe(() => sahar.SetFace(player.Current.Eyes, player.Current.Mouth, ExpressionPlayer.Fade));
         // Only over her own face (idle, or music's headphones): never over an event's face (permission, error…).
@@ -276,7 +276,7 @@ internal sealed unsafe class App
         tray.HideHour += () => director.HideFor(TimeSpan.FromHours(1));
         tray.ShowNow += () => director.HideFor(TimeSpan.Zero);
         // Quit from the tray: she waves goodbye and turns into stars first (motion 19), then the app ends.
-        var quitTimer = ui.CreateTimer();
+        var quitTimer = ui.CreateHeldTimer();
         quitTimer.IsRepeating = false;
         quitTimer.Interval = TimeSpan.FromSeconds(2.5);
         quitTimer.Tick += (_, _) => Native.PostQuitMessage(0);
@@ -294,11 +294,11 @@ internal sealed unsafe class App
         var idle = new Idle(director.Post, () => tray.SinceKeyboard);
         tray.SessionLocked += locked => Safe(() => { if (!_options.TestMode) idle.SetLocked(locked); if (!locked) host.CheckDevice(); });
         // Nothing draws while she rests, so ask the GPU every second whether it is still there.
-        var deviceTimer = ui.CreateTimer();
+        var deviceTimer = ui.CreateHeldTimer();
         deviceTimer.Interval = TimeSpan.FromSeconds(1);
         deviceTimer.Tick += (_, _) => Safe(() => host.CheckDevice());
         deviceTimer.Start();
-        var idleTimer = ui.CreateTimer();
+        var idleTimer = ui.CreateHeldTimer();
         idleTimer.Interval = TimeSpan.FromSeconds(1);
         idleTimer.Tick += (_, _) => Safe(idle.Check);
         // Test machines have no human at the keyboard: away/back come only from the pipe there.
@@ -386,7 +386,7 @@ internal sealed unsafe class App
             else AskCity("بس لأعرف إذا رح تشتي.");
         });
         // 🕌 Prayer times: the city search is the weather's (same stub in tests).
-        using var prayer = new PrayerTool(ui, panel, () => motion.Body, weather.FindAsync, director,
+        using var prayer = new PrayerTool(ui, panel, weather.FindAsync, director,
             line => speech.Say(line), () => settings, Save, _options.TestMode);
         lifeDirector.AdhanOn = () => director.Adhan;
 
@@ -395,7 +395,7 @@ internal sealed unsafe class App
         // gentle poke (or a face that needs you) makes up.
         var shakes = new List<DateTimeOffset>();
         var sulk = new Sulk();
-        var sulkTimer = ui.CreateTimer();   // one timer, kept alive; each sulk knows its own number
+        var sulkTimer = ui.CreateHeldTimer();   // one timer, kept alive; each sulk knows its own number
         sulkTimer.IsRepeating = false;
         int sulkTimerGen = 0;
         sulkTimer.Tick += (_, _) => Safe(() => { if (sulk.TimerFired(sulkTimerGen)) SulkOver("time"); });
@@ -443,7 +443,7 @@ internal sealed unsafe class App
             motion.DriftAway();
         });
         // 🎮 Games (0.9): while one runs, life waits and the game moves her.
-        using var games = new GamePlayer(ui, host, sahar, motion, line => speech.Say(line), Express, _options.Capturable);
+        using var games = new GamePlayer(ui, host, sahar, motion, line => speech.Say(line), Express);
         games.Hush = () => speech.Clear(fade: true);   // hide-and-seek: a wordless count; the result card replaces her last line (not his click: review I1)
         lifeDirector.Sulking = () => Sulking() || games.Running;
         games.RunningChanged += on => Safe(() => input.SetVisible(!on && !_state.Hidden));   // the game gets every click
@@ -483,14 +483,14 @@ internal sealed unsafe class App
             speech.Say(Address.ToYou("ما قدرت افتح الإعدادات. ناقصها قطعة من ويندوز اسمها WebView2، نزّلها من موقع مايكروسوفت وجرّب كمان مرة."))));
         if (!_options.TestMode && !settings.HelloDone)
         {
-            var helloTimer = ui.CreateTimer();
+            var helloTimer = ui.CreateHeldTimer();
             helloTimer.IsRepeating = false;
             helloTimer.Interval = TimeSpan.FromSeconds(4);
             helloTimer.Tick += (_, _) => Safe(StartHello);
             helloTimer.Start();
         }
         var music = new MusicTool(ui, media, line => speech.Say(line));
-        using var quran = new QuranTool(ui, panel, () => motion.Body, media, line => speech.Say(line),
+        using var quran = new QuranTool(ui, panel, media, line => speech.Say(line),
             () => settings, Save, _options.QuranBase);
         quran.PlayingChanged += on => Safe(() => director.SetQuran(on));
         menu.State = () => new Sahar.Core.Menu.MenuState(timerTool.Running, dndTool.On, quran.Playing);
@@ -531,7 +531,7 @@ internal sealed unsafe class App
         };
         using var activities = acts;
         // 0.16: the Quran on her tag, and the bar it grows into (its tag hides while the bar is open).
-        using var quranBar = new QuranBar(ui, host, _options.Capturable, quran, acts, sahar, () => motion.Body) { Need = stage.Need, Dark = () => menu.Dark() };
+        using var quranBar = new QuranBar(ui, host, quran, acts, () => motion.Body) { Need = stage.Need, Dark = () => menu.Dark() };
         acts.MenuOpen = () => menu.IsOpen || quranBar.IsOpen;
         quranBar.OpenChanged += _ => Safe(acts.Refresh);
         host.DeviceLost += () => Safe(quranBar.DeviceLost);
@@ -570,7 +570,7 @@ internal sealed unsafe class App
         ApplySensors();
         Perf.Start(ui);
         // Her own timer is a thing you wait for (rank 3): «المؤقت» with the time left; a click opens her menu.
-        var timerTag = ui.CreateTimer();
+        var timerTag = ui.CreateHeldTimer();
         timerTag.Interval = TimeSpan.FromSeconds(1);
         timerTag.Tick += (_, _) => Safe(() =>
         {
@@ -580,6 +580,12 @@ internal sealed unsafe class App
             else acts.Remove("timer");
         });
         timerTag.Start();
+        // Audit 2026-12-12: her timer ending while she hides for his fullscreen knocks on it (her face and bubble are hidden).
+        director.Posted += k => Safe(() =>
+        {
+            if (k == EventKind.TimerDone && director.Where == FullscreenWhere.Hers)
+                acts.Moment(new Sahar.Core.Activities.Activity("timer-done", Sahar.Core.Activities.ActivityKind.Timer, "خلص المؤقت", Icon: "hourglass"));
+        });
         bool sessionLocked = false;
         tray.SessionLocked += locked => sessionLocked = locked;
         using var screenTime = new ScreenTimeSource(ui, acts, Path.Combine(Log.Folder, "usage"), () => settings, () => idle.Away, () => sessionLocked,
@@ -631,7 +637,7 @@ internal sealed unsafe class App
         stopShow = flyHome => show.Stop(flyHome);
         showRunning = () => show.Running;
         // Now and then, at rest, a small hop or a glance aside (spec §4); never while you are away (0.10a pre-flight ruling).
-        using var soulDirector = new SoulDirector(ui, soul, kind => SoulIdle.MayAct(motion.Current, kind,
+        using var soulDirector = new SoulDirector(ui, soul, _ => SoulIdle.MayAct(motion.Current,
             busy: menu.IsOpen || show.Running || games.Running || _state.Hidden || Sulking() || idle.Away,
             quiet: director.Quiet, typing: lifeDirector.Typing, reduced: soul.Reduced))
         {
@@ -681,7 +687,7 @@ internal sealed unsafe class App
         });
         // Her chat row (spec §5.1): local commands; engine.log gets the kind only, never the text.
         int greetings = 0;
-        var sleepTimer = ui.CreateTimer();
+        var sleepTimer = ui.CreateHeldTimer();
         sleepTimer.IsRepeating = false;
         sleepTimer.Interval = TimeSpan.FromSeconds(1.2);
         sleepTimer.Tick += (_, _) => Safe(() => director.HideFor(TimeSpan.FromHours(1)));
@@ -706,6 +712,7 @@ internal sealed unsafe class App
                 stop: mind?.FindRunning == true && Sahar.Core.Find.FindAsk.Stop(text));
             Log.Write($"chat: {c.Kind}{(window ? " (window)" : voice ? " (voice)" : "")}");
             if (c.Kind == Sahar.Core.Chat.ChatKind.Empty) return;
+            if (!link) apps.Limiter.Answered(DateTimeOffset.Now);   // his own line soon after her comment: she was welcome
             // 0.14: the Mind took a line the fast path does not run; 0.23: a voice line is a «voice» turn (her reply is spoken)
             if (window ? mind?.TakeWindowChat(c, text, link) == true : voice ? mind?.TakeVoice(c, text) == true : mind?.TakeChat(c, text) == true) return;
             // 0.21: Claude never saves or opens his notes, nor opens a card of his (prayer) from the link.
@@ -783,11 +790,11 @@ internal sealed unsafe class App
             try { updateKey = File.ReadAllText(keyFile).Trim(); } catch (Exception e) { Log.Write($"update: test key not read ({e.GetType().Name})"); }
         string? updateHost = _options.TestMode ? _options.UpdateHost : null;
         // Review (e): the update's line leaves the tray's tooltip after an hour (UpdateText.TipFor).
-        var tipClear = ui.CreateTimer();
+        var tipClear = ui.CreateHeldTimer();
         tipClear.IsRepeating = false;
         tipClear.Interval = Sahar.Core.Update.UpdateText.TipFor;
         tipClear.Tick += (_, _) => Safe(() => tray.Status(null));
-        using var updates = new UpdateTool(ui, new Updater(updateHost, updateKey), panel, () => motion.Body,
+        using var updates = new UpdateTool(ui, new Updater(updateHost, updateKey), panel,
             line => speech.Say(line),
             (line, notify) => { tray.Status(line); tipClear.Stop(); tipClear.Start(); if (notify && _state.Hidden) tray.Notify(line); },   // 0.15.0 T6
             () => settings, Save,
@@ -795,7 +802,7 @@ internal sealed unsafe class App
                 panel.IsOpen || Sulking(),
             automatic: !_options.TestMode, reachable: !_options.TestMode || updateHost is not null,
             installed: InstallInfo.Installed(), marker: Path.Combine(Log.Folder, "moved-to-installer.txt"));
-        var movedTimer = ui.CreateTimer();
+        var movedTimer = ui.CreateHeldTimer();
         movedTimer.IsRepeating = false;
         movedTimer.Interval = TimeSpan.FromSeconds(_options.TestMode ? 1 : 6);
         movedTimer.Tick += (_, _) => Safe(updates.SayIfMoved);
@@ -826,7 +833,7 @@ internal sealed unsafe class App
         tray.TaskbarCreated += () => Safe(() => stage.KeepOnTop());
         overlay.DisplayChanged += () => Safe(() => stage.KeepOnTop());
         Foreground.Changed += () => Safe(() => stage.KeepOnTop());
-        var onTop = ui.CreateTimer();
+        var onTop = ui.CreateHeldTimer();
         onTop.Interval = TimeSpan.FromSeconds(2);
         onTop.Tick += (_, _) => Safe(() => stage.KeepOnTop());
         onTop.Start();
@@ -1089,11 +1096,7 @@ internal sealed unsafe class App
         director.AskedHiddenChanged += asked => Safe(() =>
         {
             if (asked) return;
-            var t = ui.CreateTimer();
-            t.IsRepeating = false;
-            t.Interval = TimeSpan.FromSeconds(1);
-            t.Tick += (_, _) => Safe(() => lifeDirector.TrySheetMove(MotionKind.Pulse));
-            t.Start();
+            ui.Once(TimeSpan.FromSeconds(1), () => Safe(() => lifeDirector.TrySheetMove(MotionKind.Pulse)));
         });
         helloFace = () => Safe(lifeFaces.FirstHello);
         DateTimeOffset? rainSeenAt = null;
@@ -1164,7 +1167,7 @@ internal sealed unsafe class App
         // Review I10: her sign and tooltip follow the pipe; her words only a real visit (no line for a reconnect within
         // 30 s, «طلع» once he has been gone 30 s).
         var presence = new Sahar.Core.Link.LinkPresence();
-        var gone = ui.CreateTimer();
+        var gone = ui.CreateHeldTimer();
         gone.IsRepeating = false;
         gone.Interval = Sahar.Core.Link.LinkPresence.Quiet + TimeSpan.FromSeconds(1);
         gone.Tick += (_, _) => Safe(() => { if (presence.Gone(DateTimeOffset.Now)) speech.Say(Sahar.Core.Link.LinkWords.Disconnected); });
@@ -1173,12 +1176,12 @@ internal sealed unsafe class App
         {
             player.SetLinked(on);   // the drawn sign beside her
             tray.Status(on ? Sahar.Core.Link.LinkWords.Tooltip : null);
-            if (on) { gone.Stop(); if (presence.Connected(DateTimeOffset.Now)) speech.Say(Sahar.Core.Link.LinkWords.Connected); }
+            if (on) { gone.Stop(); if (presence.Connected()) speech.Say(Sahar.Core.Link.LinkWords.Connected); }
             else { presence.Left(DateTimeOffset.Now); gone.Stop(); gone.Start(); }
         });
         door.Apply(LinkLevelNow());
         // «يشوف ويجرّب» lasts two hours: then «بس يشوف» by itself, and she says so once.
-        var linkTimer = ui.CreateTimer();
+        var linkTimer = ui.CreateHeldTimer();
         linkTimer.Interval = TimeSpan.FromSeconds(30);
         linkTimer.Tick += (_, _) => Safe(() =>
         {
@@ -1536,7 +1539,7 @@ internal sealed unsafe class App
             pipe.Register("timer", r => { timerTool.Start(TimeSpan.FromSeconds(Arg(r, "seconds"))); return new PipeReply(true, timerTool.Describe()); });
             pipe.Register("debug-dnd", _ => new PipeReply(true, dndTool.Describe()));
             pipe.Register("debug-bubble", _ => new PipeReply(true, panel.Spec?.Kind is "input" ? panel.Describe() : "open=false"));
-            Sahar.Engine.Surfaces.SurfaceTests.Register(pipe, ui, surfaces, panel, chat);
+            Sahar.Engine.Surfaces.SurfaceTests.Register(pipe, surfaces, panel, chat);
             pipe.Register("debug-life", _ => new PipeReply(true, lifeDirector.Describe()));
             pipe.Register("life", r =>
             {

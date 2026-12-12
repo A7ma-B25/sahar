@@ -92,9 +92,6 @@ internal struct D2DStrokeProps
     public float DashOffset;
 }
 
-[StructLayout(LayoutKind.Sequential)]
-internal struct POINTL { public int X, Y; }
-
 /// <summary>Thrown when a Direct2D call fails; carries the HRESULT so device loss can be recognised.</summary>
 internal sealed class D2DException(int hr, string call) : Exception($"{call} failed: 0x{hr:X8}")
 {

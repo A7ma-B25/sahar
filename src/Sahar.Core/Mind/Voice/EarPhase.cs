@@ -10,8 +10,6 @@ public static class EarPhase
 {
     public const string Off = "off", Missing = "missing", Waiting = "waiting", Listening = "listening", Understanding = "understanding", MicError = "mic-error";
 
-    public static bool ShowsListening(string? phase) => phase is Listening or Understanding;
-
     /// <summary>Her honest line when she could not understand him (spec §3: never pretends).</summary>
     public const string CouldNot = "ما قدرت افهم، النت مقطوع؟";
     /// <summary>The net answered, with no words in it.</summary>

@@ -1,5 +1,4 @@
 using Sahar.Core.Geometry;
-using Sahar.Engine.Diagnostics;
 
 namespace Sahar.Engine.Surfaces;
 
@@ -96,12 +95,6 @@ internal sealed class Panel(SurfaceClient client, Func<RectF> body)
         return true;
     }
 
-    public bool Submit(string text)
-    {
-        if (_spec is null) return false;
-        _handler?.Invoke(new SurfaceEvent("submit", text));
-        return true;
-    }
 
     public string Describe()
     {

@@ -24,9 +24,6 @@ public sealed class CaptureRegistry
     /// <summary>The windows that want to be left out of capture (whatever he allows).</summary>
     public IReadOnlyList<nint> Wanting => [.. _wanted.Where(w => w.Value).Select(w => w.Key)];
 
-    /// <summary>The windows left out of capture right now.</summary>
-    public int ExcludedCount => _wanted.Count(w => Excluded(w.Value));
-
     private bool Excluded(bool wanted) => wanted && !Allowed;
 
     /// <summary>A new window (or one set again): whether it is left out of capture.</summary>

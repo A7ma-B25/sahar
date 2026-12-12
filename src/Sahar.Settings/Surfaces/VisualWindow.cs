@@ -23,7 +23,6 @@ internal sealed class VisualWindow
     public string Name { get; }
     public nint Hwnd { get; }
     public CoreWebView2? View => _ctl?.CoreWebView2;
-    public CoreWebView2CompositionController? Controller => _ctl;
     public event Action<bool>? Activated;
     public event Action? CloseAsked;
 

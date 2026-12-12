@@ -302,7 +302,7 @@ public sealed class MemoryAboutTests : IDisposable
     {
         _store.AddMemory("بيحب الجبل", MemoryKind.Preference);
         _store.AddMemory("عنده سكري", MemoryKind.Fact, Sensitivity.Health);
-        var text = MemoryAbout.Answer(_store, "الجبل والسكري", online: true, () => _now);
+        var text = MemoryAbout.Answer(_store, "الجبل والسكري", online: true);
         Assert.Contains("الجبل", text);
         Assert.DoesNotContain("سكري", text);
         Assert.DoesNotContain("سكري", Run("memory.about", "topic", "الجبل والسكري", online: true).Summary);
@@ -312,7 +312,7 @@ public sealed class MemoryAboutTests : IDisposable
     public void About_Local_ShowsSensitive()
     {
         _store.AddMemory("عنده سكري", MemoryKind.Fact, Sensitivity.Health);
-        Assert.Contains("سكري", MemoryAbout.Answer(_store, "السكري", online: false, () => _now));
+        Assert.Contains("سكري", MemoryAbout.Answer(_store, "السكري", online: false));
     }
 
     [Fact]
@@ -321,14 +321,14 @@ public sealed class MemoryAboutTests : IDisposable
         Assert.Equal(MemoryLines.AboutNone, Run("memory.about", "topic", "الشغل").Summary);
         Confirmed("بيحب القهوة");
         _store.Strike(_store.Profile()[0].Id, StruckBy.Him);
-        Assert.Equal(MemoryLines.AboutNone, MemoryAbout.Answer(_store, "القهوة", false, () => _now));
+        Assert.Equal(MemoryLines.AboutNone, MemoryAbout.Answer(_store, "القهوة", false));
     }
 
     [Fact]
     public void About_AtMostEight()
     {
         for (int i = 0; i < 12; i++) _store.AddMemory("شغلة رقم " + "abcdefghijkl"[i], MemoryKind.Fact);
-        Assert.Equal(8 + 1, MemoryAbout.Answer(_store, "شغلة", false, () => _now).Split('\n').Length);
+        Assert.Equal(8 + 1, MemoryAbout.Answer(_store, "شغلة", false).Split('\n').Length);
     }
 
     [Fact]

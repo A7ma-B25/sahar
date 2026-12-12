@@ -30,7 +30,7 @@ internal static unsafe partial class GgufDialog
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetOpenFileName(OpenFileName* ofn);
 
-    public static string? Pick(nint owner) => Pick(owner, "GGUF (*.gguf)\0*.gguf\0\0", "اختاري ملف النموذج");
+    public static string? Pick(nint owner) => Pick(owner, "GGUF (*.gguf)\0*.gguf\0\0", "اختار ملف النموذج");
 
     /// <summary>0.19 «الأدوات»: an MCP server program (.exe only).</summary>
     public static string? PickExe(nint owner) => Pick(owner, "Program (*.exe)\0*.exe\0\0", "اختار البرنامج");

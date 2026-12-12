@@ -435,11 +435,7 @@ internal sealed class ChatHub
         if (!ok) return;
         _copied.Add(index);
         Push();
-        var t = _ui.CreateTimer();
-        t.IsRepeating = false;
-        t.Interval = TimeSpan.FromSeconds(2);
-        t.Tick += (_, _) => { _copied.Remove(index); if (_open) Push(); };
-        t.Start();
+        _ui.Once(TimeSpan.FromSeconds(2), () => { _copied.Remove(index); if (_open) Push(); });
     }
 
     /// <summary>Fallback copy (Unicode text) when the draft came without one.</summary>
@@ -459,14 +455,7 @@ internal sealed class ChatHub
         _ask = ask;
         Log.Write(ChatAsks.OpenLine(owner));
         Push();
-        if (timeout is { } after)
-        {
-            var t = _ui.CreateTimer();
-            t.IsRepeating = false;
-            t.Interval = after;
-            t.Tick += (_, _) => { if (_ask == ask) { AskEnded("timeout"); answer(false); } };
-            t.Start();
-        }
+        if (timeout is { } after) _ui.Once(after, () => { if (_ask == ask) { AskEnded("timeout"); answer(false); } });
         return true;
     }
 

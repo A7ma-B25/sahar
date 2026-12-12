@@ -30,21 +30,3 @@ public sealed record TimeCard(TimeSpan Total, IReadOnlyList<(string App, TimeSpa
 /// <summary>Everything one activity card draws from (one of the payloads, by <see cref="Kind"/>).</summary>
 public sealed record CardData(CardKind Kind, MusicCard? Music = null, WeatherCard? Weather = null, ClaudeSession? Claude = null,
     ShelfCard? Shelf = null, CopyCard? Copy = null, SystemCard? System = null, TimeCard? Time = null, AwaySummary? Away = null);
-
-public static class ActivityCards
-{
-    /// <summary>The card a tag opens.</summary>
-    public static CardKind For(ActivityKind k) => k switch
-    {
-        ActivityKind.Music or ActivityKind.MusicPaused => CardKind.Music,
-        ActivityKind.WeatherAlert or ActivityKind.WeatherToday => CardKind.Weather,
-        ActivityKind.ClaudeWorking or ActivityKind.ClaudeDone => CardKind.Claude,
-        ActivityKind.ClaudeAsk => CardKind.Ask,
-        ActivityKind.Shelf or ActivityKind.Screenshot => CardKind.Shelf,
-        ActivityKind.Copy or ActivityKind.CopyDone => CardKind.Copy,
-        ActivityKind.Volume or ActivityKind.BatteryLow or ActivityKind.Charging or ActivityKind.CameraMic => CardKind.System,
-        ActivityKind.ScreenTime => CardKind.Time,
-        ActivityKind.Back => CardKind.Away,
-        _ => CardKind.System,
-    };
-}

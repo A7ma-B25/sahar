@@ -90,7 +90,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
     public async Task<string> HandleAsync(string requestJson)
     {
         JsonElement req;
-        try { req = JsonDocument.Parse(requestJson).RootElement.Clone(); }
+        try { using var doc = JsonDocument.Parse(requestJson); req = doc.RootElement.Clone(); }
         catch (JsonException) { return Reply(null, "error", w => Fail(w, "bad-request")); }
         if (req.ValueKind != JsonValueKind.Object) return Reply(null, "error", w => Fail(w, "bad-request"));
         long? id = req.TryGetProperty("id", out var idEl) && idEl.TryGetInt64(out var n) ? n : null;
@@ -111,7 +111,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
                 "reset" => await Reset(id),
                 "claude-status" => Claude(id, "claude-status", null),
                 "claude-link" => Claude(id, "claude-link", j => Activities.ClaudeLink.Install(j, EnginePath!)),
-                "claude-unlink" => Claude(id, "claude-unlink", j => Activities.ClaudeLink.Remove(j, EnginePath!)),
+                "claude-unlink" => Claude(id, "claude-unlink", j => Activities.ClaudeLink.Remove(j)),
                 "weather-prayer" => await WeatherPrayer(id),
                 "persona-get" => Persona(id, "persona-get", null),
                 "persona-save" => PersonaSave(id, req),
@@ -127,6 +127,12 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return Reply(id, type, w => Fail(w, Unreadable));
+        }
+        catch (Exception)
+        {
+            // Audit 2026-12-12: anything else still answers, so the page is never left waiting and the host's async void
+            // handler never meets an exception.
+            return Reply(id, type, w => Fail(w, "failed"));
         }
     }
 

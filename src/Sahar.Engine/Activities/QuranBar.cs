@@ -36,7 +36,6 @@ internal sealed class QuranBar : IDisposable
 
     private readonly QuranTool _quran;
     private readonly ActivityHub _hub;
-    private readonly SaharVisual _sahar;
     private readonly Func<RectF> _body;
     private readonly CompositionHost _host;
     private readonly Compositor _c;
@@ -65,9 +64,9 @@ internal sealed class QuranBar : IDisposable
     /// <summary>Drawings so far (test diagnostics).</summary>
     public int Drawn { get; private set; }
 
-    public QuranBar(DispatcherQueue ui, CompositionHost host, bool capturable, QuranTool quran, ActivityHub hub, SaharVisual sahar, Func<RectF> body)
+    public QuranBar(DispatcherQueue ui, CompositionHost host, QuranTool quran, ActivityHub hub, Func<RectF> body)
     {
-        (_quran, _hub, _sahar, _body, _host) = (quran, hub, sahar, body, host);
+        (_quran, _hub, _body, _host) = (quran, hub, body, host);
         _c = host.Compositor;
         _root = _c.CreateContainerVisual();
         _root.IsVisible = false;

@@ -125,8 +125,12 @@ public sealed class Downloader(HttpMessageHandler handler, Func<DateTimeOffset> 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(plan.File))!);
         try
         {
+            // Audit 2026-12-12: a whole part (paused during the check) is checked again, never fetched again.
+            if (plan.Bytes > 0 && offset >= plan.Bytes) return await FinishAsync(plan, part, offset, etag, progress, ct);
             using var resp = await SendAsync(HttpMethod.Get, plan.Url, offset > 0 ? (offset, etag) : null, ct);
             if (resp is null) return new("failed", offset, "host");
+            // 416 to a resume: nothing left past what we hold, so the part is whole (its hash decides).
+            if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && offset > 0) return await FinishAsync(plan, part, offset, etag, progress, ct);
             if (!resp.IsSuccessStatusCode) return new("failed", offset, $"http-{(int)resp.StatusCode}");
             if (resp.StatusCode != HttpStatusCode.PartialContent) offset = 0;   // a whole answer: start over
             etag = resp.Headers.ETag?.Tag ?? etag;
@@ -158,9 +162,18 @@ public sealed class Downloader(HttpMessageHandler handler, Func<DateTimeOffset> 
                         }
                     }
                 }
+                catch (IOException e) when (DiskFull(e))
+                {
+                    // A full disk is not a network drop: retrying would never end (audit 2026-12-12).
+                    try { await fs.FlushAsync(CancellationToken.None); } catch (IOException) { }
+                    SaveState(plan, offset, etag, "paused");
+                    progress?.Report(new DownloadProgress(plan.ModelId, Path.GetFileName(plan.File), offset, plan.Bytes, 0, "paused", Source(plan.Url)));
+                    long left = DiskCheck.Missing(freeBytes(Path.GetDirectoryName(Path.GetFullPath(plan.File))!), plan.Bytes - offset);
+                    return new("no-disk", offset, Missing: Math.Max(1, left));
+                }
                 catch (Exception e) when (e is OperationCanceledException or IOException or HttpRequestException)
                 {
-                    await fs.FlushAsync(CancellationToken.None);
+                    try { await fs.FlushAsync(CancellationToken.None); } catch (IOException) { }
                     SaveState(plan, offset, etag, "paused");
                     progress?.Report(new DownloadProgress(plan.ModelId, Path.GetFileName(plan.File), offset, plan.Bytes, 0, "paused", Source(plan.Url)));
                     return new("paused", offset, e is OperationCanceledException ? null : "network");
@@ -171,17 +184,7 @@ public sealed class Downloader(HttpMessageHandler handler, Func<DateTimeOffset> 
                 SaveState(plan, offset, etag, "paused");
                 return new("paused", offset, "network");
             }
-            SaveState(plan, offset, etag, "verifying");
-            progress?.Report(new DownloadProgress(plan.ModelId, Path.GetFileName(plan.File), offset, plan.Bytes, 0, "verifying", Source(plan.Url)));
-            if (!await HashMatches(part, plan.Sha256, ct))
-            {
-                Discard(plan.File);
-                return new("mismatch", 0);
-            }
-            System.IO.File.Move(part, plan.File, overwrite: true);
-            System.IO.File.Delete(plan.File + ".part.json");
-            progress?.Report(new DownloadProgress(plan.ModelId, Path.GetFileName(plan.File), offset, plan.Bytes, 0, "done", Source(plan.Url)));
-            return new("done", offset);
+            return await FinishAsync(plan, part, offset, etag, progress, ct);
         }
         catch (OperationCanceledException)
         {
@@ -194,6 +197,25 @@ public sealed class Downloader(HttpMessageHandler handler, Func<DateTimeOffset> 
             return new("paused", offset, Why(e));
         }
     }
+
+    /// <summary>The check and the rename: a wrong hash deletes the part (a fresh start next time).</summary>
+    private async Task<DownloadResult> FinishAsync(DownloadPlan plan, string part, long offset, string? etag, IProgress<DownloadProgress>? progress, CancellationToken ct)
+    {
+        SaveState(plan, offset, etag, "verifying");
+        progress?.Report(new DownloadProgress(plan.ModelId, Path.GetFileName(plan.File), offset, plan.Bytes, 0, "verifying", Source(plan.Url)));
+        if (!await HashMatches(part, plan.Sha256, ct))
+        {
+            Discard(plan.File);
+            return new("mismatch", 0);
+        }
+        System.IO.File.Move(part, plan.File, overwrite: true);
+        System.IO.File.Delete(plan.File + ".part.json");
+        progress?.Report(new DownloadProgress(plan.ModelId, Path.GetFileName(plan.File), offset, plan.Bytes, 0, "done", Source(plan.Url)));
+        return new("done", offset);
+    }
+
+    /// <summary>ERROR_DISK_FULL (112) or ERROR_HANDLE_DISK_FULL (39).</summary>
+    private static bool DiskFull(IOException e) => (e.HResult & 0xFFFF) is 0x70 or 0x27;
 
     /// <summary>A read that gives up when the server goes silent for <see cref="ReadTimeout"/>.</summary>
     private async Task<int> ReadAsync(Stream body, byte[] buf, CancellationToken ct)
@@ -211,11 +233,17 @@ public sealed class Downloader(HttpMessageHandler handler, Func<DateTimeOffset> 
         return Convert.ToHexStringLower(hash) == sha.ToLowerInvariant();
     }
 
+    /// <summary>The resume note. Best effort (audit 2026-12-12): it is written from catch blocks too, and a full disk or a
+    /// locked file must not turn a pause into a crash; a lost note only means resuming from the last one written.</summary>
     private void SaveState(DownloadPlan plan, long offset, string? etag, string state)
     {
         var tmp = plan.File + ".part.json.tmp";
-        System.IO.File.WriteAllText(tmp, JsonSerializer.Serialize(new DownloadState(plan.Url.ToString(), plan.Sha256, plan.Bytes, offset, etag, state, now()), MindJson.Default.DownloadState));
-        System.IO.File.Move(tmp, plan.File + ".part.json", overwrite: true);
+        try
+        {
+            System.IO.File.WriteAllText(tmp, JsonSerializer.Serialize(new DownloadState(plan.Url.ToString(), plan.Sha256, plan.Bytes, offset, etag, state, now()), MindJson.Default.DownloadState));
+            System.IO.File.Move(tmp, plan.File + ".part.json", overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Sends, following up to 5 redirects by hand; null when a hop leaves the allow-list.</summary>

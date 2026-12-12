@@ -46,7 +46,9 @@ public static class CleanStart
         try
         {
             var settings = Path.Combine(roaming, "settings.json");
-            return File.Exists(settings) && File.ReadAllText(settings).Contains("\"helloDone\"", StringComparison.Ordinal);
+            if (File.Exists(settings) && File.ReadAllText(settings).Contains("\"helloDone\"", StringComparison.Ordinal)) return true;
+            // Audit 2026-12-12: a sealed box (key.dpapi, 0.16 on) is this version's too; the old test builds never made one.
+            return Directory.Exists(roaming) && Directory.EnumerateFiles(roaming, Mind.Memory.SecretBox.KeyFile, SearchOption.AllDirectories).Any();
         }
         catch
         {

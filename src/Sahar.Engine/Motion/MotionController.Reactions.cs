@@ -1,8 +1,6 @@
 using System.Numerics;
 using Sahar.Core.Expressions;
 using Sahar.Core.Motion;
-using Sahar.Engine.Host;
-using Windows.UI.Composition;
 
 namespace Sahar.Engine.Motion;
 

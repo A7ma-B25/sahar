@@ -94,7 +94,7 @@ internal static unsafe class QuitRunning
                     return;
                 }
         }
-        catch (Exception) { }
+        catch (Exception e) { Sahar.Engine.Diagnostics.Log.Write($"update: running copy not noted ({e.GetType().Name})"); }
     }
 
     private static bool Ask()

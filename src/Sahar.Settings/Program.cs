@@ -72,7 +72,7 @@ internal static class Program
                 OpenFile = path => Shell("open", options.TestMode, () => new ProcessStartInfo(path) { UseShellExecute = true, Verb = "open" }),
                 ShowFile = path => Shell("show", options.TestMode, () => new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = false }),
             };
-            // 0.14 «النماذج»: «اختاري ملف» opens Windows' own file dialog for a .gguf.
+            // 0.14 «النماذج»: «اختار ملف» opens Windows' own file dialog for a .gguf.
             MindBridges.PickGguf = () => Task.FromResult(GgufDialog.Pick(window.Hwnd));
             MindBridges.PickExe = () => Task.FromResult(GgufDialog.PickExe(window.Hwnd));
             // 0.28 «مهاراتي»: a file of his to study. The UI test names its fixture instead of driving Windows' dialog.

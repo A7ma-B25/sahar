@@ -134,7 +134,7 @@ internal sealed partial class MindEngine
         var now = DateTimeOffset.Now;
         if (_glanceId is not null && now - _glanceAt > TimeSpan.FromMinutes(4)) { Log.Write("eyes: a glance never came back"); _glanceId = null; }
         if (!s.EyesOn) return _lastEyeStep = "off";
-        if (Idle.Away) _sight.Break(now);
+        if (Idle.Away) _sight.Break();
         FrontChanged();
         nint fg = Native.GetForegroundWindow();
         bool front = fg != 0 && fg == _front.Hwnd;

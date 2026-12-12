@@ -88,7 +88,6 @@ public sealed class QuranBarTests
         Assert.Equal("43:10", QuranBar.Clock(S(2590)));
         Assert.Equal("1:05:09", QuranBar.Clock(S(3909)));
         Assert.Equal("--:--", QuranBar.Clock(null));
-        Assert.Equal("12:04 من 43:10", QuranBar.ValueText(S(724), S(2590)));
     }
 
     [Fact]

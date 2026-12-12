@@ -14,7 +14,6 @@ namespace Sahar.Engine.Activities;
 internal sealed class WeatherSource
 {
     private readonly ActivityHub _hub;
-    private readonly Weather _weather;
     private readonly Func<SaharSettings> _settings;
     private readonly Action<EventKind> _post;
     private readonly AlertLatch _latch = new();
@@ -23,7 +22,6 @@ internal sealed class WeatherSource
     public WeatherSource(ActivityHub hub, Weather weather, Func<SaharSettings> settings, Action<EventKind> post)
     {
         _hub = hub;
-        _weather = weather;
         _settings = settings;
         _post = post;
         weather.Forecasted += f => Safe(() => Show(f, DateTimeOffset.Now));

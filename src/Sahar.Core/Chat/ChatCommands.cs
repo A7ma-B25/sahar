@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using Sahar.Core.Find;
 using Sahar.Core.Games;

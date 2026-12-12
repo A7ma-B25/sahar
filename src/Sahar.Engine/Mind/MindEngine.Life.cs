@@ -123,7 +123,7 @@ internal sealed partial class MindEngine
         try
         {
             var today = LifeSchedule.Today(now);
-            return !new LifeBudget(Settings().MindLifeMinutes).Allows(today, JournalStore.Open(MindPaths.Life, KeyWrap.Default).UsedOn(today));
+            return !new LifeBudget(Settings().MindLifeMinutes).Allows(JournalStore.Open(MindPaths.Life, KeyWrap.Default).UsedOn(today));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MindStoreException) { return false; }   // the Mind checks again
     }

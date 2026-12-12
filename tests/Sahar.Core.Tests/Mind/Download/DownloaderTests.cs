@@ -205,6 +205,47 @@ public sealed class DownloaderTests : IDisposable
         Assert.Equal(0, waits);
     }
 
+    /// <summary>A part already whole on disk, with its note, as a pause during the check leaves it.</summary>
+    private void WholePart(DownloadPlan plan, string state = "verifying")
+    {
+        File.WriteAllBytes(plan.File + ".part", _body);
+        File.WriteAllText(plan.File + ".part.json", System.Text.Json.JsonSerializer.Serialize(
+            new DownloadState(plan.Url.ToString(), plan.Sha256, plan.Bytes, _body.Length, "\"v1\"", state, _now), Sahar.Core.Mind.Protocol.MindJson.Default.DownloadState));
+    }
+
+    [Fact]
+    public async Task Resume_PausedDuringTheCheck_ChecksAgain_NeverFetchesAgain()
+    {
+        var plan = Plan();
+        WholePart(plan);
+        var hub = new FakeHub(_body) { Status = HttpStatusCode.RequestedRangeNotSatisfiable };   // what a range past the end gets
+        var r = await Dl(hub).RunAsync(plan, null, default);
+        Assert.Equal("done", r.State);
+        Assert.Equal(0, hub.Requests);
+        Assert.Equal(_body, File.ReadAllBytes(plan.File));
+    }
+
+    [Fact]
+    public async Task Resume_A416_MeansThePartIsWhole_ItsHashDecides()
+    {
+        var plan = Plan() with { Bytes = _body.Length + 10 };   // the listed size was off: we ask past the end
+        WholePart(plan, "downloading");
+        var r = await Dl(new FakeHub(_body) { Status = HttpStatusCode.RequestedRangeNotSatisfiable }).RunAsync(plan, null, default);
+        Assert.Equal("done", r.State);
+        Assert.Equal(_body, File.ReadAllBytes(plan.File));
+    }
+
+    [Fact]
+    public async Task AFullDisk_EndsAsNoDisk_NotARetryForever()
+    {
+        int waits = 0;
+        var hub = new FakeHub(_body) { Body = b => new FailingStream(b, new IOException("disk full", unchecked((int)0x80070070))) };
+        var r = await Dl(hub).RunResumingAsync(Plan(), null, default, (_, _) => { waits++; return Task.CompletedTask; });
+        Assert.Equal("no-disk", r.State);
+        Assert.True(r.Missing > 0);
+        Assert.Equal(0, waits);
+    }
+
     /// <summary>huggingface.co answers 302 to the CDN; the CDN serves Range with an ETag.</summary>
     private sealed class FakeHub(byte[] body) : HttpMessageHandler
     {
@@ -217,6 +258,7 @@ public sealed class DownloaderTests : IDisposable
         public int Requests;
         public string? LastRange;
         public List<string> Hosts = [];
+        public Func<byte[], Stream>? Body;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
         {
@@ -241,7 +283,7 @@ public sealed class DownloaderTests : IDisposable
             var slice = body[(int)from..];
             if (CutAfter is { } cut && cut > from) slice = slice[..(int)Math.Min(slice.Length, cut - from)];
             var resp = new HttpResponseMessage(from > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK);
-            Stream content = CutAfter is not null ? new BreakingStream(slice) : Slow ? new SlowStream(slice) : new MemoryStream(slice);
+            Stream content = Body is { } make ? make(slice) : CutAfter is not null ? new BreakingStream(slice) : Slow ? new SlowStream(slice) : new MemoryStream(slice);
             resp.Content = new StreamContent(content);
             resp.Content.Headers.ContentLength = body.Length - from;
             resp.Headers.ETag = new EntityTagHeaderValue(ETag);
@@ -265,6 +307,13 @@ public sealed class DownloaderTests : IDisposable
             int n = await base.ReadAsync(buffer, ct);
             return n > 0 ? n : throw new IOException("reset");
         }
+    }
+
+    /// <summary>Gives some bytes, then throws <paramref name="error"/>.</summary>
+    private sealed class FailingStream(byte[] data, Exception error) : MemoryStream(data)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) =>
+            Position > 50_000 ? throw error : await base.ReadAsync(buffer[..Math.Min(buffer.Length, 8192)], ct);
     }
 
     private sealed class SlowStream(byte[] data) : MemoryStream(data)

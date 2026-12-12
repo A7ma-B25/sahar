@@ -143,9 +143,9 @@ public sealed class StaffTests
     [Fact]
     public void DeptWorking_Security_NoHermes_True()
     {
-        Assert.True(StaffRegistry.DeptWorking(StaffRegistry.Security, Nothing));
-        Assert.False(StaffRegistry.DeptWorking(StaffRegistry.Research, Nothing));
-        Assert.True(StaffRegistry.DeptWorking(StaffRegistry.Research, new ToolsNow(true, false)));
+        Assert.True(StaffRegistry.Working(StaffRegistry.Leader(StaffRegistry.Security), Nothing));
+        Assert.False(StaffRegistry.Working(StaffRegistry.Leader(StaffRegistry.Research), Nothing));
+        Assert.True(StaffRegistry.Working(StaffRegistry.Leader(StaffRegistry.Research), new ToolsNow(true, false)));
     }
 
     [Fact]
@@ -161,10 +161,10 @@ public sealed class StaffTests
     [Fact]
     public void DeptWorking_Memory_LearningOff_False()
     {
-        Assert.False(StaffRegistry.DeptWorking(StaffRegistry.Memory, new ToolsNow(Research: true, LocalBrain: true, Learning: false)));
-        Assert.False(StaffRegistry.DeptWorking(StaffRegistry.Memory, new ToolsNow(Research: false, LocalBrain: false, Learning: true)));
-        Assert.True(StaffRegistry.DeptWorking(StaffRegistry.Memory, new ToolsNow(Research: false, LocalBrain: true, Learning: true)));
-        Assert.True(StaffRegistry.DeptWorking(StaffRegistry.Security, Nothing));   // the others do not look at Learning
+        Assert.False(StaffRegistry.Working(StaffRegistry.Leader(StaffRegistry.Memory), new ToolsNow(Research: true, LocalBrain: true, Learning: false)));
+        Assert.False(StaffRegistry.Working(StaffRegistry.Leader(StaffRegistry.Memory), new ToolsNow(Research: false, LocalBrain: false, Learning: true)));
+        Assert.True(StaffRegistry.Working(StaffRegistry.Leader(StaffRegistry.Memory), new ToolsNow(Research: false, LocalBrain: true, Learning: true)));
+        Assert.True(StaffRegistry.Working(StaffRegistry.Leader(StaffRegistry.Security), Nothing));   // the others do not look at Learning
     }
 
     [Fact]

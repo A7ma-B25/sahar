@@ -44,7 +44,8 @@ public sealed class SettingsBridgeTests : IDisposable
             return Task.FromResult(ShortcutAnswer);
         }
 
-        public Task<CityResult> FindCityAsync(string text) => Task.FromResult(City);
+        public Exception? CityThrows;
+        public Task<CityResult> FindCityAsync(string text) => CityThrows is { } e ? Task.FromException<CityResult>(e) : Task.FromResult(City);
         public Task<bool> ClearClipboardAsync() { Clears++; return Task.FromResult(Running); }
         public EraseOutcome Erase = new([], true);
         public Task<EraseOutcome?> EraseAllAsync() { Erases++; return Task.FromResult<EraseOutcome?>(Running ? Erase : null); }
@@ -101,6 +102,15 @@ public sealed class SettingsBridgeTests : IDisposable
         Assert.Equal(pages.IndexOf("tools") + 1, pages.IndexOf("jobs"));
         Assert.Contains("online", pages);
         Assert.Equal(setUp, caps.GetProperty("hermes").GetBoolean());
+    }
+
+    [Fact]
+    public async Task AHandlerThatThrows_AnswersFailed_SoThePageNeverWaitsOnNothing()
+    {
+        _engine.CityThrows = new InvalidOperationException("pipe gone mid-answer");   // audit 2026-12-12: it escaped the async void host
+        var r = await Ask("""{"id":7,"type":"city","text":"Aleppo"}""");
+        Assert.Equal(7, r.GetProperty("id").GetInt64());
+        Assert.False(r.GetProperty("ok").GetBoolean());
     }
 
     [Fact]

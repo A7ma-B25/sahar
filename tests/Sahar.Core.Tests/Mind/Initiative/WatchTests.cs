@@ -30,6 +30,19 @@ public sealed class WatchTests : IDisposable
     }
 
     [Fact]
+    public void APageOfShortLinesOnly_OpenedFine_IsNeverLost()   // audit 2026-12-12: it counted as a failure, then «lost»
+    {
+        var book = Book();
+        book.Add("https://a.example/x", "صفحة قصيرة");
+        var id = book.Live[0].Id;
+        for (int i = 0; i < 10; i++) book.Looked(id, Page("قصير", "كمان"));
+        Assert.Equal(0, book.Live[0].Failed);
+        Assert.Empty(book.Lost());
+        book.Looked(id, null);
+        Assert.Equal(1, book.Live[0].Failed);   // a page that did not open still counts
+    }
+
+    [Fact]
     public void ADigitIsNews_TheSameDayOnlyOnce()
     {
         var book = Book();

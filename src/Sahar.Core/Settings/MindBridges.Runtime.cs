@@ -27,13 +27,13 @@ public static partial class MindBridges
         t["mind-model"] = async req =>
         {
             var op = Str(req, "op");
-            if (op == "add") return await Add(ctx, Str(req, "query"));
+            if (op == "add") return await Add(Str(req, "query"));
             if (op is not ("use" or "remove") || Str(req, "model") is not { } id) return MindBridgeReply.Fail("bad-op");
             if (ctx.Engine.Running)
             {
                 // The Mind owns the switch (it unloads the old model first); the reply comes back as the new list.
                 await ctx.Engine.CommandAsync("mind-model", new() { ["op"] = op, ["model"] = id });
-                await Task.Delay(300);
+                await Switched(op, id);
             }
             else if (op == "use") new ModelRegistry(ModelsFolder()).Use(id);
             else Remove(id);
@@ -68,8 +68,21 @@ public static partial class MindBridges
         t["mind-pick"] = async _ =>
         {
             if (PickGguf is null || await PickGguf() is not { } path) return MindBridgeReply.Fail("cancelled");
-            return await Add(ctx, path);
+            return await Add(path);
         };
+    }
+
+    /// <summary>Audit 2026-12-12: waits for her Mind to write the switch (it may have to start first; a fixed 300 ms gave
+    /// the old list), 6 s at most (the page waits 20: 12 for the engine, 6 here) — a refused switch answers with the list as it is.</summary>
+    private static async Task Switched(string op, string id)
+    {
+        var until = DateTime.UtcNow.AddSeconds(6);
+        while (DateTime.UtcNow < until)
+        {
+            var reg = new ModelRegistry(ModelsFolder());
+            if (op == "use" ? reg.Active?.Id == id : reg.Find(id) is not { Installed: true }) return;
+            await Task.Delay(150);
+        }
     }
 
     private static async Task<MindBridgeReply> Status(MindBridgeContext ctx)
@@ -111,7 +124,7 @@ public static partial class MindBridges
     }
 
     /// <summary>«زيدي نموذج»: a local .gguf (hashed here, kept where it is) or a Hugging Face link/name (pinned now).</summary>
-    private static async Task<MindBridgeReply> Add(MindBridgeContext ctx, string? query)
+    private static async Task<MindBridgeReply> Add(string? query)
     {
         var reg = new ModelRegistry(ModelsFolder());
         if (ModelRegistry.LocalGguf(query) is { } path)

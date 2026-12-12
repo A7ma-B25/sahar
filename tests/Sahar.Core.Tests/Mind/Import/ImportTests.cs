@@ -26,7 +26,7 @@ public sealed class ImportTests
             $"{Rlm}١٢{Rlm}/١١{Rlm}/٢٠٢٦، ٩:٤٧ م - ~{Nnbsp}أحمد: نسخة تانية",
             $"{Rlm}١٢{Rlm}/١١{Rlm}/٢٠٢٦، ٩:٤٨ م - أحمد: تم حذف هذه الرسالة");
 
-        var chat = ChatImport.Parse(txt, "WhatsApp Chat with سامر.txt")!;
+        var chat = ChatImport.Parse(txt)!;
         Assert.Equal("whatsapp", chat.Format);
         var senders = chat.Senders.Select(s => s.Name).ToList();
         Assert.Contains("أحمد", senders);
@@ -50,7 +50,7 @@ public sealed class ImportTests
             $"[13/11/2026, 21:42:00] Ahmad: {Lrm}image omitted",
             "11/13/26, 9:43" + Nnbsp + "PM - Ahmad: yalla bye",
             "11/13/26, 9:44 PM - Ahmad: This message was deleted");
-        var chat = ChatImport.Parse(txt, "_chat.txt")!;
+        var chat = ChatImport.Parse(txt)!;
         Assert.Equal(["kifak", "yalla bye"], chat.His("Ahmad"));
         Assert.Equal(2, chat.Senders.Single(s => s.Name == "Ahmad").Count);   // placeholders are not messages
     }
@@ -68,7 +68,7 @@ public sealed class ImportTests
           {"id":6,"type":"message","date":"2026-11-12T10:05:00","from":"Ahmad Ali","from_id":"user333","text":"مش أنا"}
         ]}
         """;
-        var chat = ChatImport.Parse(single, "result.json")!;
+        var chat = ChatImport.Parse(single)!;
         Assert.Equal("telegram", chat.Format);
         Assert.Equal(["صباح الخير", "شوف [رابط] و [حساب]"], chat.His("user111"));   // by from_id (review B3)
 
@@ -81,7 +81,7 @@ public sealed class ImportTests
            {"name":"Group","type":"private_group","messages":[
              {"type":"message","from":"Ahmad","from_id":"user111","text":"منيح"}]}]}}
         """;
-        var all = ChatImport.Parse(full, "result.json")!;
+        var all = ChatImport.Parse(full)!;
         Assert.Equal("user111", all.Me);   // known from his own export, by id
         Assert.Equal(["هلا", "منيح"], all.His(all.Me!));
     }
@@ -96,7 +96,7 @@ public sealed class ImportTests
            {"type":"message","from":"Ahmad","from_id":"user999","text":"مش أنا بنفس الاسم"},
            {"type":"message","from":"Ahmad","from_id":"user111","forwarded_from":"Sami","text":"كلام سامي"}]}]}}
         """;
-        var chat = ChatImport.Parse(json, "result.json")!;
+        var chat = ChatImport.Parse(json)!;
         Assert.Equal("user111", chat.Me);
         Assert.Equal(["أنا"], chat.His(chat.Me!));
         Assert.Equal(2, chat.Senders.Count);   // two people, one name
@@ -109,7 +109,7 @@ public sealed class ImportTests
     [InlineData("just some words, no chat")]
     [InlineData("{ not json")]
     [InlineData("{\"x\":1}")]
-    public void NotAChat_IsNull(string content) => Assert.Null(ChatImport.Parse(content, "x.txt"));
+    public void NotAChat_IsNull(string content) => Assert.Null(ChatImport.Parse(content));
 
     [Fact]
     public void Scrub_PhonesEmailsUrls()

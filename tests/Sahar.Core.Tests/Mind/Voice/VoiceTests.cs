@@ -175,8 +175,6 @@ public sealed class VoiceTests
     [Fact]
     public void VoiceFollowsVoice()
     {
-        Assert.True(VoiceRoute.ReplyAloud(heardByVoice: true));
-        Assert.False(VoiceRoute.ReplyAloud(heardByVoice: false));
         Assert.True(VoiceRoute.OwnLineAloud(false, false, false, false, false, false));
         Assert.False(VoiceRoute.OwnLineAloud(hushed: true, false, false, false, false, false));
         Assert.False(VoiceRoute.OwnLineAloud(false, fullscreen: true, false, false, false, false));
@@ -275,10 +273,6 @@ public sealed class VoiceTests
             Assert.True(m.Bytes > 0);
         }
         Assert.Equal("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin", WhisperPins.Url(p.Model).AbsoluteUri);
-        Assert.True(p.Keeps("whisper-server.exe"));
-        Assert.True(p.Keeps("ggml-cpu-haswell.dll"));
-        Assert.False(p.Keeps("whisper-talk-llama.exe"));
-        Assert.False(p.Keeps("SDL2.dll"));
     }
 
     [Fact]
@@ -362,19 +356,19 @@ public sealed class VoiceTests
         var w = new WorkFlow();
         Assert.Equal(WorkState.Thinking, w.Start(t0));
         Assert.Equal(WorkState.Searching, w.Call("web.search"));
-        Assert.Equal(WorkState.Thinking, w.Ran(ok: true, readOnly: false, declined: false));
+        Assert.Equal(WorkState.Thinking, w.Ran(ok: true, readOnly: false));
         Assert.Null(w.Tick(t0.AddSeconds(5)));
         Assert.Equal(WorkState.Long, w.Tick(t0.AddSeconds(20)));
         Assert.Equal(WorkState.Done, w.End());
 
         w.Start(t0);
         Assert.Equal(WorkState.Asking, w.Ask());
-        w.Ran(ok: false, readOnly: false, declined: true);
+        w.Ran(ok: false, readOnly: false);
         Assert.Equal(WorkState.Stopped, w.End());
 
         w.Start(t0);
         Assert.Equal(WorkState.Reading, w.Call("file.find"));
-        w.Ran(ok: true, readOnly: true, declined: false);
+        w.Ran(ok: true, readOnly: true);
         Assert.Null(w.End());   // words only: her own face back
 
         w.Start(t0);

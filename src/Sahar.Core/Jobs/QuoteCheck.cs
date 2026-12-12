@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using Sahar.Core.Mind.Tools;
 

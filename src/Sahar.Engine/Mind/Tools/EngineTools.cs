@@ -462,7 +462,7 @@ internal sealed class EngineTools
     private void Arm(Reminder r)
     {
         if (_reminders.Remove(r.Id, out var old)) old.Stop();
-        var timer = _m.Ui.CreateTimer();
+        var timer = _reminders[r.Id] = _m.Ui.CreateTimer();   // held in _reminders from the start
         timer.IsRepeating = false;
         var wait = r.Due - DateTimeOffset.Now;
         timer.Interval = wait > TimeSpan.FromMilliseconds(200) ? wait : TimeSpan.FromMilliseconds(200);
@@ -475,7 +475,6 @@ internal sealed class EngineTools
                 if (_book.Has(r.Id) && !_reminders.ContainsKey(r.Id)) Arm(r with { Due = DateTimeOffset.Now.AddMinutes(1) });   // not said: not lost
             }
         };
-        _reminders[r.Id] = timer;
         timer.Start();
     }
 

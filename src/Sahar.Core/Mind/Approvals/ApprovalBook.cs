@@ -62,7 +62,8 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
             if (Load() is not { } f) return null;
             using var ms = new MemoryStream();
             using (var w = new Utf8JsonWriter(ms)) { w.WriteStartObject(); w.WriteString("text", text); w.WriteEndObject(); }
-            var args = JsonDocument.Parse(ms.ToArray()).RootElement;
+            using var doc = JsonDocument.Parse(ms.ToArray());
+            var args = doc.RootElement;
             var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
             var at = now();
             var turn = new ApprovalTurn(meetingId, "meeting", ActSource.Self, false, null, false);
@@ -201,7 +202,11 @@ public sealed class ApprovalBook(ISecretBox box, Func<DateTimeOffset> now)
 
     private static bool Matches(Approval r)
     {
-        try { return ApprovalPrint.Of(r.Tool, JsonDocument.Parse(r.Args).RootElement, r.Turn.Source, r.Turn.TurnId, r.Id) == r.Print; }
+        try
+        {
+            using var doc = JsonDocument.Parse(r.Args);
+            return ApprovalPrint.Of(r.Tool, doc.RootElement, r.Turn.Source, r.Turn.TurnId, r.Id) == r.Print;
+        }
         catch (JsonException) { return false; }
     }
 

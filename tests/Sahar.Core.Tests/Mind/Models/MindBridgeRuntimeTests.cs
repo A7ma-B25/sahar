@@ -123,6 +123,18 @@ public sealed class MindBridgeRuntimeTests : IDisposable
 
     // Review minor 4: a settings file that cannot be read says nothing about learning: unknown (the page shows no line).
     [Fact]
+    public async Task ModelUse_RepliesWithTheListAfterTheMindSwitched()   // audit 2026-12-12: a fixed 300 ms gave the old list
+    {
+        var reg = new ModelRegistry(Path.Combine(_dir, "models"));
+        var id = reg.List()[0].Id;
+        reg.MarkInstalled(id, Path.Combine(_dir, "m.gguf"));
+        _engine.Mind = (name, args) => { if (name == "mind-model") new ModelRegistry(Path.Combine(_dir, "models")).Use(args!["model"]); };
+        var r = await Ask(JsonSerializer.Serialize(new { id = 9, type = "mind-model", op = "use", model = id }));
+        Assert.True(r.GetProperty("models").TryGetProperty("active", out var a), "the list still has no active model");
+        Assert.Equal(id, a.GetString());
+    }
+
+    [Fact]
     public async Task JobsList_UnreadableSettings_MemoryStateUnknown()
     {
         File.WriteAllText(Path.Combine(_dir, "settings.json"), "{ not json");
@@ -140,9 +152,11 @@ public sealed class MindBridgeRuntimeTests : IDisposable
         public Task<CityResult> FindCityAsync(string text) => Task.FromResult(new CityResult(null, null));
         public Task<bool> ClearClipboardAsync() => Task.FromResult(true);
         public Task<EraseOutcome?> EraseAllAsync() => Task.FromResult<EraseOutcome?>(new EraseOutcome([], true));
+        public Action<string, Dictionary<string, string>?>? Mind;   // what her Mind does, later, on its own
         public Task<IReadOnlyDictionary<string, string>?> CommandAsync(string name, Dictionary<string, string>? args)
         {
             (Last, LastArgs) = (name, args);
+            if (Mind is { } m) _ = Task.Run(async () => { await Task.Delay(800); m(name, args); });
             IReadOnlyDictionary<string, string> r = name == "mind-status"
                 ? new Dictionary<string, string> { ["phase"] = "none", ["dlModel"] = "gemma-4-e4b-q4km", ["dlState"] = "downloading", ["dlDone"] = "2290000000", ["dlTotal"] = "4977171584", ["dlBps"] = "3100000", ["dlError"] = "-" }
                 : new Dictionary<string, string> { ["ok"] = "true" };
