@@ -100,6 +100,18 @@ public sealed class OnlineToolTests
     }
 
     [Fact]
+    public async Task LocalBrainTalksOnly_TheOnlineBrainStillGetsHerTools()
+    {
+        // 0.41.4: a chat-only local model took the online brain's tools away too (hello carried none).
+        Calls("groq", ("timer.start", "{\"minutes\":5}"));
+        Say("groq", "تمام");
+        var io = new FakeIO();
+        await Turn(null).RunAsync(Line("شغّلي مؤقت خمس دقايق"), Hello with { LocalTalkOnly = true }, Chain("groq"), io, default, Caller(io));
+        Assert.Contains(_asked[0].Req.Tools!, t => t.Name == "timer.start");
+        Assert.Single(io.Of("call"));
+    }
+
+    [Fact]
     public async Task ToolCall_GoesThroughTheCaller_ResultGoesBackAsToolMessage()
     {
         Calls("groq", ("timer.start", "{\"minutes\":5}"));

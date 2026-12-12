@@ -88,7 +88,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
 
     private IReadOnlyList<ToolSpec> AllTools(MindMsg hello, string source, bool link)
     {
-        if (source == "draft") return [];
+        if (source == "draft" || hello.LocalTalkOnly == true) return [];   // 0.41.4: a chat-only model only talks
         var tools = hello.Tools ?? [];
         if (source is not ("chat" or "voice") || MindTools is not { } mt) return Sahar.Core.Link.LinkTurns.Tools(tools, link);
         var extra = mt.Announced.Where(t => t.MindSide && tools.All(x => x.Name != t.Name)).ToList();

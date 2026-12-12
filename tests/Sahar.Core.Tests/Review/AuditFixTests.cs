@@ -173,6 +173,14 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void Hello_AlwaysCarriesHerTools_AChatOnlyModelIsMarked()
+    {
+        var body = Body(Src("Sahar.Engine", "Mind", "MindEngine.Chat.cs"), "public MindMsg Hello(bool toolCalls = true)");
+        Assert.Contains("Tools = _registry.Announced,", body);
+        Assert.Contains("LocalTalkOnly = toolCalls ? null : true,", body);
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");

@@ -166,8 +166,8 @@ internal sealed partial class MindEngine
         Log.Write($"mind: {_registry.Announced.Count} tools");
     }
 
-    /// <summary>The first line to the Mind (spec §3.2): only the tools this engine has now; none for a model that cannot
-    /// call tools (then commands stay with the chat parser and the Mind only talks).</summary>
+    /// <summary>The first line to the Mind (spec §3.2): the tools this engine has now. 0.41.4: for a local model that
+    /// cannot call tools, LocalTalkOnly (its commands stay with the chat parser) while the online brain keeps them.</summary>
     public MindMsg Hello(bool toolCalls = true)
     {
         var s = Settings();
@@ -175,7 +175,8 @@ internal sealed partial class MindEngine
         {
             T = "hello", Version = "1", Lang = s.Language == UiLanguage.English ? "en" : "ar", Address = new MindAddress(s.UserGender, s.UserName),
             Caps = new MindCaps(s.MindInitiative != InitiativeLevel.Off, s.MindLearnChats && !(_pausedUntil > DateTimeOffset.Now), s.MindVoice),
-            Tools = toolCalls ? _registry.Announced : [],
+            Tools = _registry.Announced,
+            LocalTalkOnly = toolCalls ? null : true,
         };
     }
 

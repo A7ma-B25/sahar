@@ -24,6 +24,9 @@ public sealed record MindMsg
     public MindAddress? Address { get; init; }
     /// <summary>hello: only the tools this engine has now (0.13 activities appear when they exist).</summary>
     public IReadOnlyList<Tools.ToolSpec>? Tools { get; init; }
+    /// <summary>0.41.4 hello: her local model only talks (the bench marked it chat-only): her local brain is offered no
+    /// tool, while the online brain still gets <see cref="Tools"/>.</summary>
+    public bool? LocalTalkOnly { get; init; }
     public MindCaps? Caps { get; init; }
     /// <summary>turn: chat | voice | initiative | routine | reflect | draft.</summary>
     public string? Source { get; init; }
