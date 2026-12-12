@@ -635,6 +635,7 @@ internal sealed class ResearchHost : IDisposable
             _send(new MindMsg { T = "team", Op = "mem-exam-done", Data = score.Score.ToString(System.Globalization.CultureInfo.InvariantCulture), Text = string.Join('\n', score.Failed) });
         }
         catch (MindRuntimeException e) { MindLog.Write($"exam: memory failed {e.Code}"); MemTold("no-brain"); }   // the model would not load or answer at all
+        catch (Exception e) { MindLog.Write($"exam: memory ended {e.GetType().Name}"); MemTold("failed"); }   // audit 2026-12-12: cancelled or broken, he still hears
         finally { Interlocked.Exchange(ref _secExam, 0); }
     }
 
@@ -655,6 +656,7 @@ internal sealed class ResearchHost : IDisposable
             _send(new MindMsg { T = "team", Op = "sec-exam-done", Data = score.Score.ToString(System.Globalization.CultureInfo.InvariantCulture), Text = string.Join('\n', score.Failed) });
         }
         catch (MindRuntimeException e) { MindLog.Write($"exam: security failed {e.Code}"); SecTold("no-brain"); }   // the model would not load or answer at all
+        catch (Exception e) { MindLog.Write($"exam: security ended {e.GetType().Name}"); SecTold("failed"); }   // audit 2026-12-12: cancelled or broken, he still hears
         finally { Interlocked.Exchange(ref _secExam, 0); }
     }
 

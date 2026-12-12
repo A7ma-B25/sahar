@@ -92,6 +92,15 @@ public class AuditFixTests
         Assert.Contains("code = \"failed\";", reach);   // the page left at «sending» forever otherwise
     }
 
+    [Theory]
+    [InlineData("private async Task MemoryExamAsync(", "MemTold(\"failed\")")]
+    [InlineData("private async Task SecurityExamAsync(", "SecTold(\"failed\")")]
+    public void Exams_AlwaysEndWithAnOutcome(string start, string told)
+    {
+        // Cancelled (her brain quit for a move) or any other throw: he hears it ended, never waits on nothing.
+        Assert.Contains(told, Body(Src("Sahar.Mind", "Hermes", "ResearchHost.cs"), start));
+    }
+
     [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
