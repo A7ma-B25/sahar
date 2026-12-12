@@ -65,4 +65,17 @@ public class CleanStartTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Roaming, "notes.json")));
         Assert.True(File.Exists(Path.Combine(Roaming, "data-version")));
     }
+
+    [Fact]
+    public void MarkerLost_HisSealedData_KeepsBothFolders()   // audit 2026-12-12: it wiped memories and models on a lost marker
+    {
+        Directory.CreateDirectory(Path.Combine(Roaming, "mind"));
+        File.WriteAllText(Path.Combine(Roaming, "mind", "key.dpapi"), "k");
+        File.WriteAllText(Path.Combine(Roaming, "mind", "store.enc"), "his memories");
+        Directory.CreateDirectory(Local);
+        File.WriteAllText(Path.Combine(Local, "model.gguf"), "m");
+        Assert.False(CleanStart.Run(Roaming, Local));
+        Assert.True(File.Exists(Path.Combine(Roaming, "mind", "store.enc")));
+        Assert.True(File.Exists(Path.Combine(Local, "model.gguf")));
+    }
 }
