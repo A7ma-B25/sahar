@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Runtime;

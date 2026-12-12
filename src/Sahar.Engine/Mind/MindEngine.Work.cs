@@ -5,7 +5,6 @@ using Sahar.Core.Mind.Initiative;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Protocol;
 using Sahar.Core.Settings;
-using Sahar.Core.Text;
 using Sahar.Engine.Diagnostics;
 
 namespace Sahar.Engine.Mind;

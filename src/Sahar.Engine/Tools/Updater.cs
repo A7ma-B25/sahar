@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
 using Sahar.Core.Update;
 using Sahar.Engine.Diagnostics;

@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Sahar.Core.Activities;
 using Sahar.Engine.Diagnostics;
 using Windows.System;

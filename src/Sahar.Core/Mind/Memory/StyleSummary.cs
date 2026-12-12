@@ -1,4 +1,3 @@
-using System.Globalization;
 using Sahar.Core.Chat;
 
 namespace Sahar.Core.Mind.Memory;

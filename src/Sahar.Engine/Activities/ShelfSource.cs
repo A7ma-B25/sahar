@@ -1,10 +1,8 @@
-using System.IO.Compression;
 using System.Runtime.InteropServices;
 using Sahar.Core.Activities;
 using Sahar.Core.Senses;
 using Sahar.Core.Settings;
 using Sahar.Engine.Diagnostics;
-using Sahar.Engine.Host;
 using Sahar.Engine.Senses;
 using Windows.Graphics.Imaging;
 using Windows.Storage;

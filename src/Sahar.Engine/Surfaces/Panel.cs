@@ -1,5 +1,4 @@
 using Sahar.Core.Geometry;
-using Sahar.Engine.Diagnostics;
 
 namespace Sahar.Engine.Surfaces;
 

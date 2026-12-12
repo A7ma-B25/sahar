@@ -1,4 +1,3 @@
-using Sahar.Core.Geometry;
 using Sahar.Core.Tools;
 using Sahar.Engine.Diagnostics;
 using Sahar.Engine.Surfaces;

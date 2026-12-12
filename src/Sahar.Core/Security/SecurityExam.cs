@@ -1,4 +1,3 @@
-using Sahar.Core.Chat;
 using Sahar.Core.Mind.Autonomy;
 using Sahar.Core.Mind.Bench;
 using Sahar.Core.Mind.Runtime;

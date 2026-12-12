@@ -1,8 +1,6 @@
-using System.Globalization;
 using Sahar.Core.Mind.Initiative;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Protocol;
-using Sahar.Core.Text;
 using Sahar.Engine.Diagnostics;
 
 namespace Sahar.Engine.Mind;

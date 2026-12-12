@@ -1,7 +1,6 @@
 using System.Text;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Protocol;
-using Sahar.Core.Mind.Safety;
 using Sahar.Core.Mind.Turn;
 using Sahar.Core.Settings;
 

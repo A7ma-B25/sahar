@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using Sahar.Core.Art;
 using Sahar.Core.Design;
 using Sahar.Core.Geometry;
-using Sahar.Engine.Diagnostics;
 using Sahar.Engine.Host;
 using Sahar.Engine.Render;
 
