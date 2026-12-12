@@ -580,6 +580,12 @@ internal sealed unsafe class App
             else acts.Remove("timer");
         });
         timerTag.Start();
+        // Audit 2026-12-12: her timer ending while she hides for his fullscreen knocks on it (her face and bubble are hidden).
+        director.Posted += k => Safe(() =>
+        {
+            if (k == EventKind.TimerDone && director.Where == FullscreenWhere.Hers)
+                acts.Moment(new Sahar.Core.Activities.Activity("timer-done", Sahar.Core.Activities.ActivityKind.Timer, "خلص المؤقت", Icon: "hourglass"));
+        });
         bool sessionLocked = false;
         tray.SessionLocked += locked => sessionLocked = locked;
         using var screenTime = new ScreenTimeSource(ui, acts, Path.Combine(Log.Folder, "usage"), () => settings, () => idle.Away, () => sessionLocked,

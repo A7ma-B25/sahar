@@ -145,6 +145,13 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void Timer_EndingUnderHisFullscreen_Knocks()
+    {
+        var app = Src("Sahar.Engine", "App.cs");
+        Assert.Contains("k == EventKind.TimerDone && director.Where == FullscreenWhere.Hers", app);
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");

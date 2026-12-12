@@ -15,6 +15,7 @@ public class KnockTests
     [InlineData(ActivityKind.WeatherAlert, WeatherAlert.Frost, FullscreenAct.Keep)]
     [InlineData(ActivityKind.WeatherAlert, WeatherAlert.Air, FullscreenAct.Keep)]
     [InlineData(ActivityKind.BatteryLow, null, FullscreenAct.Knock)]
+    [InlineData(ActivityKind.Timer, null, FullscreenAct.Knock)]   // audit 2026-12-12: her timer ending under his fullscreen gave no sign
     [InlineData(ActivityKind.ClaudeDone, null, FullscreenAct.Keep)]
     [InlineData(ActivityKind.CopyDone, null, FullscreenAct.Keep)]
     [InlineData(ActivityKind.Music, null, FullscreenAct.Nothing)]

@@ -22,6 +22,7 @@ public static class Knock
         return k switch
         {
             ActivityKind.ClaudeAsk or ActivityKind.BatteryLow => FullscreenAct.Knock,
+            ActivityKind.Timer => FullscreenAct.Knock,   // audit 2026-12-12: only its end is a moment (the running tag is not)
             ActivityKind.WeatherAlert => alert is WeatherAlert.Storm or WeatherAlert.Wind or WeatherAlert.Heat ? FullscreenAct.Knock : FullscreenAct.Keep,
             ActivityKind.ClaudeDone or ActivityKind.CopyDone => FullscreenAct.Keep,
             _ => FullscreenAct.Nothing,
