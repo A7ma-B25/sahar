@@ -37,14 +37,26 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_41_2_everywhere(self):
-        self.assertIn("<Version>0.41.2</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.41.2"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.41.2"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_41_3_everywhere(self):
+        self.assertIn("<Version>0.41.3</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.41.3"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.41.3"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_41_3_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.41.3", "What's new in 0.41.3", "test build 0.41.3", "Sahar-Setup-0.41.3.exe"):
+            self.assertIn(needle, text)
+        ar = text.split("شو الجديد بـ 0.41.3", 1)[1].split("شو الجديد بـ 0.41.2", 1)[0]
+        en = text.split("What's new in 0.41.3", 1)[1].split("What's new in 0.41.2", 1)[0]
+        # the frozen timer card, the dance, the knock, what waits for the HQ, not tried yet
+        for needle in ("المؤقت", "ارقصي", "شاشة كاملة", "المقر", "لابتوب حقيقي"):
+            self.assertIn(needle, ar)
+        for needle in ("timer", "dance", "fullscreen", "later", "real laptop"):
+            self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_41_2_honestly(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.41.2", "What's new in 0.41.2", "test build 0.41.2", "Sahar-Setup-0.41.2.exe"):
+        for needle in ("شو الجديد بـ 0.41.2", "What's new in 0.41.2"):
             self.assertIn(needle, text)
         ar = text.split("شو الجديد بـ 0.41.2", 1)[1].split("شو الجديد بـ 0.41.1", 1)[0]
         en = text.split("What's new in 0.41.2", 1)[1].split("What's new in 0.41.1", 1)[0]
