@@ -74,11 +74,12 @@ export function render({ S, tx, set, ask, reload }) {
   const KINDS = [['items', 'purgeKindItems'], ['chats', 'purgeKindChats'], ['messages', 'purgeKindMessages'], ['samples', 'purgeKindSamples'], ['songs', 'purgeKindSongs']];
   const what = (c) => KINDS.filter(([k]) => c[k] > 0).map(([k, s]) => `${tx(s)}: ${num(c[k])}`).join('، ');
   const purgeAll = h('div', { id: 'purge-all' });
+  let empty = false;   // privacy review note 4: an empty archive shows a closed button from the start
   function purgeAllAsk() {
     purgeAll.replaceChildren(h('div', { class: 'row' },
       h('span', { class: 'label-col' }, h('span', { class: 'action-label danger', text: tx('purgeAll') }),
         h('span', { class: 'desc', id: 'purge-all-status', 'aria-live': 'polite', text: kept.status.purgeAll ?? tx('purgeAllHint') })),
-      dng(tx('purgeAllBtn'), purgeAllConfirm, { id: 'purge-all-ask' })));
+      dng(tx('purgeAllBtn'), purgeAllConfirm, { id: 'purge-all-ask', disabled: empty })));
   }
   async function purgeAllConfirm() {
     const c = await ask('mind-purge-counts');
@@ -103,6 +104,12 @@ export function render({ S, tx, set, ask, reload }) {
     yes.focus();
   }
   purgeAllAsk();
+  ask('mind-purge-counts').then((c) => {
+    if (!c || !c.ok || what(c)) return;   // something to go: the button stays open
+    empty = true;
+    kept.status.purgeAll = tx('purgeEmpty');
+    purgeAllAsk();
+  }, () => {});
 
   // «انسي كل شي» (spec §7.8), as it was on «عنك»: same ids, same words, same «أكيد؟» in place.
   const forget = h('div', { id: 'forget' });

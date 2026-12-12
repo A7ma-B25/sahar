@@ -91,6 +91,23 @@ test('purge-all: an empty archive says so and asks nothing', async () => {
   assert.ok(!calls.includes('mind-purge-all'));
 });
 
+test('purge-all: an empty archive shows a closed button from the start (privacy review note 4)', async () => {
+  const tx = (k) => strings.ar[k] ?? k;
+  const ask = async (type) => (type === 'mind-purge-counts' ? { ok: true, items: 0, chats: 0, messages: 0, samples: 0, songs: 0 } : { ok: false });
+  const roots = [page.render({ S: { value: {} }, tx, set: async () => ({ ok: true }), ask, reload: () => {} })].flat().filter(Boolean);
+  await tick();
+  assert.equal(byId(roots, 'purge-all-ask').getAttribute('disabled'), '');
+  assert.equal(byId(roots, 'purge-all-status').textContent, strings.ar.purgeEmpty);
+});
+
+test('purge-all: an archive with something in it keeps the button open', async () => {
+  const tx = (k) => strings.ar[k] ?? k;
+  const ask = async (type) => (type === 'mind-purge-counts' ? { ok: true, items: 1, chats: 0, messages: 0, samples: 0, songs: 0 } : { ok: false });
+  const roots = [page.render({ S: { value: {} }, tx, set: async () => ({ ok: true }), ask, reload: () => {} })].flat().filter(Boolean);
+  await tick();
+  assert.equal(byId(roots, 'purge-all-ask').getAttribute('disabled'), null);
+});
+
 test('purge-all: a failure says it could not', async () => {
   const { roots } = await purgeAll({ ok: true, items: 1, chats: 0, messages: 0, samples: 0, songs: 0 }, { ok: false, error: 'failed' });
   byId(roots, 'purge-all-yes').fire('click');
