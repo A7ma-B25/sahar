@@ -110,6 +110,15 @@ public sealed class TurnRunnerTests
     private Task Run(MindMsg turn, TurnRunner? r = null, CancellationToken ct = default) => (r ?? Runner()).RunAsync(turn, Hello(), _io, ct);
 
     [Fact]
+    public void LocalBrainTalksOnly_ItsPromptOffersNoTool()
+    {
+        // 0.41.4: hello now always carries her tools (the online brain needs them); a chat-only local model gets none.
+        Assert.Contains("timer.start", Runner().Prefix(Hello()));
+        var prefix = Runner().Prefix(Hello() with { LocalTalkOnly = true });
+        Assert.DoesNotContain("timer.start", prefix);   // the engine's tools; her find tools come as before
+    }
+
+    [Fact]
     public async Task Turn_SimpleChat_StreamsAndSays()
     {
         _llm.Reply(Decision(say: "منيحة! وإنت شو عم تعمل هلق؟", mood: "happy"));

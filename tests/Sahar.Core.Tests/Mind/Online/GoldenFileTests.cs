@@ -44,7 +44,8 @@ public sealed class GoldenFileTests
             w.WriteEndArray();
             w.WriteEndObject();
         }
-        return Encoding.UTF8.GetString(ms.ToArray()).Replace("\r\n", "\n") + "\n";
+        // A Windows checkout's raw strings carry CRLF, written as an escaped \r\n inside the JSON: the file is LF.
+        return Encoding.UTF8.GetString(ms.ToArray()).Replace("\\r\\n", "\\n").Replace("\r\n", "\n") + "\n";
     }
 
     [Fact]

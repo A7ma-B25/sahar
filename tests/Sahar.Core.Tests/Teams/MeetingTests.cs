@@ -586,7 +586,7 @@ public sealed class MeetingTests : IDisposable
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
-        return File.ReadAllText(Path.Combine([dir!.FullName, "src", .. path]));
+        return File.ReadAllText(Path.Combine([dir!.FullName, "src", .. path])).Replace("\r\n", "\n");   // a Windows checkout has CRLF
     }
 
     [Fact]

@@ -16,7 +16,8 @@ def raw(*parts):
 
 
 def read(*parts):
-    return raw(*parts).decode("utf-8-sig")
+    # a Windows checkout has CRLF: the checks read the same text everywhere
+    return raw(*parts).decode("utf-8-sig").replace("\r\n", "\n")
 
 
 ISS = ("packaging", "installer", "Sahar.iss")
