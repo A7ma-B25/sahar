@@ -188,7 +188,9 @@ internal sealed class WebHost(HostWindow window, Options options, SettingsBridge
             }
         }
         catch (JsonException) { }
-        string reply = await bridge.HandleAsync(json);
+        string reply;
+        try { reply = await bridge.HandleAsync(json); }
+        catch (Exception ex) { SettingsLog.Write($"page: {type ?? "?"} failed ({ex.GetType().Name})"); return; }   // async void: never let it out
         if (Sahar.Core.Diagnostics.LogRules.PageCallLogged(type)) SettingsLog.Write($"page: {type ?? "?"}");   // the kind only; never a routine poll
         Push(reply);
     }
