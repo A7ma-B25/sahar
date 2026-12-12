@@ -67,6 +67,14 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void MindHost_AReplyWaitLeavesNothingBehind()
+    {
+        var wait = Body(Src("Sahar.Mind", "MindHost.cs"), "public async Task<MindMsg> ReplyAsync(");
+        Assert.Contains("using (ct.Register(", wait);          // the cancel hook goes with the wait
+        Assert.Contains("_replies.TryRemove(key, out _)", wait);   // so does the waiting slot
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");

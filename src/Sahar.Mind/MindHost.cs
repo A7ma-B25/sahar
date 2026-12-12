@@ -166,11 +166,16 @@ internal sealed class MindHost : ITurnIO
         }
     }
 
-    public Task<MindMsg> ReplyAsync(string turnId, int call, CancellationToken ct)
+    /// <summary>Audit 2026-12-12: the slot and the cancel hook go once the wait ends (one of each stayed per tool call).</summary>
+    public async Task<MindMsg> ReplyAsync(string turnId, int call, CancellationToken ct)
     {
-        var tcs = _replies.GetOrAdd((turnId, call), _ => new TaskCompletionSource<MindMsg>(TaskCreationOptions.RunContinuationsAsynchronously));
-        ct.Register(() => tcs.TrySetCanceled(ct));
-        return tcs.Task;
+        var key = (turnId, call);
+        var tcs = _replies.GetOrAdd(key, _ => new TaskCompletionSource<MindMsg>(TaskCreationOptions.RunContinuationsAsynchronously));
+        using (ct.Register(() => tcs.TrySetCanceled(ct)))
+        {
+            try { return await tcs.Task; }
+            finally { _replies.TryRemove(key, out _); }
+        }
     }
 
     public async Task<int> RunAsync(int parentPid)
