@@ -125,6 +125,16 @@ public class AuditFixTests
         Assert.Contains("Address.You = m.Address?.Gender", Body(Src("Sahar.Mind", "MindHost.cs"), "private void Dispatch(MindMsg m)"));
     }
 
+    [Theory]
+    [InlineData("Sahar.Core", "Mind", "Approvals", "ApprovalBook.cs")]
+    [InlineData("Sahar.Engine", "Mind", "MindEngine.Approvals.cs")]
+    [InlineData("Sahar.Settings", "Surfaces", "SurfaceHost.cs")]
+    public void AParsedDocumentIsDisposed(params string[] file)
+    {
+        // JsonDocument.Parse(...).RootElement keeps a pooled buffer that is never given back.
+        Assert.DoesNotMatch(@"JsonDocument\.Parse\([^;]*\)\.RootElement", Src(file));
+    }
+
     [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {

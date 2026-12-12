@@ -269,9 +269,11 @@ internal sealed class SurfaceHost
     private void FromPage(Surface s, CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (!e.Source.StartsWith(Origin, StringComparison.OrdinalIgnoreCase)) return;
-        JsonElement r;
-        try { r = JsonDocument.Parse(e.WebMessageAsJson).RootElement; }
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(e.WebMessageAsJson); }
         catch (JsonException) { return; }
+        using var _ = doc;   // audit 2026-12-12: its pooled buffer goes back when the message is handled
+        var r = doc.RootElement;
         string t = r.TryGetProperty("t", out var tt) ? tt.GetString() ?? "" : "";
         int seq = r.TryGetProperty("seq", out var sq) && sq.ValueKind == JsonValueKind.Number ? sq.GetInt32() : s.Showing?.Seq ?? 0;
         switch (t)

@@ -32,7 +32,8 @@ internal sealed partial class MindEngine
         {
             if (yes) { RunLate(a); return; }
             Log.Write("approval: no late");
-            Append(a.Tool, new ToolCall(a.Tool, JsonDocument.Parse(a.Args).RootElement.Clone()), a.Turn.Source, a.Turn.Line, ActionOutcome.AskedNo, null, "سألتك: " + a.Question);
+            using var args = JsonDocument.Parse(a.Args);
+            Append(a.Tool, new ToolCall(a.Tool, args.RootElement.Clone()), a.Turn.Source, a.Turn.Line, ActionOutcome.AskedNo, null, "سألتك: " + a.Question);
             SayLate(ToolTemplates.AskedNo);
         }));
         return true;
