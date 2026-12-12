@@ -20,7 +20,6 @@ internal sealed class VoiceHost
 {
     private readonly Func<string?> _key;
     private readonly Action<MindMsg> _send;
-    private readonly bool _testMode;
     private readonly HttpClient _groq = new(new SocketsHttpHandler { UseProxy = ProviderProfiles.TestBase is null, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) })
     { Timeout = Timeout.InfiniteTimeSpan };
     private readonly object _gate = new();
@@ -30,7 +29,7 @@ internal sealed class VoiceHost
     private volatile bool _speaking;
     private int _spoken;
 
-    public VoiceHost(Func<string?> key, Action<MindMsg> send, bool testMode) => (_key, _send, _testMode) = (key, send, testMode);
+    public VoiceHost(Func<string?> key, Action<MindMsg> send) => (_key, _send) = (key, send);
 
     public bool Speaking => _speaking;
     /// <summary>Test mode: sentences she has spoken (made and started) since her start.</summary>

@@ -16,7 +16,6 @@ internal sealed class SurfacePipe(UiSyncContext ui, Action<SurfaceMsg> received)
     private static readonly UTF8Encoding Utf8 = new(false);
     private readonly SemaphoreSlim _write = new(1, 1);
     private StreamWriter? _writer;
-    public bool Connected => _writer is not null;
     public event Action? Gone;
     /// <summary>The engine disconnected (it may come back).</summary>
     public event Action? Lost;

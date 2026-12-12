@@ -22,7 +22,6 @@ internal sealed unsafe class HostWindow
     public event Action? Resized;
     public event Action<bool>? Activated;
     public event Func<Task>? CloseRequested;
-    public event Action? SettingChanged;
     /// <summary>0.21: a second start asked for a page (its id; checked against the shown pages by the caller).</summary>
     public event Action<string>? PageAsked;
     /// <summary>0.21 review I5: the page drawn now (the bridge's own), for the engine's question before and after a picture.</summary>
@@ -138,9 +137,6 @@ internal sealed unsafe class HostWindow
                     break;
                 case Native.WM_ACTIVATE:
                     self?.Activated?.Invoke((wParam & 0xFFFF) != 0);
-                    break;
-                case Native.WM_SETTINGCHANGE:
-                    self?.SettingChanged?.Invoke();
                     break;
                 case Native.WM_GETMINMAXINFO:
                 {
