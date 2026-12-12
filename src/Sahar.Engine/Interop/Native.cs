@@ -243,7 +243,6 @@ internal static unsafe partial class Native
     [LibraryImport("user32.dll", EntryPoint = "DefWindowProcW")]
     public static partial nint DefWindowProc(nint hwnd, uint msg, nuint wParam, nint lParam);
 
-
     [LibraryImport("user32.dll")]
     public static partial int TranslateMessage(MSG* msg);
 
@@ -443,7 +442,6 @@ internal static unsafe partial class Native
 
     [LibraryImport("gdi32.dll")]
     public static partial int GetRgnBox(nint rgn, RECT* box);
-
 
     [LibraryImport("user32.dll")]
     public static partial int FillRect(nint hdc, RECT* rect, nint brush);
