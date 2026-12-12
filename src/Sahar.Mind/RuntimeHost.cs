@@ -161,14 +161,18 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
         _server = p;
         var client = new OpenAiClient(new SocketsHttpHandler { UseProxy = false }, port, key);
         var deadline = ServerArgs.LoadDeadline(bytes);   // 0.18: 120 s, more for a big file (20.5 GB: 265 s)
-        while (true)
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            if (p.HasExited) { _server = null; throw new MindRuntimeException(_oom ? "oom" : "load-failed"); }
-            if (await client.HealthyAsync(ct)) break;
-            if (sw.Elapsed > deadline) { Kill(); throw new MindRuntimeException("timeout"); }
-            await Task.Delay(250, ct);
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (p.HasExited) { _server = null; throw new MindRuntimeException(_oom ? "oom" : "load-failed"); }
+                if (await client.HealthyAsync(ct)) break;
+                if (sw.Elapsed > deadline) { Kill(); throw new MindRuntimeException("timeout"); }
+                await Task.Delay(250, ct);
+            }
         }
+        catch (OperationCanceledException) { Kill(); throw; }   // audit 2026-12-12: a cancelled load never leaves llama-server running alone
         _client = client;
         Volatile.Write(ref _seat, new Seat(new Uri($"http://127.0.0.1:{port}/"), key, model.Id));
         Vision = projector is not null;
@@ -245,10 +249,12 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
         catch (Exception) { return (_vramMB, 0); }
     }
 
-    public Task UnloadAsync()
+    /// <summary>Under the load's gate (audit 2026-12-12): an unload never disposes the server a load is still waiting on.</summary>
+    public async Task UnloadAsync()
     {
-        Kill();
-        return Task.CompletedTask;
+        await _gate.WaitAsync();
+        try { Kill(); }
+        finally { _gate.Release(); }
     }
 
     private void Kill()

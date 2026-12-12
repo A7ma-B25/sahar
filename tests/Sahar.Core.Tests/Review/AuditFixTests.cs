@@ -1,0 +1,42 @@
+namespace Sahar.Core.Tests.Review;
+
+/// <summary>Audit 2026-12-12: fixes in projects this suite cannot reference (the Mind process, the engine) are pinned by their
+/// source, as SmartRouteTests does. Each fact names the failure it keeps away.</summary>
+public class AuditFixTests
+{
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sahar.slnx"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new DirectoryNotFoundException("repo root (Sahar.slnx) not found");
+    }
+
+    private static string Src(params string[] parts) => File.ReadAllText(Path.Combine([Root(), "src", .. parts]));
+
+    /// <summary>A body from <paramref name="start"/> to the next blank-line-separated member (enough to pin one method).</summary>
+    private static string Body(string text, string start)
+    {
+        int i = text.IndexOf(start, StringComparison.Ordinal);
+        Assert.True(i >= 0, $"not found: {start}");
+        int end = text.IndexOf("\n    }\n", i, StringComparison.Ordinal);
+        return text[i..(end < 0 ? text.Length : end)];
+    }
+
+    [Fact]
+    public void Bench_IsOneAtATime_AndNeverUnderATurn()
+    {
+        var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");
+        Assert.Contains("Interlocked.CompareExchange(ref _benching, 1, 0)", bench);
+        Assert.Contains("!TurnsIdle()", bench);
+        Assert.Contains("Volatile.Write(ref _benching, 0)", bench);
+    }
+
+    [Fact]
+    public void Runtime_UnloadWaitsForTheLoad_AndACancelledLoadKillsTheServer()
+    {
+        var host = Src("Sahar.Mind", "RuntimeHost.cs").Replace("\r\n", "\n");
+        var unload = Body(host, "public async Task UnloadAsync()");
+        Assert.Contains("await _gate.WaitAsync()", unload);
+        Assert.Contains("catch (OperationCanceledException) { Kill(); throw; }", host);
+    }
+}

@@ -711,6 +711,8 @@ internal sealed class MindHost : ITurnIO
     {
         if (_registry.Active is not { } model && _runtime is not ScriptRuntime) { Send(new MindMsg { T = "error", Error = "model-missing" }); return; }
         var id = _registry.Active?.Id ?? "script";
+        // Audit 2026-12-12: one measure at a time, never under a turn (a second one disposed the server the first was loading).
+        if (!TurnsIdle() || Interlocked.CompareExchange(ref _benching, 1, 0) != 0) { MindLog.Write("bench: busy"); Send(new MindMsg { T = "error", Error = "busy" }); return; }
         Interlocked.Increment(ref _busy);
         try
         {
@@ -728,8 +730,10 @@ internal sealed class MindHost : ITurnIO
         catch (MindRuntimeException e) { MindLog.Write($"bench: failed ({e.Code})"); Send(new MindMsg { T = "error", Error = e.Code }); }
         catch (OperationCanceledException) { MindLog.Write("bench: cancelled"); }
         catch (Exception e) { MindLog.Write($"bench: failed ({e.GetType().Name})"); Send(new MindMsg { T = "error", Error = "bad-output" }); }
-        finally { Interlocked.Decrement(ref _busy); _lastUse = DateTimeOffset.UtcNow; Send(new MindMsg { T = "state", Phase = "idle" }); }
+        finally { Interlocked.Decrement(ref _busy); Volatile.Write(ref _benching, 0); _lastUse = DateTimeOffset.UtcNow; Send(new MindMsg { T = "state", Phase = "idle" }); }
     }
+
+    private int _benching;   // 1 while a measure runs
 
     private async Task IdleLoop()
     {
