@@ -316,9 +316,15 @@ public static class ShelfThings
         var part = target + ".part";
         try
         {
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using (var zip = System.IO.Compression.ZipFile.Open(part, System.IO.Compression.ZipArchiveMode.Create))
                 foreach (var f in files)
-                    System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(zip, f, Path.GetFileName(f), System.IO.Compression.CompressionLevel.Optimal);
+                {
+                    // Audit 2026-12-12: two files of one name (from two folders) each get their own: «report (2).pdf».
+                    var name = Path.GetFileName(f);
+                    for (int n = 2; !used.Add(name); n++) name = $"{Path.GetFileNameWithoutExtension(f)} ({n}){Path.GetExtension(f)}";
+                    System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(zip, f, name, System.IO.Compression.CompressionLevel.Optimal);
+                }
             File.Move(part, target);
             return true;
         }

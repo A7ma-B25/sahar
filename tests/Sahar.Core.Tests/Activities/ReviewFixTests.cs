@@ -104,4 +104,25 @@ public class ReviewFixTests
         Assert.False(g.TryStart(T.AddMinutes(30)));
         Assert.True(g.TryStart(T.AddMinutes(63)));
     }
+
+    [Fact]
+    public void Zip_TwoFilesOfTheSameName_BothKept()   // audit 2026-12-12: two «report.pdf» from two folders became one name twice
+    {
+        var dir = Directory.CreateTempSubdirectory("sahar-zip-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "a"));
+            Directory.CreateDirectory(Path.Combine(dir, "b"));
+            File.WriteAllText(Path.Combine(dir, "a", "report.pdf"), "one");
+            File.WriteAllText(Path.Combine(dir, "b", "report.pdf"), "two");
+            var target = Path.Combine(dir, "out.zip");
+            Assert.True(ShelfThings.Zip([Path.Combine(dir, "a", "report.pdf"), Path.Combine(dir, "b", "report.pdf")], target));
+            using var zip = System.IO.Compression.ZipFile.OpenRead(target);
+            var names = zip.Entries.Select(e => e.FullName).ToList();
+            Assert.Equal(2, names.Distinct().Count());
+            Assert.Contains("report.pdf", names);
+            Assert.Contains("report (2).pdf", names);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }
