@@ -31,6 +31,8 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
     private bool _gpu;
     private volatile bool _oom;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Lock _loadingGate = new();
+    private Task<RuntimeReady>? _loading;
 
     public bool Loaded => _server is { HasExited: false } && _ready is not null;
     public ILlm Llm => _client ?? throw new MindRuntimeException("model-missing");
@@ -60,7 +62,23 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
     [GeneratedRegex(@"(Vulkan\d+|CUDA\d+)[^=\n]*buffer size\s*=\s*([\d.]+)\s*MiB")]
     private static partial Regex GpuBuffer();
 
-    public async Task<RuntimeReady> WarmAsync(CancellationToken ct)
+    /// <summary>0.41.4: one load for every waiter. A waiter's cancel stops its own wait, never the load: his chat that
+    /// cancelled her own turn used to throw a half-done load away and start it again (10 s lost on the laptop trial).</summary>
+    public Task<RuntimeReady> WarmAsync(CancellationToken ct)
+    {
+        if (Loaded) return Task.FromResult(_ready!);
+        Task<RuntimeReady> load;
+        lock (_loadingGate) load = _loading ??= Task.Run(LoadAsync);   // Task.Run: the load's end never clears the field before it is set
+        return load.WaitAsync(ct);
+    }
+
+    private async Task<RuntimeReady> LoadAsync()
+    {
+        try { return await LoadCoreAsync(CancellationToken.None); }
+        finally { lock (_loadingGate) _loading = null; }
+    }
+
+    private async Task<RuntimeReady> LoadCoreAsync(CancellationToken ct)
     {
         await _gate.WaitAsync(ct);
         try

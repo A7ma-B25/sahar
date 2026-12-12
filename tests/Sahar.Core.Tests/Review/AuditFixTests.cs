@@ -152,6 +152,17 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void Runtime_AWaitersCancel_StopsItsWait_NotTheLoad()
+    {
+        // 0.41.4 laptop trial: his chat cancelled her own turn mid-load and the half-done load (10 s) was thrown away.
+        var rt = Src("Sahar.Mind", "RuntimeHost.cs");
+        var warm = Body(rt, "public Task<RuntimeReady> WarmAsync(CancellationToken ct)");
+        Assert.Contains("_loading ??= Task.Run(LoadAsync)", warm);
+        Assert.Contains(".WaitAsync(ct)", warm);
+        Assert.Contains("LoadCoreAsync(CancellationToken.None)", rt);
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");
