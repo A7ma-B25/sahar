@@ -115,6 +115,38 @@ public sealed class ModelRegistryTests : IDisposable
         Assert.Equal(ModelAbility.ChatOnly, new ModelRegistry(_dir).Find(local.Id)!.Ability);
     }
 
+    // 12/12 laptop trial: the quick bench after the big brain was found (no tool rows, 0/0) marked it chat-only, so the
+    // engine sent her no tools at all (no timer, nothing). Only a bench that tried tools judges them.
+    [Fact]
+    public void Registry_QuickBench_NeverJudgesTools()
+    {
+        var reg = new ModelRegistry(_dir);
+        var local = reg.AddLocal(@"D:\m\x.gguf", new string('c', 64), 1);
+        BenchResult Quick() => new(local.Id, 1, 1, 40, 900, 2400, 900, 0, 0, 0, 0, DateTimeOffset.UnixEpoch);
+        reg.SetBench(local.Id, Quick());
+        Assert.Equal(ModelAbility.Unknown, new ModelRegistry(_dir).Find(local.Id)!.Ability);   // never tried: unknown, tools offered
+        reg.SetBench(local.Id, new BenchResult(local.Id, 1, 1, 40, 900, 2400, 900, 30, 30, 30, 30, DateTimeOffset.UnixEpoch));
+        reg.SetBench(local.Id, Quick());
+        Assert.Equal(ModelAbility.Tools, new ModelRegistry(_dir).Find(local.Id)!.Ability);   // the full bench's verdict stays
+    }
+
+    [Fact]
+    public void Registry_Load_QuickBenchChatOnly_IsUnknownAgain()
+    {
+        // what the old build saved on his laptop: chat-only from a bench with no tool rows
+        var big = ModelCatalog.Find(ModelCatalog.BigId)! with { Installed = true, Ability = ModelAbility.ChatOnly,
+            Bench = new BenchResult(ModelCatalog.BigId, 1, 1, 15, 0, 4135, 5674, 0, 0, 0, 0, DateTimeOffset.UnixEpoch) };
+        File.WriteAllText(Path.Combine(_dir, "models.json"), System.Text.Json.JsonSerializer.Serialize(
+            new ModelManifest([big], big.Id), Sahar.Core.Mind.Protocol.MindJson.Default.ModelManifest));
+        Assert.Equal(ModelAbility.Unknown, new ModelRegistry(_dir).Find(ModelCatalog.BigId)!.Ability);
+        // a real chat-only verdict (tools tried and failed) stays
+        var gemma = ModelCatalog.Find(ModelCatalog.DefaultId)! with { Installed = true, Ability = ModelAbility.ChatOnly,
+            Bench = new BenchResult(ModelCatalog.DefaultId, 1, 1, 44, 0, 0, 0, 19, 30, 3, 30, DateTimeOffset.UnixEpoch) };
+        File.WriteAllText(Path.Combine(_dir, "models.json"), System.Text.Json.JsonSerializer.Serialize(
+            new ModelManifest([gemma], gemma.Id), Sahar.Core.Mind.Protocol.MindJson.Default.ModelManifest));
+        Assert.Equal(ModelAbility.ChatOnly, new ModelRegistry(_dir).Find(ModelCatalog.DefaultId)!.Ability);
+    }
+
     [Fact]
     public void Registry_SwitchTouchesNothingButModelsJson()
     {

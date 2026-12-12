@@ -67,7 +67,9 @@ public sealed class ModelRegistry
         return 0;
     });
 
-    public void SetBench(string id, BenchResult bench) => Change(id, m => m with { Bench = bench, Ability = bench.Ability });
+    /// <summary>12/12 laptop trial: a bench with no tool rows (the quick one after a download or a find) never judges her
+    /// tools: the last real verdict stays, or unknown (tools offered) when none was ever made.</summary>
+    public void SetBench(string id, BenchResult bench) => Change(id, m => m with { Bench = bench, Ability = bench.ToolTotal > 0 ? bench.Ability : m.Ability });
 
     public ModelEntry AddHf(string owner, string repo, string commit, string file, long bytes, string sha256, string? license) => Locked(() =>
     {
@@ -172,10 +174,13 @@ public sealed class ModelRegistry
         var saved = file?.Models ?? [];
         // The recommended pins always come from this build (a newer build's pins replace older ones); his state stays.
         var list = ModelCatalog.Recommended.Select(r => saved.FirstOrDefault(s => s.Id == r.Id) is { } s
-            ? r with { Installed = s.Installed, LocalPath = s.LocalPath, Bench = s.Bench, Ability = s.Ability } : r).ToList();
-        list.AddRange(saved.Where(s => s.Origin != ModelOrigin.Recommended && list.All(r => r.Id != s.Id)));
+            ? r with { Installed = s.Installed, LocalPath = s.LocalPath, Bench = s.Bench, Ability = Judged(s) } : r).ToList();
+        list.AddRange(saved.Where(s => s.Origin != ModelOrigin.Recommended && list.All(r => r.Id != s.Id)).Select(s => s with { Ability = Judged(s) }));
         return (list, file?.Active);
     }
+
+    /// <summary>A chat-only mark an older build drew from a bench with no tool rows is no verdict (12/12): unknown again.</summary>
+    private static ModelAbility Judged(ModelEntry s) => s.Ability == ModelAbility.ChatOnly && s.Bench is { ToolTotal: 0 } ? ModelAbility.Unknown : s.Ability;
 
     private void Save()
     {
