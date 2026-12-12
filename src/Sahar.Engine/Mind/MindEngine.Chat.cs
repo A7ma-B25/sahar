@@ -342,7 +342,8 @@ internal sealed partial class MindEngine
         var s0 = Settings();
         bool online = OnlineChain.Usable(s0);
         // 2ج spec §5.3: a brain that can take the line decides; the fast path is only for when neither can.
-        bool free = draft || !ChatCommands.FastPath(c.Kind, c.OutOfRange, MindReady() || (_fromWindowNext && online));
+        // 12/12 laptop trial: a chat-only brain (no tools, by its bench) never takes a command: the parser runs it.
+        bool free = draft || !ChatCommands.FastPath(c.Kind, c.OutOfRange, ChatCommands.BrainActs(MindReady() || (_fromWindowNext && online), ActiveModel()?.Ability, Script is not null));
         if (!free)
         {
             bool hushBefore = Dnd.On;

@@ -44,6 +44,11 @@ public static class ChatCommands
     public static bool FastPath(ChatKind kind, bool outOfRange, bool brain) =>
         kind is ChatKind.FindStop or ChatKind.ScreenLook || !brain && kind is not (ChatKind.Unknown or ChatKind.Greeting) && !(kind == ChatKind.Timer && outOfRange);
 
+    /// <summary>12/12 laptop trial: whether a brain can take a command — it is there and can call tools (its bench did not
+    /// judge it chat-only; CI's script model always can). A chat-only brain still gets free words; commands go to the parser.</summary>
+    public static bool BrainActs(bool ready, Sahar.Core.Mind.Runtime.ModelAbility? ability, bool script) =>
+        ready && (script || ability != Sahar.Core.Mind.Runtime.ModelAbility.ChatOnly);
+
     public const int DefaultTimerMinutes = 25;
 
     private static readonly HashSet<string> Polite = ["حطيلي", "حطلي", "شغليلي", "شغلي", "اعمليلي", "اعملي", "بدي", "سجلي", "سجليلي", "اكتبيلي", "ضيفي"];
