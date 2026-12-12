@@ -199,11 +199,11 @@ internal sealed class OverlayStage
                 else if (_activeTarget.Root != _root) _activeTarget.Root = _root;
                 Native.ShowWindow(_spare.Hwnd, Native.SW_HIDE);
             }
-            catch (Exception) { }
+            catch (Exception e2) { Log.Write($"stage error: swap undo failed ({e2.GetType().Name})"); }
             finally
             {
                 _swapping = false;
-                try { Apply(null, swap: false); } catch (Exception) { }
+                try { Apply(null, swap: false); } catch (Exception e3) { Log.Write($"stage error: redraw failed ({e3.GetType().Name})"); }
                 RunWaiting();
             }
         }

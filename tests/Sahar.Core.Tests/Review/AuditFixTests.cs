@@ -47,6 +47,17 @@ public class AuditFixTests
         Assert.Contains("catch (Exception e)", quit);   // a process that went meanwhile (WaitForExit) must not end her
     }
 
+    [Theory]
+    [InlineData("Sahar.Engine", "Mind", "MindEngine.Chat.cs")]
+    [InlineData("Sahar.Engine", "Mind", "MindEngine.Team.cs")]
+    [InlineData("Sahar.Engine", "Host", "OverlayStage.cs")]
+    [InlineData("Sahar.Engine", "Host", "QuitRunning.cs")]
+    public void NoSilentCatch_InTheAuditedFiles(params string[] file)
+    {
+        // A failure there says its type in the log (never a text, a path or a name): a silent one cannot be found later.
+        Assert.DoesNotMatch(@"catch \(Exception\) \{ \}\s*(\r?\n\s*(return|finally|\}))", Src(file));
+    }
+
     [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {

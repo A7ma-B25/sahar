@@ -683,7 +683,7 @@ internal sealed partial class MindEngine
     private void CountAsked()
     {
         try { Tally().Asked(); }
-        catch (Exception) { }
+        catch (Exception e) { Log.Write($"security: tally not counted ({e.GetType().Name})"); }
     }
 
     private Sahar.Core.Security.SecurityTally Tally() => _securityTally ??= new(new SecretBox(MindPaths.Jobs, KeyWrap.Default), () => DateTimeOffset.Now);
@@ -693,7 +693,7 @@ internal sealed partial class MindEngine
     {
         IReadOnlyList<Sahar.Core.Security.SecurityDay>? days = null;
         try { days = Tally().Days(); }
-        catch (Exception) { }
+        catch (Exception e) { Log.Write($"security: tally unreadable ({e.GetType().Name})"); }
         return Sahar.Core.Security.SecurityWeek.Answer(days, DateOnly.FromDateTime(DateTime.Now));
     }
 
@@ -1000,7 +1000,7 @@ internal sealed partial class MindEngine
                 return until > DateTimeOffset.Now ? until : null;
             }
         }
-        catch (Exception) { }
+        catch (Exception e) { Log.Write($"chat: pause unreadable ({e.GetType().Name})"); }
         return null;
     }
 

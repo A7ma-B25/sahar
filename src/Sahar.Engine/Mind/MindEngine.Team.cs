@@ -176,7 +176,7 @@ internal sealed partial class MindEngine
             if (_box.Read(MeetingFile) is { Length: > 0 } b && long.TryParse(Encoding.UTF8.GetString(b), NumberStyles.Integer, CultureInfo.InvariantCulture, out var ms))
                 return DateTimeOffset.FromUnixTimeMilliseconds(ms);
         }
-        catch (Exception) { }
+        catch (Exception e) { Log.Write($"meet: last unreadable ({e.GetType().Name})"); }
         return null;
     }
 
