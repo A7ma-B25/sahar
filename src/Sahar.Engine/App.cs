@@ -706,6 +706,7 @@ internal sealed unsafe class App
                 stop: mind?.FindRunning == true && Sahar.Core.Find.FindAsk.Stop(text));
             Log.Write($"chat: {c.Kind}{(window ? " (window)" : voice ? " (voice)" : "")}");
             if (c.Kind == Sahar.Core.Chat.ChatKind.Empty) return;
+            if (!link) apps.Limiter.Answered(DateTimeOffset.Now);   // his own line soon after her comment: she was welcome
             // 0.14: the Mind took a line the fast path does not run; 0.23: a voice line is a «voice» turn (her reply is spoken)
             if (window ? mind?.TakeWindowChat(c, text, link) == true : voice ? mind?.TakeVoice(c, text) == true : mind?.TakeChat(c, text) == true) return;
             // 0.21: Claude never saves or opens his notes, nor opens a card of his (prayer) from the link.

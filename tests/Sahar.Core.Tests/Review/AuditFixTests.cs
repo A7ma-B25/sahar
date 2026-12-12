@@ -11,6 +11,7 @@ public class AuditFixTests
         return dir?.FullName ?? throw new DirectoryNotFoundException("repo root (Sahar.slnx) not found");
     }
 
+    internal static string RootFolder() => Root();
     private static string Src(params string[] parts) => File.ReadAllText(Path.Combine([Root(), "src", .. parts]));
 
     /// <summary>A body from <paramref name="start"/> to the next blank-line-separated member (enough to pin one method).</summary>
