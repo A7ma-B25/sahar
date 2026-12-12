@@ -257,4 +257,14 @@ public class DiagBundleTests
         Assert.DoesNotContain("04-07", safe);
         Assert.Contains("\"userBirthday\": \"<set>\"", safe);
     }
+
+    [Fact]
+    public void SafeSettings_HidesHisAddressAndHisMicName()   // audit 2026-12-12: a link and a device named after him
+    {
+        var safe = DiagBundle.SafeSettings("""{ "mindCustomUrl": "http://my-box.lan:8080/v1", "voiceMic": "سماعات أحمد" }""", []);
+        Assert.Contains("\"mindCustomUrl\": \"<set>\"", safe);
+        Assert.Contains("\"voiceMic\": \"<set>\"", safe);
+        Assert.DoesNotContain("my-box", safe);
+        Assert.DoesNotContain("أحمد", safe);
+    }
 }
