@@ -59,6 +59,14 @@ public class AuditFixTests
     }
 
     [Fact]
+    public void SettingsLauncher_LetsGoOfEveryProcessHandle()
+    {
+        var open = Src("Sahar.Engine", "Host", "SettingsLauncher.cs");
+        Assert.Contains("finally { p.Dispose(); }", open);   // after its exit is read
+        Assert.Contains("else p.Dispose();", open);          // nobody waits for its exit
+    }
+
+    [Fact]
     public void Bench_IsOneAtATime_AndNeverUnderATurn()
     {
         var bench = Body(Src("Sahar.Mind", "MindHost.cs").Replace("\r\n", "\n"), "private async Task Bench(bool quick)");
