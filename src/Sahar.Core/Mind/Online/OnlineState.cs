@@ -241,7 +241,7 @@ public sealed class OnlineState(ISecretBox box, Func<DateTimeOffset> now)
             w.WriteEndObject();
         }
         try { box.Write(File, ms.ToArray()); }
-        catch (IOException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // audit 2026-12-12: denied counts in memory too
     }
 }
 
@@ -301,7 +301,7 @@ public sealed class OnlineKeys(ISecretBox box)
             w.WriteEndObject();
         }
         try { box.Write(File, ms.ToArray()); return true; }
-        catch (IOException) { return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 }
 
