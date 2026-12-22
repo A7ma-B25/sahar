@@ -16,8 +16,6 @@ public static class ToolTemplates
     public const string Timeout = "عم فكّر كتير… جرّب كمان مرة؟";
     public const string Thinking = "عم فكّر…";
     public const string Failed = "ما زبطت معي هلق.";
-    /// <summary>1ب: what her history keeps of an answer from a page, his screen or his clipboard (never its words).</summary>
-    public const string ReadIt = "قريتلك يلي طلبته وحكيتلك شو فيه.";
     /// <summary>0.23 bug 18: his «لا», or no answer in time — never «ما زبط» (nothing failed: he did not agree).</summary>
     public const string AskedNo = "ما وافقت، تمام.";
     /// <summary>2ب: a waiting ask nobody answered in two minutes went to the approval book (the brain's turn ends with this).</summary>

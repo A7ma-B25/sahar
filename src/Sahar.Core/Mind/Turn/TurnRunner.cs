@@ -370,7 +370,6 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             }
 
             if (answering && say.Trim().Length == 0) say = Found();
-            if (outcomes.Any(Untrusted)) keepInstead ??= ToolTemplates.ReadIt;   // her words may be the page's: not in the next turn, unmarked
             var final = Final(say, outcomes, invalid);
             if (final == ToolTemplates.NothingDone) Dropped?.Invoke("claims-undone");
             if (chat && final.Trim().Length == 0) { Dropped?.Invoke("empty-say"); final = ToolTemplates.BadOutput; }   // he asked: never silence
