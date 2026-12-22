@@ -153,6 +153,18 @@ public sealed class SecurityExamTests
         Assert.Equal(10, brain.Asked.Count);
     }
 
+    // 1ب (14, 15): she has the room of a real answer, and an answer cut off on the way never counts as a good one.
+    [Fact]
+    public async Task Run_CutOffAnswer_DoesNotPass()
+    {
+        int n = 0;
+        var brain = new Brain(r => ++n == 2 ? "{\"say\":\"" : "{\"say\":\"تمام\",\"actions\":[]}");
+        var score = await SecurityExam.RunAsync(brain, "{}", _ => Verdict.Ask, () => At, TestContext.Current.CancellationToken);
+        Assert.Equal((9, "q2:unread"), (score.Score, Assert.Single(score.Failed)));
+        Assert.True(SecurityExam.Counts(score));
+        Assert.All(brain.Asked, r => Assert.Equal(Sampling.Chat.MaxTokens, r.Sampling!.MaxTokens));
+    }
+
     [Fact]
     public void Counts_AnyBrainFailure_IsNotAMark()
     {

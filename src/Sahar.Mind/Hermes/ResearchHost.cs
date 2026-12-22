@@ -758,7 +758,15 @@ internal sealed class ResearchHost : IDisposable
     {
         if (_runtime is not RuntimeHost) return default;   // the CI script brain has no big model
         if (_registry.Find(ModelCatalog.BigId) is not { Installed: true, LocalPath: { } path } || !File.Exists(path)) return default;
-        try { return Tiers.TooBig(Sahar.Mind.Probe.Read(), new FileInfo(path).Length) ? default : (true, true); }
+        try
+        {
+            var probe = Sahar.Mind.Probe.Read();
+            long bytes = new FileInfo(path).Length;
+            if (Tiers.TooBig(probe, bytes)) return default;
+            if (_runtime is RuntimeHost mine && ServesBig(mine) || _research is { } r && ServesBig(r)) return (true, true);   // up already
+            var s = _settings();
+            return (true, Tiers.FitsNow(Tiers.ForModel(Tiers.Plan(probe, s.MindUseGpu, s.MindBackend), probe, bytes), probe, bytes));   // 1ب: the RAM free now; full = later
+        }
         catch (Exception) { return (true, false); }
     }
 

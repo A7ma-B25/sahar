@@ -22,6 +22,8 @@ public static class RuntimeText
     public const string BigFailed = "عقلي الكبير ما اشتغل عجهازك، فرجعت عالعقل الصغير. ابعتلي سجلّي إذا بتحب نشوف ليش.";
     public const string LocalMismatch = "لقيت ملف عقلي الكبير بالتنزيلات بس مو كامل أو خربان، فما استعملته. نزّله كمان مرة؟";
     public const string TooBig = "هالعقل أكبر من الرام يلي عندك، فما بقدر شغّله. خلّيني عالصغير.";
+    /// <summary>1ب: the small one answers until the RAM is free again (her chosen model did not change).</summary>
+    public const string SmallForNow = "الرام مليانة هلق، فعم جاوبك بعقلي الصغير. لما تفضى برجع عالكبير لحالي.";
     public const string Failed = "ما زبط التنزيل هلق. بكمّل من نفس المطرح لما تقلي.";
 
     /// <summary>4,977,171,584 B → «4.98» (GB, two decimals, trailing zeros dropped).</summary>

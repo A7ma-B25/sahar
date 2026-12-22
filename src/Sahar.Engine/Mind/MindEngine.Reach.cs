@@ -1,6 +1,7 @@
 using Sahar.Core.Mind.Autonomy;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Reach;
+using Sahar.Core.Mind.Voice;
 using Sahar.Core.Protocol;
 using Sahar.Core.Settings;
 using Sahar.Engine.Diagnostics;
@@ -96,13 +97,19 @@ internal sealed partial class MindEngine
         Forget(id);
     }
 
-    /// <summary>Review I1: her Mind went and no new one is up: what was running there never ends by itself.</summary>
+    /// <summary>Review I1: her Mind went and no new one is up: what was running there never ends by itself. 1ب: her ear («عم اسمع»), her
+    /// voice, a glance and a look too, each through its own message, so every screen that follows it is told.</summary>
     private void TurnsGone()
     {
         _reachOwn.Clear();
         lock (_mindGate) if (_outbox is not null) return;
         OutsideForget();
+        (_voiceTurn, _feed) = (null, null);   // first: her line is read, not spoken (speaking would start her brain again, in a loop if it keeps falling)
         if (_chatTurn is { } id) Raise(new MindMsg { T = "error", Id = id, Error = "gone" });
+        if (Ear != EarPhase.Off) Raise(new MindMsg { T = "ear-state", Phase = EarPhase.Off });
+        if (Speaking) Raise(new MindMsg { T = "speaking", Phase = "off" });
+        foreach (var look in new[] { _glanceId, _deepId })
+            if (look is not null) Raise(new MindMsg { T = "seen", Id = look, Ok = false, Error = "mind-gone" });
     }
 
     private void OutsideSay(string id, string text, string how)

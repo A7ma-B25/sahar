@@ -111,7 +111,7 @@ public sealed class RuntimeTests
     public void Idle_UnloadAfterMinutes(int idleMinutes, bool loaded, bool battery, int unload, IdleStep want)
     {
         var t0 = new DateTimeOffset(2026, 11, 13, 22, 0, 0, TimeSpan.Zero);
-        Assert.Equal(want, IdlePolicy.Decide(t0.AddMinutes(idleMinutes), t0, loaded, battery, unload));
+        Assert.Equal(want, IdlePolicy.Decide(t0.AddMinutes(idleMinutes), t0, loaded, IdlePolicy.Minutes(unload, battery, freeRamMB: 0)));
     }
 
     private sealed class FakeServer(string[] chunks) : HttpMessageHandler

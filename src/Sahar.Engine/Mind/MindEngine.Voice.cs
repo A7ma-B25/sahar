@@ -254,7 +254,7 @@ internal sealed partial class MindEngine
                 if (!more && !Speaking && _spokenId == m.Id) TalkOnNow(m.Id);   // she had finished before its last words came
                 break;
             case "error" when m.Id is not null && m.Id == _voiceTurn && m.Error != "timeout":
-                if (ErrorLine(m.Error) is { } err) SpeakLine(Address.ToYou(err));
+                if (ChatReply.ForError(m.Error) is { } err) SpeakLine(Address.ToYou(err));
                 _voiceTurn = null;
                 _feed = null;
                 break;

@@ -218,12 +218,102 @@ public sealed class TurnRunnerTests
         Assert.Equal("المغرب بعد ٤٢ دقيقة، بعدك عندك وقت ☕", _io.Final.Text);
     }
 
+    // ---- 1ب (16): what she looked up is read before she answers, whatever the model wrote in "next" ----
+
+    private const string Ask = """[{"tool":"prayer.next","args":{},"why":"سأل"}]""";
+    private void Finds() => _io.Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Data = """{"prayer":"maghrib","inMinutes":42}""", Text = "المغرب بعد ٤٢ دقيقة" };
+
+    [Fact]
+    public async Task Turn_ReadThenDone_ReadsTheResultBeforeAnswering()
+    {
+        Finds();
+        _llm.Reply(Decision(Ask, say: "المغرب بعد ساعة تقريباً"));   // a guess, written before the answer came
+        _llm.Reply(Decision(say: "المغرب بعد ٤٢ دقيقة"));
+        await Run(Chat("قديش باقي عالمغرب؟"));
+        Assert.Equal(2, _llm.Requests.Count);
+        Assert.Contains("maghrib", _llm.Requests[1].Messages[^1].Content);
+        using var schema = System.Text.Json.JsonDocument.Parse(_llm.Requests[1].JsonSchema!);
+        Assert.Equal(0, schema.RootElement.GetProperty("properties").GetProperty("actions").GetProperty("maxItems").GetInt32());   // she only answers now
+        Assert.Equal("المغرب بعد ٤٢ دقيقة", _io.Final.Text);
+        Assert.DoesNotContain(_io.Of("partial"), p => p.Text!.Contains("ساعة"));   // the guess is never shown or spoken
+        Assert.Single(_io.Of("say"));
+    }
+
+    [Fact]
+    public async Task Turn_ReadThenDone_NothingToSay_TellsWhatCameBack()
+    {
+        Finds();
+        _llm.Reply(Decision(Ask, say: "المغرب بعد ساعة تقريباً"));
+        _llm.Reply(Decision(say: ""));
+        await Run(Chat("قديش باقي عالمغرب؟"));
+        Assert.Equal("المغرب بعد ٤٢ دقيقة", _io.Final.Text);
+    }
+
+    [Fact]
+    public async Task Turn_ReadFailed_NoSecondAnswer_AndNoGuess()
+    {
+        _io.Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = false, Error = "unavailable" };
+        _llm.Reply(Decision(Ask, say: "المغرب بعد ساعة تقريباً"));
+        await Run(Chat("قديش باقي عالمغرب؟"));
+        Assert.Single(_llm.Requests);
+        Assert.Equal(ToolTemplates.Unavailable, _io.Final.Text);
+        Assert.DoesNotContain(_io.Of("partial"), p => p.Text!.Contains("ساعة"));
+    }
+
+    [Fact]
+    public async Task Turn_ReadFailedEarlier_HerAnswerAboutItStays()
+    {
+        _io.Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = false, Error = "unavailable" };
+        _llm.Reply(Decision(Ask, "need-results"));
+        _llm.Reply(Decision(say: "ما قدرت شوف الأوقات هلق، جرب بعد شوي"));
+        await Run(Chat("قديش باقي عالمغرب؟"));
+        Assert.Equal("ما قدرت شوف الأوقات هلق، جرب بعد شوي", _io.Final.Text);
+    }
+
+    [Fact]
+    public async Task Turn_LastStepReads_StillReadsTheResult()
+    {
+        Finds();
+        for (int i = 0; i < 3; i++) _llm.Reply(Decision(Ask, "need-results", say: "المغرب بعد ساعة تقريباً"));
+        _llm.Reply(Decision(say: "المغرب بعد ٤٢ دقيقة"));
+        await Run(Chat("قديش باقي عالمغرب؟"));
+        Assert.Equal(3, _io.Of("call").Count());   // the cap on actions stays
+        Assert.Equal("المغرب بعد ٤٢ دقيقة", _io.Final.Text);
+    }
+
+    // 1ب (18): what the server read before his question is exactly what the question then starts with.
+    [Theory]
+    [InlineData("chat")]
+    [InlineData("voice")]
+    public async Task Prefix_ReadBefore_IsTheTurnsOwn(string source)
+    {
+        var turn = Chat("مرحبا") with { Source = source };
+        _llm.Reply(Decision(say: "أهلين"));
+        var runner = Runner();
+        var before = runner.Prefix(turn, Hello(), false);
+        await Run(turn, runner);
+        Assert.Equal(before, _llm.Requests[0].Messages[0].Content);
+    }
+
+    // 1ب (17): the tools come back with the model's new mark, on the next line, not at the next start.
+    [Theory]
+    [InlineData(ModelAbility.ChatOnly, false, true)]
+    [InlineData(ModelAbility.Tools, false, null)]
+    [InlineData(ModelAbility.Unknown, false, null)]
+    [InlineData(null, false, null)]
+    [InlineData(ModelAbility.ChatOnly, true, null)]   // CI's scripted brain
+    public void Hello_FollowsTheModelsMarkNow(ModelAbility? ability, bool script, bool? talkOnly)
+    {
+        foreach (var before in new bool?[] { true, null })
+            Assert.Equal(talkOnly, (Hello() with { LocalTalkOnly = before }).ForModel(ability, script).LocalTalkOnly);
+    }
+
     [Fact]
     public async Task Turn_StepCapThree()
     {
         for (int i = 0; i < 5; i++) _llm.Reply(Decision("""[{"tool":"prayer.next","args":{},"why":"x"}]""", "need-results"));
         await Run(Chat("x"));
-        Assert.Equal(3, _llm.Requests.Count);
+        Assert.Equal(4, _llm.Requests.Count);   // 1ب: three with tools, then the answer from what came back
         Assert.Equal(3, _io.Of("call").Count());
         Assert.Single(_io.Of("say"));
     }

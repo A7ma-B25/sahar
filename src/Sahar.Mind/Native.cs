@@ -115,6 +115,13 @@ internal static unsafe partial class Native
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
     }
 
+    /// <summary>1ب: what Windows can give now. Unknown = plenty (she never refuses for a number she could not read).</summary>
+    public static long FreeRamMB()
+    {
+        var s = new MemoryStatusEx { Length = (uint)sizeof(MemoryStatusEx) };
+        return GlobalMemoryStatusEx(&s) ? (long)(s.AvailPhys / (1024 * 1024)) : long.MaxValue;
+    }
+
     public static long TotalRamMB()
     {
         var s = new MemoryStatusEx { Length = (uint)sizeof(MemoryStatusEx) };

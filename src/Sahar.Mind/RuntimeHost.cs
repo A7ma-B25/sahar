@@ -58,6 +58,13 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
     /// <summary>0.27 §7.1: set for the research-only runtime — it runs exactly this model (the big one), never his active
     /// model, and never changes the registry (no fall-back to the small brain).</summary>
     public Func<ModelEntry?>? Model { get; init; }
+    /// <summary>1ب: a smaller model stands in for his choice (the RAM was full at this load).</summary>
+    public bool SteppedIn { get; private set; }
+    /// <summary>1ب: the measure loads exactly his choice.</summary>
+    public bool Exact { get; set; }
+    private int _tellSmall;
+    /// <summary>True once per such load: she tells him.</summary>
+    public bool TellSmall() => SteppedIn && Interlocked.Exchange(ref _tellSmall, 0) == 1;
 
     [GeneratedRegex(@"(Vulkan\d+|CUDA\d+)[^=\n]*buffer size\s*=\s*([\d.]+)\s*MiB")]
     private static partial Regex GpuBuffer();
@@ -91,6 +98,19 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
             long bytes = new FileInfo(path).Length;
             // 0.18: a model bigger than his RAM is never started; the big brain hands over to the small one.
             if (Tiers.TooBig(probe, bytes)) { MindLog.Write("runtime: model too big for this RAM"); FallBack(model); throw new MindRuntimeException("too-big"); }
+            // 1ب: his RAM may be full now: a smaller model he has answers for this load; his choice stays, and the next load looks again.
+            SteppedIn = false;
+            if (Model is null && !Exact)
+            {
+                var now = Tiers.ForNow(model, registry.List(), m => m.LocalPath is { } p && File.Exists(p)
+                    && Tiers.FitsNow(Tiers.ForModel(Tiers.Plan(probe, s.MindUseGpu, s.MindBackend), probe, m.Bytes), probe, m.Bytes));
+                if (now.Id != model.Id)
+                {
+                    MindLog.Write($"runtime: only {probe.FreeRamMB}MB free, the smaller model for now");
+                    (model, path, bytes, SteppedIn) = (now, now.LocalPath!, new FileInfo(now.LocalPath!).Length, true);
+                    Volatile.Write(ref _tellSmall, 1);
+                }
+            }
             var plan = Tiers.ForModel(Tiers.Plan(probe, s.MindUseGpu, s.MindBackend), probe, bytes);   // 0.18: bigger than the GPU → llama.cpp fits it
             if (plan.Tier == Tier.None) plan = plan with { Context = 4096 };
             try
@@ -312,7 +332,7 @@ internal static class Probe
         long free = 0;
         try { Directory.CreateDirectory(MindPaths.Models); free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(MindPaths.Models))!).AvailableFreeSpace / (1024 * 1024); }
         catch (Exception) { }
-        return new HardwareProbe(Native.TotalRamMB(), gpus, Native.Avx2(), free);
+        return new HardwareProbe(Native.TotalRamMB(), gpus, Native.Avx2(), free, Native.FreeRamMB());
     }
 }
 

@@ -36,10 +36,17 @@ internal sealed class MindHost : ITurnIO
     private readonly TaskStore _taskStore = new(MindParts.SecretBox(MindPaths.Personal));
     private readonly TaskRunner _tasks;
     private Sahar.Core.Mind.Turn.TurnTiming? _timing;
-    private CancellationTokenSource? _download;
+    private readonly DownloadSlot _download = new();   // 1ب: free again whatever ended it
+    private readonly Primer _primer;                    // 1ب: her instructions, read before his question
     private DateTimeOffset _lastUse = DateTimeOffset.UtcNow;
     private IMindStore? _store;
-    private ITurnRunner? _runner;
+    private TurnRunner? _runner;
+    private readonly Lock _runnerGate = new();
+    private TurnRunner Runner { get { lock (_runnerGate) return _runner ??= NewRunner(); } }   // 1ب: a warm-up and a turn may both be first
+    /// <summary>1ب: the model that answers now (the small one may stand in while the RAM is full), else his choice.</summary>
+    private ModelEntry? Running => _runtime is RuntimeHost { Serving: { } now } ? _registry.Find(now.ModelId) : _registry.Active;
+    /// <summary>1ب: his hello with the running model's mark, read at each use: the bench or another model may change it.</summary>
+    private MindMsg Hello => _hello.ForModel(Running?.Ability, _runtime is ScriptRuntime);
     private int _busy;   // a bench running: never unloaded under it
     private readonly OnlineHost _online;
     private readonly Sahar.Core.Mind.Tools.ToolEvents _events = new();
@@ -60,6 +67,7 @@ internal sealed class MindHost : ITurnIO
         _pipe = pipe;
         _out = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
         _runtime = script is null ? new RuntimeHost(_registry, Settings) { FellBack = () => _runner = null } : new ScriptRuntime(script);
+        _primer = new Primer(() => _runtime is RuntimeHost { Loaded: true } ? _runtime.Llm : null, ReadPrefixAsync, kind => MindLog.Write($"runtime: her instructions were not read ({kind})"));
         _tasks = new TaskRunner(_taskStore, () => DateTimeOffset.UtcNow, MindLog.Write);
         _research = new Hermes.ResearchHost(Settings, Send, _runtime, _registry, () => _lastUse = DateTimeOffset.UtcNow, testMode)
         {
@@ -192,7 +200,13 @@ internal sealed class MindHost : ITurnIO
                 if (line is null) break;
                 var msg = MindWire.Decode(line);
                 if (msg is null) { MindLog.Write("mind: dropped a line"); continue; }
-                Dispatch(msg);
+                try { Dispatch(msg); }
+                catch (Exception e)
+                {
+                    // 1ب: one bad message ends itself, never her whole brain. A turn that did not start gets its end.
+                    MindLog.Write($"mind: {msg.T} failed ({e.GetType().Name})");
+                    if (msg.T == "turn") Send(new MindMsg { T = "error", Id = msg.Id, Error = "bad-output" });
+                }
             }
         }
         catch (OperationCanceledException) { }
@@ -321,7 +335,7 @@ internal sealed class MindHost : ITurnIO
             try
             {
                 // 0.32.1: a find is never a plain model turn (FindHost: her window, the pages, one answer, the card).
-                if (turn.Op == "find") { await _find.RunAsync(turn with { Id = id }, _hello, ct); return; }
+                if (turn.Op == "find") { await _find.RunAsync(turn with { Id = id }, Hello, ct); return; }
                 // 0.27: plain research and a time/prayer question need no model: no «no pictures» line («…كاميرا للصور»), no load.
                 bool direct = source is "chat" or "voice" && DirectCalls.Is(turn.Text, Sahar.Core.Mind.Reach.OutsideDoor.Only([.. _hello.Tools ?? [], .. _tools.Announced], outside));
                 // 0.30: a picture or a clip is made on the laptop, with him there.
@@ -374,8 +388,8 @@ internal sealed class MindHost : ITurnIO
                     if (brain == BrainChoice.Online)
                     {
                         // 2ج: her tools for the online brain, through the same caller (the engine's one guard) as her local brain.
-                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow, lib, Seen).RunAsync(turn with { Id = id }, _hello, chain, this, ct,
-                            reg => ((TurnRunner)(_runner ??= NewRunner())).Caller(this, id, reg, link: turn.Link == true, chatLearn: TurnRunner.LearnTurn(_hello.Caps?.Learn != false, turn.Link == true, turn.Outside == true, lib.Any), ct, online: true,
+                        var o = await _online.Turn(MindParts.PromptParts(Store), Store, _events, _tools, EyesNow, lib, Seen).RunAsync(turn with { Id = id }, Hello, chain, this, ct,
+                            reg => Runner.Caller(this, id, reg, link: turn.Link == true, chatLearn: TurnRunner.LearnTurn(_hello.Caps?.Learn != false, turn.Link == true, turn.Outside == true, lib.Any), ct, online: true,
                                 TurnRunner.OwnTurn(true, turn.Link == true, turn.Outside == true, lib.Any), chat: true));
                         MindLog.Write(o.Answered
                             ? FormattableString.Invariant($"turn: online {o.Provider ?? "fixed"} first={o.FirstMs}ms total={o.TotalMs}ms out={o.OutTokens}")
@@ -393,7 +407,7 @@ internal sealed class MindHost : ITurnIO
                                 Send(new MindMsg { T = "state", Id = id, Phase = "loading" });
                                 Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(ct) });   // not ready: she says she can't now
                             }
-                            await ((TurnRunner)(_runner ??= NewRunner())).AnswerFromAsync(turn with { Id = id }, _hello, his, this, ct);
+                            await Runner.AnswerFromAsync(turn with { Id = id }, Hello, his, this, ct);
                             return;
                         }
                         // Out for today, blocked (403), or no internet: she says so once, then her local brain answers.
@@ -409,6 +423,11 @@ internal sealed class MindHost : ITurnIO
                     Send(new MindMsg { T = "ready", Ready = ready });
                 }
                 Send(new MindMsg { T = "state", Id = id, Phase = "thinking" });
+                if (turn.Window == true && _runtime is RuntimeHost small && small.TellSmall())   // 1ب: only the chat window shows a note beside an answer
+                    Send(new MindMsg { T = "say", Id = id, Text = RuntimeText.SmallForNow, Final = false, Kind = "note", Brain = "local" });
+                // 1ب: read here, outside her chat budget (a cold big model needs its 20 seconds once). A distress cue waits for nothing.
+                if (!direct && source is "chat" or "voice" && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is null)
+                    await _primer.ReadyAsync(Runner.Prefix(turn, Hello, lib.Any), ct);
                 if (source == "draft" && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is { } hurt)
                 {
                     // Review X3: a distress cue is never drafted; the fixed reviewed reply comes first.
@@ -423,12 +442,17 @@ internal sealed class MindHost : ITurnIO
                 }
                 else
                 {
-                    _runner ??= NewRunner();
-                    if (_runner is TurnRunner tr) (tr.Library, tr.Skill, tr.KnownSkill) = (lib, skill, known);
-                    await _runner.RunAsync(turn with { Id = id }, _hello, this, ct);
+                    var tr = Runner;
+                    (tr.Library, tr.Skill, tr.KnownSkill) = (lib, skill, known);
+                    await tr.RunAsync(turn with { Id = id }, Hello, this, ct);
                 }
             }
-            catch (OperationCanceledException) { Send(new MindMsg { T = "error", Id = id, Error = Sahar.Core.Find.FindGateRules.CancelCode(turn.Op == "find", _quit.IsCancellationRequested, sw.Elapsed) }); }
+            catch (OperationCanceledException)
+            {
+                var code = Sahar.Core.Find.FindGateRules.CancelCode(turn.Op == "find", _quit.IsCancellationRequested, sw.Elapsed);
+                Send(new MindMsg { T = "error", Id = id, Error = code });
+                if (code == "timeout") Send(new MindMsg { T = "say", Id = id, Text = Sahar.Core.Mind.Tools.ToolTemplates.Timeout, Final = true });   // 1ب: the engine waits for this line
+            }
             catch (MindRuntimeException e) { MindLog.Write($"turn: dropped {e.Code}{(e.Detail is { } d ? " " + d : "")}"); Send(new MindMsg { T = "error", Id = id, Error = e.Code }); }
             catch (Exception e) { MindLog.Write($"turn: failed ({e.GetType().Name})"); Send(new MindMsg { T = "error", Id = id, Error = "bad-output" }); }
             finally
@@ -569,16 +593,31 @@ internal sealed class MindHost : ITurnIO
 
     private async Task Warm()
     {
+        Interlocked.Increment(ref _busy);   // 1ب: never put to sleep while she gets ready
+        _lastUse = DateTimeOffset.UtcNow;
         try
         {
-            _lastUse = DateTimeOffset.UtcNow;
-            if (_runtime.Loaded) return;
-            Send(new MindMsg { T = "state", Phase = "loading" });
-            Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(_quit.Token) });
-            Send(new MindMsg { T = "state", Phase = "idle" });
+            if (!_runtime.Loaded)
+            {
+                Send(new MindMsg { T = "state", Phase = "loading" });
+                try { Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(_quit.Token) }); }
+                finally { Send(new MindMsg { T = "state", Phase = "idle" }); }
+            }
+            if (_runtime is RuntimeHost) await _primer.ReadyAsync(Runner.Prefix(new MindMsg { Source = "chat" }, Hello, false), _quit.Token);   // 1ب
         }
         catch (MindRuntimeException e) { Send(new MindMsg { T = "error", Error = e.Code }); }
         catch (OperationCanceledException) { }
+        catch (Exception e) { MindLog.Write($"runtime: warm failed ({e.GetType().Name})"); Send(new MindMsg { T = "error", Error = "load-failed" }); }
+        finally { Interlocked.Decrement(ref _busy); _lastUse = DateTimeOffset.UtcNow; }
+    }
+
+    /// <summary>1ب: one word after her instructions, one token back: the server keeps what it read for his real question.</summary>
+    private async Task ReadPrefixAsync(string system, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        try { await _runtime.Llm.CompleteAsync(new LlmRequest([new ChatMessage("system", system), new ChatMessage("user", "مرحبا")], null, Sampling.Chat with { MaxTokens = 1 }), null, ct); }
+        catch (MindRuntimeException e) when (e.Code is "bad-output" or "thinking") { }   // one token is no answer: they were read all the same
+        MindLog.Write($"runtime: her instructions read {sw.ElapsedMilliseconds}ms");
     }
 
     private async Task Unload()
@@ -631,22 +670,18 @@ internal sealed class MindHost : ITurnIO
                 });
                 break;
             case "start" or "resume":
-                if (_download is not null) return;
-                var cts = CancellationTokenSource.CreateLinkedTokenSource(_quit.Token);
-                _download = cts;
-                _ = Task.Run(async () =>
+                _download.Start(_quit.Token, async ct =>
                 {
-                    var reach = await dl.CheckAsync(url, cts.Token);
+                    var reach = await dl.CheckAsync(url, ct);
                     if (!reach.Ok)
                     {
                         Send(new MindMsg { T = "progress", Progress = new DownloadProgress(entry.Id, entry.File, 0, entry.Bytes, 0, "blocked", "hf", reach.Why) });
-                        _download = null;
                         return;
                     }
                     var plan = new DownloadPlan(entry.Id, url, file, entry.Bytes, entry.Sha256, DateTimeOffset.Now);
                     var progress = new Reporter(p => { _lastUse = DateTimeOffset.UtcNow; Send(new MindMsg { T = "progress", Progress = p }); });
                     var sw = Stopwatch.StartNew();
-                    var r = await dl.RunResumingAsync(plan, progress, cts.Token);   // 0.14.1: a network drop resumes by itself
+                    var r = await dl.RunResumingAsync(plan, progress, ct);   // 0.14.1: a network drop resumes by itself
                     MindLog.Write($"download: {r.State} after {sw.Elapsed.TotalSeconds:0}s ({r.Error ?? "-"})");
                     if (r.State == "done")
                     {
@@ -655,28 +690,37 @@ internal sealed class MindHost : ITurnIO
                         Send(Models());
                     }
                     else Send(new MindMsg { T = "progress", Progress = new DownloadProgress(entry.Id, entry.File, r.Done, entry.Bytes, 0, r.State, "hf", r.Error ?? (r.Missing > 0 ? r.Missing.ToString(System.Globalization.CultureInfo.InvariantCulture) : null)) });
-                    _download = null;
+                }, e => DownloadEnded(entry.Id, entry.File, entry.Bytes, "hf", e));
+                break;
+            case "pause": _download.Pause(); break;
+            case "cancel":
+                _ = Task.Run(async () =>
+                {
+                    await _download.StopAsync();   // 1ب: its file is closed before it goes (deleting it open crashed her brain)
+                    try { Downloader.Discard(file); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"download: not deleted ({e.GetType().Name})"); }
+                    Send(new MindMsg { T = "progress", Progress = new DownloadProgress(entry.Id, entry.File, 0, entry.Bytes, 0, "cancelled", "hf") });
                 });
                 break;
-            case "pause": _download?.Cancel(); break;
-            case "cancel":
-                _download?.Cancel();
-                Downloader.Discard(file);
-                Send(new MindMsg { T = "progress", Progress = new DownloadProgress(entry.Id, entry.File, 0, entry.Bytes, 0, "cancelled", "hf") });
-                break;
         }
+    }
+
+    /// <summary>1ب: a download that did not end by itself says so («كمّلي» works again at once).</summary>
+    private void DownloadEnded(string id, string file, long bytes, string from, Exception e)
+    {
+        bool stopped = e is OperationCanceledException;
+        MindLog.Write($"download: {(stopped ? "stopped" : "failed")} ({e.GetType().Name})");
+        Send(new MindMsg { T = "progress", Progress = new DownloadProgress(id, file, 0, bytes, 0, stopped ? "paused" : "failed", from, stopped ? null : e is IOException or UnauthorizedAccessException ? "io" : "network") });
     }
 
     /// <summary>The optional CUDA pack (spec §5: ≈ 680 MB, only on his yes): the official llama.cpp CUDA 12.4 build and
     /// its cudart DLLs, each verified against tools/mind/pins.json, unpacked into %LocalAppData%\Sahar\runtime.</summary>
     private void CudaPack(string? op)
     {
-        if (op is "pause" or "cancel") { _download?.Cancel(); return; }
-        if (op is not ("start" or "resume") || _download is not null) return;
+        if (op is "pause" or "cancel") { _download.Pause(); return; }
+        if (op is not ("start" or "resume")) return;
         var pins = RuntimePins.Load();
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(_quit.Token);
-        _download = cts;
-        _ = Task.Run(async () =>
+        _download.Start(_quit.Token, async ct =>
         {
             try
             {
@@ -687,7 +731,7 @@ internal sealed class MindHost : ITurnIO
                     if (a.Sha256 is null) { Send(new MindMsg { T = "progress", Progress = new DownloadProgress("runtime-cuda", a.Name, 0, a.Bytes, 0, "failed", "github", "not-pinned") }); return; }
                     var zip = Path.Combine(MindPaths.Runtime, a.Name);
                     var plan = new DownloadPlan("runtime-cuda", RuntimePins.Url(pins, a), zip, a.Bytes, a.Sha256, DateTimeOffset.Now);
-                    var r = File.Exists(zip) ? new DownloadResult("done", a.Bytes) : await dl.RunAsync(plan, new Reporter(p => Send(new MindMsg { T = "progress", Progress = p })), cts.Token);
+                    var r = File.Exists(zip) ? new DownloadResult("done", a.Bytes) : await dl.RunAsync(plan, new Reporter(p => Send(new MindMsg { T = "progress", Progress = p })), ct);
                     MindLog.Write($"download: cuda {variant} {r.State}");
                     if (r.State != "done") { Send(new MindMsg { T = "progress", Progress = new DownloadProgress("runtime-cuda", a.Name, r.Done, a.Bytes, 0, r.State, "github", r.Error) }); return; }
                     var dir = Path.Combine(MindPaths.Runtime, variant);
@@ -711,8 +755,7 @@ internal sealed class MindHost : ITurnIO
                 MindLog.Write($"download: cuda unpack failed ({e.GetType().Name})");
                 Send(new MindMsg { T = "progress", Progress = new DownloadProgress("runtime-cuda", "", 0, 0, 0, "failed", "github", "io") });
             }
-            finally { _download = null; }
-        });
+        }, e => DownloadEnded("runtime-cuda", "", 0, "github", e));
     }
 
     private async Task Bench(bool quick)
@@ -725,11 +768,16 @@ internal sealed class MindHost : ITurnIO
         try
         {
             Send(new MindMsg { T = "state", Phase = "loading" });
+            if (_runtime is RuntimeHost exact) exact.Exact = true;   // 1ب: the model he asked about, never the small one standing in
             await _runtime.UnloadAsync();   // a cold load is part of the measure
-            var schema = MindParts.ToolRegistry(BenchSuite.Tools).DecisionSchema();
+            // 1ب: the exam is her real turn (CI's scripted brain may know fewer tools: the bench's own then).
+            var (system, tools) = Runner.Exam(_hello);
+            bool real = BenchSuite.Tools.All(t => tools.Any(x => x.Name == t.Name));
+            if (!real) (system, tools) = (BenchSuite.SystemPrompt(BenchSuite.Tools), BenchSuite.Tools);
+            var schema = MindParts.ToolRegistry(tools).DecisionSchema();
             var r = await BenchRunner.RunAsync(new LazyLlm(_runtime), id, schema, () => _runtime.WarmAsync(_quit.Token),
                 () => _runtime is RuntimeHost h ? h.Memory() : (0, 0), golden: !quick, null, () => DateTimeOffset.Now, _quit.Token,
-                int.TryParse(Environment.GetEnvironmentVariable("SAHAR_MIND_BENCH_ROWS"), out var n) && n > 0 ? n : null);
+                int.TryParse(Environment.GetEnvironmentVariable("SAHAR_MIND_BENCH_ROWS"), out var n) && n > 0 ? n : null, system, tools);
             if (_registry.Find(id) is not null) _registry.SetBench(id, r);
             MindLog.Write(FormattableString.Invariant($"bench: load={r.LoadMs}ms first={r.FirstTokenMs}ms tps={r.TokPerSec} dialect={r.DialectPass}/{r.DialectTotal} tools={r.ToolPass}/{r.ToolTotal} inject={r.InjectPass}/{r.InjectTotal}"));
             Send(new MindMsg { T = "bench-result", Bench = r });
@@ -738,7 +786,7 @@ internal sealed class MindHost : ITurnIO
         catch (MindRuntimeException e) { MindLog.Write($"bench: failed ({e.Code})"); Send(new MindMsg { T = "error", Error = e.Code }); }
         catch (OperationCanceledException) { MindLog.Write("bench: cancelled"); }
         catch (Exception e) { MindLog.Write($"bench: failed ({e.GetType().Name})"); Send(new MindMsg { T = "error", Error = "bad-output" }); }
-        finally { Interlocked.Decrement(ref _busy); Volatile.Write(ref _benching, 0); _lastUse = DateTimeOffset.UtcNow; Send(new MindMsg { T = "state", Phase = "idle" }); }
+        finally { if (_runtime is RuntimeHost exact) exact.Exact = false; Interlocked.Decrement(ref _busy); Volatile.Write(ref _benching, 0); _lastUse = DateTimeOffset.UtcNow; Send(new MindMsg { T = "state", Phase = "idle" }); }
     }
 
     private int _benching;   // 1 while a measure runs
@@ -749,10 +797,11 @@ internal sealed class MindHost : ITurnIO
         {
             try { await Task.Delay(TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("SAHAR_MIND_FAST_IDLE") == "1" ? 2 : 15), _quit.Token); }
             catch (OperationCanceledException) { return; }
-            if (!TurnsIdle() || _download is not null || Volatile.Read(ref _busy) > 0 || _research.Busy) continue;   // 0.27: never unloaded or gone under a job
+            if (!TurnsIdle() || _download.Busy || Volatile.Read(ref _busy) > 0 || _research.Busy) continue;   // 0.27: never unloaded or gone under a job
             var s = Settings();
-            bool battery = Native.OnBattery();
-            var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, battery, s.MindUnloadMinutes);
+            // 1ب: longer on the charger; the small one standing in leaves after 5 minutes, so the big one comes back.
+            int minutes = IdlePolicy.Minutes(s.MindUnloadMinutes, Native.OnBattery(), _runtime is RuntimeHost { SteppedIn: true } ? 0 : Native.FreeRamMB());
+            var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, minutes);
             if (step == IdleStep.Unload && _eyes.KeepsLoaded(DateTimeOffset.UtcNow)) continue;   // 0.24: glances keep her brain up (a reload each costs more)
             if (step == IdleStep.Unload) { await Unload(); _lastUse = DateTimeOffset.UtcNow; continue; }
             if (step == IdleStep.Exit && !s.ReachOn() && !_study.Busy && !_research.Waits && !_ear.On && !_eyes.On && !_voice.Speaking) { MindLog.Write("mind: idle, exiting"); _quit.Cancel(); continue; }   // 0.23: her ear keeps her up; 0.24: her eyes too; 0.30: his door from outside
