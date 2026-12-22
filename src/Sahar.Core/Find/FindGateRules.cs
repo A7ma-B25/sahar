@@ -37,8 +37,8 @@ public static class FindGateRules
 
     /// <summary>Review I6: the error for a Mind turn cut short. A find has its own time caps, so its cut is always a stop
     /// («cancelled»); only a plain turn past its 3 min net is a «timeout» (whose line follows).</summary>
-    public static string CancelCode(bool find, bool quitting, TimeSpan took) =>
-        find || quitting || took < TimeSpan.FromMinutes(3) ? "cancelled" : "timeout";
+    public static string CancelCode(bool find, bool quitting, TimeSpan took, TimeSpan? net = null) =>
+        find || quitting || took < (net ?? TimeSpan.FromMinutes(3)) ? "cancelled" : "timeout";
 
     /// <summary>Review I4a: after «بدك ابحث بكرومك؟» (a blocked search), his next line within 2 minutes. A plain yes (every
     /// word one of Teach's yes words, or «ماشي») searches his Chrome with the same question; null for anything else.</summary>

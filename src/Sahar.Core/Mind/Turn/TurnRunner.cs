@@ -94,7 +94,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     public (string System, IReadOnlyList<ToolSpec> Tools) Exam(MindMsg hello)
     {
         var h = hello with { LocalTalkOnly = null };
-        return (Prefix(h), Tools(h, "chat"));
+        return (Prefix(h), Offered(new MindMsg { Source = "chat" }, h, false));
     }
 
     /// <summary>The engine's tools, plus (his own chat/voice lines only) the Mind's MCP and media tools.</summary>
@@ -370,6 +370,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             }
 
             if (answering && say.Trim().Length == 0) say = Found();
+            if (outcomes.Any(Untrusted)) keepInstead ??= ToolTemplates.ReadIt;   // her words may be the page's: not in the next turn, unmarked
             var final = Final(say, outcomes, invalid);
             if (final == ToolTemplates.NothingDone) Dropped?.Invoke("claims-undone");
             if (chat && final.Trim().Length == 0) { Dropped?.Invoke("empty-say"); final = ToolTemplates.BadOutput; }   // he asked: never silence
@@ -514,8 +515,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         if (invalid && acted.Count == 0) return ToolTemplates.BadOutput;
         if (acted.Count == 0) return Claims(say) ? ToolTemplates.NothingDone : say;
         if (acted.All(o => o.Ok) && !invalid && !acted.Any(o => o.Fixed)) return say.Length > 0 ? say : ToolTemplates.Join(acted.Select(o => o.Summary));
-        // 0.27 live bug 3: his «لا» to one action never erases what a read already found.
-        var read = acted.Any(o => o.Summary == ToolTemplates.AskedNo) ? outcomes.Where(o => o.Read && o.Ok && o.Summary.Length <= ReadMax) : [];
+        // 0.27 live bug 3: his «لا» to one action never erases what a read already found (1ب: nor an action that failed).
+        var read = acted.Any(o => !o.Ok) ? outcomes.Where(o => o.Read && o.Ok && o.Summary.Length <= ReadMax) : [];
         return ToolTemplates.Join(read.Concat(acted).Select(o => o.Summary));
     }
 

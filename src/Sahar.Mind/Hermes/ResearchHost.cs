@@ -764,6 +764,8 @@ internal sealed class ResearchHost : IDisposable
             long bytes = new FileInfo(path).Length;
             if (Tiers.TooBig(probe, bytes)) return default;
             if (_runtime is RuntimeHost mine && ServesBig(mine) || _research is { } r && ServesBig(r)) return (true, true);   // up already
+            // 1ب: the small one stands in for her big one: it leaves after 5 quiet minutes, so the job waits («no room») and is not put off till tomorrow.
+            if (HerBrainIsBig && _runtime is RuntimeHost { Loaded: true, SteppedIn: true }) return (true, false);
             var s = _settings();
             return (true, Tiers.FitsNow(Tiers.ForModel(Tiers.Plan(probe, s.MindUseGpu, s.MindBackend), probe, bytes), probe, bytes));   // 1ب: the RAM free now; full = later
         }

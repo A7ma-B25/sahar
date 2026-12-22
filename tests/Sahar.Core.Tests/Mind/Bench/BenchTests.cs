@@ -170,6 +170,7 @@ public sealed class BenchTests
         var (system, tools) = runner.Exam(hello);
         Assert.Equal(runner.Prefix(hello with { LocalTalkOnly = null }), system);
         Assert.All(BenchSuite.Tools, t => Assert.Contains(tools, x => x.Name == t.Name));
+        Assert.All(Sahar.Core.Mind.Tools.FindTools.ToolsFor(new Sahar.Core.Mind.Protocol.MindMsg { Source = "chat" }, false), t => Assert.Contains(tools, x => x.Name == t.Name));   // what she is told she can use, she may use
     }
 
     [Fact]

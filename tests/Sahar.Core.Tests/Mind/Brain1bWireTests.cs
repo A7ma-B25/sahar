@@ -46,6 +46,40 @@ public sealed class Brain1bWireTests
     public void TheMindsOwnNet_SendsTheTimeoutLine() =>
         Assert.Matches("if \\(code == \"timeout\"\\) Send\\(new MindMsg \\{ T = \"say\", Id = id, Text = [\\w.]*ToolTemplates\\.Timeout, Final = true \\}\\)", Src("Sahar.Mind", "MindHost.cs"));
 
+    /// <summary>The runner ends quietly when its turn is cut; the host must still see the cut, or no line comes and he waits for ever.</summary>
+    [Fact]
+    public void ATurnCutInsideTheRunner_StillReachesTheNet()
+    {
+        var turn = Part(Src("Sahar.Mind", "MindHost.cs"), "private void StartTurn(MindMsg turn)", "private bool TurnBusy");
+        Assert.Matches("await tr\\.RunAsync\\([^\n]*\n\\s*Cut\\(\\);", turn);
+        Assert.Matches("\\.AnswerFromAsync\\([^\n]*\n\\s*Cut\\(\\);", turn);
+        Assert.Contains("+ Primer.Longest", turn);
+    }
+
+    /// <summary>He picks another model while one is examined: the exam ends on its own model or saves nothing.</summary>
+    [Fact]
+    public void AnotherModelDuringTheExam_NeverGetsItsMarks()
+    {
+        var mind = Src("Sahar.Mind", "MindHost.cs");
+        Assert.Contains("if (_registry.Use(id)) Switched();", mind);
+        Assert.Contains("TurnsIdle(except) && Volatile.Read(ref _benching) == 0", mind);
+        var bench = Part(mind, "private async Task Bench(bool quick)", "private int _benching;");
+        Assert.Matches("ready = await _runtime\\.WarmAsync[^\n]*\n\\s*if \\(_runtime is RuntimeHost \\{ Serving: var on \\} && on\\?\\.ModelId != id\\) throw", bench);
+        Assert.Contains("SwitchIfFree();", bench);
+    }
+
+    /// <summary>The small one standing in while the RAM was full: a local search waits for the big one, it does not fail till tomorrow.</summary>
+    [Fact]
+    public void AStandIn_MakesResearchWait() =>
+        Assert.Contains("if (HerBrainIsBig && _runtime is RuntimeHost { Loaded: true, SteppedIn: true }) return (true, false);", Src("Sahar.Mind", "Hermes", "ResearchHost.cs"));
+
+    [Fact]
+    public void ADigThatFails_HasALineToo()
+    {
+        Assert.Contains("if (dug is { } lost && ChatReply.ForError(m.Error) is { } digLine)", Src("Sahar.Engine", "Mind", "MindEngine.Chat.cs"));
+        Assert.Contains("if (_dig is { } dig) Raise(new MindMsg { T = \"error\", Id = dig.Id, Error = \"gone\" });", Src("Sahar.Engine", "Mind", "MindEngine.Reach.cs"));
+    }
+
     /// <summary>Her brain fell: her ear, her voice, a glance and a look end with the chat turn, not only the chat turn.</summary>
     [Fact]
     public void WhenHerBrainFalls_NothingStaysHanging()

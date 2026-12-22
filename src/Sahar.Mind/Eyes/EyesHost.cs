@@ -45,8 +45,8 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
 
     /// <summary>The projector is here in full (test mode: the fake brain needs none).</summary>
     public bool ProjectorReady => testMode || Ready(ProjectorPath, Pin.Bytes);
-    /// <summary>Her active brain has eyes (Gemma 4 E4B; the fake brain in test mode).</summary>
-    public bool Fits => runtime is ScriptRuntime || ModelCatalog.ProjectorFits(registry.Active?.Id);
+    /// <summary>Her brain has eyes (Gemma 4 E4B; the fake brain in test mode): the one that runs now (1ب: a smaller one may stand in), else the active one.</summary>
+    public bool Fits => runtime is ScriptRuntime || ModelCatalog.ProjectorFits(runtime is RuntimeHost { SteppedIn: true, Serving: { } now } ? now.ModelId : registry.Active?.Id);
 
     private static bool Ready(string path, long bytes)
     {

@@ -7,7 +7,7 @@ namespace Sahar.Core.Mind.Runtime;
 /// <param name="read">Sends the instructions once and drops the answer.</param>
 public sealed class Primer(Func<object?> server, Func<string, CancellationToken, Task> read, Action<string> log)
 {
-    private static readonly TimeSpan Longest = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan Longest = TimeSpan.FromMinutes(2);
     private readonly Lock _gate = new();
     private object? _server;
     private string? _system;

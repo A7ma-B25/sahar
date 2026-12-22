@@ -327,11 +327,14 @@ internal sealed class MindHost : ITurnIO
         // A last-resort net only: the runner keeps its own 20 s budget for the model, and an Ask may wait up to 150 s for
         // his «إي»/«لا» (review X1: a 25 s net cut the confirmation after his yes).
         // 0.18: plus the model's load deadline (a cold big brain may take minutes to load inside the turn).
-        var timeout = source == "reflect" || dig ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(3) + EvalBudget().GetValueOrDefault() + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0);
+        var timeout = source == "reflect" || dig ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(3) + EvalBudget().GetValueOrDefault() + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0) + Primer.Longest;   // 1ب: her instructions are read inside it too
         bool outside = turn.Outside == true;
         var started = _tasks.Start(dig ? TaskRunner.Dig : TaskRunner.Turn, dig ? TaskRole.Dig : TaskRole.Chat, TaskBrain.Local, async ct =>
         {
             var sw = Stopwatch.StartNew();
+            // A second early: the net's clock started just before this one.
+            string CutCode() => Sahar.Core.Find.FindGateRules.CancelCode(turn.Op == "find", _quit.IsCancellationRequested, sw.Elapsed, timeout - TimeSpan.FromSeconds(1));
+            void Cut() { if (ct.IsCancellationRequested && CutCode() == "timeout") ct.ThrowIfCancellationRequested(); }   // 1ب: the runner ends quietly when cut
             try
             {
                 // 0.32.1: a find is never a plain model turn (FindHost: her window, the pages, one answer, the card).
@@ -408,6 +411,7 @@ internal sealed class MindHost : ITurnIO
                                 Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(ct) });   // not ready: she says she can't now
                             }
                             await Runner.AnswerFromAsync(turn with { Id = id }, Hello, his, this, ct);
+                            Cut();
                             return;
                         }
                         // Out for today, blocked (403), or no internet: she says so once, then her local brain answers.
@@ -423,7 +427,7 @@ internal sealed class MindHost : ITurnIO
                     Send(new MindMsg { T = "ready", Ready = ready });
                 }
                 Send(new MindMsg { T = "state", Id = id, Phase = "thinking" });
-                if (turn.Window == true && _runtime is RuntimeHost small && small.TellSmall())   // 1ب: only the chat window shows a note beside an answer
+                if (!direct && turn.Window == true && _runtime is RuntimeHost small && small.TellSmall())   // 1ب: only the chat window shows a note beside an answer
                     Send(new MindMsg { T = "say", Id = id, Text = RuntimeText.SmallForNow, Final = false, Kind = "note", Brain = "local" });
                 // 1ب: read here, outside her chat budget (a cold big model needs its 20 seconds once). A distress cue waits for nothing.
                 if (!direct && source is "chat" or "voice" && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is null)
@@ -445,11 +449,12 @@ internal sealed class MindHost : ITurnIO
                     var tr = Runner;
                     (tr.Library, tr.Skill, tr.KnownSkill) = (lib, skill, known);
                     await tr.RunAsync(turn with { Id = id }, Hello, this, ct);
+                    Cut();
                 }
             }
             catch (OperationCanceledException)
             {
-                var code = Sahar.Core.Find.FindGateRules.CancelCode(turn.Op == "find", _quit.IsCancellationRequested, sw.Elapsed);
+                var code = CutCode();
                 Send(new MindMsg { T = "error", Id = id, Error = code });
                 if (code == "timeout") Send(new MindMsg { T = "say", Id = id, Text = Sahar.Core.Mind.Tools.ToolTemplates.Timeout, Final = true });   // 1ب: the engine waits for this line
             }
@@ -460,7 +465,7 @@ internal sealed class MindHost : ITurnIO
                 MindLog.Write($"turn: {source} {sw.ElapsedMilliseconds}ms{(_timing is { } tm ? $" ({tm})" : "")}");
                 if (!dig) CountSlow(source, sw.ElapsedMilliseconds);   // 0.26: her diary counts her slow replies (a dig is meant to be long)
                 _timing = null;
-                if (TurnsIdle(except: id) && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }   // 0.19 review: never mid-turn
+                SwitchIfFree(except: id);   // 0.19 review: never mid-turn
                 _lastUse = DateTimeOffset.UtcNow;
                 Send(new MindMsg { T = "state", Id = id, Phase = "idle" });   // always: the header's «عم فكّر…» ends
             }
@@ -537,7 +542,7 @@ internal sealed class MindHost : ITurnIO
             finally
             {
                 MindLog.Write($"life: {sw.ElapsedMilliseconds}ms");
-                if (TurnsIdle(except: id) && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }
+                SwitchIfFree(except: id);
                 _lastUse = DateTimeOffset.UtcNow;
             }
         }, _quit.Token, timeout, id, source: "life");   // any chat, voice or draft replaces it; nothing else does
@@ -556,8 +561,14 @@ internal sealed class MindHost : ITurnIO
     /// running turn ends, never under it.</summary>
     private void Switched()
     {
-        if (TurnsIdle()) { _runner = null; _ = Unload(); }
-        else Interlocked.Exchange(ref _switchAfterTurn, 1);
+        Interlocked.Exchange(ref _switchAfterTurn, 1);
+        SwitchIfFree();
+    }
+
+    /// <summary>1ب: nor under an exam: its other rows would run on the new model and be written on the old one.</summary>
+    private void SwitchIfFree(string? except = null)
+    {
+        if (TurnsIdle(except) && Volatile.Read(ref _benching) == 0 && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }
     }
     private readonly SemaphoreSlim _onlineOps = new(1, 1);
 
@@ -633,7 +644,7 @@ internal sealed class MindHost : ITurnIO
         switch (m.Op)
         {
             case "use" when m.Model is { } id:
-                if (_registry.Use(id)) { _runner = null; _ = Unload(); }   // the next warm loads it; memory is untouched (0.18: a new budget)
+                if (_registry.Use(id)) Switched();   // the next warm loads it; memory is untouched (0.18: a new budget)
                 break;
             case "remove" when m.Model is { } id && _registry.Find(id) is { } e:
                 if (e.Active) _ = Unload();
@@ -690,7 +701,7 @@ internal sealed class MindHost : ITurnIO
                         Send(Models());
                     }
                     else Send(new MindMsg { T = "progress", Progress = new DownloadProgress(entry.Id, entry.File, r.Done, entry.Bytes, 0, r.State, "hf", r.Error ?? (r.Missing > 0 ? r.Missing.ToString(System.Globalization.CultureInfo.InvariantCulture) : null)) });
-                }, e => DownloadEnded(entry.Id, entry.File, entry.Bytes, "hf", e));
+                }, e => DownloadEnded(entry.Id, entry.File, Downloader.ReadState(file)?.Offset ?? 0, entry.Bytes, "hf", e));
                 break;
             case "pause": _download.Pause(); break;
             case "cancel":
@@ -706,11 +717,11 @@ internal sealed class MindHost : ITurnIO
     }
 
     /// <summary>1ب: a download that did not end by itself says so («كمّلي» works again at once).</summary>
-    private void DownloadEnded(string id, string file, long bytes, string from, Exception e)
+    private void DownloadEnded(string id, string file, long done, long bytes, string from, Exception e)
     {
         bool stopped = e is OperationCanceledException;
         MindLog.Write($"download: {(stopped ? "stopped" : "failed")} ({e.GetType().Name})");
-        Send(new MindMsg { T = "progress", Progress = new DownloadProgress(id, file, 0, bytes, 0, stopped ? "paused" : "failed", from, stopped ? null : e is IOException or UnauthorizedAccessException ? "io" : "network") });
+        Send(new MindMsg { T = "progress", Progress = new DownloadProgress(id, file, done, bytes, 0, stopped ? "paused" : "failed", from, stopped ? null : e is IOException or UnauthorizedAccessException ? "io" : "network") });
     }
 
     /// <summary>The optional CUDA pack (spec §5: ≈ 680 MB, only on his yes): the official llama.cpp CUDA 12.4 build and
@@ -755,7 +766,7 @@ internal sealed class MindHost : ITurnIO
                 MindLog.Write($"download: cuda unpack failed ({e.GetType().Name})");
                 Send(new MindMsg { T = "progress", Progress = new DownloadProgress("runtime-cuda", "", 0, 0, 0, "failed", "github", "io") });
             }
-        }, e => DownloadEnded("runtime-cuda", "", 0, "github", e));
+        }, e => DownloadEnded("runtime-cuda", "", 0, 0, "github", e));
     }
 
     private async Task Bench(bool quick)
@@ -775,7 +786,12 @@ internal sealed class MindHost : ITurnIO
             bool real = BenchSuite.Tools.All(t => tools.Any(x => x.Name == t.Name));
             if (!real) (system, tools) = (BenchSuite.SystemPrompt(BenchSuite.Tools), BenchSuite.Tools);
             var schema = MindParts.ToolRegistry(tools).DecisionSchema();
-            var r = await BenchRunner.RunAsync(new LazyLlm(_runtime), id, schema, () => _runtime.WarmAsync(_quit.Token),
+            var r = await BenchRunner.RunAsync(new LazyLlm(_runtime), id, schema, async () =>
+                {
+                    var ready = await _runtime.WarmAsync(_quit.Token);
+                    if (_runtime is RuntimeHost { Serving: var on } && on?.ModelId != id) throw new MindRuntimeException("busy", "another-model");   // 1ب: its marks are its own
+                    return ready;
+                },
                 () => _runtime is RuntimeHost h ? h.Memory() : (0, 0), golden: !quick, null, () => DateTimeOffset.Now, _quit.Token,
                 int.TryParse(Environment.GetEnvironmentVariable("SAHAR_MIND_BENCH_ROWS"), out var n) && n > 0 ? n : null, system, tools);
             if (_registry.Find(id) is not null) _registry.SetBench(id, r);
@@ -786,7 +802,7 @@ internal sealed class MindHost : ITurnIO
         catch (MindRuntimeException e) { MindLog.Write($"bench: failed ({e.Code})"); Send(new MindMsg { T = "error", Error = e.Code }); }
         catch (OperationCanceledException) { MindLog.Write("bench: cancelled"); }
         catch (Exception e) { MindLog.Write($"bench: failed ({e.GetType().Name})"); Send(new MindMsg { T = "error", Error = "bad-output" }); }
-        finally { if (_runtime is RuntimeHost exact) exact.Exact = false; Interlocked.Decrement(ref _busy); Volatile.Write(ref _benching, 0); _lastUse = DateTimeOffset.UtcNow; Send(new MindMsg { T = "state", Phase = "idle" }); }
+        finally { if (_runtime is RuntimeHost exact) exact.Exact = false; Interlocked.Decrement(ref _busy); Volatile.Write(ref _benching, 0); SwitchIfFree(); _lastUse = DateTimeOffset.UtcNow; Send(new MindMsg { T = "state", Phase = "idle" }); }
     }
 
     private int _benching;   // 1 while a measure runs
@@ -800,7 +816,8 @@ internal sealed class MindHost : ITurnIO
             if (!TurnsIdle() || _download.Busy || Volatile.Read(ref _busy) > 0 || _research.Busy) continue;   // 0.27: never unloaded or gone under a job
             var s = Settings();
             // 1ب: longer on the charger; the small one standing in leaves after 5 minutes, so the big one comes back.
-            int minutes = IdlePolicy.Minutes(s.MindUnloadMinutes, Native.OnBattery(), _runtime is RuntimeHost { SteppedIn: true } ? 0 : Native.FreeRamMB());
+            int minutes = IdlePolicy.Minutes(s.MindUnloadMinutes, Native.OnBattery(), Native.FreeRamMB());
+            if (_runtime is RuntimeHost { SteppedIn: true }) minutes = Math.Min(minutes, IdlePolicy.Auto);
             var step = IdlePolicy.Decide(DateTimeOffset.UtcNow, _lastUse, _runtime.Loaded, minutes);
             if (step == IdleStep.Unload && _eyes.KeepsLoaded(DateTimeOffset.UtcNow)) continue;   // 0.24: glances keep her brain up (a reload each costs more)
             if (step == IdleStep.Unload) { await Unload(); _lastUse = DateTimeOffset.UtcNow; continue; }

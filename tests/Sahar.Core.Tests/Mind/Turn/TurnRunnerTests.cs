@@ -271,6 +271,19 @@ public sealed class TurnRunnerTests
     }
 
     [Fact]
+    public async Task Turn_ReadWorked_AnActionFailed_HeGetsBoth()
+    {
+        _io.Engine = c => c.Tool == "prayer.next"
+            ? new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Data = "{}", Text = "المغرب بعد ٤٢ دقيقة" }
+            : new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = false, Error = "unavailable" };
+        _llm.Reply(Decision("""[{"tool":"prayer.next","args":{},"why":"سأل"},{"tool":"music.control","args":{"op":"toggle"},"why":"طلب"}]""", say: "تمام"));
+        _llm.Reply(Decision(say: "المغرب قريب"));
+        await Run(Chat("قديش للمغرب؟ وشغلي الموسيقى"));
+        Assert.Contains("المغرب بعد ٤٢ دقيقة", _io.Final.Text);
+        Assert.Contains(ToolTemplates.Unavailable, _io.Final.Text);
+    }
+
+    [Fact]
     public async Task Turn_LastStepReads_StillReadsTheResult()
     {
         Finds();

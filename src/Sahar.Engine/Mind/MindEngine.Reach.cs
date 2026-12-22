@@ -106,6 +106,7 @@ internal sealed partial class MindEngine
         OutsideForget();
         (_voiceTurn, _feed) = (null, null);   // first: her line is read, not spoken (speaking would start her brain again, in a loop if it keeps falling)
         if (_chatTurn is { } id) Raise(new MindMsg { T = "error", Id = id, Error = "gone" });
+        if (_dig is { } dig) Raise(new MindMsg { T = "error", Id = dig.Id, Error = "gone" });
         if (Ear != EarPhase.Off) Raise(new MindMsg { T = "ear-state", Phase = EarPhase.Off });
         if (Speaking) Raise(new MindMsg { T = "speaking", Phase = "off" });
         foreach (var look in new[] { _glanceId, _deepId })

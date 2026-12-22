@@ -530,11 +530,16 @@ internal sealed partial class MindEngine
                 break;
             case "error" when m.Id is not null:
                 Log.Write($"mind: turn error {m.Error}");
+                var dug = _dig?.Id == m.Id ? _dig : null;
                 FindGone(m.Id, m.Error);   // 0.32.1: a find's error ends it (its cancel: «stopped»)
                 if (m.Id == _outsideTurn)
                 {
                     if (m.Error != "timeout") OutsideEnd(m.Error is "cancelled" or "busy" ? Sahar.Core.Mind.Reach.OutsideDoor.Busy : ChatReply.KnownError(m.Error) ?? Sahar.Core.Mind.Reach.OutsideDoor.Late);
                     break;
+                }
+                if (dug is { } lost && ChatReply.ForError(m.Error) is { } digLine)   // 1ب: «ادخلي أعمق» never just disappears
+                {
+                    if (lost.Window) Chat?.Said(To(m.Id, digLine)); else Speech.Say(To(m.Id, digLine));
                 }
                 if (m.Id == _chatTurn) EndWork(cancelled: m.Error is not ("model-missing" or "load-failed" or "oom" or "busy"));
                 if (m.Id == _chatTurn && FromWindow(m.Id))
