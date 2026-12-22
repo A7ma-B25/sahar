@@ -58,6 +58,45 @@ public sealed class OnlineToolTests
     private Task<OnlineOutcome> Run(FakeIO io, string line = "شغّلي مؤقت خمس دقايق", TimeSpan? cap = null, params string[] chain) =>
         Turn(cap).RunAsync(Line(line), Hello, Chain(chain.Length > 0 ? chain : ["groq", "openrouter"]), io, default, Caller(io));
 
+    // 1أ (2): «محلي فقط» turned on while an online answer is under way: nothing more is sent, whatever the next request is.
+    private OnlineTurn Watched(Func<bool> allowed, Func<TimeSpan, CancellationToken, Task>? delay = null) =>
+        new((p, _) => new Scripted(this, p.Id), new FakePrompts(), new FakeStore(), State, History) { Delay = delay ?? ((_, _) => Task.CompletedTask), Allowed = allowed };
+
+    [Fact]
+    public async Task LocalOnly_BetweenToolRounds_SendsNoSecondRequest()
+    {
+        bool allowed = true;
+        Calls("groq", ("timer.start", "{\"minutes\":5}"));
+        Say("groq", "ما لازم توصل");
+        var io = new FakeIO();
+        io.Engine = c => { allowed = false; return new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = "تمام" }; };
+        var r = await Watched(() => allowed).RunAsync(Line("شغّلي مؤقت خمس دقايق"), Hello, Chain("groq", "openrouter"), io, default, Caller(io));
+        Assert.Single(_asked);
+        Assert.True(r.Answered);   // the timer ran: she says so, it never runs twice
+        Assert.Contains("تمام", io.Final.Text);
+    }
+
+    [Fact]
+    public async Task LocalOnly_BeforeTheRetry_HerLocalBrainAnswers()
+    {
+        bool allowed = true;
+        Fail("groq", OnlineErrors.Quota);
+        Say("groq", "ما لازم توصل");
+        Say("openrouter", "ولا هاد");
+        var io = new FakeIO();
+        var r = await Watched(() => allowed, (_, _) => { allowed = false; return Task.CompletedTask; }).RunAsync(Line("شو رأيك بالقهوة"), Hello, Chain("groq", "openrouter"), io, default);
+        Assert.Single(_asked);
+        Assert.Equal((false, OnlineErrors.LocalOnly, (string?)null), (r.Answered, r.LastError, r.Note));
+    }
+
+    [Fact]
+    public async Task LocalOnly_BeforeTheFirstRequest_SendsNothing()
+    {
+        Say("groq", "ما لازم توصل");
+        Assert.False((await Watched(() => false).RunAsync(Line("شو رأيك بالقهوة"), Hello, Chain("groq"), new FakeIO(), default)).Answered);
+        Assert.Empty(_asked);
+    }
+
     // Final review I2: a model that does not take tools (OpenRouter 404, a custom endpoint 400) still answers, without
     // them, and is remembered for the next line.
     [Theory]

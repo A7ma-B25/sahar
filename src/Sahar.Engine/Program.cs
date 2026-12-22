@@ -33,7 +33,7 @@ internal static class Program
         using var mutex = new Mutex(initiallyOwned: true, @"Local\Sahar.Engine", out bool first);
         if (!first) return ExitAlreadyRunning;
         // An erase that could not finish (a file was in use) finishes now, before anything reads her data.
-        var resumed = Sahar.Core.Settings.DataEraser.ResumeIfPending(Sahar.Core.Settings.CleanStart.RoamingFolder, [Sahar.Core.Settings.CleanStart.MarkerName]);
+        var resumed = Sahar.Core.Settings.DataEraser.ResumeIfPending(Sahar.Core.Settings.CleanStart.RoamingFolder, [Sahar.Core.Settings.CleanStart.MarkerName], localFolder: Log.Folder);
         // The clean version: old test builds' data goes once, before the log opens.
         bool cleaned = Sahar.Core.Settings.CleanStart.Run(Sahar.Core.Settings.CleanStart.RoamingFolder, Log.Folder);
         Log.Start();
@@ -49,10 +49,10 @@ internal static class Program
             int code = new App(EngineOptions.Parse(args)).Run();
             if (App.EraseRequested)
             {
+                App.WaitForErase();
                 // A second pass once everything is closed; what is still in use stays marked for her next start.
-                var r = Sahar.Core.Settings.DataEraser.Erase(Sahar.Core.Settings.CleanStart.RoamingFolder, [Sahar.Core.Settings.CleanStart.MarkerName]);
+                var r = Sahar.Core.Settings.DataEraser.Erase(Sahar.Core.Settings.CleanStart.RoamingFolder, [Sahar.Core.Settings.CleanStart.MarkerName], localFolder: Log.Folder);   // screen time, shelf, lyrics too (0.13)
                 Log.Write($"erase: {r.Removed} more removed, {r.Left.Count} left for the next start");
-                Log.Write($"erase: {Sahar.Core.Settings.DataEraser.EraseActivityData(Log.Folder)} activity entries removed");   // screen time, shelf, lyrics (0.13)
                 Sahar.Core.Mind.MindParts.Shred(Sahar.Core.Mind.MindPaths.Personal);   // 0.14: her memory of you, wherever it lives
                 Log.Write("erase: mind data shredded");
             }

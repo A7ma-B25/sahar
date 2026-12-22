@@ -34,9 +34,8 @@ internal sealed class LifeFacePlayer : IDisposable
     {
         _director = director;
         _path = path;
-        string? json = null;
-        try { if (File.Exists(path)) json = File.ReadAllText(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write($"faces.json not read: {e.GetType().Name}"); }
+        var json = Sahar.Core.Tools.HeldFile.Read(path, out _unread);
+        if (_unread) Log.Write("faces.json could not be read: kept as it is, not saved over this run");
         _diary = FaceDiary.FromJson(json);
         if (_diary.Since is null) { _diary.Since = firstDay ?? DateOnly.FromDateTime(DateTime.Now); Save(); }
         director.Posted += OnPosted;
@@ -130,8 +129,12 @@ internal sealed class LifeFacePlayer : IDisposable
         _director.Refresh();
     }
 
+    /// <summary>1أ: held by another program at her start: it stays as it is until her next one.</summary>
+    private readonly bool _unread;
+
     private void Save()
     {
+        if (_unread) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);

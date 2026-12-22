@@ -39,9 +39,14 @@ public sealed class AutonomyPolicy : IAutonomyPolicy
         if (source == ActSource.User)
             return cls == ActionClass.B && !HisSetting(call) && !Asked.By(ctx.Line, call) ? new(Verdict.Ask, "b-class") : new(Verdict.Act);
 
+        // 1أ: on her own she never reads what is his (his page, screen, day…), and once something from outside was read in her
+        // turn she does nothing more in it: a line in it may be an order, and nobody asked for anything here.
+        if (ctx.Tainted) return Refuse("self-tainted");
+
         // 0.23: her hands work for his lines only (she never opens, types, moves, locks or reads his files and clipboard
         // on her own); the battery and the network are facts she may look at.
         if (Hands.HandsCatalog.IsHand(call.Tool) && call.Tool is not ("system.battery" or "system.network")) return Refuse("self-hands");
+        if (spec.HisContent) return Refuse("self-his-content");
 
         // Her own: never while he is away, locked, in adhan quiet, fullscreen, or on a call (spec §3.7 row C) — except
         // pausing the music the moment a call starts.

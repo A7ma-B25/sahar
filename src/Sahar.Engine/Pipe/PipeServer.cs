@@ -20,7 +20,7 @@ internal sealed class PipeServer : IDisposable
 
     private readonly DispatcherQueue _ui;
     private readonly Dictionary<string, (Func<PipeRequest, PipeReply> Handle, Action? After)> _commands = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Func<PipeRequest, Task<PipeReply>>> _async = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Func<PipeRequest, Task<PipeReply>> Handle, Action? After)> _async = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _stop = new();
     private Func<PipeRequest, PipeReply>? _onEvent;
 
@@ -31,8 +31,9 @@ internal sealed class PipeServer : IDisposable
         _commands[cmd] = (handler, afterReply);
 
     /// <summary>A command whose answer takes time (the settings app's city search): <paramref name="handler"/> is started
-    /// on the UI thread and awaited off it, up to 10 s.</summary>
-    public void RegisterAsync(string cmd, Func<PipeRequest, Task<PipeReply>> handler) => _async[cmd] = handler;
+    /// on the UI thread and awaited off it, up to 10 s. <paramref name="afterReply"/> runs on the UI thread once the work ended
+    /// and its reply was sent, or could not be (1أ: the client gave up, the work took longer): never lost.</summary>
+    public void RegisterAsync(string cmd, Func<PipeRequest, Task<PipeReply>> handler, Action? afterReply = null) => _async[cmd] = (handler, afterReply);
 
     /// <summary>Handles every <c>{"type":"event",...}</c> request.</summary>
     public void OnEvent(Func<PipeRequest, PipeReply> handler) => _onEvent = handler;
@@ -86,8 +87,8 @@ internal sealed class PipeServer : IDisposable
                 {
                     if (line.Length == 0) continue;
                     var (reply, after) = await Handle(line, pid, path);
-                    await writer.WriteLineAsync(ProtocolJson.Write(reply));
-                    if (after != null) _ui.TryEnqueue(() => after());
+                    try { await writer.WriteLineAsync(ProtocolJson.Write(reply)); }
+                    finally { if (after != null) _ui.TryEnqueue(() => after()); }
                 }
             }
         }
@@ -113,7 +114,7 @@ internal sealed class PipeServer : IDisposable
             return (new PipeReply(false, e.Message), null);
         }
 
-        if (request.Type == "cmd" && _async.TryGetValue(request.Name, out var slow)) return (await HandleAsync(request, slow), null);
+        if (request.Type == "cmd" && _async.TryGetValue(request.Name, out var slow)) return await HandleAsync(request, slow.Handle, slow.After);
 
         Func<PipeRequest, PipeReply>? handle;
         Action? after = null;
@@ -143,7 +144,7 @@ internal sealed class PipeServer : IDisposable
         }
     }
 
-    private async Task<PipeReply> HandleAsync(PipeRequest request, Func<PipeRequest, Task<PipeReply>> handler)
+    private async Task<(PipeReply, Action?)> HandleAsync(PipeRequest request, Func<PipeRequest, Task<PipeReply>> handler, Action? after)
     {
         var started = new TaskCompletionSource<Task<PipeReply>>(TaskCreationOptions.RunContinuationsAsynchronously);
         bool queued = _ui.TryEnqueue(() =>
@@ -151,20 +152,22 @@ internal sealed class PipeServer : IDisposable
             try { started.SetResult(handler(request)); }
             catch (Exception e) { started.SetException(e); }
         });
-        if (!queued) return new PipeReply(false, "engine is shutting down");
+        if (!queued) return (new PipeReply(false, "engine is shutting down"), null);
         try
         {
             var work = await started.Task.WaitAsync(HandlerTimeout, _stop.Token);
-            return await work.WaitAsync(AsyncTimeout, _stop.Token);
+            return (await work.WaitAsync(AsyncTimeout, _stop.Token), after);
         }
         catch (TimeoutException)
         {
-            return new PipeReply(false, $"'{request.Name}' timed out");
+            // Answered late, but the work goes on: what follows it runs when it ends.
+            if (after != null) _ = started.Task.Unwrap().ContinueWith(_ => _ui.TryEnqueue(() => after()), TaskScheduler.Default);
+            return (new PipeReply(false, $"'{request.Name}' timed out"), null);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Log.Write($"pipe handler '{request.Name}' failed: {e.GetType().Name}");
-            return new PipeReply(false, e.GetType().Name);
+            return (new PipeReply(false, e.GetType().Name), after);
         }
     }
 

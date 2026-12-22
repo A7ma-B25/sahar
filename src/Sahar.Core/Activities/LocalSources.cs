@@ -137,9 +137,10 @@ public sealed class ScreenTime(string folder)
     public void Save()
     {
         if (_day is not { } day) return;
+        if (_unread) Join(day, tries: 1);
+        if (_unread) return;   // 1أ: still held: these minutes wait, the day's file is not written over
         try
         {
-            Directory.CreateDirectory(folder);
             using var s = new MemoryStream();
             using (var w = new Utf8JsonWriter(s))
             {
@@ -149,7 +150,7 @@ public sealed class ScreenTime(string folder)
                 w.WriteEndObject();
                 w.WriteEndObject();
             }
-            File.WriteAllBytes(FileFor(day), s.ToArray());
+            Tools.HeldFile.Write(FileFor(day), s.ToArray());
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
@@ -163,14 +164,24 @@ public sealed class ScreenTime(string folder)
         if (_day is not null) Save();
         _day = day;
         _apps = [];
+        Join(day);
+    }
+
+    /// <summary>The day's file was there and could not be read: its minutes are added once it can.</summary>
+    private bool _unread;
+
+    private void Join(DateOnly day, int tries = 3)
+    {
+        if (Tools.HeldFile.Read(FileFor(day), out _unread, tries) is not { } text) return;
+        var read = new Dictionary<string, double>();
         try
         {
-            if (!File.Exists(FileFor(day))) return;
-            using var doc = JsonDocument.Parse(File.ReadAllBytes(FileFor(day)));
+            using var doc = JsonDocument.Parse(text);
             if (doc.RootElement.TryGetProperty("apps", out var apps) && apps.ValueKind == JsonValueKind.Object)
-                foreach (var p in apps.EnumerateObject()) if (p.Value.TryGetDouble(out var v)) _apps[p.Name] = v;
+                foreach (var p in apps.EnumerateObject()) if (p.Value.TryGetDouble(out var v)) read[p.Name] = v;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { _apps = []; }
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { Tools.HeldFile.KeepBad(FileFor(day), text); return; }
+        foreach (var (app, s) in read) _apps[app] = _apps.GetValueOrDefault(app) + s;
     }
 }
 
@@ -199,21 +210,30 @@ public sealed class Shelf
 {
     public const int Max = 40;
     private readonly string _path;
-    private readonly List<ShelfItem> _items = [];
+    private readonly List<ShelfItem> _items;
 
     public Shelf(string jsonPath)
     {
         _path = jsonPath;
+        _items = Load(out _unread);
+    }
+
+    /// <summary>1أ: the list was there and could not be read: what is on it is put back before the next save.</summary>
+    private bool _unread;
+
+    private List<ShelfItem> Load(out bool unread, int tries = 3)
+    {
+        var items = new List<ShelfItem>();
+        if (Tools.HeldFile.Read(_path, out unread, tries) is not { } text) return items;
         try
         {
-            if (!File.Exists(jsonPath)) return;
-            using var doc = JsonDocument.Parse(File.ReadAllBytes(jsonPath));
-            if (doc.RootElement.ValueKind != JsonValueKind.Array) return;
+            using var doc = JsonDocument.Parse(text);
             foreach (var e in doc.RootElement.EnumerateArray())
                 if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("path", out var p) && p.GetString() is { Length: > 0 } path)
-                    _items.Add(new ShelfItem(path, e.TryGetProperty("added", out var a) && a.TryGetDateTimeOffset(out var at) ? at : DateTimeOffset.MinValue));
+                    items.Add(new ShelfItem(path, e.TryGetProperty("added", out var a) && a.TryGetDateTimeOffset(out var at) ? at : DateTimeOffset.MinValue));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { _items.Clear(); }
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { Tools.HeldFile.KeepBad(_path, text); return []; }
+        return items;
     }
 
     public IReadOnlyList<ShelfItem> Items => _items;
@@ -234,6 +254,9 @@ public sealed class Shelf
     public void Clear()
     {
         _items.Clear();
+        _unread = false;   // he emptied it: what could not be read goes too, and the copy kept of a damaged one
+        try { File.Delete(_path + ".bad"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Save();
     }
 
@@ -246,9 +269,14 @@ public sealed class Shelf
 
     private void Save()
     {
+        if (_unread)
+        {
+            var there = Load(out _unread, tries: 1);
+            if (_unread) return;   // still held: this session's items wait
+            _items.InsertRange(0, there.Where(t => !_items.Any(i => string.Equals(i.Path, t.Path, StringComparison.OrdinalIgnoreCase))));
+        }
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             using var s = new MemoryStream();
             using (var w = new Utf8JsonWriter(s))
             {
@@ -262,7 +290,7 @@ public sealed class Shelf
                 }
                 w.WriteEndArray();
             }
-            File.WriteAllBytes(_path, s.ToArray());
+            Tools.HeldFile.Write(_path, s.ToArray());
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

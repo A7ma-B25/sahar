@@ -107,6 +107,68 @@ public class ClipboardHistoryTests : IDisposable
         h.AddText("later", T0.AddSeconds(2));
         Assert.Equal(["later", "new", "old"], new ClipboardHistory(_dir).Items.Select(i => i.Text));
     }
+
+    // 1أ (7): «مسحته» is said only when it is gone, and what he cleared never comes back.
+    [Fact]
+    public void Clear_AfterAnUnreadableStart_ErasesTheFileToo()
+    {
+        var first = new ClipboardHistory(_dir);
+        first.AddText("old", T0);
+        first.AddImage(new byte[44], 1, 1, T0);
+        ClipboardHistory h;
+        using (new FileStream(Path.Combine(_dir, "clipboard.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) h = new ClipboardHistory(_dir);
+        Assert.True(h.Clear());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_dir));   // the pictures she never got to read too
+        h.AddText("new", T0.AddSeconds(1));
+        Assert.Equal("new", Assert.Single(new ClipboardHistory(_dir).Items).Text);
+    }
+
+    [Fact]
+    public void Clear_FileInUse_SaysNo_AndTheOldOnesNeverComeBack()
+    {
+        new ClipboardHistory(_dir).AddText("old", T0);
+        ClipboardHistory h;
+        using (new FileStream(Path.Combine(_dir, "clipboard.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            h = new ClipboardHistory(_dir);
+            Assert.False(h.Clear());
+        }
+        h.AddText("new", T0.AddSeconds(1));
+        Assert.Equal("new", Assert.Single(new ClipboardHistory(_dir).Items).Text);
+    }
+
+    /// <summary>1أ review: he cleared, the file was in use, and he copied nothing more: the next start finishes it.</summary>
+    [Fact]
+    public void Clear_FileInUse_IsFinishedAtTheNextStart()
+    {
+        new ClipboardHistory(_dir).AddText("old", T0);
+        using (new FileStream(Path.Combine(_dir, "clipboard.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.False(new ClipboardHistory(_dir).Clear());
+        Assert.Empty(new ClipboardHistory(_dir).Items);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_dir));
+    }
+
+    /// <summary>What he copies after a clear that could not finish is his new history: no later start takes it.</summary>
+    [Fact]
+    public void Clear_FileInUse_WhatHeCopiesNextStays()
+    {
+        new ClipboardHistory(_dir).AddText("old", T0);
+        var h = new ClipboardHistory(_dir);
+        using (new FileStream(Path.Combine(_dir, "clipboard.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) Assert.False(h.Clear());
+        h.AddText("new", T0.AddSeconds(1));
+        h.AddImage(new byte[60], 2, 2, T0.AddSeconds(2));
+        Assert.Equal(2, new ClipboardHistory(_dir).Items.Count);
+        Assert.Equal(2, new ClipboardHistory(_dir).Items.Count);
+        Assert.Single(Directory.GetFiles(_dir, "clip-*.bmp"));
+    }
+
+    [Fact]
+    public void Clear_TakesTheBadCopyToo()
+    {
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(_dir).FullName, "clipboard.json"), "[{ his words");
+        Assert.True(new ClipboardHistory(_dir).Clear());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_dir));
+    }
 }
 
 public class ScreenshotKeysTests

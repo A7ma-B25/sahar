@@ -37,6 +37,30 @@ public sealed class AutonomyPolicyToolTests
 
     [Fact] public void Self_MindSideRefused() => Assert.Equal(new AutonomyDecision(Verdict.Refuse, "self-tool"), D(Mcp(ToolGrant.Always), ActSource.Self));
 
+    // 1أ (3): on her own she never reads what is his (his page, screen, files, clipboard, day, watched pages)…
+    public static TheoryData<string> HisTools() => [.. ToolCatalog.All.Where(t => t.HisContent).Select(t => t.Name)];
+
+    [Theory]
+    [MemberData(nameof(HisTools))]
+    public void Self_NeverReadsWhatIsHis(string name)
+    {
+        var spec = ToolCatalog.Get(name)!;
+        Assert.Equal(Verdict.Refuse, Policy.Decide(spec, new ToolCall(name, Call.Args), spec.Class, ActSource.Self, new AutonomyContext()).Verdict);
+    }
+
+    // …and once something from outside was read in her turn, she does nothing by herself (a line in it may be an order).
+    [Theory]
+    [InlineData("shelf.tidy")]
+    [InlineData("prayer.next")]
+    [InlineData("hush.on")]
+    public void Self_Tainted_DoesNothing(string name)
+    {
+        var spec = ToolCatalog.Get(name)!;
+        var call = new ToolCall(name, Call.Args);
+        Assert.NotEqual(Verdict.Refuse, Policy.Decide(spec, call, spec.Class, ActSource.Self, new AutonomyContext()).Verdict);
+        Assert.Equal(new AutonomyDecision(Verdict.Refuse, "self-tainted"), Policy.Decide(spec, call, spec.Class, ActSource.Self, new AutonomyContext(Tainted: true)));
+    }
+
     [Fact]
     public void ClassC_StillRefused()
     {

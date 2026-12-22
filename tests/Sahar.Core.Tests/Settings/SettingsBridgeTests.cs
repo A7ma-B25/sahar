@@ -46,7 +46,8 @@ public sealed class SettingsBridgeTests : IDisposable
 
         public Exception? CityThrows;
         public Task<CityResult> FindCityAsync(string text) => CityThrows is { } e ? Task.FromException<CityResult>(e) : Task.FromResult(City);
-        public Task<bool> ClearClipboardAsync() { Clears++; return Task.FromResult(Running); }
+        public bool ClearOk = true;
+        public Task<bool> ClearClipboardAsync() { Clears++; return Task.FromResult(Running && ClearOk); }
         public EraseOutcome Erase = new([], true);
         public Task<EraseOutcome?> EraseAllAsync() { Erases++; return Task.FromResult<EraseOutcome?>(Running ? Erase : null); }
         public List<string> Commands = [];
@@ -460,6 +461,32 @@ public sealed class SettingsBridgeTests : IDisposable
         Assert.False(File.Exists(PathOf));
         Assert.False(File.Exists(Path.Combine(_dir, "notes.json")));
         Assert.Equal(0, _engine.Erases);
+    }
+
+    [Fact]
+    public async Task Erase_WithoutEngine_ErasesTheLocalFolderToo()
+    {
+        _engine.Running = false;
+        var local = Directory.CreateDirectory(Path.Combine(_dir, "..", Path.GetFileName(_dir) + "-local")).FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(local, "shelf.json"), "[]");
+            Directory.CreateDirectory(Path.Combine(local, "usage"));
+            var bridge = new SettingsBridge(PathOf, _engine, _locator, () => _now, _dir) { LocalFolder = local };
+            Assert.Contains("\"left\":[]", await bridge.HandleAsync("""{"id":31,"type":"erase"}"""));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(local));
+        }
+        finally { Directory.Delete(local, recursive: true); }
+    }
+
+    [Fact]
+    public async Task ClipboardClear_NotDone_SaysWhetherSheIsThere()
+    {
+        _engine.ClearOk = false;
+        var r = await Ask("""{"id":19,"type":"clipboard-clear"}""");
+        Assert.Equal((false, "in-use"), (r.GetProperty("ok").GetBoolean(), r.GetProperty("error").GetString()));
+        _engine.Running = false;
+        Assert.False((await Ask("""{"id":20,"type":"clipboard-clear"}""")).TryGetProperty("error", out _));
     }
 
     [Fact]

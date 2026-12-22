@@ -34,6 +34,14 @@ internal sealed unsafe class App
     /// <summary>«امسح كل شي عني» (the settings app's erase-all): set before the engine quits; Program erases her data
     /// folder once everything is disposed (so nothing writes it back).</summary>
     public static bool EraseRequested { get; private set; }
+    private static Task<PipeReply>? Erasing;
+
+    /// <summary>1أ: the first pass may still be going when she exits: two at once would each find the other's files «in use».</summary>
+    public static void WaitForErase()
+    {
+        try { Erasing?.Wait(); }
+        catch (AggregateException) { }   // the pass after this one takes what it left
+    }
 
     private readonly EngineOptions _options;
     private readonly StateReporter _state = new();
@@ -969,7 +977,7 @@ internal sealed unsafe class App
             Log.Write($"relay copy: {code}");
             return new PipeReply(true, $"code={code}");
         });
-        pipe.Register("clipboard-clear", _ => { clipboardTool.Clear(); return new PipeReply(true, "ok=true"); });
+        pipe.Register("clipboard-clear", _ => clipboardTool.Clear() ? new PipeReply(true, "ok=true") : new PipeReply(false, "in use"));
         // 0.15 T7 «ابعت سجلّي» (the tray, and the settings app's «عن سحر»): the zip on his Desktop; she says where.
         DiagExport.Made? SendLog()
         {
@@ -1001,17 +1009,18 @@ internal sealed unsafe class App
         });
         // «امسح كل شي عني» (review fix m2): erased first, then the answer names what is still in use (a pending marker
         // finishes it at her next start); nothing of hers is saved on the way out.
-        pipe.Register("erase-all", _ =>
+        pipe.RegisterAsync("erase-all", _ =>
         {
+            EraseRequested = true;   // from its start: an exit in the middle (the tray) still finishes it
             lifeDirector.KeepOnExit = false;
-            var report = DataEraser.Erase(CleanStart.RoamingFolder, [CleanStart.MarkerName]);
-            Log.Write($"erase: {report.Removed} removed, {report.Left.Count} in use");   // counts only
-            return new PipeReply(true, $"ok=true left64={B64(string.Join('\n', report.Left))}");
-        }, afterReply: () =>
-        {
-            EraseRequested = true;
-            Native.PostQuitMessage(0);
-        });
+            // 1أ: off the UI thread (a big folder takes more than an answer waits), and she quits when it ends, answered or not.
+            return Erasing = Task.Run(() =>
+            {
+                var report = DataEraser.Erase(CleanStart.RoamingFolder, [CleanStart.MarkerName]);
+                Log.Write($"erase: {report.Removed} removed, {report.Left.Count} in use");   // counts only
+                return new PipeReply(true, $"ok=true left64={B64(string.Join('\n', report.Left))}");
+            });
+        }, afterReply: () => Native.PostQuitMessage(0));
         // 0.16: the tray menu and «الدرج» are surfaces too (owner rulings 9 and 12).
         var drawer = new Sahar.Engine.Surfaces.Drawer();
         acts.Happened += a => Safe(() => drawer.Happened(a));
@@ -1221,7 +1230,8 @@ internal sealed unsafe class App
                 return new PipeReply(false, "bad family or value");
             lifeDirector.Heart.SetSensitivity(family, v);
             Log.Write($"heart: sensitivity {Sahar.Core.Heart.Feelings.FamilyWires[(int)family]}={v}");
-            lifeDirector.SaveHeart();
+            // 1أ: not kept (she could not read her heart at the start): not «ok», so the settings app writes it to the file itself.
+            if (!lifeDirector.SaveHeart()) return new PipeReply(false, "not saved");
             return new PipeReply(true, "ok=true");
         });
         if (_options.TestMode)
@@ -1601,6 +1611,7 @@ internal sealed unsafe class App
         Safe(relayCopy.Expire);   // 0.27 Task 21: closing inside the minute never leaves the link key on the clipboard (compare, then clear)
         hotkey.Unregister();
         voiceKey.Unregister();
+        if (!EraseRequested) Safe(chat.Flush);   // 1أ: a chat line the box refused is tried once more
         Log.Write("message loop ended");
         Foreground.Stop();
         Native.DestroyWindow(input.Hwnd);

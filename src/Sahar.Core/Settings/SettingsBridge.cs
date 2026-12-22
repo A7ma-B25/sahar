@@ -49,6 +49,8 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
     private Dictionary<string, MindBridges.Handler>? _mind;
     /// <summary>How the file is read for its health (tests hold it "in use").</summary>
     public Func<string, string>? Read { get; init; }
+    /// <summary>1أ: the second folder of his data (screen time, the shelf, lyrics), erased with the first when she is off.</summary>
+    public string? LocalFolder { get; init; }
 
     public const string NoEngineCity = "شغّلني أول لدوّر عالمدينة.";
     public const string WindowsLocation = "موقع الويندوز";
@@ -105,7 +107,8 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
                 "locate" => await Locate(id),
                 "prayer-today" => PrayerToday(id),
                 "shortcut" => await Shortcut(id, req),
-                "clipboard-clear" => Reply(id, "clipboard-clear", w => { }, await engine.ClearClipboardAsync()),
+                "clipboard-clear" => await engine.ClearClipboardAsync() ? Reply(id, "clipboard-clear", w => { }, true)
+                    : Reply(id, "clipboard-clear", w => { if (engine.Running) w.WriteString("error", "in-use"); }, false),
                 "erase" => await Erase(id),
                 "diag" => await Diag(id),
                 "reset" => await Reset(id),
@@ -398,7 +401,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
     private async Task<string> Erase(long? id)
     {
         EraseOutcome? outcome = engine.Running ? await engine.EraseAllAsync() : null;
-        outcome ??= new EraseOutcome(DataEraser.Erase(dataFolder, [CleanStart.MarkerName]).Left, Restarted: false);
+        outcome ??= new EraseOutcome(DataEraser.Erase(dataFolder, [CleanStart.MarkerName], localFolder: LocalFolder).Left, Restarted: false);
         return Reply(id, "erase", w =>
         {
             w.WriteStartArray("left");

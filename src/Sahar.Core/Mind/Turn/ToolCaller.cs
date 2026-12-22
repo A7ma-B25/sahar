@@ -111,7 +111,7 @@ public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IM
     private CallOutcome Local(ToolCall call)
     {
         string S(string k) => call.Args.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
-        if (!chatLearn) return new(call.Tool, false, ToolTemplates.Failed, null, false);
+        if (!chatLearn || _tainted) return new(call.Tool, false, ToolTemplates.Failed, null, false);   // 1أ: someone else's words are not about him
         var goal = call.Tool == "goal.add";
         var text = S("text");
         var item = store.Propose(text, goal ? ProfileCategory.Goals : TurnRunner.Category(S("kind")), new ItemSource(LearnSource.Chats, now()),

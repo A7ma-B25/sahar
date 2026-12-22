@@ -525,6 +525,94 @@ public class ChatStoreTests
         Assert.Empty(box.Files);
     }
 
+    // 1أ (8): one failed save does not end saving for the session: what waits goes with a later line, or at her exit.
+    [Fact]
+    public void AFailedSave_GoesWithALaterLine()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("أول"));
+        box.Locked = true;
+        s.Append(a, Me("تاني"));
+        s.Rename(a, "اسم جديد");
+        Assert.False(s.Saving);
+        box.Locked = false;
+        _now = _now.AddMinutes(2);
+        var b = s.Append(null, Me("محادثة تانية"));
+        Assert.True(s.Saving);
+        var back = Store(box);
+        Assert.Equal(["أول", "تاني"], back.Load(a).Select(m => m.Text));
+        Assert.Equal("اسم جديد", back.List().Single(c => c.Id == a).Title);
+        Assert.Single(back.Load(b));
+    }
+
+    /// <summary>The real box can make her wait seconds when it is busy: after a refusal she asks it once a minute, not with
+    /// every line.</summary>
+    [Fact]
+    public void AfterARefusal_TheBoxIsAskedOnceAMinute()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("أول"));
+        box.Locked = true;
+        s.Append(a, Me("تاني"));
+        box.Locked = false;
+        int writes = box.Writes.Count;
+        _now = _now.AddSeconds(20);
+        s.Append(a, Me("تالت"));
+        Assert.Equal(writes, box.Writes.Count);
+        Assert.False(s.Saving);
+        Assert.True(s.Flush());   // her exit does not wait for the minute
+        Assert.Equal(3, Store(box).Load(a).Count);
+        Assert.True(s.Saving);
+    }
+
+    /// <summary>The box was busy since her start: her exit asks it once more, so the session's lines are not lost.</summary>
+    [Fact]
+    public void Flush_ReadsTheIndexOnceMore()
+    {
+        var box = new Box();
+        var old = Store(box).Append(null, Me("قديم"));
+        box.Busy = true;
+        var s = Store(box);
+        var fresh = s.Append(null, Me("جديد"));
+        box.Busy = false;
+        Assert.True(s.Flush());
+        Assert.Equal(new[] { fresh, old }.Order(), Store(box).List().Select(c => c.Id).Order());
+        Assert.Single(Store(box).Load(fresh));
+    }
+
+    /// <summary>One file with a disk error of its own does not hold back the other conversations.</summary>
+    [Fact]
+    public void OneFileThatFails_DoesNotHoldBackTheOthers()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("أول"));
+        box.FailNames.Add(ChatStore.FileName(a));
+        s.Append(a, Me("تاني"));
+        _now = _now.AddMinutes(2);
+        var b = s.Append(null, Me("محادثة تانية"));
+        Assert.False(s.Saving);
+        Assert.Single(Store(box).Load(b));
+        Assert.Contains(Store(box).List(), c => c.Id == b);
+    }
+
+    [Fact]
+    public void Forget_DropsWhatWaitedToBeSaved()
+    {
+        var box = new Box();
+        var s = Store(box);
+        var a = s.Append(null, Me("أول"));
+        box.Locked = true;
+        s.Append(a, Me("سر"));
+        box.Locked = false;
+        box.Files.Clear();
+        s.Forget();
+        s.Flush();
+        Assert.Empty(box.Files);
+    }
+
     [Fact]
     public void Forget_EmptiesTheSessionCopyToo()
     {

@@ -59,7 +59,12 @@ internal sealed class FindHost(Func<SaharSettings> settings, ITurnIO io, IMindRu
                 lock (titles) return new FindPage(0, url, titles.GetValueOrDefault(url, ""), text);
             },
             (r, t) => { brain = "local"; return Stream(runtime, warm, r, t); },
-            web is null ? null : (r, t) => { brain = "online"; return Stream(web, r, t); },
+            web is null ? null : (r, t) =>
+            {
+                if (settings() is not { MindLocalOnly: false, MindOnlineConsent: true }) throw new InvalidOperationException("local only");   // 1أ: turned off while she searched: the local brain answers
+                brain = "online";
+                return Stream(web, r, t);
+            },
             () => runtime.Loaded, () => FindCode.Ok,   // the engine keeps the 2 s gap (it serves each search)
             () => WebRule.Ok(settings()), tier() is null or Tier.Light ? 4096 : 8192, TimeProvider.System,
             async t => { while (othersBusy()) await Task.Delay(250, t); });

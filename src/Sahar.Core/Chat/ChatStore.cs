@@ -54,9 +54,13 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     /// a failed read would orphan every older chat — and the read is tried again at most once a minute.</summary>
     private bool _loaded;
     private DateTimeOffset _lastTry = DateTimeOffset.MinValue;
-    private bool _saving = true;
+    /// <summary>1أ: what the box refused, in order: tried again with a later line (at most once a minute: a busy box can make her
+    /// wait) and at her exit. Never the end of saving for the session.</summary>
+    private readonly List<string> _unsaved = [];
+    private DateTimeOffset? _refusedAt;
+    private bool _saving => _unsaved.Count == 0;
 
-    /// <summary>False once the box refused a write this session, or while its index cannot be read (the list says
+    /// <summary>False while something the box refused still waits, or while its index cannot be read (the list says
     /// «ما قدرت احفظ الحكي هلق»).</summary>
     public bool Saving { get { All(); return _saving && _loaded; } }
 
@@ -314,7 +318,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     public bool Purge(string id)
     {
         var all = All();
-        if (!_loaded || !_saving || !all.TryGetValue(id, out var c) || c.StruckAt is null) return false;
+        if (!_loaded || !all.TryGetValue(id, out var c) || c.StruckAt is null || !Flush()) return false;
         DropLinkLeftover(id);
         if (!Remove(id)) return false;
         all.Remove(id);
@@ -335,7 +339,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     public ChatPurge? PurgeArchive()
     {
         var all = All();
-        if (!_loaded || !_saving) return null;
+        if (!Flush()) return null;
         var (gone, trim) = PurgePlan();
         int chats = 0, messages = 0;
         bool failed = false;
@@ -405,7 +409,7 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
             if (c.Messages.Count > 0) continue;
             changed = true;
             all.Remove(c.Id);
-            Try(() => box.Delete(FileName(c.Id)));
+            Remove(c.Id);
         }
         if (changed) WriteIndex();
     }
@@ -415,7 +419,8 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     {
         _all = [];
         _loaded = true;
-        _saving = true;
+        _unsaved.Clear();
+        _refusedAt = null;
     }
 
     private static string Title(string text)
@@ -438,22 +443,44 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     private void Save(Conversation c, bool writeIndex)
     {
         if (!Heal(c)) return;   // never write over a chat that cannot be read this moment
-        Try(() => box.Write(FileName(c.Id), JsonSerializer.SerializeToUtf8Bytes(c.Messages, ChatJson.Default.ListChatEntry)));
+        Write(FileName(c.Id));
         if (writeIndex) WriteIndex();
     }
 
-    private void WriteIndex()
+    private void WriteIndex() => Write(IndexName);
+
+    private void Write(string name)
     {
-        var rows = All().Values.Select(c => new ChatIndexRow { Id = c.Id, Title = c.Title, Named = c.Named, Created = c.Created, StruckAt = c.StruckAt }).ToList();
-        Try(() => box.Write(IndexName, JsonSerializer.SerializeToUtf8Bytes(rows, ChatJson.Default.ListChatIndexRow)));
+        if (!_loaded) return;   // unread: the session goes on in memory, and is written once the index is read
+        if (!_unsaved.Contains(name)) _unsaved.Add(name);
+        if (_refusedAt is { } at && now() >= at && now() - at < RetryRead) return;
+        Flush();
     }
 
-    private void Try(Action write)
+    /// <summary>Writes everything that waits, as it is now. False = the box refused (the rest still waits).</summary>
+    public bool Flush()
     {
-        if (!_saving || !_loaded) return;   // once refused (or unread), the session goes on in memory (no half-written history)
-        try { write(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { _saving = false; }
+        if (!_loaded)
+        {
+            _lastTry = DateTimeOffset.MinValue;   // her exit: read once more, or this session's lines go with her
+            All();
+            if (!_loaded) return false;
+        }
+        foreach (var name in _unsaved.ToList())
+        {
+            try { if (Bytes(name) is { } data) box.Write(name, data); }
+            catch (MindStoreException) { _refusedAt = now(); return false; }   // the box itself: the next file would wait as long
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { continue; }   // this file only
+            _unsaved.Remove(name);
+        }
+        _refusedAt = null;
+        return _saving;
     }
+
+    /// <summary>Null = the conversation went meanwhile: nothing to write.</summary>
+    private byte[]? Bytes(string name) => name == IndexName
+        ? JsonSerializer.SerializeToUtf8Bytes(_all!.Values.Select(c => new ChatIndexRow { Id = c.Id, Title = c.Title, Named = c.Named, Created = c.Created, StruckAt = c.StruckAt }).ToList(), ChatJson.Default.ListChatIndexRow)
+        : _all!.GetValueOrDefault(name["chat-".Length..]) is { } c2 ? JsonSerializer.SerializeToUtf8Bytes(c2.Messages, ChatJson.Default.ListChatEntry) : null;
 }
 
 internal sealed class ChatIndexRow

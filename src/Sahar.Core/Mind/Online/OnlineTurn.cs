@@ -45,6 +45,9 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
     public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
     public Action<string>? Log { get; init; }
+    /// <summary>1أ: may this turn still go online? Asked before every request (his «محلي فقط» or his consent may change while
+    /// she answers).</summary>
+    public Func<bool> Allowed { get; init; } = () => true;
     /// <summary>0.28: what her library gives this turn (public links only: the router keeps his own files local).</summary>
     public Learn.LibraryContext Library { get; init; } = Learn.LibraryContext.None;
     /// <summary>2هـ-1: called once per scanned outside text (a tool's result, the library block) with the scan and the visible
@@ -134,6 +137,13 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
             {
                 var request = new LlmRequest([.. basis, .. exchange], null, Sampling.Online, model, withTools && rounds < MaxRounds ? offered : null);
                 ct.ThrowIfCancellationRequested();
+                if (!Allowed())
+                {
+                    Log?.Invoke($"{p.Id} not sent: online was turned off");
+                    last = OnlineErrors.LocalOnly;
+                    Wipe();
+                    return Ran() ?? new(false, null, last, null, 0, (int)sw.ElapsedMilliseconds, 0);
+                }
                 state.Count(p.Id);
                 var words = new StringBuilder();
                 long lastSent = -1;

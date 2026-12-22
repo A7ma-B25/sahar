@@ -72,6 +72,33 @@ public sealed class MemoryAboutTests : IDisposable
         Assert.Equal(["memory: forget meaning=0", "memory: struck by=him"], _log);
     }
 
+    // 1أ (12): a proposal he never confirmed is not something she knows: «انسي» goes to the confirmed one, by words and by meaning.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Forget_AProposalBesideIt_StrikesTheConfirmedOne(bool byMeaning)
+    {
+        var id = Confirmed("بيحب الشاي الأخضر كتير");
+        _store.Propose("بيحب الشاي الأخضر", ProfileCategory.Likes, new ItemSource(LearnSource.Chats, _now), Sensitivity.None);
+        Assert.Equal(2, _store.Profile().Count);
+        var o = Run("memory.forget", "text", "بيحب الشاي الأخضر", meaning: byMeaning ? Meaning(out _, new() { ["بيحب الشاي الأخضر"] = Q, ["بيحب الشاي الأخضر كتير"] = [0.8f, 0.6f, 0] }) : null);
+        Assert.Equal(MemoryLines.Forgot, o.Summary);
+        Assert.Equal(id, Assert.Single(_store.Archive()).Id);
+    }
+
+    /// <summary>What he names is only a proposal, and something confirmed looks a little like it: she asks, never strikes the wrong one.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Forget_AProposalThatFitsBetter_AsksWhichOne(bool byMeaning)
+    {
+        Confirmed("بيحب الشاي");
+        _store.Propose("بيحب القهوة", ProfileCategory.Likes, new ItemSource(LearnSource.Chats, _now), Sensitivity.None);
+        var o = Run("memory.forget", "text", "بيحب القهوة", meaning: byMeaning ? Meaning(out _, new() { ["بيحب القهوة"] = Q, ["بيحب الشاي"] = [0.6f, 0.8f, 0] }) : null);
+        Assert.NotEqual(MemoryLines.Forgot, o.Summary);
+        Assert.Empty(_store.Archive());
+    }
+
     [Fact]
     public void Forget_OneMemoryMatch_StrikesIt()
     {

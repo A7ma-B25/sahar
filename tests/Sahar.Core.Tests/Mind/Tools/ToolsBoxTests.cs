@@ -15,6 +15,7 @@ public sealed class ToolsBoxTests
         public bool TryRead(string name, out byte[]? data) { data = Read(name); return !Busy; }
         public void Write(string name, ReadOnlySpan<byte> data) => Files[name] = data.ToArray();
         public void Delete(string name) => Files.Remove(name);
+        public bool KeepAside(string name) { if (!Files.Remove(name, out var b)) return false; Files[name + ".bad"] = b; return true; }
     }
 
     private static McpToolsFile OneServer() =>
@@ -33,6 +34,19 @@ public sealed class ToolsBoxTests
         box.Busy = false;
         Assert.Single(tb.Load()!.Servers);
         Assert.Equal("k", tb.Secrets()!["s1"]);
+    }
+
+    /// <summary>1أ: his servers and their secrets are kept aside when they make no sense, never written over.</summary>
+    [Fact]
+    public void Senseless_IsKeptAside()
+    {
+        var box = new Box();
+        box.Files[ToolsBox.ConfigName] = "{ half"u8.ToArray();
+        box.Files[ToolsBox.SecretsName] = "{ half"u8.ToArray();
+        var tb = new ToolsBox(box);
+        Assert.Empty(tb.Load()!.Servers);
+        Assert.Empty(tb.Secrets()!);
+        Assert.Equal([ToolsBox.SecretsName + ".bad", ToolsBox.ConfigName + ".bad"], box.Files.Keys.OrderByDescending(k => k.Length));
     }
 
     [Fact]
