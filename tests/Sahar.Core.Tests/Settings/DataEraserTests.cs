@@ -111,7 +111,9 @@ public sealed class DataEraserTests : IDisposable
         Assert.Equal(["engine.log"], Directory.EnumerateFileSystemEntries(local).Select(Path.GetFileName));
     }
 
-    [Fact]
+    public static bool OnWindows => OperatingSystem.IsWindows();
+
+    [Fact(SkipUnless = nameof(OnWindows), Skip = "only Windows refuses to delete an open file")]
     public void Erase_LocalEntryInUse_IsNamed_AndFinishedAtHerNextStart()
     {
         var home = Directory.CreateDirectory(Path.Combine(_dir, "home")).FullName;
