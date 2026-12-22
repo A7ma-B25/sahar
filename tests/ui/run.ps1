@@ -2586,7 +2586,9 @@ function Stage-Senses {
     Step 'clear all empties it' {
         Send '{"type":"cmd","name":"clipboard-clear"}' | Out-Null
         if ((Clip-Count) -ne 0) { throw 'not cleared' }
-        if (@((Get-Content $clipJson -Raw) | ConvertFrom-Json).Count -ne 0) { throw 'clipboard.json still holds items' }
+        # 1a: the files themselves go (the list, its side copies, every picture), not only their content
+        $kept = @(Get-ChildItem (Split-Path $clipJson) -File | Where-Object { $_.Name -like 'clipboard.*' -or $_.Name -like 'clip-*.bmp' })
+        if ($kept.Count) { throw "still there after clearing: $($kept.Name -join ', ')" }
     }
     Stop-Engine
 }
