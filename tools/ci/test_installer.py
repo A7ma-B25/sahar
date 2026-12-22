@@ -174,7 +174,10 @@ class Release014Tests(unittest.TestCase):
     def test_signing_is_skipped_unless_publishing_and_fails_loudly_without_the_key(self):
         yml = read(".github", "workflows", "test-build.yml")
         sign = re.search(r"- name: Sign the update manifest[\s\S]*?(?=\n      - )", yml).group(0)
-        self.assertIn("if: startsWith(github.ref, 'refs/tags/') || inputs.publish", sign)
+        # 1أ: signing lives in the publish job, which a build that does not publish skips whole
+        job = yml[yml.index("\n  publish:\n"):]
+        self.assertIn("if: ${{ startsWith(github.ref, 'refs/tags/') || inputs.publish }}", job[:job.index("steps:")])
+        self.assertIn(sign, job)
         self.assertIn("if (-not $env:SAHAR_UPDATE_KEY) { throw", sign)
         self.assertIn("throw 'SAHAR_UPDATE_KEY is not set", read("packaging", "installer", "manifest.ps1"))
 

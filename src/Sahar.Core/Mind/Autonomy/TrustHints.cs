@@ -60,7 +60,7 @@ public static class TrustNo
             if (!box.TryRead(File, out var b)) return null;
             return b is { Length: > 0 } ? JsonSerializer.Deserialize(b, TrustJson.Default.DictionaryTrustKindDateTimeOffset) ?? [] : [];
         }
-        catch (JsonException) { return []; }
+        catch (JsonException) { return box.KeepAside(File) ? [] : null; }   // 1أ: never written over
     }
 }
 

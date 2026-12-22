@@ -521,6 +521,12 @@ internal sealed class ChatHub
         Log.Write("chat: forgot");
     }
 
+    /// <summary>1أ, her exit: a line the box refused is tried once more.</summary>
+    public void Flush()
+    {
+        if (!_store.Flush()) Log.Write("chat: some lines could not be saved");
+    }
+
     public void Prune()
     {
         try { _store.Prune(); } catch (Exception e) { Log.Write($"chat: prune failed ({e.GetType().Name})"); }

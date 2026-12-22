@@ -21,11 +21,15 @@ public sealed class ClipboardHistory
     public ClipboardHistory(string folder)
     {
         _folder = folder;
-        _items = Load(out _unread);
+        _items = [];
+        if (!File.Exists(ClearMarker) || Clear()) _items = Load(out _unread);
     }
 
     public static string DefaultFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sahar");
+
+    /// <summary>1أ: there while a clear could not finish (a file was in use): the next copy or her next start finishes it.</summary>
+    private string ClearMarker => Path.Combine(_folder, "clipboard.clear");
 
     private string FilePath => Path.Combine(_folder, "clipboard.json");
 
@@ -35,6 +39,7 @@ public sealed class ClipboardHistory
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > MaxTextChars) return false;
         if (_items.Count > 0 && _items[^1].Text == text) return false;
+        FinishClear();
         return Add(new ClipItem(ClipboardRules.KindOf(text), text, null, 0, 0, at, secret));
     }
 
@@ -45,6 +50,7 @@ public sealed class ClipboardHistory
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(dib));
         if (hash == _lastImageHash) return false;   // the same picture again (held Ctrl+C, a remote session re-announcing)
         _lastImageHash = hash;
+        FinishClear();
         try
         {
             Directory.CreateDirectory(_folder);
@@ -66,11 +72,37 @@ public sealed class ClipboardHistory
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    public void Clear()
+    /// <summary>Everything he copied goes, the files themselves (1أ: also when they could not be read at the start, and the
+    /// copy kept of a damaged one). False = something is in use and still there; what was cleared never comes back with the
+    /// next copy.</summary>
+    public bool Clear()
     {
-        foreach (var i in _items) DeleteImage(i);
         _items.Clear();
-        if (!_unread) Save();
+        _unread = false;   // nothing on disk is waiting to be joined any more
+        _lastImageHash = null;
+        bool gone = true;
+        try
+        {
+            if (!Directory.Exists(_folder)) return true;
+            foreach (var f in Directory.EnumerateFiles(_folder, "clip-*.bmp").Concat([FilePath, FilePath + ".tmp", FilePath + ".bad"]).ToList())
+            {
+                try { File.Delete(f); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { gone = false; }
+            }
+            if (gone) File.Delete(ClearMarker);
+            else File.WriteAllText(ClearMarker, "");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        return gone;
+    }
+
+    /// <summary>Before something new is written. What still cannot go is written over; then nothing is left to finish.</summary>
+    private void FinishClear()
+    {
+        if (_items.Count > 0 || !File.Exists(ClearMarker)) return;
+        var hash = _lastImageHash;
+        Clear();
+        _lastImageHash = hash;
     }
 
     private bool Add(ClipItem item)
@@ -123,6 +155,7 @@ public sealed class ClipboardHistory
             File.WriteAllText(tmp, JsonSerializer.Serialize(_items.Where(i => !i.Secret).ToList(), ClipJson.Default.ListClipItem));
             if (File.Exists(FilePath)) File.Replace(tmp, FilePath, destinationBackupFileName: null);
             else File.Move(tmp, FilePath);
+            File.Delete(ClearMarker);   // what he cleared was written over: from here on it is his new history
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

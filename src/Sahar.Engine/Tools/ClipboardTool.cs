@@ -40,10 +40,11 @@ internal sealed class ClipboardTool(Panel panel, ClipboardSense sense, Func<Date
         return ok;
     }
 
-    public void Clear()
+    public bool Clear()
     {
-        sense.History.Clear();
-        Log.Write("clipboard: cleared");
+        bool gone = sense.History.Clear();
+        Log.Write(gone ? "clipboard: cleared" : "clipboard: cleared, a file is still in use");
+        return gone;
     }
 
     private static string Line(ClipItem i) => i.Secret ? "••••••" : i.Kind switch

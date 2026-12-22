@@ -13,8 +13,12 @@ public sealed class ToolsBox(ISecretBox box)
 {
     public const string ConfigName = "tools", SecretsName = "tools-secrets";
 
-    public McpToolsFile? Load() =>
-        box.TryRead(ConfigName, out var b) ? McpCatalog.Parse(b is null ? null : Encoding.UTF8.GetString(b)) : null;
+    public McpToolsFile? Load()
+    {
+        if (!box.TryRead(ConfigName, out var b)) return null;
+        var f = McpCatalog.Parse(b is null ? null : Encoding.UTF8.GetString(b));
+        return b is { Length: > 0 } && ReferenceEquals(f, McpCatalog.Empty) && !box.KeepAside(ConfigName) ? null : f;   // 1أ: makes no sense: never written over
+    }
 
     public void Save(McpToolsFile f) => box.Write(ConfigName, Encoding.UTF8.GetBytes(McpCatalog.Serialize(f)));
 
@@ -23,7 +27,7 @@ public sealed class ToolsBox(ISecretBox box)
         if (!box.TryRead(SecretsName, out var b)) return null;
         if (b is null) return [];
         try { return JsonSerializer.Deserialize(b, ToolsJson.Default.DictionaryStringString) ?? []; }
-        catch (JsonException) { return []; }
+        catch (JsonException) { return box.KeepAside(SecretsName) ? [] : null; }
     }
 
     public void SaveSecrets(Dictionary<string, string> s) => box.Write(SecretsName, JsonSerializer.SerializeToUtf8Bytes(s, ToolsJson.Default.DictionaryStringString));

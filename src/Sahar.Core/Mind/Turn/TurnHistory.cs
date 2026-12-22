@@ -68,8 +68,7 @@ public sealed class TurnHistory(ISecretBox box, Func<DateTimeOffset> now, Func<i
                 }
             }
         }
-        catch (JsonException) { list.Clear(); }
-        catch (InvalidOperationException) { list.Clear(); }
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { return box.KeepAside(File) ? [] : null; }   // 1أ: never written over
         return list;
     }
 

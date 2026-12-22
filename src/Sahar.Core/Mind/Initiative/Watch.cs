@@ -172,7 +172,8 @@ public sealed class WatchBook(ISecretBox box, Func<DateTimeOffset> now)
             if (!box.TryRead(File, out var b)) return [];   // busy or locked: read again the next time, never written over
             return _list = b is { Length: > 0 } ? JsonSerializer.Deserialize(b, WatchJson.Default.ListWatched) ?? [] : [];
         }
-        catch (Exception) { return _list = []; }
+        catch (JsonException) { return box.KeepAside(File) ? _list = [] : []; }   // 1أ: makes no sense: kept aside, never written over
+        catch (Exception) { return []; }
     }
 
     private void Save()

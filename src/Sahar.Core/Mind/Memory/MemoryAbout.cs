@@ -8,14 +8,13 @@ public static class MemoryAbout
 {
     public const int Most = 8;
 
-    /// <summary>His live confirmed items (profile and memories) whose own words are at least half shared by <paramref name="text"/>, best
+    /// <summary>The items whose own words are at least half shared by <paramref name="text"/>, best
     /// first. Counted on the item's side, so the words of his ask («انسي إني…») never count against it; one shared small word («مع»)
     /// in a longer item is not what he meant. The caller strikes only a top that stands alone.</summary>
-    public static IReadOnlyList<(string Id, double Score)> Match(IMindStore s, string text)
+    private static IReadOnlyList<(string Id, double Score)> Match(IReadOnlyList<(string Id, string Text)> items, string text)
     {
         var want = MindStore.Words(text);
-        return [.. s.Profile().Select(i => (i.Id, i.Text))
-            .Concat(s.Memories().Select(m => (m.Id, m.Text)))
+        return [.. items
             .Select(x => (x.Id, Words: MindStore.Words(x.Text)))
             .Select(x => (x.Id, x.Words.Count, Score: (double)MindStore.Overlap(want, x.Words)))
             .Where(x => x.Score > 0 && x.Score * 2 >= x.Count).Select(x => (x.Id, x.Score)).OrderByDescending(x => x.Score)];
@@ -24,16 +23,30 @@ public static class MemoryAbout
     public enum ForgetPick { None, Many, One }
 
     /// <summary>«انسي إنو…» by meaning (the same items as <see cref="Match"/>): one alone on top by <see cref="MemoryMeaning.Margin"/>, else
-    /// «which one?», else none. No meaning this time → today's word rule (a tie on top is «which one?»).</summary>
+    /// «which one?», else none. No meaning this time → today's word rule (a tie on top is «which one?»).
+    /// 1أ: what he confirmed first; a proposal still waiting for him only when nothing confirmed fits (it never takes the strike, or a
+    /// «which one?», from what she really knows).</summary>
     public static async Task<(ForgetPick Pick, string? Id, bool Meaning)> PickAsync(IMindStore s, string text, MemoryMeaning? meaning, CancellationToken ct)
     {
-        var ranked = meaning is null ? null : await meaning.RankAsync(text,
-            [.. s.Profile().Select(i => (i.Id, i.Text)).Concat(s.Memories().Select(m => (m.Id, m.Text)))], ct);
+        var profile = s.Profile().ToLookup(i => i.ShapesHer, i => (i.Id, i.Text));
+        var known = await PickAsync([.. profile[true], .. s.Memories().Select(m => (m.Id, m.Text))], text, meaning, ct);
+        if (known.Pick == ForgetPick.None && profile[false].Any()) return await PickAsync([.. profile[false]], text, meaning, ct);
+        if (known.Id is not { } id) return known;
+        // A proposal that shares more of his words than the one picked: he may mean that one, so she asks.
+        var want = MindStore.Words(text);
+        int Shared(string s) => MindStore.Overlap(want, MindStore.Words(s));
+        int picked = Shared(profile[true].Concat(s.Memories().Select(m => (m.Id, m.Text))).First(i => i.Id == id).Text);
+        return profile[false].Any(i => Shared(i.Text) > picked) ? (ForgetPick.Many, null, known.Meaning) : known;
+    }
+
+    private static async Task<(ForgetPick Pick, string? Id, bool Meaning)> PickAsync(IReadOnlyList<(string Id, string Text)> items, string text, MemoryMeaning? meaning, CancellationToken ct)
+    {
+        var ranked = meaning is null ? null : await meaning.RankAsync(text, items, ct);
         if (ranked is not null)
             return ranked.Count == 0 || ranked[0].Score < MemoryMeaning.Min ? (ForgetPick.None, null, true)
                 : ranked.Count > 1 && ranked[0].Score - ranked[1].Score < MemoryMeaning.Margin ? (ForgetPick.Many, null, true)   // the runner-up even under Min
                 : (ForgetPick.One, ranked[0].Id, true);
-        var found = Match(s, text);
+        var found = Match(items, text);
         return found.Count == 0 ? (ForgetPick.None, null, false)
             : found.Count(f => f.Score == found[0].Score) > 1 ? (ForgetPick.Many, null, false)
             : (ForgetPick.One, found[0].Id, false);

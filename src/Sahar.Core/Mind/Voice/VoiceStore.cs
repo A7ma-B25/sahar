@@ -40,7 +40,20 @@ public sealed class VoiceStore(SecretBox box)
         return n;
     }
 
-    public VoiceLexicon Lexicon() => box.TryRead(LexiconName, out var b) && b is { Length: > 0 } ? VoiceLexicon.Parse(Encoding.UTF8.GetString(b)) : new VoiceLexicon();
+    /// <summary>1أ: what she learned is there and could not be read (busy, or senseless and not kept aside): she starts with none, and
+    /// that is not saved over it.</summary>
+    private bool _unread;
 
-    public void SaveLexicon(VoiceLexicon lexicon) => box.Write(LexiconName, Encoding.UTF8.GetBytes(lexicon.Serialize()));
+    public VoiceLexicon Lexicon()
+    {
+        _unread = !box.TryRead(LexiconName, out var b);
+        return VoiceLexicon.Parse(b is null ? null : Encoding.UTF8.GetString(b), bad: () => _unread = !((ISecretBox)box).KeepAside(LexiconName));
+    }
+
+    /// <summary>Throws <see cref="MindStoreException"/> while the kept one is unread.</summary>
+    public void SaveLexicon(VoiceLexicon lexicon)
+    {
+        if (_unread) throw new MindStoreException("locked");
+        box.Write(LexiconName, Encoding.UTF8.GetBytes(lexicon.Serialize()));
+    }
 }

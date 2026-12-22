@@ -108,11 +108,13 @@ internal sealed unsafe class LifeDirector : IDisposable
         _level = level;
         _path = path;
         _heartPath = HeartStore.DefaultPath;
-        _heart = HeartStore.Load(_heartPath, DateTimeOffset.Now);
+        _heart = HeartStore.Load(_heartPath, DateTimeOffset.Now, out _heartUnread);
+        if (_heartUnread) Log.Write("heart.json could not be read: kept as it is, not saved over this run");
         director.Posted += k => Feel(EventNames.ToWire(k));
         motion.Shaken += (_, _) => Feel("shaken");
         motion.Thrown += () => Feel("thrown");
-        var state = LifeStore.Load(path);
+        var state = LifeStore.Load(path, out _lifeUnread);
+        if (_lifeUnread) Log.Write("life.json could not be read: kept as it is, not saved over this run");
         _prefs = Preferences.FromState(state.Weights);
         _routine = Routine.FromState(state.Hours);
         // Preferences fade a step a day, including the days she was not running.
@@ -532,10 +534,12 @@ internal sealed unsafe class LifeDirector : IDisposable
         SaveHeart();
     }
 
-    public void SaveHeart()
+    public bool SaveHeart()
     {
-        if (!KeepOnExit) return;   // «امسح كل شي عني»: nothing is written back
-        if (!HeartStore.Save(_heartPath, _heart, DateTimeOffset.Now)) Log.Write("heart.json not saved");
+        if (!KeepOnExit || _heartUnread) return false;   // «امسح كل شي عني»: nothing is written back; 1أ: nor over a heart she could not read
+        if (HeartStore.Save(_heartPath, _heart, DateTimeOffset.Now)) return true;
+        Log.Write("heart.json not saved");
+        return false;
     }
 
     /// <summary>A poke shortly after one of her own actions: she learns you liked it.</summary>
@@ -567,7 +571,7 @@ internal sealed unsafe class LifeDirector : IDisposable
     public void Save()
     {
         _lastSave = DateTimeOffset.Now;
-        try { LifeStore.Save(_path, new LifeState(1, _prefs.ToState(), _routine.ProfileToState(), _lastDecay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))); }
+        if (!_lifeUnread) try { LifeStore.Save(_path, new LifeState(1, _prefs.ToState(), _routine.ProfileToState(), _lastDecay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))); }
         catch (Exception e) { Log.Write($"life.json not saved: {Sahar.Core.Diagnostics.LogRules.Kind(e)}"); }
         SaveHeart();
     }
@@ -588,6 +592,9 @@ internal sealed unsafe class LifeDirector : IDisposable
         var s = TypingSpot(out _);
         return string.Create(CultureInfo.InvariantCulture, $"{s.X + s.Width / 2:0},{s.Y + s.Height / 2:0}");
     }
+
+    /// <summary>1أ: held by another program at her start: they stay as they are until her next one.</summary>
+    private readonly bool _heartUnread, _lifeUnread;
 
     /// <summary>False after «امسح كل شي عني»: what she learned is not written back on the way out.</summary>
     public bool KeepOnExit { get; set; } = true;

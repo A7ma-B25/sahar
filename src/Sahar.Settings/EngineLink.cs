@@ -50,9 +50,11 @@ internal sealed class EngineLink(bool testMode) : IEngineLink
     {
         var engines = Process.GetProcessesByName("Sahar.Engine");
         var r = await Call("erase-all", null);
-        if (r is null) return null;
-        var left = (Text(r.GetValueOrDefault("left64")) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        var deadline = DateTime.UtcNow.AddSeconds(15);
+        if (r is null && engines.Length == 0) return null;
+        // 1أ: no answer in time does not mean she stopped: she erases on and quits at the end. Two at once would each find the other's
+        // files «in use», so she is waited for, and what she left is erased here once she is gone.
+        IReadOnlyList<string> left = (Text(r?.GetValueOrDefault("left64")) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var deadline = DateTime.UtcNow.AddSeconds(r is null ? 60 : 15);
         bool gone = true;
         foreach (var p in engines)
         {
@@ -64,6 +66,11 @@ internal sealed class EngineLink(bool testMode) : IEngineLink
             }
             catch (OperationCanceledException) { gone = false; }
             catch (Exception) { /* not ours, or gone already */ }
+        }
+        if (r is null)
+        {
+            if (!gone) return null;
+            left = DataEraser.Erase(CleanStart.RoamingFolder, [CleanStart.MarkerName], localFolder: SettingsLog.Folder).Left;
         }
         if (!gone)
         {

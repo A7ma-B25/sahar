@@ -16,16 +16,13 @@ public static class LifeStore
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sahar", "life.json");
 
-    public static LifeState Load(string path)
+    public static LifeState Load(string path) => Load(path, out _);
+
+    /// <summary><paramref name="unread"/>: the file is there and could not be read (held by another program): what she learns now must
+    /// not be saved over it.</summary>
+    public static LifeState Load(string path, out bool unread)
     {
-        string text;
-        try
-        {
-            if (!File.Exists(path)) return LifeState.Empty;
-            text = File.ReadAllText(path);
-        }
-        catch (IOException) { return LifeState.Empty; }
-        catch (UnauthorizedAccessException) { return LifeState.Empty; }
+        if (Tools.HeldFile.Read(path, out unread) is not { } text) return LifeState.Empty;
 
         try
         {
@@ -36,7 +33,7 @@ public static class LifeStore
         }
         catch (JsonException)
         {
-            try { File.WriteAllText(path + ".bad", text); } catch (IOException) { }
+            Tools.HeldFile.KeepBad(path, text);
             return LifeState.Empty;
         }
     }

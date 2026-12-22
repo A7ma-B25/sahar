@@ -14,19 +14,23 @@ public static class HeartStore
     public const string FileName = "heart.json";
     public static string DefaultPath => Path.Combine(Path.GetDirectoryName(Settings.SettingsStore.DefaultPath)!, FileName);
 
-    public static HeartEngine Load(string path, DateTimeOffset now, Appraisal? appraisal = null)
+    public static HeartEngine Load(string path, DateTimeOffset now, Appraisal? appraisal = null) => Load(path, now, out _, appraisal);
+
+    /// <summary><paramref name="unread"/>: the file is there and could not be read (held by another program): she starts calm, and
+    /// what she is now must not be saved over it.</summary>
+    public static HeartEngine Load(string path, DateTimeOffset now, out bool unread, Appraisal? appraisal = null)
     {
         var heart = new HeartEngine(appraisal ?? Appraisal.Default, now);
+        if (Tools.HeldFile.Read(path, out unread) is not { } text) return heart;
         try
         {
-            if (!File.Exists(path)) return heart;
-            var info = new FileInfo(path);
-            if (info.Length > 256 * 1024) return heart;
-            using var doc = JsonDocument.Parse(File.ReadAllText(path, Encoding.UTF8));
+            if (text.Length > 256 * 1024) throw new FormatException("too long");
+            using var doc = JsonDocument.Parse(text);
             Restore(heart, doc.RootElement, now);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidOperationException or ArgumentException)
+        catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException or ArgumentException)
         {
+            Tools.HeldFile.KeepBad(path, text);
             return new HeartEngine(appraisal ?? Appraisal.Default, now);
         }
         return heart;

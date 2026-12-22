@@ -86,7 +86,7 @@ public sealed class ActionLog(ISecretBox box, Func<string, ITool?> tool, Func<Da
         if (bytes is null || bytes.Length == 0) return [];
         List<ActionEntry>? list;
         try { list = JsonSerializer.Deserialize(bytes, ActionLogJson.Default.ListActionEntry); }
-        catch (JsonException) { return []; }
+        catch (JsonException) { busy = !box.KeepAside(File); return []; }   // 1أ: makes no sense: kept aside, never written over
         var cut = now() - Keep;
         return list?.Where(e => e is not null && e.At >= cut).ToList() ?? [];
     }

@@ -53,26 +53,28 @@ public static class DataEraser
         catch (Sahar.Core.Mind.Memory.MindStoreException) { Sahar.Core.Mind.Memory.SecretBox.Shred(box.Folder, deleting); }   // busy: shred without the lock (the Mind is stopped)
     }
 
-    public static EraseReport Erase(string folder, IEnumerable<string> keep, Action<string>? delete = null)
+    /// <summary>1أ: <paramref name="localFolder"/> is her second folder (<c>%LOCALAPPDATA%\Sahar</c>): only the
+    /// <see cref="ActivityEntries"/> inside it go (the log stays).</summary>
+    public static EraseReport Erase(string folder, IEnumerable<string> keep, Action<string>? delete = null, string? localFolder = null) =>
+        Erase(folder, keep, delete, localFolder, only: null);
+
+    private static EraseReport Erase(string folder, IEnumerable<string> keep, Action<string>? delete, string? localFolder, HashSet<string>? only)
     {
         var kept = new HashSet<string>(keep, StringComparer.OrdinalIgnoreCase) { PendingMarker };
         delete ??= DeleteEntry;
-        List<string> entries;
-        try
-        {
-            if (!Directory.Exists(folder)) return new EraseReport(0, []);
-            entries = Directory.EnumerateFileSystemEntries(folder).ToList();
-        }
-        catch (Exception)
-        {
-            return new EraseReport(0, []);
-        }
+        var entries = Entries(folder).Where(e => !kept.Contains(Path.GetFileName(e)))
+            .Concat(localFolder is null ? [] : ActivityEntries.Select(n => Path.Combine(localFolder, n)).Where(Path.Exists))
+            .Where(e => only is null || only.Contains(Path.GetFileName(e))).ToList();
+        var marker = Path.Combine(folder, PendingMarker);
+        // Named before the first delete (the second folder too: she reaches it only at her exit): cut in the middle, her next
+        // start finishes it.
+        if (only is null && Directory.Exists(folder))
+            try { File.WriteAllText(marker, string.Join('\n', entries.Select(e => Path.GetFileName(e)).Union(ActivityEntries))); }
+            catch (Exception) { /* the marker is a courtesy */ }
         int removed = 0;
         var left = new List<string>();
         foreach (var entry in entries)
         {
-            var name = Path.GetFileName(entry);
-            if (kept.Contains(name)) continue;
             try
             {
                 delete(entry);
@@ -80,10 +82,9 @@ public static class DataEraser
             }
             catch (Exception)
             {
-                left.Add(name);   // in use: the next start finishes it
+                left.Add(Path.GetFileName(entry));   // in use: the next start finishes it
             }
         }
-        var marker = Path.Combine(folder, PendingMarker);
         try
         {
             if (left.Count > 0) File.WriteAllText(marker, string.Join('\n', left));
@@ -93,18 +94,29 @@ public static class DataEraser
         return new EraseReport(removed, left);
     }
 
-    /// <summary>Her start: an erase that could not finish last time finishes now. Null when none was pending.</summary>
-    public static EraseReport? ResumeIfPending(string folder, IEnumerable<string> keep, Action<string>? delete = null)
+    private static List<string> Entries(string folder)
     {
+        try { return Directory.Exists(folder) ? [.. Directory.EnumerateFileSystemEntries(folder)] : []; }
+        catch (Exception) { return []; }
+    }
+
+    /// <summary>Her start: an erase that could not finish last time finishes now. Null when none was pending. Only what the
+    /// marker names goes (1أ): what he made since that erase is not part of it.</summary>
+    public static EraseReport? ResumeIfPending(string folder, IEnumerable<string> keep, Action<string>? delete = null, string? localFolder = null)
+    {
+        string names;
         try
         {
-            if (!File.Exists(Path.Combine(folder, PendingMarker))) return null;
+            var marker = Path.Combine(folder, PendingMarker);
+            if (!File.Exists(marker)) return null;
+            names = File.ReadAllText(marker);
         }
         catch (Exception)
         {
             return null;
         }
-        return Erase(folder, keep, delete);
+        var only = names.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Erase(folder, keep, delete, localFolder, only.Count > 0 ? only : null);
     }
 
     /// <summary>The number of entries removed (kept for older callers).</summary>
@@ -151,27 +163,8 @@ public static class DataEraser
     }
 
     /// <summary>The activities' local data (0.13): screen time (usage), the shelf's saved images and list, the lyrics
-    /// cache; in <c>%LOCALAPPDATA%\Sahar</c>, next to the log, which stays. Returns how many entries went.</summary>
-    public static int EraseActivityData(string localFolder)
-    {
-        int removed = 0;
-        foreach (var name in ActivityEntries)
-        {
-            var path = Path.Combine(localFolder, name);
-            try
-            {
-                if (Directory.Exists(path)) { Directory.Delete(path, recursive: true); removed++; }
-                else if (File.Exists(path)) { File.Delete(path); removed++; }
-            }
-            catch (Exception)
-            {
-                // In use: it stays.
-            }
-        }
-        return removed;
-    }
-
-    public static IReadOnlyList<string> ActivityEntries { get; } = ["usage", "Shelf", "lyrics", "shelf.json", BrowserFolder];
+    /// cache; in <c>%LOCALAPPDATA%\Sahar</c>, next to the log, which stays.</summary>
+    public static IReadOnlyList<string> ActivityEntries { get; } = ["usage", "Shelf", "lyrics", "shelf.json", "shelf.json.bad", "shelf.json.tmp", BrowserFolder];
 
     /// <summary>0.32.1: her own search window's WebView2 folder in <c>%LOCALAPPDATA%\Sahar</c> (cookies, cache). Nothing of his.</summary>
     public const string BrowserFolder = "Browser.WebView2";

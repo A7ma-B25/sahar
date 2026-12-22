@@ -286,8 +286,7 @@ public sealed class OnlineKeys(ISecretBox box)
             foreach (var p in doc.RootElement.EnumerateObject())
                 if (p.Value.ValueKind == JsonValueKind.String && ProviderProfiles.OnlineIds.Contains(p.Name)) d[p.Name] = p.Value.GetString()!;
         }
-        catch (JsonException) { }
-        catch (InvalidOperationException) { }
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { return box.KeepAside(File) ? [] : null; }   // 1أ: never written over
         return d;
     }
 

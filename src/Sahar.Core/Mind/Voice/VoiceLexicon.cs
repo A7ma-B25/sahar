@@ -120,7 +120,7 @@ public sealed class VoiceLexicon(LexiconData? data = null)
 
     public string Serialize() => JsonSerializer.Serialize(Data, LexiconJson.Default.LexiconData);
 
-    public static VoiceLexicon Parse(string? json)
+    public static VoiceLexicon Parse(string? json, Action? bad = null)
     {
         if (string.IsNullOrWhiteSpace(json)) return new();
         try
@@ -132,7 +132,7 @@ public sealed class VoiceLexicon(LexiconData? data = null)
             d.Corrections = (d.Corrections ?? []).Where(c => c is { Heard.Length: > 0 and <= 30, Meant.Length: > 0 and <= 30, Count: > 0 }).Take(MaxCorrections).ToList();
             return new(d);
         }
-        catch (JsonException) { return new(); }
+        catch (JsonException) { bad?.Invoke(); return new(); }
     }
 }
 

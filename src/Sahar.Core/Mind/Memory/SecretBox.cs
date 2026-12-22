@@ -322,12 +322,24 @@ public sealed class SecretBox(string folder, IKeyWrap wrap, TimeSpan? mutexWait 
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
+    /// <summary>The names this box wrote itself (under the lock only).</summary>
+    private readonly HashSet<string> _sound = [];
+
     internal void WriteLocked(string name, ReadOnlySpan<byte> data)
     {
         var path = PathOf(name);
         var key = LoadKey(create: true)!;
         try
         {
+            // 1أ: the first write of a name looks at what is there: a file that does not open is kept aside, one that cannot be read
+            // this moment is not written over.
+            if (!_sound.Contains(name))
+            {
+                ReadLocked(name, out var there);
+                if (there == ReadState.KeyLocked) throw new MindStoreException("locked");
+                if (there == ReadState.Damaged) KeepAside(name);
+                _sound.Add(name);
+            }
             var blob = new byte[Magic.Length + NonceSize + TagSize + data.Length];
             Magic.CopyTo(blob, 0);
             var nonce = blob.AsSpan(Magic.Length, NonceSize);

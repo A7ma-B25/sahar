@@ -72,6 +72,7 @@ internal sealed class OnlineHost(Func<SaharSettings> settings, Action<MindMsg> s
         Func<(bool Ready, bool On)>? eyes = null, Sahar.Core.Mind.Learn.LibraryContext? library = null,
         Action<Sahar.Core.Security.InboundScan, string>? seen = null) => new(Client, prompts, store, State, History)
     {
+        Allowed = () => settings() is { MindLocalOnly: false, MindOnlineConsent: true },   // read again before every request
         Eyes = eyes,
         Library = library ?? Sahar.Core.Mind.Learn.LibraryContext.None,   // 0.28: pieces of public pages only (his own files never go online)
         ToolEvents = events,

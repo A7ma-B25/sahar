@@ -47,7 +47,10 @@ export function render({ S, tx, set, ask, reload }) {
 
   const clip = confirmable({
     id: 'clip', label: tx('clipClear'), hint: tx('clipHint'), confirmText: tx('clipConfirmText'), yes: tx('clipYes'),
-    run: async () => ((await ask('clipboard-clear')).ok ? tx('clipDone') : tx('engineOff')),
+    run: async () => {
+      const r = await ask('clipboard-clear');
+      return tx(r.ok ? 'clipDone' : r.error === 'in-use' ? 'clipLeft' : 'engineOff');
+    },
   });
   // 0.14: the Mind's data goes too (crypto-shredded: its key first); the downloaded model only if he ticks it (default
   // keep: it holds nothing about him).

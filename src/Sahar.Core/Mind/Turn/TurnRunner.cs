@@ -127,6 +127,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             bool learn = !link && !outside && !lib.Any && hello.Caps?.Learn != false && !(_distressAt is { } at && Now() - at < DistressQuiet);
             var clock = new Stopwatch();
             var outcomes = new List<CallOutcome>();
+            var blocks = new Dictionary<CallOutcome, string>();   // what someone else wrote, scanned and marked
             int steps = 0, promptTokens = 0, outTokens = 0;
             bool invalid = false, thoughtOnce = false;
             string say = "";
@@ -258,7 +259,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 say = d.Say;
                 mood = d.Mood;
                 risk = d.Risk;
-                if (chat && learn && source != "draft") Remember(io, id, d.Remember);
+                // 1أ: after a page, his screen or his clipboard was read, the words may be someone else's: nothing is kept from them.
+                if (chat && learn && source != "draft" && !outcomes.Any(Untrusted)) Remember(io, id, d.Remember);
 
                 bool reads = false, stopped = false;
                 waitClock.Start();
@@ -321,9 +323,13 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     break;
                 }
                 if (d.Next != "need-results" || step == MaxSteps || invalid) break;
-                var results = string.Join('\n', outcomes.Where(o => o.Read).Select(o => $"{o.Tool}: {(o.Ok ? o.Data ?? o.Summary : "ما زبط")}"));
+                var results = string.Join('\n', outcomes.Where(o => o.Read && !Untrusted(o)).Select(o => $"{o.Tool}: {(o.Ok ? o.Data ?? o.Summary : "ما زبط")}"));
+                // 1أ: what someone else wrote goes in scanned and marked, as the online brain gets it (scanned once, kept for the next steps).
+                foreach (var o in outcomes.Where(Untrusted)) if (!blocks.ContainsKey(o)) blocks[o] = scans.Block(o.Tool, o.Data ?? o.Summary);
+                var data = blocks.Values.ToList();
+                if (results.Length > 0 || data.Count == 0) data.Add(PromptBuilder.Data("نتايج الأدوات", results.Length > 0 ? results : "ما في"));
                 messages.Add(new ChatMessage("assistant", reply.Text));
-                messages.Add(new ChatMessage("user", PromptBuilder.Data("نتايج الأدوات", results.Length > 0 ? results : "ما في")));
+                messages.Add(new ChatMessage("user", string.Join('\n', data)));
                 if (!reads && results.Length == 0) break;
             }
 
@@ -420,6 +426,9 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         io.Send(new MindMsg { T = "error", Id = id, Error = "timeout" });
         io.Send(new MindMsg { T = "say", Id = id, Text = ToolTemplates.Timeout, Final = true });
     }
+
+    /// <summary>A read of what someone else may have written (a page, his screen, his clipboard).</summary>
+    private static bool Untrusted(CallOutcome o) => o.Ok && Hands.HandsCatalog.ReadsUntrusted(o.Tool);
 
     private void Remember(ITurnIO io, string id, IReadOnlyList<Decision.Memory> items)
     {

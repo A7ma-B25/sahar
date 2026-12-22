@@ -273,10 +273,13 @@ internal sealed partial class MindEngine
     /// <summary>«شو عالشاشة؟»: a deeper look at the window he is on (or was on before her chat took the front), the rules
     /// first; online only when <paramref name="online"/> (his words in that line), after his once-a-day yes.
     /// <paramref name="reply"/> gets her words (the look's description, or why not).</summary>
-    public void ScreenLook(bool online, Action<string> reply)
+    public void ScreenLook(bool online, Action<string> reply) => LookAt(LookTarget(), online, reply);
+
+    /// <summary>1أ: every rule, for this window, right before the picture is taken: run again after his «إي», since the same
+    /// window may show something else by then (a blocked page, a private tab).</summary>
+    private void LookAt(nint target, bool online, Action<string> reply)
     {
         if (_deepId is not null) { reply(Address.ToYou(EyesWords.Busy)); return; }
-        nint target = LookTarget();
         if (target == 0 || Native.IsWindow(target) == 0) { reply(Address.ToYou(EyesWords.NoWindow)); return; }
         var v = EyesVerdict(target);
         if (!v.Look)
@@ -297,7 +300,7 @@ internal sealed partial class MindEngine
                 Log.Write(yes ? "eyes: online yes (all day)" : "eyes: online no");
                 if (!yes) { reply(Address.ToYou(EyesWords.Declined)); return; }
                 _consent.AllDay(DateTimeOffset.Now);
-                DeepLook(target, true, reply);
+                LookAt(target, true, reply);
             })));
     }
 

@@ -25,7 +25,7 @@ public sealed class FindForgetTests : IDisposable
         Assert.Equal("Browser.WebView2", DataEraser.BrowserFolder);
         Assert.Contains(DataEraser.BrowserFolder, DataEraser.ActivityEntries);
         var b = Browser();
-        Assert.Equal(1, DataEraser.EraseActivityData(_dir));
+        Assert.Equal(1, DataEraser.Erase(Path.Combine(_dir, "none"), [], localFolder: _dir).Removed);
         Assert.False(Directory.Exists(b));
     }
 

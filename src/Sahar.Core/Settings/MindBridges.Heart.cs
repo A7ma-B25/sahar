@@ -37,7 +37,8 @@ public static partial class MindBridges
             var kv = await ctx.Engine.CommandAsync("mind-heart-calm", null);
             if (kv is null)
             {
-                var h = HeartStore.Load(HeartPath(ctx), ctx.Now());
+                var h = HeartStore.Load(HeartPath(ctx), ctx.Now(), out bool unread);
+                if (unread) return MindBridgeReply.Fail("unreadable");
                 h.Calm(ctx.Now());
                 if (!HeartStore.Save(HeartPath(ctx), h, ctx.Now())) return MindBridgeReply.Fail("unreadable");
             }
@@ -55,7 +56,8 @@ public static partial class MindBridges
             });
             if (kv is null)
             {
-                var h = HeartStore.Load(HeartPath(ctx), ctx.Now());
+                var h = HeartStore.Load(HeartPath(ctx), ctx.Now(), out bool unread);
+                if (unread) return MindBridgeReply.Fail("unreadable");
                 h.SetSensitivity(fam, value);
                 if (!HeartStore.Save(HeartPath(ctx), h, ctx.Now())) return MindBridgeReply.Fail("unreadable");
             }

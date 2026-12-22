@@ -17,7 +17,9 @@ public sealed class DrawerHistory(ISecretBox box, Func<DateTimeOffset> now)
     public const string FileName = "drawer-history";
     public const int Max = 40;
     public static readonly TimeSpan Keep = TimeSpan.FromHours(24);
-    private List<DrawerItem>? _items;
+    private List<DrawerItem> _items = [];
+    private bool _read;
+    private DateTimeOffset _lastTry = DateTimeOffset.MinValue;
 
     /// <summary>Newest first, nothing older than 24 h.</summary>
     public IReadOnlyList<DrawerItem> Items
@@ -31,13 +33,16 @@ public sealed class DrawerHistory(ISecretBox box, Func<DateTimeOffset> now)
 
     private List<DrawerItem> All()
     {
-        if (_items is not null) return _items;
-        _items = [];
+        if (_read || (now() >= _lastTry && now() - _lastTry < TimeSpan.FromMinutes(1))) return _items;   // a busy box can hold her for seconds
+        _lastTry = now();
         try
         {
-            if (box.Read(FileName) is { } data) _items = JsonSerializer.Deserialize(data, DrawerJson.Default.ListDrawerItem) ?? [];
+            if (!box.TryRead(FileName, out var data)) return _items;   // busy: this session's lines wait, nothing is written over
+            _read = true;
+            if (data is not null) _items.AddRange(JsonSerializer.Deserialize(data, DrawerJson.Default.ListDrawerItem) ?? []);
         }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
+        catch (JsonException) { _read = box.KeepAside(FileName); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return _items;
     }
 
@@ -48,12 +53,13 @@ public sealed class DrawerHistory(ISecretBox box, Func<DateTimeOffset> now)
         var cut = now() - Keep;
         all.RemoveAll(i => i.At < cut);
         if (all.Count > Max) all.RemoveRange(Max, all.Count - Max);
+        if (!_read) return;
         try { box.Write(FileName, JsonSerializer.SerializeToUtf8Bytes(all, DrawerJson.Default.ListDrawerItem)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }   // this session only
     }
 
     /// <summary>«انسي كل شي»: the box was shredded; the session copy goes too.</summary>
-    public void Forget() => _items = [];
+    public void Forget() => (_items, _read) = ([], true);
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
