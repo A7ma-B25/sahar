@@ -733,9 +733,11 @@ internal sealed unsafe class App
                 if (voice) mind?.SpeakLine(reply);   // 0.23: voice follows voice
                 act();
             }
+            var asked = window ? chat.Here : null;   // 1ج: some answers come seconds later: they stay in the conversation he asked in
             void Seen(string words)
             {
-                if (window) chat.Said(words);
+                if (asked is { } at) chat.In(at, () => chat.Said(words));
+                else if (window) chat.Said(words);
                 else if (menu.IsOpen) menu.SetReply(words);
                 else speech.Say(words);
                 if (voice) mind?.SpeakLine(words);

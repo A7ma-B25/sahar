@@ -61,9 +61,10 @@ internal sealed partial class MindEngine
             return new PipeReply(true, "ok=true");
         });
         // 0.34.1: her big files are moving; her brain quits (nothing else stops) and starts again on her next line.
-        Pipe.Register("mind-quit", _ =>
+        Pipe.Register("mind-quit", r =>
         {
             _quitAsked = true;
+            lock (_mindGate) _hold.Take(DateTimeOffset.Now, (int)r.ClientPid, TimeSpan.FromMinutes(45));   // the page waits as long
             bool sent = SendIfRunning(new MindMsg { T = "quit" });
             Log.Write($"mind: quit for a move ({(sent ? "was running" : "not running")})");
             return new PipeReply(true, "ok=true");
@@ -71,6 +72,7 @@ internal sealed partial class MindEngine
         // 1ج: the move is over: «يا سحر» listens again (off: nothing starts).
         Pipe.Register("mind-back", _ =>
         {
+            HoldOver();
             if (Settings().VoiceWake) ApplyVoice(Settings());
             return new PipeReply(true, "ok=true");
         });
@@ -152,6 +154,7 @@ internal sealed partial class MindEngine
         var line = MindWire.Encode(msg);
         lock (_mindGate)
         {
+            if (_hold.On(DateTimeOffset.Now, Alive)) { Log.Write("mind: held (her files are moving or going)"); return false; }
             if (_outbox is null || _mindProc is not { HasExited: false }) StartMind();
             return _outbox?.Writer.TryWrite(line) == true;
         }
@@ -222,6 +225,22 @@ internal sealed partial class MindEngine
 
     private bool _quitAsked;   // 1ج: she was told to quit (a move, a forget): not a fall
     private readonly MindRevive _revive = new();
+    private readonly MindHold _hold = new();   // under _mindGate
+
+    /// <summary>1ج: the move or the forget is over. An old brain that closes only now counts as a fall: «يا سحر» comes back.</summary>
+    private void HoldOver()
+    {
+        lock (_mindGate) _hold.Release();
+        _quitAsked = false;
+    }
+
+    private static bool Alive(int pid)
+    {
+        if (pid == 0) return true;
+        try { using var p = Process.GetProcessById(pid); return !p.HasExited; }
+        catch (ArgumentException) { return false; }
+        catch (Exception) { return true; }   // there, but not ours to read
+    }
 
     /// <summary>1ج: her brain's process fell by itself while «يا سحر» is on: it starts again in a moment, a few times at most.</summary>
     private void EarBack()

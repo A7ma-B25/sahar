@@ -44,6 +44,8 @@ internal sealed class ChatHub
     public Action<string>? Send { get; set; }
     /// <summary>0.17 review I1: «حكي جديد» or a deleted conversation — the online brain forgets its pairs.</summary>
     public Action? Cleared { get; set; }
+    /// <summary>1ج: he deleted this conversation (a turn still running for it ends).</summary>
+    public Action<string>? Deleted { get; set; }
     /// <summary>0.17 review: long text (to explain or rewrite) when online can answer; her small local brain gets the start.</summary>
     private int Max => Sahar.Core.Mind.Online.OnlineChain.Usable(_settings()) ? 8000 : 500;
 
@@ -151,6 +153,7 @@ internal sealed class ChatHub
                     if (_store.Delete(did))   // review M2: not struck (it cannot be read this moment) = the window keeps it
                     {
                         if (_conv == did) _conv = null;
+                        if (did != ChatStore.LinkId) { _deleted.Add(did); Deleted?.Invoke(did); }
                         Cleared?.Invoke();
                         Log.Write("chat: conversation deleted");
                     }
@@ -174,7 +177,7 @@ internal sealed class ChatHub
     // ---- 0.21 «باب Claude»: the link conversation ----
 
     /// <summary>The open conversation is «تجربة Claude 🔗» (its turns are never learned from).</summary>
-    public bool InLink => _conv == ChatStore.LinkId;
+    public bool InLink => Here == ChatStore.LinkId;
 
     /// <summary>Opens the window on the link conversation (he watches what Claude says). 0.21 review I4: never over a window
     /// he has open on another conversation (false then).</summary>
@@ -193,12 +196,14 @@ internal sealed class ChatHub
     /// <summary>1ج: what <paramref name="a"/> writes goes to this conversation, whatever he has open: her answer stays where he asked.</summary>
     public void In(string conv, Action a)
     {
+        if (_deleted.Contains(conv)) return;   // he deleted it meanwhile: nothing of it goes anywhere
         var old = _target;
         _target = conv;
         try { a(); }
         finally { _target = old; }
     }
 
+    private readonly HashSet<string> _deleted = [];
     private string? _target;
 
     /// <summary>The conversation a line written now goes to; null = a new one.</summary>
@@ -207,7 +212,7 @@ internal sealed class ChatHub
     /// <summary>1ج: he may stop looking at a question behind his other windows (App sets it).</summary>
     public Func<bool> InFront { get; set; } = () => true;
 
-    /// <summary>A line goes to the conversation named by <see cref="In"/> (deleted meanwhile: the one shown) or to the one shown.</summary>
+    /// <summary>A line goes to the conversation named by <see cref="In"/> or to the one shown.</summary>
     private string Write(ChatEntry m)
     {
         if (_target is { } t && (t == ChatStore.LinkId || _store.Load(t).Count > 0)) return _store.Append(t, m);
@@ -218,6 +223,15 @@ internal sealed class ChatHub
     private bool Elsewhere => _target is { } t && t != _conv;
     /// <summary>Her «عم تكتب…» and live words, only in their own conversation.</summary>
     private bool Row => _typing && _busyConv == _conv;
+
+    /// <summary>What she was writing here is done; a turn running in another conversation keeps its row.</summary>
+    private void RowDone()
+    {
+        if (_busyConv != Here) return;
+        _typing = false;
+        _partial = null;
+        _partialTimer.Stop();
+    }
 
     /// <summary>0.21 review I3: the window shows the link conversation's thread (never «كل الحكي»).</summary>
     public bool OnLinkThread => _open && _conv == ChatStore.LinkId && _view == "thread";
@@ -274,9 +288,7 @@ internal sealed class ChatHub
     /// <summary>Her answer to a line he sent here (or the fast path's reply), with an optional receipt line.</summary>
     public void Said(string text, string? receipt = null, string? receiptIcon = null, string? brain = null)
     {
-        _typing = false;
-        _partial = null;
-        _partialTimer.Stop();
+        RowDone();
         var m = new ChatEntry(_now(), ChatWho.Her, receipt is null ? ChatLine.Text : ChatLine.Receipt,
             receipt is null ? text : text + "\n" + receiptIcon + "\u0001" + receipt) { Brain = brain };
         Write(m);
@@ -412,9 +424,7 @@ internal sealed class ChatHub
     /// his Chrome too); the page's text is not, only the card's short quotes.</summary>
     public void FindCard(string head, FindCardData card)
     {
-        _typing = false;
-        _partial = null;
-        _partialTimer.Stop();
+        RowDone();
         Write(new ChatEntry(_now(), ChatWho.Her, ChatLine.Find, head) { Data = FindCardView.Card(card) });
         Landed();
     }
@@ -434,8 +444,7 @@ internal sealed class ChatHub
     /// <summary>«بصوتك»: her draft card in the thread (the window opens for it). She never sends it.</summary>
     public void Draft(string text, string label, Func<string, bool> copy)
     {
-        _typing = false;
-        _partial = null;
+        RowDone();
         var conv = Write(new ChatEntry(_now(), ChatWho.Her, ChatLine.Draft, text) { Answer = label });
         _copy[_store.Load(conv).Count - 1] = copy;
         Drafts++;
@@ -471,7 +480,7 @@ internal sealed class ChatHub
     /// <param name="owner">Who asks (<see cref="ChatAsks"/>: mind, card, suggest, link): a log code only.</param>
     public bool Ask(string question, Action<bool> answer, string owner, string yes = "إي", string no = "لا", TimeSpan? timeout = null)
     {
-        if (!ChatAsks.Takes(owner, _open, _ask is not null, InFront(), Elsewhere)) return false;
+        if (!ChatAsks.Takes(owner, _open && (_view == "thread" || owner == ChatAsks.Link), _ask is not null, InFront(), Elsewhere)) return false;
         _askLabels = (yes, no);
         var askConv = Write(new ChatEntry(_now(), ChatWho.Her, ChatLine.Ask, question));
         var ask = (askConv, _store.Load(askConv).Count - 1, answer, owner);
@@ -522,6 +531,7 @@ internal sealed class ChatHub
     public bool Restore(string id)
     {
         if (!_store.Restore(id)) return false;
+        _deleted.Remove(id);
         if (_open) Push();
         return true;
     }

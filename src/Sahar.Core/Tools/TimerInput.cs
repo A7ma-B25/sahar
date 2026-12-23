@@ -77,6 +77,8 @@ public static class TimerInput
                 else return null;
             }
             else if (Units.TryGetValue(w[i], out var u)) { add = u.Seconds * (long)u.Count; unit = u.Seconds; }
+            // «ساعة وحدة» is one hour: the word only describes it («ساعة ووحدة» adds a minute)
+            else if (w[i] is "وحده" or "واحده" && i > 0 && Units.TryGetValue(w[i - 1], out var one) && one.Count == 1) continue;
             else if ((part == 3 ? 3 : Number(w[i])) is { } n)
             {
                 if (n is > 0 and < 10 && i + 2 < w.Count && w[i + 1] == "و" && Number(w[i + 2]) is >= 20 and < 100 and var tens && tens % 10 == 0) { n += tens; i += 2; }
@@ -92,8 +94,8 @@ public static class TimerInput
         return span >= TimeSpan.FromSeconds(1) && span <= MaxDuration ? span : null;
     }
 
-    /// <summary>1ج: a time is named in <paramref name="text"/>, understood or not.</summary>
-    public static bool SaysTime(string text) => Tokens(text).Any(t => Units.ContainsKey(t) || Parts.ContainsKey(t) || Number(t) is not null);
+    /// <summary>1ج: a time is named in <paramref name="text"/>, understood or not. A number in words alone is not one («يا ست الكل»).</summary>
+    public static bool SaysTime(string text) => Tokens(text).Any(t => Units.ContainsKey(t) || Parts.ContainsKey(t) || t.EndsWith("ساعه", StringComparison.Ordinal) || char.IsAsciiDigit(t[0]));
 
     /// <summary>The words, folded; a number stands apart from its unit («5د») and «و» from its word («ونص»).</summary>
     private static List<string> Tokens(string? text)

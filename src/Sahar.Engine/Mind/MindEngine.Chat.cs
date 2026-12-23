@@ -132,6 +132,7 @@ internal sealed partial class MindEngine
             chatHub.Typed = () => Safe(() => { if (Ready() && ChatGoesLocal()) WarmUp(); });
             chatHub.SetBrain = v => { Save(x => x with { MindChatBrain = v }); Ui.TryEnqueue(() => Safe(chatHub.Refresh)); };
             // Review I1: a new or deleted conversation: the online brain's pairs go (same box, the Mind reads it fresh).
+            chatHub.Deleted = conv => Safe(() => ChatDeleted(conv));
             chatHub.Cleared = () => Safe(() =>
             {
                 new Sahar.Core.Mind.Turn.TurnHistory(_box, () => DateTimeOffset.Now, () => Settings().MindEpisodeDays).Clear("online");
@@ -208,12 +209,12 @@ internal sealed partial class MindEngine
         // 0.17 spec §9: with the chip on «محلي», a writing line gets one suggestion per conversation (never a silent switch).
         var s = Settings();
         if (!_linkNext && _brainOnce is null && c.Kind == ChatKind.Unknown && s.MindChatBrain == "local" && OnlineChain.Usable(s) && Intents.Writing(text)
-            && !Intents.Action(text) && IsDraftAsk?.Invoke(text) != true && Chat is { } ch && ch.SuggestOnce()
+            && !Intents.Action(text) && IsDraftAsk?.Invoke(text) != true && Chat is { } ch && ch.Here is { } asked && ch.SuggestOnce()
             && ch.Ask(Address.For(Address.You, SuggestLine), yes => Ui.TryEnqueue(() => Safe(() =>
             {
                 Log.Write($"mind: online suggested ({(yes ? "yes" : "no")})");
                 _brainOnce = yes ? "online" : "local";
-                try { TakeWindowChat(c, text); }
+                try { ch.In(asked, () => TakeWindowChat(c, text)); }   // where he wrote it, wherever he is by now
                 finally { _brainOnce = null; }
             })), Sahar.Core.Chat.ChatAsks.Suggest, "إي، أونلاين", "لا، محلي", TimeSpan.FromMinutes(2)))
             return true;
@@ -231,6 +232,22 @@ internal sealed partial class MindEngine
 
     /// <summary>1ج: the conversation each window turn was asked in: her answer goes there, wherever he is by then.</summary>
     private readonly Dictionary<string, string> _turnConv = [];
+
+    /// <summary>1ج: he deleted the conversation: what she was still working on for it ends, and nothing of it lands elsewhere.</summary>
+    private void ChatDeleted(string conv)
+    {
+        foreach (var id in _turnConv.Where(t => t.Value == conv).Select(t => t.Key).ToList())
+        {
+            SendMind(new MindMsg { T = "cancel", Id = id });
+            if (_dig?.Id == id) _dig = null;
+            _turns.Remove(id);
+            if (id == _chatTurn) { EndWork(); ThinkingFace(false); _chatTurn = null; }
+            Forget(id);
+            EndWindowTurn(id);
+            LinkGone(id);
+            Log.Write("mind: turn ended (its conversation was deleted)");
+        }
+    }
 
     private void TurnIn(string id)
     {
@@ -347,6 +364,7 @@ internal sealed partial class MindEngine
     private bool OnChat(ChatCommand c, string text)
     {
         bool link = _linkNext || (_fromWindowNext && Chat?.InLink == true);
+        if (!link && _brainOnce is null) Chat?.DropSuggest();   // 1ج: spoken or on her card too
         if (ChromeOfferTaken(text, link)) return true;   // review I4a: his «إي» to «بدك ابحث بكرومك؟»
         // 0.22 heart: he talked to her (or Claude did, in «تجربة Claude 🔗»); another assistant's name is playful jealousy.
         // The line itself never reaches her heart or the log: only these event names.

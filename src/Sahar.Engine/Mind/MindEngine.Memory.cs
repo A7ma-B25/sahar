@@ -54,10 +54,11 @@ internal sealed partial class MindEngine
 
         // «انسي كل شي» from the «عنك» page: the settings app shredded mind\ (key first); she says it, softly.
         // «انسي كل شي», first half: a running Mind quits (never started for this); the settings app waits for it, then shreds.
-        Pipe.Register("mind-stop", _ =>
+        Pipe.Register("mind-stop", r =>
         {
             FindForget();   // 0.32.1: a running search stops first, her window closes, the requests she kept are dropped
             _quitAsked = true;
+            lock (_mindGate) _hold.Take(DateTimeOffset.Now, (int)r.ClientPid, TimeSpan.FromMinutes(5));
             bool sent = SendIfRunning(new MindMsg { T = "quit" });
             Chat?.Pause();   // no chat line is written while the folder is shredded
             DrawerPause?.Invoke();   // nor a «الدرج» line
@@ -82,6 +83,7 @@ internal sealed partial class MindEngine
             Log.Write($"mind: browser folder {(Sahar.Core.Settings.DataEraser.ForgetBrowser(Log.Folder).Left.Count > 0 ? "left" : "gone")}");
             DrawerForget?.Invoke();   // «الدرج» forgets what happened too
             if (Settings().MindOnlineKeys.Count > 0) Save(x => x with { MindOnlineKeys = [] });   // 0.17: the sealed keys went with the box
+            HoldOver();
             if (Settings().VoiceWake) ApplyVoice(Settings());   // 1ج: «يا سحر» listens again
             Speech.Say(Address.ToYou("نسيت كل شي… مرحبا من جديد 🌙"));
             return new PipeReply(true, "ok=true");

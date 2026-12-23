@@ -82,7 +82,8 @@ public sealed class Daily1cTests
     public void TheWindow_AsksThatRule()
     {
         var ask = Part(Hub, "public bool Ask(string question", "private void AnswerAsk");
-        Assert.Contains("if (!ChatAsks.Takes(owner, _open, _ask is not null, InFront(), Elsewhere)) return false;", ask);
+        // on «كل الحكي» no conversation shows: the question goes above her (a link turn's keeps its own rule)
+        Assert.Contains("if (!ChatAsks.Takes(owner, _open && (_view == \"thread\" || owner == ChatAsks.Link), _ask is not null, InFront(), Elsewhere)) return false;", ask);
         // her brain's own ending never closes a card's question or the suggestion
         Assert.Contains("a.Owner is ChatAsks.Card or ChatAsks.Suggest", Part(Hub, "public void AskEnded(string how)", "\n    }\n"));
         var app = Src("Sahar.Engine", "App.cs");
@@ -121,6 +122,73 @@ public sealed class Daily1cTests
         Assert.True(take.IndexOf("if (!_linkNext && _brainOnce is null) Chat?.DropSuggest();", StringComparison.Ordinal) is var at and > 0
             && at < take.IndexOf("SuggestOnce()", StringComparison.Ordinal));
         Assert.Contains("Owner: ChatAsks.Suggest", Part(Hub, "public void DropSuggest()", "\n    }\n"));
+    }
+
+    // ---- the review of 1ج ----
+
+    [Fact]
+    public void ALateAnswer_OfAnyKind_StaysWhereHeAsked()
+    {
+        // the suggestion's answer (his tap, or two minutes later) runs his line in the conversation he wrote it in
+        var take = Part(Chat, "public bool TakeWindowChat(", "private bool _fromWindowNext;");
+        Assert.Contains("ch.Here is { } asked", take);
+        Assert.Contains("ch.In(asked, () => TakeWindowChat(c, text));", take);
+        Assert.Contains("public bool InLink => Here == ChatStore.LinkId;", Hub);
+        // «شو عالشاشة؟» and «افتحي» answer seconds later
+        var line = Part(Src("Sahar.Engine", "App.cs"), "void ChatLine(string text, bool window", "switch (c.Kind)");
+        Assert.Contains("var asked = window ? chat.Here : null;", line);
+        Assert.Contains("chat.In(at, () => chat.Said(words));", line);
+        // and end only their own conversation's «عم تكتب…»
+        foreach (var (from, to) in new[] { ("public void Said(", "\n    }\n"), ("public void FindCard(", "\n    }\n"), ("public void Draft(", "\n    }\n") })
+            Assert.Contains("RowDone();", Part(Hub, from, to));
+        Assert.Contains("if (_busyConv != Here) return;", Part(Hub, "private void RowDone()", "\n    }\n"));
+    }
+
+    [Fact]
+    public void ADeletedConversation_EndsItsTurn_AndNothingIsWrittenElsewhere()
+    {
+        var del = Part(Hub, "case \"delete\" when", "break;");
+        Assert.Contains("_deleted.Add(did);", del);
+        Assert.Contains("Deleted?.Invoke(did);", del);
+        Assert.Contains("if (_deleted.Contains(conv)) return;", Part(Hub, "public void In(string conv", "\n    }\n"));
+        Assert.Contains("_deleted.Remove(id);", Part(Hub, "public bool Restore(string id)", "\n    }\n"));
+        Assert.Contains("chatHub.Deleted = conv => Safe(() => ChatDeleted(conv));", Chat);
+        var gone = Part(Chat, "private void ChatDeleted(string conv)", "\n    }\n");
+        foreach (var must in new[] { "T = \"cancel\"", "Forget(id);", "EndWindowTurn(id);", "_chatTurn = null;" }) Assert.Contains(must, gone);
+    }
+
+    [Fact]
+    public void AnyNewLineOfHis_ClosesTheSuggestion_SpokenOrOnTheCardToo() =>
+        Assert.Contains("if (!link && _brainOnce is null) Chat?.DropSuggest();", Part(Chat, "private bool OnChat(ChatCommand c, string text)", "ChromeOfferTaken("));
+
+    [Fact]
+    public void HerBrain_StaysOff_WhileHerFilesMoveOrGo()
+    {
+        var hold = new MindHold();
+        var t = new DateTimeOffset(2026, 12, 23, 10, 0, 0, TimeSpan.Zero);
+        bool lives = true;
+        Assert.False(hold.On(t, _ => lives));
+        hold.Take(t, 7, TimeSpan.FromMinutes(45));
+        Assert.True(hold.On(t.AddMinutes(44), _ => lives));
+        Assert.False(hold.On(t.AddMinutes(46), _ => lives));      // never for ever
+        hold.Take(t, 7, TimeSpan.FromMinutes(45));
+        lives = false;
+        Assert.False(hold.On(t.AddMinutes(1), _ => lives));       // the settings app that moved them is gone
+        lives = true;
+        hold.Take(t, 7, TimeSpan.FromMinutes(45));
+        hold.Release();
+        Assert.False(hold.On(t.AddMinutes(1), _ => lives));
+
+        Assert.Contains("_hold.On(", Part(Runtime, "private bool EnsureAndSend(MindMsg msg)", "StartMind();"));
+        var memory = Src("Sahar.Engine", "Mind", "MindEngine.Memory.cs");
+        Assert.Contains("_hold.Take(", Part(Runtime, "Pipe.Register(\"mind-quit\"", "});"));
+        Assert.Contains("_hold.Take(", Part(memory, "Pipe.Register(\"mind-stop\"", "});"));
+        // back: a slow old brain that dies only now counts as a fall, so «يا سحر» still returns
+        foreach (var back in new[] { Part(Runtime, "Pipe.Register(\"mind-back\"", "ApplyVoice("), Part(memory, "Pipe.Register(\"mind-forgot\"", "ApplyVoice(") })
+            Assert.Contains("HoldOver();", back);
+        var over = Part(Runtime, "private void HoldOver()", "\n    }\n");
+        Assert.Contains("_hold.Release();", over);
+        Assert.Contains("_quitAsked = false;", over);
     }
 
     // ---- 37, 38 ----

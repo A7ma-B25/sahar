@@ -24,6 +24,10 @@ public sealed class SpokenTimeTests
     [InlineData("ساعة وعشرة", 4200)]
     [InlineData("3 ساعات ونص", 12600)]
     [InlineData("وحدة", 60)]
+    [InlineData("ساعة وحدة", 3600)]         // one hour, not an hour and a minute
+    [InlineData("ساعة واحدة", 3600)]
+    [InlineData("دقيقة وحدة", 60)]
+    [InlineData("ساعة وحدة ونص", 5400)]
     [InlineData("1h 30m", 5400)]
     [InlineData("ربع ساعة", 900)]
     [InlineData("25", 1500)]
@@ -61,6 +65,7 @@ public sealed class SpokenTimeTests
     /// <summary>A time she could not read never becomes silence without an end: her brain (or «ما فهمت») takes the line.</summary>
     [Theory]
     [InlineData("اسكتي للساعة 5")]
+    [InlineData("اسكتي للساعة خمسة")]
     [InlineData("اسكتي 20 ساعة")]
     public void Hush_TimeNotUnderstood_IsNotForEver(string line) => Assert.Equal(ChatKind.Unknown, ChatCommands.Parse(line).Kind);
 
@@ -68,5 +73,6 @@ public sealed class SpokenTimeTests
     [InlineData("اسكتي")]
     [InlineData("اسكتي شوي")]
     [InlineData("اسكتي لو سمحتي")]
+    [InlineData("اسكتي يا ست الكل")]         // a lady, not six
     public void Hush_NoTimeSaid_StaysAsBefore(string line) => Assert.Equal(new ChatCommand(ChatKind.Hush), ChatCommands.Parse(line));
 }
