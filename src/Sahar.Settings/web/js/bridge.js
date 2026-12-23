@@ -22,7 +22,7 @@ if (webview) {
 // Audit 2026-12-12: how long the page waits for each answer. Longer than the host itself may take (the engine answers
 // within 12 s; erasing waits for her to quit and start again; the location asks Windows first), so the page never says
 // «ما زبط» for what then happened.
-const WAITS = { erase: 60000, locate: 30000, 'mind-forget': 30000 };
+const WAITS = { erase: 60000, locate: 30000, 'mind-forget': 30000, 'mind-big-folder': 45 * 60000 };   // 1ج: the big files (many GB) move between disks
 const WAIT = 20000;
 
 /** How long a request of this type waits for its answer (ms). */

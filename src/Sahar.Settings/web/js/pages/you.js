@@ -25,7 +25,8 @@ export function forgotten() {
   state.purging = null;
 }
 
-export function leave() {
+/** Going to another page (app.js go()): leave() would run on every redraw too and close the editor he just opened. */
+export function away() {
   state.editing = null;
   state.examples = null;
 }

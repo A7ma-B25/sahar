@@ -66,6 +66,21 @@ async function load() {
   }
 }
 
+/** The small count beside «الصندوق», or null. */
+const countMark = () => (S.approvals > 0 ? h('span', { class: 'nav-count', id: 'nav-approvals-count', text: String(S.approvals) }) : null);
+
+/** 2ب: how many wait in «الصندوق» (the page itself sets it while it is open). 1ج: asked after the page is on screen: she may be
+ * slow or off, and the page never waits for it. */
+async function countApprovals(seq) {
+  if (S.page === 'approvals' || !visiblePages(S.caps).some((p) => p.id === 'approvals')) return;
+  const a = await ask('approvals');
+  if (!draws.current(seq)) return;
+  S.approvals = a.ok && a.engine ? a.count | 0 : 0;
+  document.getElementById('nav-approvals-count')?.remove();
+  const mark = countMark();
+  if (mark) document.getElementById('nav-approvals')?.append(mark);
+}
+
 function nav() {
   const pages = visiblePages(S.caps);
   const groups = [1, 2, 3, 4].map((g) => pages.filter((p) => p.group === g)).filter((g) => g.length);
@@ -74,7 +89,7 @@ function nav() {
     class: 'nav-item hv', type: 'button', id: `nav-${p.id}`, 'data-page': p.id, 'aria-current': S.page === p.id ? 'page' : null,
     onclick: () => go(p.id),
   }, icon(document, p.icon), h('span', { text: pageTitle(p, t, getLang()) }),
-    p.id === 'approvals' && S.approvals > 0 ? h('span', { class: 'nav-count', id: 'nav-approvals-count', text: String(S.approvals) }) : null);
+    p.id === 'approvals' ? countMark() : null);
   return h('nav', { class: 'nav', 'aria-label': t('navLabel') },
     h('div', { class: 'brand' }, brandMark(document), h('span', { class: 'brand-name', text: t('brand') })),
     ...groups.map((g) => h('div', { class: 'nav-group' }, ...g.map(item))),
@@ -124,27 +139,28 @@ export async function render(keepFocus = true, entering = false) {
   // 0.21 review I5: before another page draws, «-» (nothing may be photographed until it says which page it is).
   if (shownPage !== want) { shownPage = null; try { await request('page-shown', { page: '-' }); } catch { /* the bridge clears it first */ } }
   const mod = await pageModule(want);
-  // 2ب: the small count beside «الصندوق» (the page itself sets it while it is open).
-  if (want !== 'approvals' && visiblePages(S.caps).some((p) => p.id === 'approvals')) {
-    const a = await ask('approvals');
-    S.approvals = a.ok && a.engine ? a.count | 0 : 0;
-  }
   if (!draws.current(seq)) return;
   const scroller = document.querySelector('.main');
   const scroll = scroller && !entering ? scroller.scrollTop : 0;
   if (current?.leave) current.leave();
   current = mod;
-  const page = h('div', { class: entering && !reduced() ? 'page enter' : 'page', id: 'page', 'data-page': S.page });
+  const page = h('div', { class: entering && !reduced() ? 'page enter' : 'page', id: 'page', 'data-page': want });
   const b = banner();
   if (b) page.append(b);
   // 0.25: a page's empty slot (null, e.g. «عنك»'s store note when all is well) is skipped, never shown as «null».
-  page.append(...[].concat(await mod.render({ S, tx, set, ask, render, reduced, reload: () => window.sahar.reload() })).filter((n) => n !== null && n !== undefined && n !== false));
+  const parts = await mod.render({ S, tx, set, ask, render, reduced, reload: () => window.sahar.reload() });
+  if (!draws.current(seq)) {   // 1ج: he moved on while this page was asking: it never draws over the newer one
+    if (current !== mod) mod.leave?.();   // what it just started (a poll) stops with it
+    return;
+  }
+  page.append(...[].concat(parts).filter((n) => n !== null && n !== undefined && n !== false));
   const main = h('main', { class: 'main' }, page);
   document.body.replaceChildren(h('div', { class: 'app' }, nav(), main));
   main.scrollTop = scroll;
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
   if (shownPage !== want) { shownPage = want; request('page-shown', { page: want }).catch(() => {}); }
   draws.done(seq);   // 0.21: her link never photographs «عنك» / «شو عملت اليوم»
+  countApprovals(seq).catch(() => {});
 }
 
 export function go(id) {

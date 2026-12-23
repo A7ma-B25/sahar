@@ -48,6 +48,7 @@ function render() {
   const focused = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.id;
   const old = stage.querySelector('[data-id=composer]');
   const caret = old ? [old.selectionStart, old.selectionEnd] : null;
+  const at = String(focused).startsWith('why-') ? document.activeElement.selectionStart : null;   // 1ج: he is writing on the department's card
   const where = afterRender(st, { atBottom, n: count(model), lastCount });   // review C1: decided first, one render
   lastCount = where.lastCount;
   const el = mount(chatView(model, st, emit));
@@ -79,6 +80,10 @@ function render() {
       box.focus();
       if (caret) box.setSelectionRange(caret[0], caret[1]);
     }
+  }
+  if (at !== null) {
+    const f = stage.querySelector(`[data-id="${focused}"]`);
+    if (f) { f.focus(); f.setSelectionRange(at, at); }
   }
   const rn = stage.querySelector('[data-id=rename]');
   if (rn) {
