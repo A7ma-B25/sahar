@@ -65,6 +65,7 @@ internal static class Program
                 EnginePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Sahar.Engine.exe")) is var exe && File.Exists(exe) ? exe : null,
                 // 0.15 T7: «ابعت سجلّي» works without her too.
                 DiagLocal = () => Diag.Make(options.TestMode),
+                Zone = TimeZoneInfo.Local,
                 LocalFolder = SettingsLog.Folder,   // 1أ: «امسح كل شي عني» while she is off takes the screen time, the shelf and the lyrics too
                 // 0.41: a purge while she is off still leaves its line (kind and count only)
                 Log = SettingsLog.Write,

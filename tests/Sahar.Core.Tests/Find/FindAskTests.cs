@@ -27,11 +27,16 @@ public class FindAskTests
     [InlineData("شو مكتوب بهالصفحة؟")]
     [InlineData("اقريلي هالصفحة")]
     [InlineData("what does this page say?")]
+    [InlineData("شو هالصفحة يا سحر؟")]
+    [InlineData("شو في بالصفحة هون هلق لو سمحتي؟")]
     public void ThisPage(string line) => Assert.Equal(FindKind.ThisPage, FindAsk.Parse(line, false)?.Kind);
 
     [Theory]
     [InlineData("دوريلي شو الموقع الأحسن للسفر")]
     [InlineData("دوري عصفحة عن الطقس")]
+    [InlineData("شو الموقع الرسمي لفيروز")]          // 1ج #36: «الموقع» is asked for, not the page before him
+    [InlineData("شو الموقع الرسمي لوزارة الصحة؟")]
+    [InlineData("شو الصفحة الرسمية للمنتخب")]
     public void SearchAskMentioningPage_IsNotThisPage(string line) => Assert.NotEqual(FindKind.ThisPage, FindAsk.Parse(line, false)?.Kind);
 
     [Theory]

@@ -81,7 +81,7 @@ public static partial class MindBridges
                 if (Str(req, "job") is not { } id || !JobId(id)) return MindBridgeReply.Fail("bad-request");
                 var kv = await ctx.Engine.CommandAsync("jobs-op", new() { ["op"] = op, ["job"] = id });
                 if (kv is null) return MindBridgeReply.Fail(EngineOff);
-                return op == "open" && kv.GetValueOrDefault("ok") != "true" ? MindBridgeReply.Fail("no-card") : new MindBridgeReply(true, _ => { });
+                return kv.GetValueOrDefault("ok") != "true" ? MindBridgeReply.Fail(op == "open" ? "no-card" : "failed") : new MindBridgeReply(true, _ => { });
             };
         // {} → {engine, enabled, budget, used, checks:{online, local}, keys:{online, local}}: the settings, and the Mind's last facts
         // (codes, numbers, yes/no). Final fix wave I2: one check result per profile.

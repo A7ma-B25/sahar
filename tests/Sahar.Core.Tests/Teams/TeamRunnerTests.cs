@@ -341,6 +341,44 @@ public sealed class TeamRunnerTests : IDisposable
         Assert.Equal(new TeamEvent("stopped", run), Assert.Single(_told));
     }
 
+    /// <summary>1ج #39: the report was written but the book could not be: he is told all the same.</summary>
+    [Fact]
+    public async Task Ready_BookCannotWrite_HeIsStillTold()
+    {
+        var box = new FlakyBox(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()));
+        _compose = _ => { box.FailWrites = true; return Task.FromResult(GoodCompose); };
+        var (r, run, parts) = await PlannedAsync(Runner(book: new TeamBook(box, () => Now)));
+        foreach (var p in parts) Ready(p);
+        await SettleAsync(r, parts);
+        var told = Assert.Single(_told);
+        Assert.Equal(("ready", run), (told.Op, told.RunId));
+        Assert.NotNull(told.Data);
+    }
+
+    /// <summary>1ج #39: the book locked before the report could even start: a plain failure, never silence.</summary>
+    [Fact]
+    public async Task Compose_BookCannotWrite_IsTold()
+    {
+        var box = new FlakyBox(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()));
+        var (r, run, parts) = await PlannedAsync(Runner(book: new TeamBook(box, () => Now)));
+        box.FailWrites = true;
+        foreach (var p in parts) Ready(p);
+        await SettleAsync(r, parts);   // every part's move tries again: he hears it once
+        Assert.Equal(new TeamEvent("failed", run, Code: "book"), Assert.Single(_told));
+    }
+
+    [Fact]
+    public async Task Plan_BookCannotWrite_IsTold_AndItsPartsStop()
+    {
+        var box = new FlakyBox(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()));
+        _split = () => { box.FailWrites = true; return Split(2, 3); };
+        var r = Runner(book: new TeamBook(box, () => Now));
+        var run = r.Start(StaffRegistry.Research, Question).RunId!;
+        await r.PlanAsync(run, default);
+        Assert.Equal(_started.Count, _stopped.Count);
+        Assert.Equal(new TeamEvent("failed", run, Code: "book"), Assert.Single(_told));
+    }
+
     [Fact]
     public async Task Stop_DuringCompose_NoFileNoReady()
     {
@@ -669,6 +707,7 @@ public sealed class TeamRunnerTests : IDisposable
     [InlineData("hermes-off", ToolTemplates.DeptHermesOff)]
     [InlineData("not-set-up", ToolTemplates.DeptHermesOff)]
     [InlineData("file", ToolTemplates.TeamFileFailed)]
+    [InlineData("book", ToolTemplates.TeamBookFailed)]
     [InlineData("all-failed", ToolTemplates.TeamFailed)]
     [InlineData("queue", ToolTemplates.TeamFailed)]
     [InlineData(null, ToolTemplates.TeamFailed)]

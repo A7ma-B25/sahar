@@ -32,43 +32,90 @@ public static class TimerInput
 
     public static readonly TimeSpan MaxDuration = TimeSpan.FromMinutes(MaxMinutes);
 
-    private static readonly Dictionary<string, (int Seconds, int Count)> Units = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, (int Seconds, int Count)> Units = new()
     {
-        ["ثانية"] = (1, 1), ["ثانيه"] = (1, 1), ["ثواني"] = (1, 1), ["ثوان"] = (1, 1), ["ثانيتين"] = (1, 2), ["ث"] = (1, 1),
+        ["ثانيه"] = (1, 1), ["ثواني"] = (1, 1), ["ثوان"] = (1, 1), ["ثانيتين"] = (1, 2), ["ث"] = (1, 1),
         ["s"] = (1, 1), ["sec"] = (1, 1), ["secs"] = (1, 1), ["second"] = (1, 1), ["seconds"] = (1, 1),
-        ["دقيقة"] = (60, 1), ["دقيقه"] = (60, 1), ["دقايق"] = (60, 1), ["دقائق"] = (60, 1), ["دقيقتين"] = (60, 2), ["د"] = (60, 1),
+        ["دقيقه"] = (60, 1), ["دقايق"] = (60, 1), ["دقيقتين"] = (60, 2), ["د"] = (60, 1),
         ["m"] = (60, 1), ["min"] = (60, 1), ["mins"] = (60, 1), ["minute"] = (60, 1), ["minutes"] = (60, 1),
-        ["ساعة"] = (3600, 1), ["ساعه"] = (3600, 1), ["ساعات"] = (3600, 1), ["ساعتين"] = (3600, 2), ["h"] = (3600, 1),
+        ["ساعه"] = (3600, 1), ["ساعات"] = (3600, 1), ["ساعتين"] = (3600, 2), ["h"] = (3600, 1),
         ["hr"] = (3600, 1), ["hour"] = (3600, 1), ["hours"] = (3600, 1),
     };
 
+    /// <summary>1ج: numbers as he says them, folded (ة = ه).</summary>
+    private static readonly Dictionary<string, int> Said = new()
+    {
+        ["واحد"] = 1, ["وحده"] = 1, ["واحده"] = 1, ["تنين"] = 2, ["اتنين"] = 2, ["ثنين"] = 2, ["اثنين"] = 2, ["تلاته"] = 3, ["ثلاثه"] = 3, ["تلات"] = 3, ["ثلاث"] = 3,
+        ["اربعه"] = 4, ["اربع"] = 4, ["خمسه"] = 5, ["خمس"] = 5, ["سته"] = 6, ["ست"] = 6, ["سبعه"] = 7, ["سبع"] = 7, ["تمانيه"] = 8, ["تمنيه"] = 8, ["ثمانيه"] = 8,
+        ["تمان"] = 8, ["تمن"] = 8, ["ثمان"] = 8, ["تسعه"] = 9, ["تسع"] = 9, ["عشره"] = 10, ["عشر"] = 10, ["احدعش"] = 11, ["حدعش"] = 11, ["اطنعش"] = 12, ["تنعش"] = 12,
+        ["تلتعش"] = 13, ["تلتطعش"] = 13, ["اربعتعش"] = 14, ["اربعطعش"] = 14, ["خمستعش"] = 15, ["خمسطعش"] = 15, ["ستعش"] = 16, ["سطعش"] = 16, ["سبعتعش"] = 17,
+        ["سبعطعش"] = 17, ["تمنتعش"] = 18, ["تمنطعش"] = 18, ["تسعتعش"] = 19, ["تسعطعش"] = 19, ["عشرين"] = 20, ["تلاتين"] = 30, ["ثلاثين"] = 30, ["اربعين"] = 40,
+        ["خمسين"] = 50, ["ستين"] = 60, ["سبعين"] = 70, ["تمانين"] = 80, ["ثمانين"] = 80, ["تسعين"] = 90, ["ميه"] = 100,
+    };
+    /// <summary>The number of these that make one unit.</summary>
+    private static readonly Dictionary<string, int> Parts = new() { ["نص"] = 2, ["نصف"] = 2, ["تلت"] = 3, ["ثلث"] = 3, ["ربع"] = 4 };
+
     /// <summary>0.15.0: a timer's length in any unit — «5 ثواني», «25» (minutes), «ساعة», «ساعتين», «ربع ساعة»,
-    /// «10 sec», «5د». 1 s to 600 min; null otherwise (owner: «شغلي المؤقت 5 ثواني» started five minutes).</summary>
+    /// «10 sec», «5د»; 1ج: as he says it too — «خمس دقايق», «ساعة ونص», «ساعة إلا ربع», «خمسة وعشرين دقيقة».
+    /// 1 s to 600 min; null otherwise (owner: «شغلي المؤقت 5 ثواني» started five minutes).</summary>
     public static TimeSpan? ParseDuration(string text)
     {
-        var s = Digits.ToLatin(text ?? "").Trim().ToLowerInvariant();
-        if (s.Length == 0) return null;
-        // "5د" / "10sec": the number and its unit written together.
-        int cut = 0;
-        while (cut < s.Length && char.IsAsciiDigit(s[cut])) cut++;
-        if (cut > 0 && cut < s.Length && s[cut] != ' ') s = s[..cut] + " " + s[cut..];
-        var words = s.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        long seconds;
-        switch (words)
+        var w = Tokens(text);
+        long total = 0;
+        int unit = 0, sign = 1;   // the last unit said, for what follows it («ساعة ونص»); «إلا» takes away
+        for (int i = 0; i < w.Count; i++)
         {
-            case [var n] when Number(n) is { } v: seconds = v * 60L; break;
-            case [var u] when Units.TryGetValue(u, out var one): seconds = one.Seconds * (long)one.Count; break;
-            case [var n, var u] when Number(n) is { } v && Units.TryGetValue(u, out var unit): seconds = v * (long)unit.Seconds; break;
-            case ["ربع", var u] when Units.TryGetValue(u, out var q) && q.Seconds == 3600: seconds = 900; break;
-            case ["نص" or "نصف", var u] when Units.TryGetValue(u, out var h) && h.Seconds == 3600: seconds = 1800; break;
-            default: return null;
+            bool last = i + 1 == w.Count;
+            if (w[i] == "و" && !last && i > 0) continue;
+            if (w[i] == "الا" && !last && unit > 0 && sign > 0) { sign = -1; continue; }
+            long add;
+            // «تلت دقايق» is three of them, «تلت ساعة» a third
+            if (Parts.TryGetValue(w[i], out int part) && !(part == 3 && !last && w[i + 1] is "دقايق" or "ساعات" or "ثواني"))
+            {
+                if (!last && Units.TryGetValue(w[i + 1], out var of) && of.Count == 1) { add = of.Seconds / part; unit = of.Seconds; i++; }
+                else if (unit > 0) add = unit / part;
+                else return null;
+            }
+            else if (Units.TryGetValue(w[i], out var u)) { add = u.Seconds * (long)u.Count; unit = u.Seconds; }
+            else if ((part == 3 ? 3 : Number(w[i])) is { } n)
+            {
+                if (n is > 0 and < 10 && i + 2 < w.Count && w[i + 1] == "و" && Number(w[i + 2]) is >= 20 and < 100 and var tens && tens % 10 == 0) { n += tens; i += 2; }
+                if (i + 1 < w.Count && Units.TryGetValue(w[i + 1], out var of) && of.Count == 1) { add = n * (long)of.Seconds; unit = of.Seconds; i++; }
+                else if (i + 1 == w.Count && (total == 0 || unit == 3600)) add = n * 60L;   // «25», «ساعة وعشرة»: minutes
+                else return null;
+            }
+            else return null;
+            total += sign * add;
+            sign = 1;
         }
-        var span = TimeSpan.FromSeconds(seconds);
+        var span = TimeSpan.FromSeconds(total);
         return span >= TimeSpan.FromSeconds(1) && span <= MaxDuration ? span : null;
     }
 
+    /// <summary>1ج: a time is named in <paramref name="text"/>, understood or not.</summary>
+    public static bool SaysTime(string text) => Tokens(text).Any(t => Units.ContainsKey(t) || Parts.ContainsKey(t) || Number(t) is not null);
+
+    /// <summary>The words, folded; a number stands apart from its unit («5د») and «و» from its word («ونص»).</summary>
+    private static List<string> Tokens(string? text)
+    {
+        var tokens = new List<string>();
+        foreach (var raw in ArabicFold.Fold(text).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var t = raw;
+            if (t.Length > 1 && t[0] == 'و' && !Said.ContainsKey(t)) { tokens.Add("و"); t = t[1..]; }
+            while (t.Length > 0)
+            {
+                int cut = 1;
+                while (cut < t.Length && char.IsAsciiDigit(t[cut]) == char.IsAsciiDigit(t[0])) cut++;
+                tokens.Add(t[..cut]);
+                t = t[cut..];
+            }
+        }
+        return tokens;
+    }
+
     private static int? Number(string s) =>
-        s.Length is > 0 and <= 5 && s.All(char.IsAsciiDigit) ? int.Parse(s, CultureInfo.InvariantCulture) : null;
+        Said.TryGetValue(s, out int said) ? said : s.Length is > 0 and <= 5 && s.All(char.IsAsciiDigit) ? int.Parse(s, CultureInfo.InvariantCulture) : null;
 
     /// <summary>A length in her words: «25 دقيقة», «5 ثواني», «1 دقيقة و30 ثانية».</summary>
     public static string Words(TimeSpan t)

@@ -49,6 +49,8 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
     private Dictionary<string, MindBridges.Handler>? _mind;
     /// <summary>How the file is read for its health (tests hold it "in use").</summary>
     public Func<string, string>? Read { get; init; }
+    /// <summary>1ج: his time zone, so a prayer after tonight's clock change shows at its own hour; null = the offset of <c>now</c>.</summary>
+    public TimeZoneInfo? Zone { get; init; }
     /// <summary>1أ: the second folder of his data (screen time, the shelf, lyrics), erased with the first when she is off.</summary>
     public string? LocalFolder { get; init; }
 
@@ -335,7 +337,8 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
         var s = SettingsStore.Readable(settingsPath) ? SettingsStore.Load(settingsPath) : new SaharSettings();
         if (s.PrayerLatitude is not { } lat || s.PrayerLongitude is not { } lon) return Reply(id, "prayer", w => { }, false);
         var at = now();
-        var schedule = new PrayerSchedule(lat, lon, s.PrayerMethod, s.PrayerHanafiAsr, _ => at.Offset);
+        TimeSpan Offset(DateTimeOffset x) => Zone?.GetUtcOffset(x) ?? at.Offset;
+        var schedule = new PrayerSchedule(lat, lon, s.PrayerMethod, s.PrayerHanafiAsr, Offset);
         var day = schedule.Day(DateOnly.FromDateTime(at.Date), at);
         var next = schedule.Next(at);
         return Reply(id, "prayer", w =>
@@ -345,7 +348,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
             {
                 w.WriteStartObject();
                 w.WriteString("prayer", Camel(p.ToString()));
-                w.WriteString("at", day[p].ToOffset(at.Offset).ToString("HH:mm", CultureInfo.InvariantCulture));
+                w.WriteString("at", day[p].ToOffset(Offset(day[p])).ToString("HH:mm", CultureInfo.InvariantCulture));
                 w.WriteEndObject();
             }
             w.WriteEndArray();

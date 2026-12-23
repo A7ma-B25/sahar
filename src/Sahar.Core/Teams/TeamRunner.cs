@@ -44,6 +44,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
     // ponytail: never pruned (a dozen ids a run, one process lifetime); prune on run end if the Mind ever stays up for weeks
     private readonly Dictionary<string, IReadOnlyList<string>> _parts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CancellationTokenSource> _asking = new(StringComparer.Ordinal);   // F2: the leader's call now, per run
+    private readonly HashSet<string> _unsaved = new(StringComparer.Ordinal);   // 1ج: runs whose end the book could not take, already told
 
     private int Minutes => TeamPlan.MaxAsks * (LocalFirst() ? JobRunner.LocalMinutes : JobRunner.DefaultMinutes);
 
@@ -112,7 +113,11 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
             }
             planned = Move(runId, r => r.State == TeamRunState.Planning ? r with { State = TeamRunState.Working, Parts = parts } : null);
             if (planned is not null) Remember(planned);
-            if (planned is null) foreach (var p in parts) stopJob(p.JobId);   // stopped meanwhile, or the book could not be written
+            if (planned is null)
+            {
+                foreach (var p in parts) stopJob(p.JobId);   // stopped meanwhile, or the book could not be written
+                if (Run(runId) is { State: TeamRunState.Planning } stuck) next = Finish(stuck, null, null, "book", halt: true);
+            }
         }
         finally { Unclaim(runId); }
         if (planned is not null) await SettleAsync(planned, ct);
@@ -150,7 +155,11 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
         TeamRun? next = null;
         try
         {
-            if (Move(runId, r => r.State is TeamRunState.Working or TeamRunState.Composing ? r with { State = TeamRunState.Composing } : null) is not { } run) return;
+            if (Move(runId, r => r.State is TeamRunState.Working or TeamRunState.Composing ? r with { State = TeamRunState.Composing } : null) is not { } run)
+            {
+                if (Run(runId) is { State: TeamRunState.Working or TeamRunState.Composing } stuck) next = Finish(stuck, null, null, "book");   // 1ج: it could not be written
+                return;
+            }
             var parts = run.Parts.Select(p => job(p.JobId) is var j && j is { State: JobState.Ready or JobState.Decided, Verified: { } v }
                 ? new TeamSectionIn(p.Staff, p.Ask, v, null)
                 : new TeamSectionIn(p.Staff, p.Ask, null, j?.Error ?? (j is null ? "lost" : JobInfo.StateName(j.State)))).ToList();
@@ -280,7 +289,13 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
                 return g with { Runs = [.. g.Runs, next], Exam = new TeamExamState(k + 1, results, next.Id) };
             }))
         {
+            // 1ج: the book is locked or its disk is full. What came back is told now, not lost until a restart.
             Log?.Invoke("team: book failed");
+            Pending?.Invoke(run.Id, false);
+            bool first;
+            lock (_gate) first = _unsaved.Add(run.Id);   // still open in the book: every later move of its parts comes here again
+            if ((ok || first) && (run.Exam is null || halt))
+                told(new TeamEvent(ok ? "ready" : "failed", run.Id, Text: report is null ? null : string.Join("\n", report.Summary.Select(s => s.Text)), Data: file, Code: ok ? null : code));
             return null;
         }
         if (!ended) return null;

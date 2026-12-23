@@ -35,7 +35,6 @@ public static class MemoryTidy
         Action<string>? log = null)
     {
         ILlm? local = null;
-        var loaded = false;
         static bool Sens(Sensitivity k, string t) => k != Sensitivity.None || Safety.Sensitive.Check(t) != Sensitivity.None;
         // each kind only against its own kind; pairs only inside a Category (profile) or Kind (memories)
         var profile = s.Profile().Where(i => i.IsLive && i.ShapesHer)
@@ -46,7 +45,6 @@ public static class MemoryTidy
 
         var dups = new List<TidyFinding>();
         var contras = new List<TidyFinding>();
-        int asks = 0;
         for (int i = 0; i < rows.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -59,30 +57,27 @@ public static class MemoryTidy
             }
         }
         var inDup = dups.SelectMany(d => new[] { d.A, d.B! }).ToHashSet(StringComparer.Ordinal);   // no brain ask for an id already in a code dup
+        var pairs = new List<(Row A, Row B)>();
         if (load is not null)
             for (int i = 0; i < rows.Count; i++)
-            {
-                ct.ThrowIfCancellationRequested();
                 for (int j = i + 1; j < rows.Count; j++)
-                {
-                    Row a = rows[i], b = rows[j];
-                    if (a.Group != b.Group || inDup.Contains(a.Id) || inDup.Contains(b.Id) || !a.Long.Overlaps(b.Long)) continue;
-                    if (asks >= MaxBrainAsks) goto done;
-                    if (!loaded)   // the first pair that really needs a brain's word: only now is it loaded
-                    {
-                        loaded = true;
-                        try { local = await load(); }
-                        catch (Exception) when (!ct.IsCancellationRequested) { local = null; }
-                    }
-                    if (local is null) goto done;   // no brain: the code-only finds stand
-                    asks++;
-                    var f = await Ask(local, a.Text, b.Text, ct);
-                    bool sens = a.Sensitive || b.Sensitive;
-                    if (f == "same") dups.Add(new(TidyKind.Dup, a.Id, b.Id, sens));
-                    else if (f == "opposite") contras.Add(new(TidyKind.Contra, a.Id, b.Id, sens));
-                }
-            }
-        done:
+                    if (rows[i].Group == rows[j].Group && !inDup.Contains(rows[i].Id) && !inDup.Contains(rows[j].Id) && rows[i].Long.Overlaps(rows[j].Long))
+                        pairs.Add((rows[i], rows[j]));
+        // 1ج: more pairs than one tidy may ask about: each week goes on where the last one stopped (by the calendar: nothing to keep).
+        int start = pairs.Count > MaxBrainAsks ? (int)(now().ToUnixTimeSeconds() / (7 * 86400) * MaxBrainAsks % pairs.Count) : 0;
+        for (int k = 0; k < Math.Min(pairs.Count, MaxBrainAsks); k++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var (a, b) = pairs[(start + k) % pairs.Count];
+            if (k == 0)   // the first pair that really needs a brain's word: only now is it loaded
+                try { local = await load!(); }
+                catch (Exception) when (!ct.IsCancellationRequested) { local = null; }
+            if (local is null) break;   // no brain: the code-only finds stand
+            var f = await Ask(local, a.Text, b.Text, ct);
+            bool sens = a.Sensitive || b.Sensitive;
+            if (f == "same") dups.Add(new(TidyKind.Dup, a.Id, b.Id, sens));
+            else if (f == "opposite") contras.Add(new(TidyKind.Contra, a.Id, b.Id, sens));
+        }
         var limit = now() - TimeSpan.FromDays(StaleDays);
         var stale = rows.Where(r => r.Newest < limit).Select(r => new TidyFinding(TidyKind.Stale, r.Id, null, r.Sensitive));
 

@@ -153,12 +153,15 @@ public static class ToolTemplates
     /// <summary>2د final fix wave F5: the research came back but its report file could not be written — the head of the card that
     /// still carries the summary (no «افتح التقرير»).</summary>
     public const string TeamFileFailed = "خلص البحث بس ما قدرت احفظ ملف التقرير، هاد الملخص:";
+    /// <summary>1ج: the department's own book could not be written (a locked or full disk).</summary>
+    public const string TeamBookFailed = "ما زبط البحث لأنو ما قدرت اكتب بدفتر القسم، يمكن القرص ممتلي. جرّب كمان مرة.";
     /// <summary>2د final fix wave F5: a run's failure code in her words — the reason it really ended.</summary>
     public static string TeamFailedLine(string? code) => code switch
     {
         "local-only" => DeptLocalOnly,
         "hermes-off" or "not-set-up" => DeptHermesOff,
         "file" => TeamFileFailed,
+        "book" => TeamBookFailed,
         _ => TeamFailed,
     };
     /// <summary>2د: his stop reached the department.</summary>
