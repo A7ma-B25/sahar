@@ -157,6 +157,9 @@ internal sealed partial class MindEngine
         Log.Write($"mind: {_registry.Announced.Count} tools");
     }
 
+    /// <summary>1ج: a reminder's clock stops while the laptop sleeps: they are set again from the time now (App: wake, unlock).</summary>
+    public void CheckReminders() => Safe(_tools.ArmSaved);
+
     /// <summary>The first line to the Mind (spec §3.2): the tools this engine has now. 0.41.4: for a local model that
     /// cannot call tools, LocalTalkOnly (its commands stay with the chat parser) while the online brain keeps them.</summary>
     public MindMsg Hello(bool toolCalls = true)
@@ -201,6 +204,7 @@ internal sealed partial class MindEngine
             try { return TakeWindowChat(c, text); }
             finally { _linkNext = false; }
         }
+        if (!_linkNext && _brainOnce is null) Chat?.DropSuggest();   // 1ج: his new line, not the one she asked about
         // 0.17 spec §9: with the chip on «محلي», a writing line gets one suggestion per conversation (never a silent switch).
         var s = Settings();
         if (!_linkNext && _brainOnce is null && c.Kind == ChatKind.Unknown && s.MindChatBrain == "local" && OnlineChain.Usable(s) && Intents.Writing(text)
@@ -218,11 +222,20 @@ internal sealed partial class MindEngine
         finally { _fromWindowNext = false; }
         if (_answeredNow) { _answeredNow = false; return true; }   // review I4a: already answered, no turn to wait for
         _windowTurn = _chatTurn;
+        if (_windowTurn is { } w) TurnIn(w);
         Chat?.Thinking(true);
         return true;
     }
 
     private bool _fromWindowNext;
+
+    /// <summary>1ج: the conversation each window turn was asked in: her answer goes there, wherever he is by then.</summary>
+    private readonly Dictionary<string, string> _turnConv = [];
+
+    private void TurnIn(string id)
+    {
+        if (Chat?.Here is { } conv) _turnConv[id] = conv;
+    }
 
     // ---- 0.21 review I4, I1, M3: Claude's turns ----
 
@@ -264,6 +277,7 @@ internal sealed partial class MindEngine
         if (id == LinkTurnId && _linkEnd is null) _linkEnd = (LinkWords.Busy, "replaced");
         _linkTurns.Remove(id);
         _linkTool.Remove(id);
+        _turnConv.Remove(id);
     }
     /// <summary>His answer to the suggestion, for the one line it was about.</summary>
     private string? _brainOnce;
@@ -470,8 +484,10 @@ internal sealed partial class MindEngine
 
     private void OnMind(MindMsg m)
     {
-        // 0.21 review I4: a link turn's words land in «تجربة Claude 🔗», whatever conversation his window shows now.
-        if (m.Id is { } lid && _linkTurns.Contains(lid) && Chat is { } hub) hub.ForLink(() => OnMindNow(m));
+        // 0.21 review I4: a link turn's words land in «تجربة Claude 🔗», and 1ج: his own in the conversation he asked in,
+        // whatever his window shows now.
+        var conv = m.Id is not { } id ? null : _linkTurns.Contains(id) ? Sahar.Core.Chat.ChatStore.LinkId : _turnConv.GetValueOrDefault(id);
+        if (conv is not null && Chat is { } hub) hub.In(conv, () => OnMindNow(m));
         else OnMindNow(m);
     }
 
@@ -561,9 +577,12 @@ internal sealed partial class MindEngine
                 if (m.Error != "timeout") { _turns.Remove(m.Id); Forget(m.Id); LinkGone(m.Id); }
                 break;
             case "draft" when m.Id is not null && m.Id == _chatTurn:   // stream B shows it («بصوتك» + copy)
+                EndWork();   // 1ج: the draft ends its turn like any answer
                 _turns.Remove(m.Id);
                 _chatTurn = null;
                 if (m.Id == _windowTurn) _windowTurn = null;   // the draft card ends «عم تكتب…» itself
+                Forget(m.Id);
+                LinkGone(m.Id);
                 Menu.MindThinking(false);
                 break;
             case "propose":
@@ -678,6 +697,7 @@ internal sealed partial class MindEngine
         _tainted.Remove(id);
         _flagged.Remove(id);
         _links.Remove(id);
+        _turnConv.Remove(id);
         FindGone(id);   // 0.32.1
         TurnGone(id);   // 2ب: its asks are dropped (moments) or go to the box (waits)
         if (id == _chatTurn || _chatTurn is null) _bubble = null;

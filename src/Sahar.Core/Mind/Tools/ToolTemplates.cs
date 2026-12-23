@@ -36,6 +36,8 @@ public static class ToolTemplates
         $"{summary.TrimEnd('.', ' ')}، هاد يلي سألتك عنو الساعة {askedAt.ToString("HH:mm", CultureInfo.InvariantCulture)}.";
     /// <summary>2ب: his late yes came after the request lost its meaning (time passed, the page is gone).</summary>
     public const string Stale = "ما عاد إلها معنى هلق، فما عملتها.";
+    /// <summary>1ج: his late yes, but what is allowed changed since she asked (a setting, a call, a timer of his).</summary>
+    public const string LateRefused = "تغيّر الوضع من وقت ما سألتك، فما عملتها. إذا لسا بدك ياها اطلبها مني كمان مرة.";
     /// <summary>2ب: his yes landed just after the question's two minutes ended: nothing ran, and it is not «ما وافقت».</summary>
     public const string TooLate = "خلص وقت السؤال قبل ما توصل موافقتك، فما عملتها. اطلبها مني كمان مرة.";
     public const string NothingDone = "ما عملت شي لسا.";

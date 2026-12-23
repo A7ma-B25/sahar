@@ -35,7 +35,8 @@ internal sealed class ChatHub
     private string? _partial;
     private int _seq;
     private readonly HashSet<int> _copied = [];
-    private (string Conv, int Index, Action<bool> Answer)? _ask;
+    private (string Conv, int Index, Action<bool> Answer, string Owner)? _ask;
+    private string? _busyConv;   // 1ج: the conversation her «عم تكتب…» belongs to
     private (string Yes, string No) _askLabels = ("إي", "لا");
     private readonly Dictionary<int, Func<string, bool>> _copy = [];
 
@@ -187,25 +188,36 @@ internal sealed class ChatHub
     }
 
     /// <summary>0.21 review I4: while a link turn's words come back, they go to «تجربة Claude 🔗» whatever he has open.</summary>
-    public void ForLink(Action a)
+    public void ForLink(Action a) => In(ChatStore.LinkId, a);
+
+    /// <summary>1ج: what <paramref name="a"/> writes goes to this conversation, whatever he has open: her answer stays where he asked.</summary>
+    public void In(string conv, Action a)
     {
         var old = _target;
-        _target = ChatStore.LinkId;
+        _target = conv;
         try { a(); }
         finally { _target = old; }
     }
 
     private string? _target;
 
-    /// <summary>A line goes to the link conversation (inside <see cref="ForLink"/>) or to the one shown.</summary>
+    /// <summary>The conversation a line written now goes to; null = a new one.</summary>
+    public string? Here => _target ?? _conv;
+
+    /// <summary>1ج: he may stop looking at a question behind his other windows (App sets it).</summary>
+    public Func<bool> InFront { get; set; } = () => true;
+
+    /// <summary>A line goes to the conversation named by <see cref="In"/> (deleted meanwhile: the one shown) or to the one shown.</summary>
     private string Write(ChatEntry m)
     {
-        if (_target is { } t) return _store.Append(t, m);
+        if (_target is { } t && (t == ChatStore.LinkId || _store.Load(t).Count > 0)) return _store.Append(t, m);
         return _conv = _store.Append(_conv, m);
     }
 
-    /// <summary>A link line's live words only show while the window is on it.</summary>
+    /// <summary>What is written now belongs to a conversation he is not looking at.</summary>
     private bool Elsewhere => _target is { } t && t != _conv;
+    /// <summary>Her «عم تكتب…» and live words, only in their own conversation.</summary>
+    private bool Row => _typing && _busyConv == _conv;
 
     /// <summary>0.21 review I3: the window shows the link conversation's thread (never «كل الحكي»).</summary>
     public bool OnLinkThread => _open && _conv == ChatStore.LinkId && _view == "thread";
@@ -230,9 +242,9 @@ internal sealed class ChatHub
 
     public void Thinking(bool on)
     {
-        if (on && Elsewhere) return;
         _typing = on;
-        if (!on) { _partial = null; _partialTimer.Stop(); }
+        if (on) _busyConv = Here;
+        else { _partial = null; _partialTimer.Stop(); }
         if (_open) Push();
     }
 
@@ -240,11 +252,9 @@ internal sealed class ChatHub
     /// second; the last one always arrives (a trailing send).</summary>
     public void Partial(string words)
     {
-        if (Elsewhere) return;
         bool first = !_typing || _partial is null;
-        _partial = words;
-        _typing = true;
-        if (!_open) return;
+        (_partial, _typing, _busyConv) = (words, true, Here);
+        if (!_open || !Row) return;
         if (first) { _partialGate.Take(_now()); Push(); return; }   // the typing row appears with the full model
         if (_partialGate.Take(_now())) { SendPartial(); return; }
         if (_partialTimer.IsRunning) return;
@@ -257,8 +267,8 @@ internal sealed class ChatHub
 
     private void SendPartial()
     {
-        if (!_open || _partial is null) return;
-        _client.Update(Surface, _seq, JModel.Of("chat-partial").S("partial", _partial).T("typing", _typing), mode: "partial");
+        if (!_open || !Row || _partial is null) return;
+        _client.Update(Surface, _seq, JModel.Of("chat-partial").S("partial", _partial).T("typing", true), mode: "partial");
     }
 
     /// <summary>Her answer to a line he sent here (or the fast path's reply), with an optional receipt line.</summary>
@@ -270,8 +280,14 @@ internal sealed class ChatHub
         var m = new ChatEntry(_now(), ChatWho.Her, receipt is null ? ChatLine.Text : ChatLine.Receipt,
             receipt is null ? text : text + "\n" + receiptIcon + "\u0001" + receipt) { Brain = brain };
         Write(m);
+        Landed();
+    }
+
+    /// <summary>Her answer is written: the window shows it; closed, or on another conversation (1ج), she tells him she answered.</summary>
+    private void Landed()
+    {
         if (_open) Push();
-        else AnsweredWhileClosed?.Invoke();
+        if (!_open || Elsewhere && _target != ChatStore.LinkId) AnsweredWhileClosed?.Invoke();
     }
 
     /// <summary>0.19: «افتح المجلد» on a picture or voice card (the engine opens Pictures\Sahar).</summary>
@@ -284,7 +300,7 @@ internal sealed class ChatHub
         Write(new ChatEntry(_now(), ChatWho.Her, kind, text) { Tool = tool });
         if (_open) Push();
         else if (_target == ChatStore.LinkId) OpenLink();
-        else Open();
+        else OpenHere();
     }
 
     // ---- 0.27 Jarvis: research lines and the result card ----
@@ -400,8 +416,7 @@ internal sealed class ChatHub
         _partial = null;
         _partialTimer.Stop();
         Write(new ChatEntry(_now(), ChatWho.Her, ChatLine.Find, head) { Data = FindCardView.Card(card) });
-        if (_open) Push();
-        else AnsweredWhileClosed?.Invoke();
+        Landed();
     }
 
     private void FindEvent(string value)
@@ -424,7 +439,13 @@ internal sealed class ChatHub
         var conv = Write(new ChatEntry(_now(), ChatWho.Her, ChatLine.Draft, text) { Answer = label });
         _copy[_store.Load(conv).Count - 1] = copy;
         Drafts++;
-        if (_open) Push(); else Open();
+        if (_open) Push(); else OpenHere();
+    }
+
+    private void OpenHere()
+    {
+        _conv = Here;
+        Open();
     }
 
     private void CopyDraft(int index)
@@ -444,21 +465,20 @@ internal sealed class ChatHub
     /// <summary>Fallback copy (Unicode text) when the draft came without one.</summary>
     public static Func<string, bool> Clipboard { get; set; } = _ => false;
 
-    /// <summary>An ask while the window is open goes inline (not to the bubble); false when it is closed.</summary>
+    /// <summary>An ask goes inline (not to the bubble) while he can see it there (<see cref="ChatAsks.Takes"/>); else false.</summary>
     /// <param name="timeout">Review minor: an ask nobody else times out (the update and download questions) ends as «لا»
     /// after this, so its caller is never left waiting.</param>
     /// <param name="owner">Who asks (<see cref="ChatAsks"/>: mind, card, suggest, link): a log code only.</param>
     public bool Ask(string question, Action<bool> answer, string owner, string yes = "إي", string no = "لا", TimeSpan? timeout = null)
     {
-        if (!_open) return false;
-        if (_ask is not null) Log.Write(ChatAsks.EndLine("closed"));   // a newer ask takes its place
+        if (!ChatAsks.Takes(owner, _open, _ask is not null, InFront(), Elsewhere)) return false;
         _askLabels = (yes, no);
         var askConv = Write(new ChatEntry(_now(), ChatWho.Her, ChatLine.Ask, question));
-        var ask = (askConv, _store.Load(askConv).Count - 1, answer);
+        var ask = (askConv, _store.Load(askConv).Count - 1, answer, owner);
         _ask = ask;
         Log.Write(ChatAsks.OpenLine(owner));
         Push();
-        if (timeout is { } after) _ui.Once(after, () => { if (_ask == ask) { AskEnded("timeout"); answer(false); } });
+        if (timeout is { } after) _ui.Once(after, () => { if (_ask == ask) { EndAsk("timeout"); answer(false); } });
         return true;
     }
 
@@ -477,6 +497,18 @@ internal sealed class ChatHub
     /// <summary>The ask ended without a tap: <paramref name="how"/> timeout («لا»: «ما جاوبت، فما عملت شي»), box (2ب: it
     /// waits in «الصندوق»), dropped (2ب: its turn ended) or closed («لا»).</summary>
     public void AskEnded(string how)
+    {
+        if (_ask is not { } a || a.Owner is ChatAsks.Card or ChatAsks.Suggest) return;   // 1ج: those two end by themselves
+        EndAsk(how);
+    }
+
+    /// <summary>1ج: his new line came over the «أونلاين أحلى» suggestion: it goes, and the line it was about does not run.</summary>
+    public void DropSuggest()
+    {
+        if (_ask is { Owner: ChatAsks.Suggest }) EndAsk(ChatAsks.Dropped);
+    }
+
+    private void EndAsk(string how)
     {
         if (_ask is not { } a) return;
         _ask = null;
@@ -582,7 +614,7 @@ internal sealed class ChatHub
     internal JModel Model()
     {
         var you = Address.ToYou;
-        var j = JModel.Of("chat").S("view", _view).S("conv", _conv ?? "").S("name", "سحورة").N("max", Max).T("typing", _typing).S("partial", _partial);
+        var j = JModel.Of("chat").S("view", _view).S("conv", _conv ?? "").S("name", "سحورة").N("max", Max).T("typing", Row).S("partial", Row ? _partial : null);
         j.O("labels").S("all", "كل الحكي").S("new", "حكي جديد").S("close", "سكّر").S("typing", "عم تكتب…").S("send", you("ابعت"))
             .S("composer", "احكي مع سحورة").S("placeholder", you("احكي معي…")).S("newBelow", "جديد").S("back", "رجوع").S("dialog", "الحكي مع سحورة").End();
         // 0.17 spec §8: the brain chip, only when online can answer (hidden, not disabled, otherwise).
@@ -593,7 +625,7 @@ internal sealed class ChatHub
         var info = _conv is null ? null : _store.List().FirstOrDefault(c => c.Id == _conv);
         j.S("status", info?.Title ?? "حكي جديد");
         var msgs = _conv is null ? [] : _store.Load(_conv);
-        if (_view == "thread" && msgs.Count == 0 && _partial is null && !_typing) j.S("view", "empty");
+        if (_view == "thread" && msgs.Count == 0 && !Row) j.S("view", "empty");
         // the thread: days → groups (one side, within 5 minutes) → messages
         j.A("days");
         DateTime? day = null;

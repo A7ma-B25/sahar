@@ -616,8 +616,8 @@ internal sealed unsafe class App
         motion.DragStarted += () => Safe(acts.Refresh);
         acts.TagClicked += a => Safe(() => { if (a.Kind == Sahar.Core.Activities.ActivityKind.Timer) menu.Open("tag"); });
         menu.RingOpened += ring => Safe(() => { if (ring == "music") music.SayNowPlaying(); });
-        tray.PowerChanged += () => Safe(() => { timerTool.Check(); dndTool.Check(); prayer.Check(); });
-        tray.SessionLocked += locked => Safe(() => { if (!locked) { timerTool.Check(); dndTool.Check(); } });
+        tray.PowerChanged += () => Safe(() => { timerTool.Check(); dndTool.Check(); prayer.Check(); mind?.CheckReminders(); });
+        tray.SessionLocked += locked => Safe(() => { if (!locked) { timerTool.Check(); dndTool.Check(); mind?.CheckReminders(); } });
         using var show = new ShowcasePlayer(ui, motion, sahar, key => Express(key, false), () => Express("", false));
         menu.OpenChanged += open =>
         {
@@ -783,6 +783,8 @@ internal sealed unsafe class App
         }
         menu.ChatSent += text => Safe(() => ChatLine(text, window: false));
         chat.Send = text => Safe(() => ChatLine(text, window: true));
+        // 1ج: a question goes into the chat only while it is the window in front of him; else above her.
+        chat.InFront = () => _options.TestMode || Native.WindowProcessId(Native.GetForegroundWindow()) == (uint)Sahar.Engine.Diagnostics.Perf.SurfacesPid;
         Sahar.Engine.Surfaces.Cards.InChat = (q, a, yes, no) => chat.Ask(q, a, Sahar.Core.Chat.ChatAsks.Card, yes, no, TimeSpan.FromMinutes(2));   // a yes/no while the chat is open goes into it (unanswered: «لا»)
         // A long bubble's «كمّل بالمحادثة»: the chat opens on that line (her words go into it).
         speech.ContinueChat += text => Safe(() => { chat.Open(); chat.Said(text); });

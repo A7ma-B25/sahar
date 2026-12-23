@@ -26,6 +26,12 @@ public static class ChatAsks
         _ => ("x", "ما سمحتلها"),
     };
 
+    /// <summary>1ج: the chat window takes a question only where he sees it: open, in front, on the conversation it belongs to. A
+    /// question already waiting there keeps its place (this one goes above her). A link turn's question keeps its own rule: it
+    /// goes into «تجربة Claude 🔗».</summary>
+    public static bool Takes(string owner, bool open, bool pending, bool front, bool elsewhere) =>
+        open && !pending && (owner == Link || front && !elsewhere);
+
     public static string OpenLine(string owner) => $"chat: ask open ({Known(owner, Mind, Card, Suggest, Link)})";
 
     /// <summary><paramref name="how"/>: yes | no (his tap), timeout, closed (ended without a tap: replaced, forgotten), box, dropped.</summary>

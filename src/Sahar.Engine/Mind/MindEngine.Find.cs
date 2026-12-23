@@ -104,6 +104,7 @@ internal sealed partial class MindEngine
         _finds[id] = (new FindUse(r), new CancellationTokenSource(), Environment.TickCount64);
         _lastFind = (id, r);
         _turns[id] = (ActSource.User, Clip(r.Question, 60), "find");
+        if (window) TurnIn(id);
         WatchFind();
         if (beside)
         {

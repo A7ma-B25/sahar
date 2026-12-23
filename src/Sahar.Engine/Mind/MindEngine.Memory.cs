@@ -57,6 +57,7 @@ internal sealed partial class MindEngine
         Pipe.Register("mind-stop", _ =>
         {
             FindForget();   // 0.32.1: a running search stops first, her window closes, the requests she kept are dropped
+            _quitAsked = true;
             bool sent = SendIfRunning(new MindMsg { T = "quit" });
             Chat?.Pause();   // no chat line is written while the folder is shredded
             DrawerPause?.Invoke();   // nor a «الدرج» line
@@ -81,6 +82,7 @@ internal sealed partial class MindEngine
             Log.Write($"mind: browser folder {(Sahar.Core.Settings.DataEraser.ForgetBrowser(Log.Folder).Left.Count > 0 ? "left" : "gone")}");
             DrawerForget?.Invoke();   // «الدرج» forgets what happened too
             if (Settings().MindOnlineKeys.Count > 0) Save(x => x with { MindOnlineKeys = [] });   // 0.17: the sealed keys went with the box
+            if (Settings().VoiceWake) ApplyVoice(Settings());   // 1ج: «يا سحر» listens again
             Speech.Say(Address.ToYou("نسيت كل شي… مرحبا من جديد 🌙"));
             return new PipeReply(true, "ok=true");
         });
@@ -128,7 +130,7 @@ internal sealed partial class MindEngine
         Received += msg =>
         {
             if (msg.T != "draft" || string.IsNullOrWhiteSpace(msg.Text)) return;
-            ShowDraft(msg.Text);
+            ShowDraft(msg.Text, msg.Id);
         };
 
         if (TestMode)
@@ -178,10 +180,13 @@ internal sealed partial class MindEngine
     partial void FindForget();
 
     /// <summary>«بصوتك» (0.16): the draft goes into the chat window as her draft card with «انسخها»; she never sends it.</summary>
-    private void ShowDraft(string text)
+    private void ShowDraft(string text, string? turn = null)
     {
         Log.Write($"mind: draft shown ({text.Length} chars)");   // its length only, never its words
-        Chat?.Draft(text, Draft.SelfLabel, copy: Copy);
+        if (Chat is not { } hub) return;
+        void Draw() => hub.Draft(text, Draft.SelfLabel, copy: Copy);
+        if (turn is not null && _turnConv.GetValueOrDefault(turn) is { } conv) hub.In(conv, Draw);   // 1ج: where he asked
+        else Draw();
     }
 
     /// <summary>Her bubble's lines: words kept whole, about <paramref name="width"/> characters a line.</summary>
