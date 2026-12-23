@@ -131,6 +131,13 @@ class Release014Tests(unittest.TestCase):
             self.assertIn(line, files)
         self.assertNotRegex(files, r"(?i)gguf|models|cuda")   # models are downloaded in the app; CUDA on his yes
 
+    def test_the_portable_zip_carries_every_runtime_too(self):
+        # 1ب: her search by meaning (and a PC with no usable GPU) runs on runtime\\cpu; the zip had only two of the three.
+        job = read(".github", "workflows", "test-build.yml")
+        for part, exe in (("vulkan", "llama-server"), ("cpu", "llama-server"), ("whisper", "whisper-server")):
+            self.assertIn(f'Copy-Item artifacts/engine/runtime/{part} "$dir/runtime/{part}" -Recurse', job)
+            self.assertIn(f'(Test-Path "$dir/runtime/{part}/{exe}.exe")', job)
+
     def test_review_021_a_running_link_is_moved_aside_never_blocks(self):
         # 0.21 review I7: Claude keeps Sahar.Link.exe running; install and uninstall rename it (a running exe can be
         # renamed, never replaced), and her engine sweeps the leftovers at its start.

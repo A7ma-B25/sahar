@@ -35,15 +35,6 @@ internal sealed partial class MindEngine
     public Action? OfferDownload { get; set; }
     /// <summary>«اكتبلي رد بأسلوبي…» (stream B's <c>DraftAsk.Parse(line) is not null</c>, set at integration): such a line
     /// is a turn with source "draft" (Ruling 6); B shows the draft with «بصوتك» and a copy button. Drafting never sends.</summary>
-    /// <summary>The line for a turn that never reached her model (0.18: the big brain fell back, or is too big for his RAM).</summary>
-    private static string? ErrorLine(string? error) => error switch
-    {
-        "model-missing" or "load-failed" or "oom" or "busy" => ChatReply.Learning,
-        "big-failed" => Sahar.Core.Mind.Runtime.RuntimeText.BigFailed,
-        "too-big" => Sahar.Core.Mind.Runtime.RuntimeText.TooBig,
-        _ => null,
-    };
-
     public Func<string, bool>? IsDraftAsk { get; set; }
     /// <summary>0.17 (ruling R2): a card line that asks her to write or explain, with online usable: App moves it to the chat window.</summary>
     public Action<string>? MoveToChat { get; set; }
@@ -539,23 +530,28 @@ internal sealed partial class MindEngine
                 break;
             case "error" when m.Id is not null:
                 Log.Write($"mind: turn error {m.Error}");
+                var dug = _dig?.Id == m.Id ? _dig : null;
                 FindGone(m.Id, m.Error);   // 0.32.1: a find's error ends it (its cancel: «stopped»)
                 if (m.Id == _outsideTurn)
                 {
-                    if (m.Error != "timeout") OutsideEnd(m.Error is "cancelled" or "busy" ? Sahar.Core.Mind.Reach.OutsideDoor.Busy : ErrorLine(m.Error) ?? Sahar.Core.Mind.Reach.OutsideDoor.Late);
+                    if (m.Error != "timeout") OutsideEnd(m.Error is "cancelled" or "busy" ? Sahar.Core.Mind.Reach.OutsideDoor.Busy : ChatReply.KnownError(m.Error) ?? Sahar.Core.Mind.Reach.OutsideDoor.Late);
                     break;
+                }
+                if (dug is { } lost && ChatReply.ForError(m.Error) is { } digLine)   // 1ب: «ادخلي أعمق» never just disappears
+                {
+                    if (lost.Window) Chat?.Said(To(m.Id, digLine)); else Speech.Say(To(m.Id, digLine));
                 }
                 if (m.Id == _chatTurn) EndWork(cancelled: m.Error is not ("model-missing" or "load-failed" or "oom" or "busy"));
                 if (m.Id == _chatTurn && FromWindow(m.Id))
                 {
-                    if (ErrorLine(m.Error) is { } errLine) Chat?.Said(To(m.Id, errLine));
-                    if (m.Error != "timeout") LinkEnded(m.Id, ErrorLine(m.Error) ?? "error: " + (m.Error ?? "failed"), "error");
+                    if (ChatReply.ForError(m.Error) is { } errLine) Chat?.Said(To(m.Id, errLine));
+                    if (m.Error != "timeout") LinkEnded(m.Id, ChatReply.KnownError(m.Error) ?? "error: " + (m.Error ?? "failed"), "error");
                     if (m.Error != "timeout") { EndWindowTurn(m.Id); _chatTurn = null; }   // review I3: a timeout's line follows
                 }
                 else if (m.Id == _chatTurn)
                 {
                     Menu.MindThinking(false);
-                    if (ErrorLine(m.Error) is { } errLine)
+                    if (ChatReply.ForError(m.Error) is { } errLine)
                     {
                         var learning = Address.For(Address.You, errLine);
                         if (Menu.IsOpen) Menu.SetReply(learning); else Speech.Say(learning);   // review (a): the card may be closed

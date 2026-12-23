@@ -81,7 +81,9 @@ function Stage-Journal {
             SNav 'journal'
             Wait-Until { (SText '#journal-entry') -match 'السنجابالدفتري' } 10000 "no page on «دفتري»: $(SText 'main')"
             $paras = Js "document.querySelectorAll('#journal-entry p').length"
-            if ($paras -ne '2') { throw "paragraphs: $paras" }
+            # Two paragraphs from each part of her page; between 23:00 and 05:00 she is sleepy and writes one more part.
+            $parts = if ((Jr-MindLog) -match 'life: journal written words=\d+ parts=(\d+)') { [int]$Matches[1] } else { 0 }
+            if ($parts -lt 1 -or $paras -ne "$(2 * $parts)") { throw "paragraphs: $paras of $parts part(s)" }
             $edit = Js "document.querySelectorAll('.main [contenteditable], .main textarea, .jr-page button, .jr-page input').length"
             if ($edit -ne '0') { throw "something on her page can be edited or pressed: $edit" }
             $buttons = Js "[...document.querySelectorAll('.main button')].map(b => b.id).sort().join(',')"

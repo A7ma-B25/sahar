@@ -11,7 +11,7 @@ public sealed record Gpu(int Vendor, long DedicatedMB, bool Software, string Nam
 }
 
 /// <summary>The probe's numbers (the Mind fills them: GlobalMemoryStatusEx, DXGI EnumAdapters1, Avx2, free disk).</summary>
-public sealed record HardwareProbe(long RamMB, IReadOnlyList<Gpu> Gpus, bool Avx2, long FreeDiskMB);
+public sealed record HardwareProbe(long RamMB, IReadOnlyList<Gpu> Gpus, bool Avx2, long FreeDiskMB, long FreeRamMB = long.MaxValue);
 
 /// <summary>How many layers go to the GPU: none, as many as fit (<c>--fit on</c>), or all (<c>-ngl 999</c>). 0.18
 /// <see cref="Auto"/>: a model bigger than the GPU — no <c>-ngl</c>, llama.cpp's own fit places attention on the GPU and
@@ -48,6 +48,18 @@ public static class Tiers
 
     /// <summary>0.18 RAM guard: the file must fit in RAM with 4 GB left for Windows and his apps.</summary>
     public static bool TooBig(HardwareProbe p, long modelBytes) => modelBytes / (1024 * 1024) > p.RamMB - 4096;
+
+    /// <summary>1ب: does the model fit in what is free NOW? What the GPU takes (its memory minus 1 GB) needs no RAM; 1 GB stays for
+    /// the rest. A model that does not fit still runs, read from the disk again and again: very slow.</summary>
+    public static bool FitsNow(TierPlan plan, HardwareProbe p, long modelBytes)
+    {
+        long gpu = plan.Offload == Offload.None || plan.Backend == Backend.Cpu ? 0 : Math.Max(0, (Best(p)?.DedicatedMB ?? 0) - 1024);
+        return Math.Max(0, modelBytes / (1024 * 1024) - gpu) + 1024 <= p.FreeRamMB;
+    }
+
+    /// <summary>1ب: the model for this load only: his choice, or the biggest smaller one he has that fits now. His choice stays.</summary>
+    public static ModelEntry ForNow(ModelEntry chosen, IReadOnlyList<ModelEntry> all, Func<ModelEntry, bool> fits) =>
+        fits(chosen) ? chosen : all.Where(m => m.Installed && m.Bytes < chosen.Bytes && fits(m)).MaxBy(m => m.Bytes) ?? chosen;
 
     /// <summary>The discrete GPU with the most memory, or null.</summary>
     public static Gpu? Best(HardwareProbe p) => p.Gpus.Where(g => g.Discrete).OrderByDescending(g => g.DedicatedMB).FirstOrDefault();

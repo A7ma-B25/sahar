@@ -27,6 +27,10 @@ public sealed record MindMsg
     /// <summary>0.41.4 hello: her local model only talks (the bench marked it chat-only): her local brain is offered no
     /// tool, while the online brain still gets <see cref="Tools"/>.</summary>
     public bool? LocalTalkOnly { get; init; }
+    /// <summary>1ب: the same hello for the model that runs now: a new mark (the bench) or another model changes what she may use on
+    /// the next line, not at the Mind's next start. <paramref name="script"/>: CI's scripted brain always has its tools.</summary>
+    public MindMsg ForModel(Runtime.ModelAbility? ability, bool script) =>
+        this with { LocalTalkOnly = !script && ability == Runtime.ModelAbility.ChatOnly ? true : null };
     public MindCaps? Caps { get; init; }
     /// <summary>turn: chat | voice | initiative | routine | reflect | draft.</summary>
     public string? Source { get; init; }

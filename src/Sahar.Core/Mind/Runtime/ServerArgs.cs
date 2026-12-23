@@ -29,7 +29,10 @@ public static class ServerArgs
         // 0.18 Auto: no -ngl at all — llama.cpp fits the layers and the MoE experts to the GPU's free memory itself.
         if (plan.Offload != Offload.Auto) a.InsertRange(a.IndexOf("--cache-type-k"), ["-ngl", plan.Offload == Offload.None ? "0" : "999"]);
         if (plan.Offload == Offload.Fit) a.AddRange(["--fit", "on"]);
-        if (plan.Offload == Offload.Auto) a.AddRange(["--fit", "on", "--fit-target", "1024"]);
+        if (plan.Offload == Offload.Auto) a.AddRange(["--fit", "on", "--fit-target", "1024",
+            // 1ب, measured on his laptop (Qwen 35B, 4,141 tokens of instructions): 36 s in the default pieces of
+            // 512, 17 s in pieces of 2,048. More threads changed nothing, and her writing speed stayed the same.
+            "-b", "2048", "-ub", "2048"]);
         if (device is { Length: > 0 } && plan.Backend != Backend.Cpu && plan.Offload != Offload.None) a.AddRange(["--device", device]);
         if (projector is { Length: > 0 })
         {
@@ -74,15 +77,22 @@ public static class ServerArgs
 
 public enum IdleStep { Keep, Unload, Exit }
 
-/// <summary>Spec §3.1: unload after MindUnloadMinutes (1 min on battery); with nothing loaded for 10 min the Mind exits.</summary>
+/// <summary>Spec §3.1: unload after <see cref="Minutes"/>; with nothing loaded for 10 min the Mind exits.</summary>
 public static class IdlePolicy
 {
     public static readonly TimeSpan ExitAfter = TimeSpan.FromMinutes(10);
 
-    public static IdleStep Decide(DateTimeOffset now, DateTimeOffset lastUse, bool loaded, bool onBattery, int unloadMinutes)
+    /// <summary>1ب: 5 = «لحالي» (the default): on the charger half an hour while the RAM is comfortable (a cold big model costs him its
+    /// 20 seconds again), else 5. What he picked himself (1, 15, 30) stays; on battery always 1.</summary>
+    public const int Auto = 5, ChargerMinutes = 30, ComfortMB = 2_560;
+
+    public static int Minutes(int setting, bool onBattery, long freeRamMB) =>
+        onBattery ? 1 : setting == Auto && freeRamMB >= ComfortMB ? ChargerMinutes : setting;
+
+    public static IdleStep Decide(DateTimeOffset now, DateTimeOffset lastUse, bool loaded, int unloadMinutes)
     {
         var idle = now - lastUse;
-        if (loaded) return idle >= TimeSpan.FromMinutes(onBattery ? 1 : unloadMinutes) ? IdleStep.Unload : IdleStep.Keep;
+        if (loaded) return idle >= TimeSpan.FromMinutes(unloadMinutes) ? IdleStep.Unload : IdleStep.Keep;
         return idle >= ExitAfter ? IdleStep.Exit : IdleStep.Keep;
     }
 }

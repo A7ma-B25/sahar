@@ -46,6 +46,13 @@ public class FindGateRulesTests
     public void StoppedFind_IsCancelled_NotTimeout(bool find, bool quitting, int minutes, string code) =>
         Assert.Equal(code, FindGateRules.CancelCode(find, quitting, TimeSpan.FromMinutes(minutes)));
 
+    // 1ب: the net grows with the model's load: a stop of his before it is his stop, however long the turn took.
+    [Theory]
+    [InlineData(4, "cancelled")]
+    [InlineData(7, "timeout")]
+    public void CancelCode_FollowsTheTurnsOwnNet(int minutes, string code) =>
+        Assert.Equal(code, FindGateRules.CancelCode(false, false, TimeSpan.FromMinutes(minutes), TimeSpan.FromMinutes(7)));
+
     private static string Start(SaharSettings? s = null, FindKind kind = FindKind.Hers, bool link = false, bool mind = true, bool window = true, string take = FindCode.Ok)
     {
         int took = 0;

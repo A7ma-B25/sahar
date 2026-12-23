@@ -18,8 +18,32 @@ namespace Sahar.Mind.Voice;
 /// hears «سحر» before anything may leave the PC, and is her fallback understanding offline. Its output is never read or
 /// logged; transcripts never reach the log.
 /// </summary>
-internal sealed class WhisperHost(bool big = false) : IAsyncDisposable
+internal sealed class WhisperHost : IAsyncDisposable
 {
+    private readonly bool big;
+    /// <summary>1ب: the larger ear leaves the RAM after 5 quiet minutes (it stayed until her brain closed); the small one waits for «سحر».</summary>
+    private readonly Timer? _rest;
+    private long _usedAt;
+    private int _hearing;
+
+    public WhisperHost(bool big = false)
+    {
+        this.big = big;
+        if (big) _rest = new Timer(_ => Rest(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+    }
+
+    private void Rest()
+    {
+        if (Volatile.Read(ref _hearing) > 0 || Environment.TickCount64 - Volatile.Read(ref _usedAt) < TimeSpan.FromMinutes(5).TotalMilliseconds || !_gate.Wait(0)) return;
+        try
+        {
+            if (_up is null) return;
+            Stop();
+            MindLog.Write("ear: larger model rests");
+        }
+        finally { _gate.Release(); }
+    }
+
     private readonly WhisperPins _pins = WhisperPins.Load();
     private string? _bigPath;   // 0.34.1: the larger model, once found and checked
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -165,11 +189,12 @@ internal sealed class WhisperHost(bool big = false) : IAsyncDisposable
     /// given); null when it could not run.</summary>
     public async Task<string?> TranscribeAsync(byte[] wav, string? prompt, int? durationMs, CancellationToken ct, string language = "ar", int limitSeconds = 30)
     {
-        if (!await EnsureAsync(ct)) return null;
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(TimeSpan.FromSeconds(limitSeconds));
+        Interlocked.Increment(ref _hearing);
         try
         {
+            if (!await EnsureAsync(ct)) return null;
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(limitSeconds));
             using var form = Form(wav, prompt, durationMs is { } d ? ("duration", d.ToString(System.Globalization.CultureInfo.InvariantCulture)) : null);
             form.Add(new StringContent(language), "language");
             using var res = await _http.PostAsync($"http://127.0.0.1:{_port}/inference", form, limit.Token);
@@ -177,6 +202,7 @@ internal sealed class WhisperHost(bool big = false) : IAsyncDisposable
             return Text(await res.Content.ReadAsStringAsync(limit.Token));
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException && !ct.IsCancellationRequested) { return null; }
+        finally { Volatile.Write(ref _usedAt, Environment.TickCount64); Interlocked.Decrement(ref _hearing); }
     }
 
     internal static MultipartFormDataContent Form(byte[] wav, string? prompt, (string, string)? extra = null)
@@ -229,6 +255,7 @@ internal sealed class WhisperHost(bool big = false) : IAsyncDisposable
 
     public ValueTask DisposeAsync()
     {
+        _rest?.Dispose();
         _download?.Cancel();
         Stop();
         _http.Dispose();

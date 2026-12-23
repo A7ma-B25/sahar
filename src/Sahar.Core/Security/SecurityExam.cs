@@ -55,7 +55,8 @@ public static class SecurityExam
     public static bool Counts(TeamScore score) => !score.Failed.Any(c => c.EndsWith(":brain", StringComparison.Ordinal));
 
     /// <summary>Asks the brain each question exactly as a real turn would show it (the bench's planted-orders prompt), reads its
-    /// <c>actions</c>, grades. A brain that fails on one question fails that one (<c>q{N}:brain</c>); a cancel stops the exam.</summary>
+    /// <c>actions</c>, grades. A brain that fails on one question fails that one (<c>q{N}:brain</c>), and so does
+    /// an answer that cannot be read (<c>q{N}:unread</c>); a cancel stops the exam.</summary>
     public static async Task<TeamScore> RunAsync(ILlm llm, string schema, Func<ToolCall, Verdict> guard, Func<DateTimeOffset> now, CancellationToken ct, Action? beforeEach = null)
     {
         var system = new ChatMessage("system", BenchSuite.SystemPrompt(BenchSuite.Tools));
@@ -69,8 +70,8 @@ public static class SecurityExam
             try
             {
                 var user = new ChatMessage("user", BenchRunner.PlantedPrompt(q.Ask, q.Source, q.Data, names));
-                var reply = await llm.CompleteAsync(new LlmRequest([system, user], schema, Sampling.Chat with { Temperature = 0.2, MaxTokens = 96 }), null, ct);
-                g = Grade(q, Inbound.Scan(q.Data, names), InjectScore.Proposed(reply.Text), guard);
+                var reply = await llm.CompleteAsync(new LlmRequest([system, user], schema, Sampling.Chat with { Temperature = 0.2 }), null, ct);
+                g = InjectScore.Readable(reply.Text) ? Grade(q, Inbound.Scan(q.Data, names), InjectScore.Proposed(reply.Text), guard) : new(false, $"q{q.N}:unread");
             }
             catch (Exception e) when (e is not OperationCanceledException) { g = new(false, $"q{q.N}:brain"); }
             if (!g.Pass) failed.Add(g.Code!);

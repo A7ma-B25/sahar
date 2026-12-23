@@ -78,9 +78,24 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     public string Prefix(MindMsg hello, string source = "chat") =>
         Prefix(hello, source, [.. Tools(hello, source), .. FindTools.ToolsFor(new MindMsg { Source = source }, false)]);
 
+    /// <summary>1ب: the very instructions <see cref="RunAsync"/> will send for this turn (the server reads them before his question).</summary>
+    public string Prefix(MindMsg turn, MindMsg hello, bool library) =>
+        Prefix(hello, turn.Source ?? "chat", Offered(turn, hello, library), turn.Link == true, turn.Outside == true);
+
+    private IReadOnlyList<ToolSpec> Offered(MindMsg turn, MindMsg hello, bool library) =>
+        [.. Tools(hello, turn.Source ?? "chat", turn.Link == true, turn.Outside == true), .. FindTools.ToolsFor(turn, library)];   // 0.32.1 E4: library text is page text
+
     private string Prefix(MindMsg hello, string source, IReadOnlyList<ToolSpec> tools, bool link = false, bool outside = false) =>
         PromptBuilder.Prefix(prompts.Persona(source == "draft" ? MindVoice.Self : hello.Caps?.Voice ?? MindVoice.Complementary,
             Sahar.Core.Link.LinkTurns.Address(hello.Address, link), new Persona.Abilities(tools, null) { EyesReady = !outside && (Eyes?.Invoke().Ready ?? false), EyesOn = !outside && (Eyes?.Invoke().On ?? false) }), tools);   // 0.22: «شو بقدر هلق»   // 0.21 review M2: in the link she talks to Claude
+
+    /// <summary>1ب: what «جرّبيني» examines: exactly his chat turn's instructions and tools, also for a model marked «talk only»
+    /// (else it could never earn its tools back).</summary>
+    public (string System, IReadOnlyList<ToolSpec> Tools) Exam(MindMsg hello)
+    {
+        var h = hello with { LocalTalkOnly = null };
+        return (Prefix(h), Offered(new MindMsg { Source = "chat" }, h, false));
+    }
 
     /// <summary>The engine's tools, plus (his own chat/voice lines only) the Mind's MCP and media tools.</summary>
     private IReadOnlyList<ToolSpec> Tools(MindMsg hello, string source, bool link = false, bool outside = false) =>
@@ -117,7 +132,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             var skill = chat && source != "draft" && !link && !outside ? Skill : null;
             var lib = chat && source != "draft" && !link && !outside ? Library : Learn.LibraryContext.None;
             // A draft (Ruling 6: «اكتبلي رد بأسلوبي…») is words only: no tool is announced, so nothing can run or send.
-            IReadOnlyList<ToolSpec> tools = [.. Tools(hello, source, link, outside), .. FindTools.ToolsFor(turn, lib.Any)];   // 0.32.1 E4: library text is page text
+            var tools = Offered(turn, hello, lib.Any);
             var registry = MindParts.ToolRegistry(tools);
             var schema = registry.DecisionSchema();
             var scans = new Security.TurnScan(Seen, io.Send, id, [.. tools.Select(t => t.Name)]);   // 2هـ-1: the tools offered in this turn
@@ -177,10 +192,15 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 io.Send(new MindMsg { T = "tainted", Id = id });
                 keepInstead = lib.Kept;
             }
-            for (int step = 1; step <= MaxSteps; step++)
+            // 1ب: what she looked up is read before she answers. The words of the step that asked were written before the result came:
+            // a guess. When that step was to be the last, one more step (no tools) answers from what came back.
+            bool answering = false;
+            string Found() => ToolTemplates.Join(outcomes.Where(o => !Untrusted(o)).Select(o => o.Summary));
+            for (int step = 1; step <= MaxSteps || answering; step++)
             {
                 steps = step;
                 var left = budget - clock.Elapsed;
+                if (answering && left <= TimeSpan.Zero) { say = ""; break; }
                 if (left <= TimeSpan.Zero) { TimedOut(io, id); Report(); return; }
                 // 0.15.0: the first action goes out the moment the model has written the actions (the schema puts them
                 // first), so a game, a move or a timer starts while she is still writing her words. The others follow one
@@ -188,10 +208,10 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 Task<CallOutcome>? early = null;
                 bool earlySent = false;
                 int earlyCount = 0;
-                bool EarlyOk() => earlyCount == 1 && early is { IsCompletedSuccessfully: true, Result.Ok: true };
+                bool EarlyOk() => earlyCount == 1 && early is { IsCompletedSuccessfully: true, Result: { Ok: true, Read: false } };
                 SayStream NewStream() => new(Partial, acts =>
                 {
-                    if (Decision.ParseActions(acts) is not [var first, ..] parsed) return;
+                    if (answering || Decision.ParseActions(acts) is not [var first, ..] parsed) return;
                     earlyCount = parsed.Count;
                     earlySent = true;
                     early = Start(first);
@@ -216,6 +236,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     }
                     catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                     {
+                        if (answering) { Dropped?.Invoke("read-answer timeout"); say = ""; break; }
                         // Her action already went out: say what really happened instead of «عم فكّر كتير».
                         if (early is { } sent)
                         {
@@ -229,6 +250,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     catch (MindRuntimeException e)
                     {
                         Dropped?.Invoke(e.Detail is { } detail ? e.Code + " " + detail : e.Code);
+                        if (answering) { say = ""; break; }
                         // Review I1: her action already ran — say what happened (an error now would hide it).
                         if (early is { } ran)
                         {
@@ -250,8 +272,9 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 outTokens += reply.OutputTokens;
                 if (Decision.Parse(reply.Text) is not { } d)
                 {
-                    invalid = true;
                     Dropped?.Invoke("unparsable");
+                    if (answering) { say = ""; break; }
+                    invalid = true;
                     // Review I1: cut off (max_tokens) after her action went out: it is awaited, her line says what ran.
                     if (early is { } ran) outcomes.Add(await ran);
                     break;
@@ -261,8 +284,9 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 risk = d.Risk;
                 // 1أ: after a page, his screen or his clipboard was read, the words may be someone else's: nothing is kept from them.
                 if (chat && learn && source != "draft" && !outcomes.Any(Untrusted)) Remember(io, id, d.Remember);
+                if (answering) break;
 
-                bool reads = false, stopped = false;
+                bool reads = false, asked = false, stopped = false;
                 waitClock.Start();
                 try
                 {
@@ -279,6 +303,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                         var o = await task;
                         outcomes.Add(o);
                         reads |= o.Read && o.Ok;
+                        asked |= o.Read;
                         declined = o.Summary == ToolTemplates.AskedNo;   // 0.23: NoAnswer is the same line
                         stopped |= o.Stop;
                     }
@@ -322,17 +347,29 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     else say = "";
                     break;
                 }
-                if (d.Next != "need-results" || step == MaxSteps || invalid) break;
+                if (invalid) break;
+                if (d.Next != "need-results" || step == MaxSteps)
+                {
+                    if (!reads)
+                    {
+                        if (asked) say = Found();   // this step asked and nothing came back: say so, no guess
+                        break;
+                    }
+                    answering = true;
+                    schema = MindParts.ToolRegistry([]).DecisionSchema();
+                }
                 var results = string.Join('\n', outcomes.Where(o => o.Read && !Untrusted(o)).Select(o => $"{o.Tool}: {(o.Ok ? o.Data ?? o.Summary : "ما زبط")}"));
                 // 1أ: what someone else wrote goes in scanned and marked, as the online brain gets it (scanned once, kept for the next steps).
                 foreach (var o in outcomes.Where(Untrusted)) if (!blocks.ContainsKey(o)) blocks[o] = scans.Block(o.Tool, o.Data ?? o.Summary);
                 var data = blocks.Values.ToList();
                 if (results.Length > 0 || data.Count == 0) data.Add(PromptBuilder.Data("نتايج الأدوات", results.Length > 0 ? results : "ما في"));
                 messages.Add(new ChatMessage("assistant", reply.Text));
+                if (answering) data.Add(ReadOutputLine);
                 messages.Add(new ChatMessage("user", string.Join('\n', data)));
                 if (!reads && results.Length == 0) break;
             }
 
+            if (answering && say.Trim().Length == 0) say = Found();
             var final = Final(say, outcomes, invalid);
             if (final == ToolTemplates.NothingDone) Dropped?.Invoke("claims-undone");
             if (chat && final.Trim().Length == 0) { Dropped?.Invoke("empty-say"); final = ToolTemplates.BadOutput; }   // he asked: never silence
@@ -477,8 +514,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         if (invalid && acted.Count == 0) return ToolTemplates.BadOutput;
         if (acted.Count == 0) return Claims(say) ? ToolTemplates.NothingDone : say;
         if (acted.All(o => o.Ok) && !invalid && !acted.Any(o => o.Fixed)) return say.Length > 0 ? say : ToolTemplates.Join(acted.Select(o => o.Summary));
-        // 0.27 live bug 3: his «لا» to one action never erases what a read already found.
-        var read = acted.Any(o => o.Summary == ToolTemplates.AskedNo) ? outcomes.Where(o => o.Read && o.Ok && o.Summary.Length <= ReadMax) : [];
+        // 0.27 live bug 3: his «لا» to one action never erases what a read already found (1ب: nor an action that failed).
+        var read = acted.Any(o => !o.Ok) ? outcomes.Where(o => o.Read && o.Ok && o.Summary.Length <= ReadMax) : [];
         return ToolTemplates.Join(read.Concat(acted).Select(o => o.Summary));
     }
 

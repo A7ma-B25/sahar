@@ -12,6 +12,21 @@ public static class ChatReply
 {
     public const string Learning = "سمعتك! لسا عم اتعلّم الحكي، وقريباً بجاوبك على كل شي.";
 
+    /// <summary>1ب: any error without a line of its own: she never just goes silent.</summary>
+    public const string WentWrong = "صار معي خطأ وما قدرت جاوبك. جرّب كمان مرة؟";
+
+    /// <summary>The line of an error that has one of its own (a turn that never reached her model), else null.</summary>
+    public static string? KnownError(string? code) => code switch
+    {
+        "model-missing" or "load-failed" or "oom" or "busy" => Learning,
+        "big-failed" => Sahar.Core.Mind.Runtime.RuntimeText.BigFailed,
+        "too-big" => Sahar.Core.Mind.Runtime.RuntimeText.TooBig,
+        _ => null,
+    };
+
+    /// <summary>What he reads when a turn ends in an error; null: he stopped it himself, or its own line follows (a timeout).</summary>
+    public static string? ForError(string? code) => code is "cancelled" or "timeout" ? null : KnownError(code) ?? WentWrong;
+
     private static readonly string[] Greetings = ["منيحة! وإنت كيفك؟", "أهلين! اشتقتلك.", "هلا! أنا هون."];
 
     public static string For(ChatCommand c, ChatContext ctx, Gender to) => Address.For(to, Line(c, ctx));

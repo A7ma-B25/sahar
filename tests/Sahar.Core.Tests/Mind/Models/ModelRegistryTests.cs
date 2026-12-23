@@ -127,7 +127,7 @@ public sealed class ModelRegistryTests : IDisposable
     {
         var reg = new ModelRegistry(_dir);
         var local = reg.AddLocal(@"D:\m\x.gguf", new string('c', 64), 1);
-        reg.SetBench(local.Id, new BenchResult(local.Id, 1, 1, 40, 900, 2400, 900, 11, 30, 4, 30, DateTimeOffset.UnixEpoch));
+        reg.SetBench(local.Id, new BenchResult(local.Id, 1, 1, 40, 900, 2400, 900, 11, 30, 4, 30, DateTimeOffset.UnixEpoch, Exam: BenchResult.FairExam));
         Assert.Equal(ModelAbility.ChatOnly, new ModelRegistry(_dir).Find(local.Id)!.Ability);
     }
 
@@ -155,12 +155,19 @@ public sealed class ModelRegistryTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "models.json"), System.Text.Json.JsonSerializer.Serialize(
             new ModelManifest([big], big.Id), Sahar.Core.Mind.Protocol.MindJson.Default.ModelManifest));
         Assert.Equal(ModelAbility.Unknown, new ModelRegistry(_dir).Find(ModelCatalog.BigId)!.Ability);
-        // a real chat-only verdict (tools tried and failed) stays
+        // 1ب: his Gemma's «حكي بس» (3 of 30) came from the exam that cut her answers off at 96 tokens: not believed any more
         var gemma = ModelCatalog.Find(ModelCatalog.DefaultId)! with { Installed = true, Ability = ModelAbility.ChatOnly,
             Bench = new BenchResult(ModelCatalog.DefaultId, 1, 1, 44, 0, 0, 0, 19, 30, 3, 30, DateTimeOffset.UnixEpoch) };
+        Assert.Equal(ModelAbility.Unknown, Loaded(gemma));
+        // a real chat-only verdict (tools tried and failed in the fair exam) stays
+        Assert.Equal(ModelAbility.ChatOnly, Loaded(gemma with { Bench = gemma.Bench with { Exam = BenchResult.FairExam } }));
+    }
+
+    private ModelAbility Loaded(ModelEntry m)
+    {
         File.WriteAllText(Path.Combine(_dir, "models.json"), System.Text.Json.JsonSerializer.Serialize(
-            new ModelManifest([gemma], gemma.Id), Sahar.Core.Mind.Protocol.MindJson.Default.ModelManifest));
-        Assert.Equal(ModelAbility.ChatOnly, new ModelRegistry(_dir).Find(ModelCatalog.DefaultId)!.Ability);
+            new ModelManifest([m], m.Id), Sahar.Core.Mind.Protocol.MindJson.Default.ModelManifest));
+        return new ModelRegistry(_dir).Find(m.Id)!.Ability;
     }
 
     [Fact]

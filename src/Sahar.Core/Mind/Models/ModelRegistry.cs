@@ -194,7 +194,7 @@ public sealed partial class ModelRegistry
     }
 
     /// <summary>A chat-only mark an older build drew from a bench with no tool rows is no verdict (12/12): unknown again.</summary>
-    private static ModelAbility Judged(ModelEntry s) => s.Ability == ModelAbility.ChatOnly && s.Bench is { ToolTotal: 0 } ? ModelAbility.Unknown : s.Ability;
+    private static ModelAbility Judged(ModelEntry s) => s.Ability == ModelAbility.ChatOnly && s.Bench is { ToolTotal: 0 } or { Exam: < BenchResult.FairExam } ? ModelAbility.Unknown : s.Ability;
 
     private void Save()
     {

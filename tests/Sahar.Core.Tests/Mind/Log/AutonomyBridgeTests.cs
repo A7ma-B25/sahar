@@ -82,7 +82,7 @@ public sealed class AutonomyBridgeTests
         log.Append("settings.set", "سألتك: شغّل الطقس؟", ActSource.Self, null, ActionOutcome.AskedNo, null);
         log.Append("claude.permission", "Claude بدّه إذنك", ActSource.Self, null, ActionOutcome.Refused, null);
         var keep = MindBridges.AutonomyOfflineLog;
-        MindBridges.AutonomyOfflineLog = () => MindParts.ActionLog(box, _ => null, () => DateTimeOffset.Now);
+        MindBridges.AutonomyOfflineLog = () => MindParts.ActionLog(box, _ => null, () => Now);   // the test's own day: the log keeps 30
         try
         {
             var r = await Ask(new Engine((_, _) => null), """{"id":2,"type":"mind-log","day":"all"}""");
@@ -96,7 +96,7 @@ public sealed class AutonomyBridgeTests
             var id = entries[0].GetProperty("id").GetString()!;
             var fb = await Ask(new Engine((_, _) => null), $$"""{"id":3,"type":"mind-feedback","entry":"{{id}}","value":1}""");
             Assert.True(fb.GetProperty("ok").GetBoolean());
-            Assert.Equal(1, MindParts.ActionLog(box, _ => null, () => DateTimeOffset.Now).All().First(e => e.Id == id).Feedback);
+            Assert.Equal(1, MindParts.ActionLog(box, _ => null, () => Now).All().First(e => e.Id == id).Feedback);
             Assert.False((await Ask(new Engine((_, _) => null), """{"id":6,"type":"mind-feedback","entry":"x","value":7}""")).GetProperty("ok").GetBoolean());
         }
         finally { MindBridges.AutonomyOfflineLog = keep; }

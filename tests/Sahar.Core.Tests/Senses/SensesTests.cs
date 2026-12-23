@@ -123,7 +123,9 @@ public class ClipboardHistoryTests : IDisposable
         Assert.Equal("new", Assert.Single(new ClipboardHistory(_dir).Items).Text);
     }
 
-    [Fact]
+    public static bool OnWindows => OperatingSystem.IsWindows();
+
+    [Fact(SkipUnless = nameof(OnWindows), Skip = "only Windows refuses to delete an open file")]
     public void Clear_FileInUse_SaysNo_AndTheOldOnesNeverComeBack()
     {
         new ClipboardHistory(_dir).AddText("old", T0);
@@ -138,7 +140,7 @@ public class ClipboardHistoryTests : IDisposable
     }
 
     /// <summary>1أ review: he cleared, the file was in use, and he copied nothing more: the next start finishes it.</summary>
-    [Fact]
+    [Fact(SkipUnless = nameof(OnWindows), Skip = "only Windows refuses to delete an open file")]
     public void Clear_FileInUse_IsFinishedAtTheNextStart()
     {
         new ClipboardHistory(_dir).AddText("old", T0);
@@ -149,7 +151,7 @@ public class ClipboardHistoryTests : IDisposable
     }
 
     /// <summary>What he copies after a clear that could not finish is his new history: no later start takes it.</summary>
-    [Fact]
+    [Fact(SkipUnless = nameof(OnWindows), Skip = "only Windows refuses to delete an open file")]
     public void Clear_FileInUse_WhatHeCopiesNextStays()
     {
         new ClipboardHistory(_dir).AddText("old", T0);
