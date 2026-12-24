@@ -30,18 +30,26 @@ internal static class HisTimer
         .. Pair("احذفي تذكير الموعد", "other"), .. Pair("خلص طفيه", "stop"),
     ];
 
+    private const string BesideSchema = """{"type":"object","properties":{"she":{"enum":["timer","other"]},"asks":{"enum":["stop","other"]}},"required":["she","asks"],"additionalProperties":false}""";
+
     /// <summary>0.42.1: «إي» says nothing alone: asked only when his line by itself is no request, with what she had just said beside it.
-    /// (Her line inside the first question took from his plain requests: 85 of 91 right instead of 89.)</summary>
+    /// (Her line inside the first question took from his plain requests: 85 of 91 right instead of 89.) First what she asked him, then what he
+    /// wants: with the second alone «وقفي الموسيقى» after a word of hers stopped his timer.</summary>
     private static readonly IReadOnlyList<ChatMessage> Beside =
     [
-        new("system", "في مؤقت ماشي. المساعدة (هي) قالت جملة، والمستخدم (هو) جاوبها. asks = stop بس إذا هي سألتو عن المؤقت نفسو، وجوابو معناه إنو بدو ياه يوقف. " +
+        new("system", "في مؤقت ماشي. المساعدة (هي) قالت جملة، والمستخدم (هو) جاوبها. " +
+            "she = timer بس إذا هي سألتو توقف المؤقت أو تخليه ماشي؛ she = other إذا سألتو عن أي شي تاني (موسيقى، تذكير، مؤقت جديد)، أو ما سألتو شي. " +
+            "asks = stop بس إذا هي سألتو عن المؤقت نفسو، وجوابو معناه إنو بدو ياه يوقف. " +
             "asks = other لأي شي تاني: قال لأ أو خليه ماشي، أو هي سألتو عن شي غير المؤقت، أو ما سألتو شي، أو هو حكى بموضوع تاني."),
-        .. Pair(Both("بدك وقفلك المؤقت؟", "إي"), "stop"), .. Pair(Both("بدك احكيلك قصة؟", "إي"), "other"),
-        .. Pair(Both("المؤقت لسا ماشي، بكمّلو؟", "لا"), "stop"), .. Pair(Both("بدك وقفلك المؤقت؟", "لا، خليه"), "other"),
-        .. Pair(Both("تكرم، بلّش المؤقت", "تسلمي"), "other"),
+        .. Pair("بدك وقفلك المؤقت؟", "إي", "timer", "stop"), .. Pair("بدك احكيلك قصة؟", "إي", "other", "other"),
+        .. Pair("المؤقت لسا ماشي، بكمّلو؟", "لا", "timer", "stop"), .. Pair("بدك وقفلك المؤقت؟", "لا، خليه", "timer", "other"),
+        .. Pair("تكرم، بلّش المؤقت", "تسلمي", "other", "other"),
     ];
 
     private static ChatMessage[] Pair(string line, string asks) => [new("user", line), new("assistant", Answer(asks))];
+
+    private static ChatMessage[] Pair(string her, string his, string she, string asks) =>
+        [new("user", Both(her, his)), new("assistant", "{\"she\":\"" + she + "\",\"asks\":\"" + asks + "\"}")];
 
     private static string Both(string her, string his) => $"هي: {her}\nهو: {his}";
 
@@ -56,15 +64,15 @@ internal static class HisTimer
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(Limit);
-        async Task<bool> Stop(IReadOnlyList<ChatMessage> question, string text) =>
-            !(await llm.CompleteAsync(new LlmRequest([.. question, new("user", PromptBuilder.Quote(text))], Schema, new Sampling(0, 1, 1, 16)), null, limit.Token))
+        async Task<bool> Stop(IReadOnlyList<ChatMessage> question, string schema, string text) =>
+            !(await llm.CompleteAsync(new LlmRequest([.. question, new("user", PromptBuilder.Quote(text))], schema, new Sampling(0, 1, 1, 24)), null, limit.Token))
                 .Text.Contains("\"other\"", StringComparison.Ordinal);
         bool unsaid = true;   // his line alone is not read yet
         try
         {
-            if (await Stop(Question, line)) return true;
+            if (await Stop(Question, Schema, line)) return true;
             unsaid = false;
-            return her is not null && await Stop(Beside, Both(her.Length <= HerMax ? her : her[^(char.IsLowSurrogate(her[^HerMax]) ? HerMax - 1 : HerMax)..], line));
+            return her is not null && await Stop(Beside, BesideSchema, Both(her.Length <= HerMax ? her : her[^(char.IsLowSurrogate(her[^HerMax]) ? HerMax - 1 : HerMax)..], line));
         }
         catch (MindRuntimeException) { return unsaid; }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return unsaid; }

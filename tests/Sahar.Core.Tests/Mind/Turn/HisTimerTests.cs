@@ -174,13 +174,14 @@ public sealed class HisTimerTests
 
     /// <summary>0.42.1: she asked «بدك وقفلك المؤقت؟», he said «إي»: alone it asks for nothing, beside her question it does.</summary>
     [Theory]
-    [InlineData("stop", 1)]
-    [InlineData("other", 0)]   // «إي» to something else of hers
-    public async Task HeAnswersHerQuestion_SheReadsItBesideIt(string asks, int stops)
+    [InlineData("timer", "stop", 1)]
+    [InlineData("timer", "other", 0)]   // «لا، خليه»
+    [InlineData("other", "stop", 0)]   // he stops something else, or agrees to something else of hers
+    public async Task HeAnswersHerQuestion_SheReadsItBesideIt(string she, string asks, int stops)
     {
         SheStopsIt("تكرم");
         _llm.Reply("""{"asks":"other"}""");
-        _llm.Reply("{\"asks\":\"" + asks + "\"}");
+        _llm.Reply("{\"she\":\"" + she + "\",\"asks\":\"" + asks + "\"}");
         await Answers("باقي دقيقتين. بدك وقفلك المؤقت؟", "إي");
         Assert.Equal(stops, _io.Of("call").Count());
         Assert.Equal("إي", _llm.Requests[1].Messages[^1].Content);   // first his line alone, as before
@@ -229,7 +230,7 @@ public sealed class HisTimerTests
     {
         SheStopsIt("تكرم");
         _llm.Reply("""{"asks":"other"}""");
-        _llm.Reply("""{"asks":"stop"}""");
+        _llm.Reply("""{"she":"timer","asks":"stop"}""");
         await Answers(string.Concat(Enumerable.Repeat(much, 200)) + "بدك وقفلك المؤقت؟", "إي");
         Assert.Single(_io.Of("call"));
         var asked = _llm.Requests[2].Messages[^1].Content;
