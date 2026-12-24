@@ -155,7 +155,7 @@ test('waiting his turn: at the desk, the lamp off, «ناطر دورو»', () =>
 });
 
 test('two on one line of sight: the word of the nearer one stays at his own head, the far one’s goes up', () => {
-  const o = open({ island: { ...ISLAND, camera: { ...ISLAND.camera, near: { pos: [0, 2, 40], look: [0, 1, 0] } }, staff: ISLAND.staff.map((s) => ({ ...s, desk: { pos: s.id === 2 ? [0, 1, 12] : [0, 0.4, -12], yaw: 0 } })) } },
+  const o = open({ island: { ...ISLAND, camera: { ...ISLAND.camera, near: { pos: [0, 2, 40], look: [0, 1, 0] } }, staff: ISLAND.staff.map((s) => ({ ...s, desk: { pos: s.id === 2 ? [0, 1, 12] : [0, -1, -12], yaw: 0 } })) } },
     news({ run: RUN }, { 2: { state: 'work' }, 5: { state: 'wait' } }));
   o.s.beat(12000);
   const top = (text) => { const el = o.host.children.flatMap((c) => c.children).find((x) => x.textContent === text && !x.hidden); return +el.style.transform.match(/, (-?\d+)px/)[1]; };
