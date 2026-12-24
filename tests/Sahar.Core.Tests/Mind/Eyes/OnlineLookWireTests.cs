@@ -57,7 +57,12 @@ public sealed class OnlineLookWireTests
     {
         var host = Src("Sahar.Mind", "Eyes", "EyesHost.cs");
         var look = Body(host, "private async Task LookAsync(");
-        Assert.True(look.IndexOf("SeesAsync(", StringComparison.Ordinal) is > 0 and var sees && sees < look.IndexOf("runtime.Llm.CompleteAsync", StringComparison.Ordinal));
+        const string ask = "runtime.Llm.CompleteAsync";
+        // two ways to her local brain (another model sits in for his, or his own), and each makes sure it sees first
+        var asked = look.Split(ask);
+        Assert.Equal(3, asked.Length);
+        Assert.Contains("OpenAsync(Asker", asked[0]);
+        Assert.Contains("SeesAsync(", asked[1]);
         Assert.Contains("OpenEyes = OpenEyesAsync", Src("Sahar.Mind", "MindHost.cs"));
     }
 
