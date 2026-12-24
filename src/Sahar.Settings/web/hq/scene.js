@@ -102,8 +102,8 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
     named.set(o.userData.name ?? o.name, o);
     if (o.material) painted.set(o.material.name, o.material);
   });
-  const glowing = (name, color, size) => {
-    const s = new T.Sprite(new T.SpriteMaterial({ map: dot, color, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false }));
+  const glowing = (name, color, size, over = false) => {   // over: near the floor, which would cut a round glow in two
+    const s = new T.Sprite(new T.SpriteMaterial({ map: dot, color, transparent: true, depthWrite: false, depthTest: !over, blending: T.AdditiveBlending, toneMapped: false }));
     s.name = name;
     s.scale.setScalar(size);
     s.visible = false;
@@ -111,7 +111,7 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
     return s;
   };
   /** A light at a node: set(0 to 1) lights the shining parts of that piece alone, and a soft halo round them. */
-  function lamp(name, color, size) {
+  function lamp(name, color, size, over) {
     const node = named.get(name), shine = [], box = new T.Box3();
     node?.traverse((o) => {
       if (!o.material?.emissive?.getHex()) return;   // the pole of a lamp does not light
@@ -120,7 +120,7 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
       box.expandByObject(o);
     });
     if (node && !shine.length) box.setFromObject(node);
-    const halo = node ? glowing(`halo ${name}`, color, size) : null;
+    const halo = node ? glowing(`halo ${name}`, color, size, over) : null;
     if (halo) box.getCenter(halo.position);
     return {
       at: halo?.position ?? null,
@@ -161,8 +161,8 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
     m.say = word('staff', d.id, () => m.at.map((v, i) => v + d.label[i]));
     return m;
   });
-  const dock = { lamp: lamp(island.dock.node, 0xffc648, 4), level: 0, say: word('ask', 0, () => island.dock.label) };
-  const pad = { lamp: lamp(island.report.node, 0xbfe6ff, 5), level: 0, k: 0, say: word('report', 0, () => island.report.label) };
+  const dock = { lamp: lamp(island.dock.node, 0xffc648, 4, true), level: 0, say: word('ask', 0, () => island.dock.label) };
+  const pad = { lamp: lamp(island.report.node, 0xbfe6ff, 5, true), level: 0, k: 0, say: word('report', 0, () => island.report.label) };
   const falling = glowing('the report on its way', 0xfff0d2, 1.6);
   const turning = island.turn.map((d) => ({ node: named.get(d.node), axis: new T.Vector3(+(d.axis === 'x'), +(d.axis === 'y'), +(d.axis === 'z')), speed: d.speed })).filter((d) => d.node);
   const breathing = island.breathe.map((n) => painted.get(n)).filter((m) => m?.emissive).map((m, i) => [m, m.emissiveIntensity, i * 1.9]);
@@ -246,15 +246,17 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
   }
 
   const p = new T.Vector3();
-  const onStage = (at) => { p.set(...at).project(camera); return { x: (p.x / 2 + 0.5) * wide, y: (0.5 - p.y / 2) * high, ahead: p.z < 1 }; };
+  const onStage = (at) => { p.set(...at).project(camera); return { x: (p.x / 2 + 0.5) * wide, y: (0.5 - p.y / 2) * high, far: p.z, ahead: p.z < 1 }; };
   function placeWords() {
     const shown = said.filter((w) => !w.el.hidden);
     for (const w of shown) {
       const s = onStage(w.where());
       w.x = Math.min(wide - w.w / 2 - 6, Math.max(w.w / 2 + 6, s.x));
       w.y = Math.min(high - 6, Math.max(w.h + 6, s.y));
+      w.far = s.far;
       w.el.style.visibility = s.ahead ? 'visible' : 'hidden';
     }
+    shown.sort((a, b) => a.far - b.far);   // the nearer one's word stays at his own head
     for (const w of spread(shown)) w.el.style.transform = `translate(${Math.round(w.x - w.w / 2)}px, ${Math.round(w.y - w.h)}px)`;
   }
 

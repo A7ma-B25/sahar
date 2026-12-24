@@ -79,10 +79,10 @@ export function boatAt(t, { seconds, every }, first = 8) {
   return k < 1 ? k : null;
 }
 
-/** Keeps the words apart, in place: the lowest stays, one that would cover another moves up. Boxes hang by their bottom centre. */
+/** Keeps the words apart, in place: the first given stays, a later one that would cover it moves up. Boxes hang by their bottom centre. */
 export function spread(boxes, gap = 4) {
   const done = [];
-  for (const b of [...boxes].sort((p, q) => q.y - p.y)) {
+  for (const b of boxes) {
     for (let moved = true; moved;) {
       moved = false;
       for (const d of done) {

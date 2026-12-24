@@ -111,12 +111,12 @@ test('the boat passes once in a while, never twice at once', () => {
   assert.ok(seen.every((k) => k === null || (k >= 0 && k < 1)));
 });
 
-test('words never cover each other; one that is alone does not move', () => {
+test('words never cover each other; the first given (the nearest to the eye) keeps its place, one that is alone does not move', () => {
   const boxes = [{ x: 100, y: 100, w: 60, h: 24 }, { x: 120, y: 104, w: 60, h: 24 }, { x: 110, y: 90, w: 60, h: 24 }, { x: 400, y: 100, w: 60, h: 24 }];
   spread(boxes);
   for (const p of boxes) for (const q of boxes) if (p !== q)
     assert.ok(Math.abs(p.x - q.x) >= (p.w + q.w) / 2 || Math.abs(p.y - q.y) >= 24, JSON.stringify([p, q]));
-  assert.equal(boxes[1].y, 104);                 // the lowest keeps its place
+  assert.equal(boxes[0].y, 100);
   assert.equal(boxes[3].y, 100);
 });
 

@@ -2,7 +2,7 @@
    opaque Porcelain (tokens only). */
 .page[data-page=hq] { max-inline-size: 1180px; }
 .hq { position: relative; display: flex; flex-direction: column; gap: 14px; }
-.hq-line { margin: 6px 0 0; min-block-size: 1.6em; font-size: 15px; line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; }
+.hq-line { margin: 6px 0 0; min-block-size: 1.6em; font-size: 15px; line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; text-align: match-parent; }
 
 .hq-stage {
   position: relative; block-size: clamp(300px, 100vh - 156px, 760px); border-radius: 16px; overflow: hidden;
@@ -11,6 +11,7 @@
 .hq[data-mode=still] .hq-stage { block-size: clamp(220px, 46vh, 460px); }   /* his staff begin under it, in sight */
 .hq-still, .hq-live, .hq-live canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
 .hq-still { object-fit: cover; }
+.hq[data-mode=coming] .hq-still { opacity: 0; }   /* it opens from afar: the night first, not the near picture */
 .hq-live { opacity: 0; transition: opacity .7s ease; touch-action: none; }
 .hq[data-mode=live] .hq-live { opacity: 1; }
 .hq[data-mode=live] .hq-still { visibility: hidden; opacity: 0; transition: opacity .7s ease, visibility 0s .7s; }

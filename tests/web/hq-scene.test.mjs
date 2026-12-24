@@ -154,6 +154,16 @@ test('waiting his turn: at the desk, the lamp off, «ناطر دورو»', () =>
   assert.deepEqual(o.spans(), ['ناطر دورو']);
 });
 
+test('two on one line of sight: the word of the nearer one stays at his own head, the far one’s goes up', () => {
+  const o = open({ island: { ...ISLAND, camera: { ...ISLAND.camera, near: { pos: [0, 2, 40], look: [0, 1, 0] } }, staff: ISLAND.staff.map((s) => ({ ...s, desk: { pos: s.id === 2 ? [0, 1, 12] : [0, 0.4, -12], yaw: 0 } })) } },
+    news({ run: RUN }, { 2: { state: 'work' }, 5: { state: 'wait' } }));
+  o.s.beat(12000);
+  const top = (text) => { const el = o.host.children.flatMap((c) => c.children).find((x) => x.textContent === text && !x.hidden); return +el.style.transform.match(/, (-?\d+)px/)[1]; };
+  const head = o.at('staff_2').position.clone().setY(1 + 1.2).project(o.island.camera);
+  assert.ok(Math.abs(top('عم يدوّر') + 24 - (0.5 - head.y / 2) * 440) <= 3, 'the nearer word left its owner');
+  assert.ok(top('ناطر دورو') < top('عم يدوّر') - 20);
+});
+
 test('an approval lights the gold lantern and a finished report its place, each with its words; nothing waiting, nothing lit', () => {
   const o = open();
   o.s.beat(300);
