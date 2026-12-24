@@ -6,7 +6,7 @@ using Sahar.Core.Mind.Tools;
 
 namespace Sahar.Core.Tests.Mind.Log;
 
-/// <summary>C3: «شو عملت اليوم» — through the encrypted box only, 30 days, undo while it still means something.</summary>
+/// <summary>C3: «شو عملت اليوم» — through the encrypted box only, a file a month and nothing dropped, undo while it still means something.</summary>
 public sealed class ActionLogTests
 {
     private sealed class Box : ISecretBox
@@ -45,7 +45,7 @@ public sealed class ActionLogTests
         var log = Log();
         var e = log.Append("timer.start", "شغّلت مؤقت ٢٥ دقيقة", ActSource.User, "ركّزني شي ربع ساعة", ActionOutcome.Done, "t1");
         Assert.Single(_box.Files);
-        Assert.Equal(ActionLog.File, _box.Files.Keys.Single());
+        Assert.Equal("actions-202611", _box.Files.Keys.Single());
         var again = Log().All().Single();   // a second reader (the settings app) sees the same line
         Assert.Equal(e, again);
         Assert.Equal(e, Log().Day(new DateOnly(2026, 11, 13)).Single());
@@ -75,18 +75,73 @@ public sealed class ActionLogTests
         Assert.False(log.Undo(log.Append("note.save", "حفظت", ActSource.User, null, ActionOutcome.Done, "n1").Id));   // no such tool here
     }
 
+    /// <summary>Owner 24/12/2026: nothing is dropped any more; the page still shows the last 30 days.</summary>
     [Fact]
-    public void Log_KeepsThirtyDays()
+    public void Log_KeepsEverything_AndShowsThirtyDays()
     {
         var log = Log();
         var old = log.Append("timer.start", "قديم", ActSource.User, null, ActionOutcome.Done, null);
         _now = _now.AddDays(29);
         var mid = log.Append("timer.start", "وسط", ActSource.User, null, ActionOutcome.Done, null);
-        Assert.Equal(2, log.All().Count);
+        Assert.Equal([mid.Id, old.Id], log.All().Select(e => e.Id));   // two months, one list
         _now = _now.AddDays(1).AddMinutes(1);
         Assert.Equal([mid.Id], log.All().Select(e => e.Id));
         log.Append("hush.on", "سكتّ", ActSource.User, null, ActionOutcome.Done, null);
-        Assert.DoesNotContain(old.Id, System.Text.Encoding.UTF8.GetString(_box.Files[ActionLog.File]));   // pruned from the box too
+        _now = _now.AddYears(2);
+        log.Append("hush.on", "سكتّ", ActSource.User, null, ActionOutcome.Done, null);
+        Assert.Single(log.All());
+        Assert.Equal(old, Log().Day(DateOnly.FromDateTime(old.At.ToLocalTime().DateTime)).Single());   // and the old day is still there
+        Assert.Equal(["actions-202611", "actions-202612", "actions-202812"], _box.Files.Keys.Order());
+    }
+
+    /// <summary>His log of before 24/12/2026 is one file: read as it is, and its lines still take «رجّعيها» and «منيح».</summary>
+    [Fact]
+    public void Log_TheOneFileOfBefore_IsReadWithTheRest_AndNothingLeavesIt()
+    {
+        ActionEntry Line(string id, int days, string? undo = null) => new(id, _now.AddDays(-days), "timer.start", id, ActSource.User, null, ActionOutcome.Done, undo);
+        _box.Files[ActionLog.File] = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes([Line("a", 40), Line("b", 2), Line("c", 1, "t1")], ActionLogJson.Default.ListActionEntry);
+        var before = _box.Files[ActionLog.File];
+        var log = Log();
+        var e = log.Append("hush.on", "جديد", ActSource.User, null, ActionOutcome.Done, null);
+        Assert.Same(before, _box.Files[ActionLog.File]);   // a new line never touches it
+        Assert.Equal([e.Id, "c", "b"], log.All().Select(x => x.Id));
+        log.Feedback("b", 1);
+        Assert.True(log.Undo("c"));
+        Assert.Equal(1, log.All().First(x => x.Id == "b").Feedback);
+        Assert.Equal(ActionOutcome.Undone, log.All().First(x => x.Id == "c").Outcome);
+        Assert.Equal(["a", "b", "c"], System.Text.Json.JsonSerializer.Deserialize(_box.Files[ActionLog.File], ActionLogJson.Default.ListActionEntry)!.Select(x => x.Id));
+    }
+
+    /// <summary>After years, one more line still reads and writes this month only.</summary>
+    [Fact]
+    public void Log_ANewLine_TouchesOnlyThisMonth()
+    {
+        for (int m = 0; m < 24; m++) { Log().Append("timer.start", "سطر", ActSource.User, null, ActionOutcome.Done, null); _now = _now.AddMonths(1); }
+        var box = new CountingBox(_box);
+        MindParts.ActionLog(box, _ => null, () => _now).Append("hush.on", "سطر", ActSource.User, null, ActionOutcome.Done, null);
+        Assert.Equal(["read actions-202811", "write actions-202811"], box.Calls);
+        box.Calls.Clear();
+        _ = MindParts.ActionLog(box, _ => null, () => _now).All();
+        Assert.Equal(["read actions", "read actions-202810", "read actions-202811"], box.Calls.Order());
+    }
+
+    private sealed class CountingBox(Box inner) : ISecretBox
+    {
+        public readonly List<string> Calls = [];
+        public byte[]? Read(string name) { Calls.Add("read " + name); return inner.Read(name); }
+        public void Write(string name, ReadOnlySpan<byte> data) { Calls.Add("write " + name); inner.Write(name, data); }
+        public void Delete(string name) => Calls.Add("delete " + name);
+    }
+
+    /// <summary>A day at the edge of a month is whole wherever his clock stands: his midnight is not the file's.</summary>
+    [Fact]
+    public void Log_ADayAtTheEdgeOfAMonth_IsWhole()
+    {
+        var log = Log();
+        var local = new DateTimeOffset(new DateTime(2026, 12, 1, 0, 30, 0, DateTimeKind.Local));
+        foreach (var at in new[] { local, local.AddHours(12), local.AddHours(23) }) { _now = at; log.Append("hush.on", "x", ActSource.User, null, ActionOutcome.Done, null); }
+        Assert.Equal(3, log.Day(new DateOnly(2026, 12, 1)).Count);
+        Assert.Empty(log.Day(new DateOnly(2026, 11, 30)));
     }
 
     [Fact]
@@ -125,7 +180,7 @@ public sealed class ActionLogTests
     }
 
     [Fact]
-    public void Log_ABusyBoxLosesOneLine_NeverTheThirtyDays()
+    public void Log_ABusyBoxLosesOneLine_NeverTheMonth()
     {
         Log().Append("timer.start", "قديم", ActSource.User, null, ActionOutcome.Done, null);
         var busy = new BusyBox(_box) { Busy = true };
@@ -181,6 +236,8 @@ public sealed class ActionLogTests
     {
         _box.Files[ActionLog.File] = "not json"u8.ToArray();
         Assert.Empty(Log().All());
+        _box.Files[ActionLog.FileOf(_now)] = "not json"u8.ToArray();
+        Assert.Empty(Log().All());
     }
 
     [Fact]
@@ -193,6 +250,11 @@ public sealed class ActionLogTests
             var e = log.Append("timer.start", "شغّلت مؤقت ٥ دقيقة", ActSource.User, "مؤقت ٥", ActionOutcome.Done, "t");
             Assert.Equal(e.Id, MindParts.ActionLog(MindParts.SecretBox(dir), _ => null, () => _now).All().Single().Id);
             Assert.DoesNotContain("مؤقت", string.Concat(Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Select(File.ReadAllText)));
+            _now = _now.AddMonths(1);   // «انسي كل شي» takes every month with it
+            log.Append("timer.start", "x", ActSource.User, null, ActionOutcome.Done, null);
+            Assert.Equal(2, Directory.GetFiles(dir, "actions-*.enc").Length);
+            new SecretBox(dir, KeyWrap.Default).ForgetAll();
+            Assert.False(Directory.Exists(dir));
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
