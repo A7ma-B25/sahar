@@ -148,7 +148,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             var outcomes = new List<CallOutcome>();
             var blocks = new Dictionary<CallOutcome, string>();   // what someone else wrote, scanned and marked
             int steps = 0, promptTokens = 0, outTokens = 0;
-            bool invalid = false, thoughtOnce = false;
+            bool invalid = false, thoughtOnce = false, notStopped = false;
             string say = "";
             var calls = new List<(ToolCall Call, CallOutcome Outcome)>();   // 24/12: for her history
             string? keepInstead = null;   // 0.19 review: after a tool's words were read, her history keeps only her template line
@@ -316,7 +316,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                         var task = i == 0 && earlySent ? early : Start(acts[i]);
                         if (task is null) { if (!invalid) Dropped?.Invoke("invalid-call"); invalid = true; continue; }
                         var o = await task;
-                        if (o == HisTimer.NotAsked) { Dropped?.Invoke("timer-not-asked"); continue; }
+                        if (o == HisTimer.NotAsked) { Dropped?.Invoke("timer-not-asked"); notStopped = true; continue; }
                         outcomes.Add(o);
                         calls.Add((new ToolCall(acts[i].Tool, acts[i].Args, acts[i].Why), o));
                         reads |= o.Read && o.Ok;
@@ -389,7 +389,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 if (!reads && results.Length == 0) break;
             }
 
-            if (answering && say.Trim().Length == 0) say = Found();
+            // 0.42.1: she wrote her words before the stop was turned down («وقفت المؤقت وشغلت الموسيقى»): what really happened instead.
+            if (answering && say.Trim().Length == 0 || notStopped && outcomes.Count > 0 && Claims(say)) say = Found();
             var final = Final(say, outcomes, invalid);
             if (final == ToolTemplates.NothingDone) Dropped?.Invoke("claims-undone");
             if (chat && final.Trim().Length == 0) { Dropped?.Invoke("empty-say"); final = ToolTemplates.BadOutput; }   // he asked: never silence

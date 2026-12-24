@@ -132,4 +132,32 @@ public sealed class HisTimerTests
         Assert.Equal("timer.cancel", Assert.Single(_io.Of("call")).Tool);
         Assert.Equal("تمام", _io.Final.Text);
     }
+
+    private const string StopAndPlay = """[{"tool":"timer.cancel","args":{},"why":"x"},{"tool":"music.control","args":{"op":"toggle"},"why":"y"}]""";
+
+    /// <summary>0.42.1: the stop he did not ask for never ran, the music did: her line says the music alone.</summary>
+    [Theory]
+    [InlineData("وقفت المؤقت وشغلت الموسيقى", "شغلتلك الموسيقى")]
+    [InlineData("يلا، استمتع", "يلا، استمتع")]   // nothing claimed: her own words stay
+    public async Task StopRefused_AnotherActDone_SheSaysOnlyWhatHappened(string say, string want)
+    {
+        _io.Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = "شغلتلك الموسيقى" };
+        _llm.Reply(Decision(StopAndPlay, say: say));
+        _llm.Reply("""{"asks":"other"}""");
+        await Run("شغليلي غنية");
+        Assert.Equal("music.control", Assert.Single(_io.Of("call")).Tool);
+        Assert.Equal(want, _io.Final.Text);
+        Assert.DoesNotContain(_io.Sent, m => m.Text?.Contains("وقفت") == true);
+    }
+
+    [Fact]
+    public async Task StopRefused_ARead_SheSaysWhatSheRead()
+    {
+        _io.Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = "17 درجة وغيوم" };
+        _llm.Reply(Decision("""[{"tool":"timer.cancel","args":{},"why":"x"},{"tool":"weather.now","args":{},"why":"y"}]""", "need-results", ""));
+        _llm.Reply("""{"asks":"other"}""");
+        _llm.Reply(Decision(say: "وقفت المؤقت، والجو 17"));
+        await Run("كيف الجو؟");
+        Assert.Equal("17 درجة وغيوم", _io.Final.Text);
+    }
 }
