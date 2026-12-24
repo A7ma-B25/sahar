@@ -14,7 +14,7 @@ public class LifePromptTests
     private static LifeDigest Digest(IReadOnlyList<string>? gists = null, string? yesterday = null) => new(
         new DateOnly(2026, 12, 10), false,
         [new HeartMark(new TimeOnly(9, 0), Feeling.Joy, 0.75f, "talked"), new HeartMark(new TimeOnly(14, 30), Feeling.Worry, 0.6f, "task.failed")],
-        new Dictionary<string, int> { ["music"] = 2, ["reminder"] = 1 },
+        new Dictionary<string, int> { ["music.control"] = 2, ["reminder.set"] = 1, ["window.switch"] = 1, ["window.minimize"] = 2 },
         gists ?? [], new PerfDigest(1, 0, 0, 0, 2), yesterday);
 
     private static string All(IEnumerable<Sahar.Core.Mind.Runtime.ChatMessage> m) => string.Join("\n", m.Select(x => x.Content));
@@ -44,8 +44,11 @@ public class LifePromptTests
             var text = All(LifePrompt.Part(Digest(), DayPart.Closing, Who, english));
             Assert.Contains(english ? "joy" : "فرح", text);
             Assert.Contains(english ? "worry" : "قلق عليه", text);
-            Assert.Contains("music: 2", text);
-            Assert.Contains("reminder: 1", text);
+            // 1ج: what happened in words, never a code or a tool's name; two tools with one sentence count together
+            Assert.Contains(english ? "Sami talked with me" : "Sami حكى معي", text);
+            Assert.Contains(english ? "worked the music for him: 2" : "تحكّمتلو بالموسيقى: 2", text);
+            Assert.Contains(english ? "arranged the windows for him: 3" : "رتّبتلو الشبابيك عالشاشة: 3", text);
+            foreach (var code in new[] { "task.failed", "music.control", "reminder.set", "window." }) Assert.DoesNotContain(code, text);
             Assert.Contains("\"entry\"", text);
         }
         var review = All(LifePrompt.Review(Digest(yesterday: "امبارح كان هادي"), Who, false));
@@ -68,7 +71,43 @@ public class LifePromptTests
     {
         var text = All(LifePrompt.Note(Feeling.Pride, "task.done", Who, english: false));
         Assert.Contains("فخر", text);
-        Assert.Contains("task.done", text);
+        Assert.Contains("عملتلو شغلة وزبطت معي", text);
+        Assert.DoesNotContain("task.done", text);
+    }
+
+    /// <summary>1ج: two short lines show her how she writes in Syrian (her pages slipped into «وهذا» and «شعرت»).</summary>
+    [Fact]
+    public void Prompt_ShowsHowSheWrites_InArabicOnly()
+    {
+        Assert.Contains(LifePrompt.Style, All(LifePrompt.Part(Digest(), DayPart.Evening, Who, false)));
+        Assert.Contains(LifePrompt.Style, All(LifePrompt.Note(Feeling.Joy, "talked", Who, false)));
+        Assert.DoesNotContain(LifePrompt.Style, All(LifePrompt.Part(Digest(), DayPart.Evening, Who, true)));
+        Assert.DoesNotContain(LifePrompt.Style, All(LifePrompt.Note(Feeling.Joy, "talked", Who, true)));
+    }
+
+    /// <summary>1ج: how strong is told in words: she wrote «كان بس 0.51 من القوة» on her page.</summary>
+    [Theory]
+    [InlineData(0.49f, false, "فرح (شوي): ")]
+    [InlineData(0.5f, false, "فرح: ")]
+    [InlineData(0.7f, false, "فرح (كتير): ")]
+    [InlineData(0.49f, true, "joy (a little): ")]
+    [InlineData(0.7f, true, "joy (very): ")]
+    public void Prompt_HowStrong_InWords_NeverANumber(float value, bool english, string expected)
+    {
+        var d = Digest() with { Heart = [new HeartMark(new TimeOnly(9, 0), Feeling.Joy, value, "talked")] };
+        var text = All(LifePrompt.Part(d, DayPart.Closing, Who, english));
+        Assert.Contains("- 09:00 " + expected, text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("0.", text);
+    }
+
+    /// <summary>1ج: a count of zero is not told (from «slow replies 0» she wrote that her answers had become slow).</summary>
+    [Fact]
+    public void Prompt_HowYouDid_TellsOnlyWhatHappened()
+    {
+        string Closing(PerfDigest p) => All(LifePrompt.Part(Digest() with { Perf = p }, DayPart.Closing, Who, false));
+        Assert.Contains("How you did: failed 1, slow replies 2\n", Closing(new(1, 0, 0, 0, 2)));
+        Assert.Contains("How you did: they said no 3, undone 4, thumbs down 5\n", Closing(new(0, 3, 4, 5, 0)));
+        Assert.DoesNotContain("How you did", Closing(PerfDigest.None));
     }
 
     [Fact]

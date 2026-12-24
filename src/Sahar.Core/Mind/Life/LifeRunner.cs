@@ -131,21 +131,27 @@ public sealed class LifeRunner(
         return Done(req, "note", kept, kept ? null : Busy, null, chargeDay, budget);
     }
 
-    /// <summary>One part of her page: asked once; a broken answer is asked again plainly, a repeat of her last days
-    /// with <see cref="LifePrompt.RetryLine"/> — once, while her minutes allow. A failed retry keeps the first answer if
-    /// it was good; null leaves this part out. A chat (cancel) ends the whole page.</summary>
+    /// <summary>One part of her page: asked once; a broken answer or one that stops mid-sentence is asked again plainly, a
+    /// repeat of her last days with <see cref="LifePrompt.RetryLine"/> — once, while her minutes allow. A retry that fails, or
+    /// is worse than a first answer that was only cut, keeps the first; a cut answer keeps its whole sentences; null leaves
+    /// this part out. A chat (cancel) ends the whole page.</summary>
     private async Task<string?> Part(LifeDigest notes, DayPart part, LifeContext ctx, IReadOnlyList<string> past, Func<bool> allows, Func<int> charge, CancellationToken ct)
     {
         var raw = await Ask(LifePrompt.Part(notes, part, ctx.Who, ctx.English), LifePrompt.JournalSchema, LifePrompt.JournalSampling, ct);
         charge();
         var text = LifeParse.Journal(raw, ctx.English)?.Entry;
         bool repeats = text is not null && LifeParse.Repeats(text, past);
-        if (text is not null && !repeats || !allows()) return text;
-        log(repeats ? "life: part repeats, retry" : "life: part bad-output, retry");
+        bool cut = text is not null && !LifeParse.Finished(text);
+        if (text is not null) text = LifeParse.Whole(text);
+        if (text is not null && !repeats && !cut || !allows()) return text;
+        log(repeats ? "life: part repeats, retry" : cut ? "life: part cut, retry" : "life: part bad-output, retry");
         try
         {
             var again = await Ask(LifePrompt.Part(notes, part, ctx.Who, ctx.English, retry: repeats), LifePrompt.JournalSchema, LifePrompt.JournalSampling, ct);
-            return LifeParse.Journal(again, ctx.English)?.Entry ?? text;
+            if (LifeParse.Journal(again, ctx.English)?.Entry is not { } second) return text;
+            var whole = LifeParse.Whole(second);
+            bool worse = cut && !repeats && (LifeParse.Repeats(second, past) || !LifeParse.Finished(second) && whole.Length < text!.Length);
+            return worse ? text : whole;
         }
         catch (MindRuntimeException e) { log($"life: retry {e.Code}"); return text; }
         finally { charge(); }
@@ -175,8 +181,8 @@ public sealed class LifeRunner(
     private (LifeDigest Day, IReadOnlyList<ActionEntry> Did) Digest(Data d, LifeContext ctx)
     {
         var day = actions(d.Day);
-        // her own words and pages (own.*) are not what she did for him
-        var did = day.Where(a => !OwnDecisions.Is(a)).ToList();
+        // her own words and pages (own.*) are not what she did for him; nor is what failed or he refused (Perf counts those)
+        var did = day.Where(a => !OwnDecisions.Is(a) && a.Outcome is ActionOutcome.Done or ActionOutcome.AskedYes or ActionOutcome.Undone).ToList();
         // «تعلّمي من حكينا» off: his chats are not even read.
         IReadOnlyList<string> gists = ctx.LearnChats ? LifeDigest.ForPrompt(true, chatGists(d.Day)) : [];
         return (new LifeDigest(d.Day, d.CatchUp, d.Heart, Kinds(did), gists, PerfDigest.From(day, slowTurns()), journal.Summary(d.Day.AddDays(-1)), Last7(d.Day)), did);

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -51,7 +52,7 @@ public static class LifeParse
     {
         var s = Clean(raw ?? "", keepLines: false).Trim('"', '\'', '“', '”', '«', '»', ' ');
         if (s.Length == 0 || s.Length > NoteMax || !Script(s, english)) return null;
-        return s;
+        return Whole(s);
     }
 
     public const int RepeatWords = 6;
@@ -123,6 +124,23 @@ public static class LifeParse
             b.Append(char.IsControl(c) || c == '\n' ? ' ' : c);
         }
         return b.ToString().Trim();
+    }
+
+    /// <summary>1ج: false when the text stops mid-sentence: on a letter, a digit, or a mark that promises more.</summary>
+    public static bool Finished(string text)
+    {
+        int i = text.Length - 1;
+        while (i >= 0 && (char.IsWhiteSpace(text[i]) || char.GetUnicodeCategory(text[i]) == UnicodeCategory.NonSpacingMark)) i--;   // «جداً», ❤️
+        return i >= 0 && !char.IsLetterOrDigit(text[i]) && !"،,؛;:-–—«“([".Contains(text[i]);
+    }
+
+    /// <summary>1ج: the text up to its last whole sentence (or line); as it is when it is finished, or is one unfinished sentence.</summary>
+    public static string Whole(string text)
+    {
+        if (Finished(text)) return text;
+        for (int i = text.Length - 2; i > 0; i--)
+            if (text[i] == '\n' || text[i] is '.' or '!' or '?' or '؟' or '…' && char.IsWhiteSpace(text[i + 1])) return text[..(i + 1)].TrimEnd();
+        return text;
     }
 
     /// <summary>At most <paramref name="max"/> characters, cut at the last space before it (never mid-word).</summary>
