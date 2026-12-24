@@ -61,8 +61,9 @@ internal sealed partial class MindEngine
         Pipe.RegisterAsync("hq", _ =>
         {
             bool mind = MindUp;
+            var card = _hq.Research is { } search && Chat?.HasResearch(search) == true ? search : null;   // his chat is read on this thread only
             return Task.Run(() => new PipeReply(true, "json64=" + B64(_hq.Json(mind, Sahar.Core.Mind.Approvals.ApprovalView.Box(ApprovalsPending()).Count,
-                file => ReportOnDisk(file) is not null, DateTimeOffset.Now))));
+                file => ReportOnDisk(file) is not null, DateTimeOffset.Now, card))));
         });
         Pipe.Register("hermes-status", r =>
         {

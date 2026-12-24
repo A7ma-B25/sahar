@@ -35,8 +35,14 @@ public sealed class HqTests : IDisposable
         _jobs[id] = new Job(id, JobRunner.TeamType, "سؤال صغير", 10, 1, state, null, null, null, 0, 0, 0, Start.AddHours(-2), null, null,
             JobProposal.Research, null, null, null, CheckedAt: checkedAt);
 
+    private readonly List<Job> _quick = [];       // his quick searches
+
+    private void Quick(string id, JobState state, int askedMinutesAgo = 5, DateTimeOffset? checkedAt = null, int rechecks = 0) =>
+        _quick.Add(new Job(id, JobRunner.Type, "سؤال سريع " + id, 10, 1, state, null, null, null, 0, 0, 0, Start.AddMinutes(-askedMinutesAgo), null, null,
+            JobProposal.Research, null, null, null, Rechecks: rechecks, CheckedAt: checkedAt));
+
     private HqNews News(params TeamRun[] runs) =>
-        HqNews.Of(runs, id => { _looked.Add(id); return _jobs.GetValueOrDefault(id); }, _doing, id => _leads.GetValueOrDefault(id), _now);
+        HqNews.Of(runs, _quick, id => { _looked.Add(id); return _jobs.GetValueOrDefault(id); }, _doing, id => _leads.GetValueOrDefault(id), _now);
 
     private static HqBoard Board(HqNews n)
     {
@@ -176,6 +182,127 @@ public sealed class HqTests : IDisposable
         Assert.Equal(("wait", null, "b3"), Who(page, 3));
         Assert.Equal(("wait", null, null), Who(page, 1));
         Assert.Equal("r2", Asked(page).Id);   // the open one that came first
+    }
+
+    // ---- his quick search: no department, so the leader does it himself ----
+
+    [Theory]
+    [InlineData(JobState.Queued, null, "wait", null, "working")]
+    [InlineData(JobState.Running, null, "wait", null, "working")]      // Hermes away, or not begun
+    [InlineData(JobState.Running, "search", "work", "search", "working")]
+    [InlineData(JobState.Running, "read", "work", "read", "working")]
+    [InlineData(JobState.Verifying, "check", "work", "check", "working")]
+    [InlineData(JobState.PausedQuota, null, "wait", null, "working")]
+    [InlineData(JobState.Ready, null, "done", null, "done")]
+    [InlineData(JobState.Decided, null, "done", null, "done")]
+    [InlineData(JobState.Failed, null, "rest", null, "failed")]
+    [InlineData(JobState.Stopped, null, "rest", null, "stopped")]
+    public void AQuickSearch_IsTheLeaders_ByTheSameRules(JobState state, string? doing, string shown, string? word, string run)
+    {
+        Quick("q1", state, checkedAt: state is JobState.Ready or JobState.Decided ? _now : null);
+        if (doing is not null) _doing = ("q1", doing);
+        var page = Page(News());
+        Assert.Equal((shown, word, shown == "rest" ? null : "q1"), Who(page, 1));
+        Assert.All(Enumerable.Range(2, 6), id => Assert.Equal(Rest, Who(page, id)));
+        Assert.Equal(("q1", "سؤال سريع q1", run, false), Asked(page));
+    }
+
+    [Fact]
+    public void ADepartmentRequestOpenToo_TheLeaderIsTheDepartments()
+    {
+        Quick("q1", JobState.Running);
+        _doing = ("q1", "read");
+        Assert.Equal(("wait", null, null), Who(Page(News(Run("r1", TeamRunState.Working))), 1));
+        Assert.Equal(("work", "read", "q1"), Who(Page(News(Run("r1", TeamRunState.Done) with { Ended = _now })), 1));   // it ended: his search is what he does
+    }
+
+    /// <summary>An open request before an ended one, and of two alike the newer (Run(…) was asked two hours before).</summary>
+    [Fact]
+    public void TheRequestShown_IsTheOpenOne_ThenTheNewer()
+    {
+        string Shown(JobState quick, int minutesAgo, TeamRun run)
+        {
+            _quick.Clear();
+            Quick("q1", quick, minutesAgo);
+            return Asked(Page(News(run))).Id!;
+        }
+        var open = Run("r1", TeamRunState.Working);
+        var ended = Run("r1", TeamRunState.Done) with { Ended = _now };
+        Assert.Equal("q1", Shown(JobState.Queued, 5, open));
+        Assert.Equal("r1", Shown(JobState.Queued, 180, open));
+        Assert.Equal("q1", Shown(JobState.Ready, 5, ended));
+        Assert.Equal("r1", Shown(JobState.Ready, 180, ended));
+        Assert.Equal("r1", Shown(JobState.Stopped, 5, open));      // the seven are at it: never «وقّفت»
+        Assert.Equal("q1", Shown(JobState.Queued, 180, ended));
+    }
+
+    [Fact]
+    public void SeveralQuickSearches_TheOneBeingDone_ThenTheFirstInLine_ThenTheNewest()
+    {
+        Quick("q3", JobState.Queued, 1); Quick("q1", JobState.Queued, 9); Quick("q2", JobState.Running, 5); Quick("q0", JobState.Ready, 30, _now);
+        _doing = ("q2", "search");
+        var page = Page(News());
+        Assert.Equal((("work", "search", "q2"), "q2"), (Who(page, 1), Asked(page).Id));
+        _doing = null;
+        page = Page(News());
+        Assert.Equal((("wait", null, "q1"), "q1"), (Who(page, 1), Asked(page).Id));
+        _quick.RemoveAll(j => j.State != JobState.Ready);
+        Quick("q9", JobState.Failed, 3); Quick("q8", JobState.Stopped, 4);
+        Assert.Equal(("q9", "failed"), (Asked(Page(News())).Id, Asked(Page(News())).State));
+        Assert.Equal(("done", null, "q0"), Who(Page(News()), 1));   // he did end one a moment ago
+    }
+
+    [Fact]
+    public void AQuickSearch_DoneForTenMinutes_AndALateLookAtItsPagesDoesNotBringItBack()
+    {
+        Quick("q1", JobState.Ready, checkedAt: _now);
+        var b = Board(News(Run("r1", TeamRunState.Done) with { Ended = _now.AddMinutes(-8) }));
+        Assert.Equal(("done", null, "q1"), Who(Page(b, at: _now.AddMinutes(9)), 1));
+        Assert.Equal(Rest, Who(Page(b, at: _now.AddMinutes(10)), 1));
+        _quick.Clear();
+        Quick("q1", JobState.Ready, 40, _now, rechecks: 1);   // asked again a quarter of an hour later: it ended long before
+        Assert.Equal(Rest, Who(Page(News()), 1));
+    }
+
+    [Fact]
+    public void AQuickSearch_HasAReport_OnlyWhileItsCardOpens()
+    {
+        Quick("q1", JobState.Ready, checkedAt: _now);
+        var b = Board(News());
+        bool Report(string? card) => JsonDocument.Parse(b.Json(true, 0, _ => true, _now, card)).RootElement.GetProperty("run").GetProperty("report").GetBoolean();
+        Assert.Equal("q1", b.Research);   // whose card the engine looks for
+        Assert.True(Report("q1"));
+        Assert.False(Report(null));       // not in his chat yet, or he deleted the conversation
+        Assert.False(Report("q2"));
+        _quick.Clear();
+        Quick("q1", JobState.Failed);     // its raw text has a card too, and that is no report
+        Assert.Null(Board(News()).Research);
+        Assert.Null(Board(News(Run("r1", TeamRunState.Done) with { Ended = _now, Started = _now, File = HqTests.Report })).Research);
+    }
+
+    /// <summary>The ledger is the record: whatever order the moves are heard in, an open search is read again.</summary>
+    [Fact]
+    public void TheTeller_FollowsAQuickSearch_FromTheAskToTheEnd()
+    {
+        List<string> said = [];
+        var hq = new HqTeller(Book(), id => _jobs.GetValueOrDefault(id), _ => null, said.Add, () => _now);
+        (string?, string?, string?) Leader() => Who(Page(Board(HqNewsOf(said[^1]))), 1);
+        Job Now(JobState state) => _jobs["q1"] = new Job("q1", JobRunner.Type, "سؤال سريع", 10, 1, state, null, null, null, 0, 0, 0, _now, null, null,
+            JobProposal.Research, null, null, null, CheckedAt: state == JobState.Ready ? _now : null);
+        var queued = Now(JobState.Queued);
+        hq.Asked("q1");
+        Assert.Equal(("wait", null, "q1"), Leader());
+        hq.Seen(Now(JobState.Running));
+        hq.Does("q1", "read");
+        Assert.Equal(("work", "read", "q1"), Leader());
+        Now(JobState.Ready);
+        hq.Seen(queued);                  // heard late
+        hq.Does("q1", null);
+        Assert.Equal(("done", null, "q1"), Leader());
+        var lines = said.Count;
+        hq.Seen(queued with { Id = "t1", Type = JobRunner.TeamType });   // a section is its member's, never the leader's search
+        hq.Asked("nosuchjob");
+        Assert.Equal(lines, said.Count);
     }
 
     // ---- time ----
@@ -450,7 +577,12 @@ public sealed class HqTests : IDisposable
         Assert.Contains("_hq!.Tell()", Between(team, "Pending = ", "\n"));
         Assert.Contains("_hq!.Tell()", Between(team, "Moved = ", "\n"));
         Assert.Contains("_hq.Tell()", Between(host, "public void Begin()", "ResendReady();"));
-        Assert.Contains("_hq.Tell()", Between(host, "private void Changed(Job j)", "return;"));
+        var changed = Between(host, "private void Changed(Job j)", "_send(");
+        Assert.Contains("_hq.Tell()", Between(changed, "JobRunner.TeamType", "return;"));
+        Assert.Contains("_hq.Seen(j)", changed[changed.IndexOf("return;", StringComparison.Ordinal)..]);   // his quick search
+        Assert.Contains("_hq.Asked(id)", Between(host, "private string? Queue(", "return id;"));
+        Assert.Contains("_hq.Asked(id)", Between(host, "private void DeeperAck(", "\n    }"));
+        Assert.Contains("_hq.Seen(", Between(host, "public void Begin()", "_hq.Tell()"));
         Assert.Contains("hq", Sahar.Core.Mind.Protocol.MindTypes.ToEngine);
     }
 

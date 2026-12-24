@@ -25,9 +25,13 @@ public sealed class HqBoard
     /// <summary>The report's file name of the request shown; null for any other id.</summary>
     public string? FileOf(string run) => _news?.Run is { } r && r.Id == run ? r.File : null;
 
+    /// <summary>The request shown is a quick search that ended well: its id, for the engine to see whether its card is in his chat.</summary>
+    public string? Research => _news?.Run is { State: "done", File: null } r ? r.Id : null;
+
     /// <summary>The page's answer without its number: <c>{mind, dept, staff:[{id, name, line, leader, state, doing, job}], run:{id, q, state,
-    /// report} | null, approvals}</c>. <paramref name="opens"/>: this report's file would open now.</summary>
-    public string Json(bool mind, int approvals, Func<string, bool> opens, DateTimeOffset now)
+    /// report} | null, approvals}</c>. <paramref name="opens"/>: this report's file would open now; <paramref name="card"/>: the quick search
+    /// whose card would (<see cref="Research"/>).</summary>
+    public string Json(bool mind, int approvals, Func<string, bool> opens, DateTimeOffset now, string? card = null)
     {
         var news = _news;
         using var ms = new MemoryStream();
@@ -58,7 +62,7 @@ public sealed class HqBoard
                 w.WriteString("id", r.Id);
                 w.WriteString("q", r.Q);
                 w.WriteString("state", r.State);
-                w.WriteBoolean("report", r.File is { } f && opens(f));
+                w.WriteBoolean("report", r.File is { } f ? opens(f) : r.State == "done" && r.Id == card);
                 w.WriteEndObject();
             }
             else w.WriteNull("run");

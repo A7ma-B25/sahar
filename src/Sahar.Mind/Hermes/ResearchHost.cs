@@ -264,7 +264,12 @@ internal sealed class ResearchHost : IDisposable
         }
         if (_registry.Find(ModelCatalog.BigId) is { Installed: true }) EnsureRelay();
         Tracked(() => Tasks?.FromJobs(_ledger));   // 2أ: the jobs from before become tasks, never rewritten
-        try { _pending.Seed(_ledger.All()); }
+        try
+        {
+            var jobs = _ledger.All();
+            _pending.Seed(jobs);
+            _hq.Seen(jobs);
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: pending not read ({e.GetType().Name})"); }
         _hq.Tell();   // «المقر»: his last request, before anything moves
         _ = TeamAsync(_team.ResumeAsync);   // 2د: after the seed (it counts the runs again); a run or the exam goes on where it was
@@ -286,7 +291,11 @@ internal sealed class ResearchHost : IDisposable
         try
         {
             var id = add();
-            if (id is not null) { if (!team) _pending.Seen(id, JobState.Queued); Kick(); }   // a team section counts as its run
+            if (id is not null)
+            {
+                if (!team) { _pending.Seen(id, JobState.Queued); _hq.Asked(id); }   // a team section counts as its run
+                Kick();
+            }
             return id;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -424,6 +433,7 @@ internal sealed class ResearchHost : IDisposable
             return;
         }
         _pending.Seen(id, JobState.Queued);
+        _hq.Asked(id);
         // fix round 2: the ack goes before the pump starts it (its result can never come first); a read-back that fails still acks
         lock (_named) _named.Add(id);
         _send(Get(id) is { } job ? JobMsg(job, withQuestion: true) with { Op = "deeper" }
@@ -490,6 +500,7 @@ internal sealed class ResearchHost : IDisposable
         }
         Tracked(() => Tasks?.Track(j, _ledger));
         _pending.Seen(j.Id, j.State);
+        _hq.Seen(j);
         // her brain stays up only while a run (or the check of its pages) is live, never for a job waiting on Hermes
         if (j.State == JobState.Verifying || j.State == JobState.Running && j.RunId is not null) _used();
         bool first;
