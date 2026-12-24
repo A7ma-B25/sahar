@@ -38,8 +38,9 @@ internal sealed unsafe partial class Mic : IDisposable
 
     private SoundLoop? _loop;
 
-    /// <summary>16 kHz mono samples, on the mic's own thread, and the untouched sound of the same moment (null: there is none).</summary>
-    public event Action<short[], short[]?>? Heard;
+    /// <summary>16 kHz mono samples, on the mic's own thread, and the untouched sound of the same moment (null: there is none);
+    /// last, whether the laptop's speakers play into that one.</summary>
+    public event Action<short[], short[]?, bool>? Heard;
 
     /// <summary>The microphones Windows lists (waveIn names, at most 31 characters each).</summary>
     public static IReadOnlyList<string> List()
@@ -109,7 +110,7 @@ internal sealed unsafe partial class Mic : IDisposable
                     new ReadOnlySpan<short>((void*)headers[b].Data, got).CopyTo(samples);
                     var raw = rawMic.Now(Environment.TickCount64);
                     if (raw?.Read() == false) { rawMic.Lost(); raw = null; }
-                    try { Heard?.Invoke(samples, raw?.Sound.Beside(got, Playing(speakers))); } catch (Exception e) { MindLog.Write($"ear: mic handler error {e.GetType().Name}"); }
+                    try { Heard?.Invoke(samples, raw?.Sound.Beside(got, Playing(speakers)), raw?.Sound.Played == true); } catch (Exception e) { MindLog.Write($"ear: mic handler error {e.GetType().Name}"); }
                 }
                 headers[b].Flags &= ~WHDR_DONE;
                 headers[b].BytesRecorded = 0;

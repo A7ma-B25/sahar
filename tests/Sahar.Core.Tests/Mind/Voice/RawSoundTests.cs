@@ -32,12 +32,12 @@ public sealed class RawSoundTests
         return false;
     }
 
-    private static void Hear(WakeEar ear, short[] samples, short[] raw, bool hers = false)
+    private static void Hear(WakeEar ear, short[] samples, short[] raw, bool hers = false, bool played = false)
     {
         for (int at = 0; at < samples.Length; at += 1600)
         {
             int n = Math.Min(1600, samples.Length - at);
-            ear.Hear(samples.AsSpan(at, n), hers, raw.AsSpan(at, n));
+            ear.Hear(samples.AsSpan(at, n), hers, raw.AsSpan(at, n), played);
         }
     }
 
@@ -178,6 +178,41 @@ public sealed class RawSoundTests
         Assert.InRange(heard.Length / (double)EnergyVad.Rate, late + 8.2, late + 8.6);   // his voice, and a little around it
     }
 
+    /// <summary>Review of 0.42.0: a video from the laptop's own speakers is in the untouched sound only, and reached the understanding with
+    /// his request. Her name is found in that one all the same (measured with a video: 11 of 20, and 3 in the filtered one).</summary>
+    [Theory]
+    [InlineData(1)]     // «سحر» and his request in one breath
+    [InlineData(8)]     // and longer than a piece
+    public void WhileTheSpeakersPlay_HerNameIsFromTheUntouchedSound_AndHisWordsFromTheFilteredOne(double seconds)
+    {
+        var ear = new WakeEar();
+        short[] voice = Tone(seconds), video = Tone(seconds + 2, 1500, 5500);
+        Hear(ear, [.. Silence(1), .. voice, .. Silence(1)], [.. video.Zip((short[])[.. Tone(1, 40, 300), .. voice, .. Tone(1, 40, 300)], (a, b) => (short)(a + b))], played: true);
+        var piece = ear.Next()!;
+        Hear(ear, Silence(0.5), Tone(0.5, 1500, 5500), played: true);   // while it is checked
+        Assert.True(piece.Played);
+        Assert.True(Hiss(piece.Head(TimeSpan.FromSeconds(2.5))));
+        Assert.False(Hiss(piece.Said));
+        Assert.Equal(ear.Carry(piece), ear.CarryRaw(piece));
+        Assert.False(Hiss(ear.CarryRaw(piece)));
+    }
+
+    /// <summary>The video ended a moment before he spoke, or never was: nothing changes for him.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheSpeakersAreSilentWhenHeSpeaks_HisWordsAreUntouched(bool before)
+    {
+        var (filtered, raw) = Name();
+        var ear = new WakeEar();
+        Hear(ear, Silence(1), Tone(1, 1500, 5500), played: before);
+        Hear(ear, Silence(1), Tone(1, 40, 300));
+        Hear(ear, filtered, raw);
+        var piece = ear.Next()!;
+        Assert.False(piece.Played);
+        Assert.True(Hiss(piece.Said));
+    }
+
     [Fact]
     public void AMicrophoneWithoutARawWay_IsHeardAsBefore()
     {
@@ -212,22 +247,18 @@ public sealed class RawSoundTests
         Assert.NotNull(side.Beside(1600));
     }
 
-    /// <summary>Review of 0.42.0: a video from the laptop's own speakers was taken for his words, went before them, and reached the
-    /// understanding with his request.</summary>
     [Fact]
-    public void Beside_WhileTheSpeakersPlay_AndHalfASecondAfter_IsNoSound()
+    public void WhileTheSpeakersPlay_AndHalfASecondAfter_ItIsSaid()
     {
         var side = new RawSound();
         side.Add(Count(0, 1600 + RawSound.Lead));
-        Assert.Null(side.Beside(1600, playing: true));
-        short[]? sound = null;
-        for (int i = 1; i <= 5; i++)
+        Assert.False(side.Played);
+        for (int i = 0; i <= 5; i++)
         {
-            Assert.Null(sound);
-            side.Add(Count(i * 1600 + RawSound.Lead, 1600));
-            sound = side.Beside(1600);
+            Assert.Equal(Count(i * 1600, 1600), side.Beside(1600, playing: i == 0));   // her name is still looked for in it
+            Assert.Equal(i < 5, side.Played);
+            side.Add(Count((i + 1) * 1600 + RawSound.Lead, 1600));
         }
-        Assert.Equal(Count(5 * 1600, 1600), sound);              // and it is still at the same moment
     }
 
     [Fact]

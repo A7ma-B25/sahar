@@ -1,14 +1,17 @@
 namespace Sahar.Core.Mind.Voice;
 
 /// <summary>A piece of speech the VAD cut: its samples (16 kHz mono PCM16, with a short lead-in) and whether it ended
-/// by the length cap rather than by silence. <see cref="EndAt"/>: how many samples were fed when it ended.</summary>
-public sealed record SpeechSegment(short[] Samples, bool Capped, long EndAt = 0, short[]? Raw = null)
+/// by the length cap rather than by silence. <see cref="EndAt"/>: how many samples were fed when it ended. <see cref="Played"/>: the
+/// laptop's speakers played into it.</summary>
+public sealed record SpeechSegment(short[] Samples, bool Capped, long EndAt = 0, short[]? Raw = null, bool Played = false)
 {
-    /// <summary>What her ear understands: the same moment as the microphone gave it, before the maker's filter, and from his first
+    /// <summary>Where her name is looked for: the same moment as the microphone gave it, before the maker's filter, and from his first
     /// word when the filter opened after it (as <see cref="Samples"/> when there is no such sound).</summary>
     public short[] Heard => Raw ?? Samples;
-    /// <summary><see cref="Samples"/> as long as <see cref="Heard"/>, sample beside sample: the untouched sound while the filter was still shut.</summary>
-    public short[] Beside => [.. Heard.AsSpan(0, Before), .. Samples];
+    /// <summary>What is understood as his words: the same, or only what the filter left when the speakers <see cref="Played"/> (a video's words are not his).</summary>
+    public short[] Said => Played ? Samples : Heard;
+    /// <summary><see cref="Samples"/> as long as <see cref="Said"/>, sample beside sample: the untouched sound while the filter was still shut.</summary>
+    public short[] Beside => [.. Said.AsSpan(0, Said.Length - Samples.Length), .. Samples];
     /// <summary>How many samples of <see cref="Heard"/> come before <see cref="Samples"/> begins.</summary>
     public int Before => Heard.Length - Samples.Length;
     /// <summary>The first <paramref name="window"/> of it, checked for her name, and all that came before: his voice stays inside.</summary>

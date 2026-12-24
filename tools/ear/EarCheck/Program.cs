@@ -105,7 +105,7 @@ static class Program
         int blocks = 0, beside = 0, first = -1;
         double level = 0, raw = 0;
         using var mic = new Mic();
-        mic.Heard += (s, r) =>
+        mic.Heard += (s, r, _) =>
         {
             blocks++;
             level += EnergyVad.Rms(s);

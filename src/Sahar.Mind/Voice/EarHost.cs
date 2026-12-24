@@ -198,7 +198,7 @@ internal sealed class EarHost : IAsyncDisposable
         Phase(EarPhase.Listening, why);
     }
 
-    private void OnAudio(short[] samples, short[]? raw = null)
+    private void OnAudio(short[] samples, short[]? raw = null, bool played = false)
     {
         lock (_gate)
         {
@@ -208,7 +208,7 @@ internal sealed class EarHost : IAsyncDisposable
             switch (_phase)
             {
                 case EarPhase.Waiting:
-                    _waiting.Hear(samples, hers: _voice.Speaking, raw);
+                    _waiting.Hear(samples, hers: _voice.Speaking, raw, played);
                     _quietSamples += samples.Length;
                     CheckNext();
                     // a voice too quiet to be cut as speech leaves this trace (numbers only, at most once a minute)
@@ -222,7 +222,7 @@ internal sealed class EarHost : IAsyncDisposable
                     if (_follow && _voice.Speaking) { Back(); break; }   // a reminder of hers started: she does not answer herself
                     if (_deaf > 0) { _deaf -= samples.Length; break; }   // the end of her own voice in the room
                     _listenSamples += samples.Length;
-                    if (HearHim(samples, raw)) break;
+                    if (HearHim(samples, played ? null : raw)) break;   // a video from the speakers is not his request
                     if (_said.Count > 0 && !_listenVad.InSpeech && _listenSamples >= _hold) { Understand(); break; }   // what followed was too short to be words
                     if (!_listenVad.InSpeech && _said.Count == 0 && _listenSamples > _listenFor.TotalSeconds * EnergyVad.Rate)
                     {
@@ -246,7 +246,7 @@ internal sealed class EarHost : IAsyncDisposable
 
     private void Understand(SpeechSegment? last = null)
     {
-        short[] all = [.. _said.SelectMany(s => s.Heard), .. last?.Heard ?? []];
+        short[] all = [.. _said.SelectMany(s => s.Said), .. last?.Said ?? []];
         _said.Clear();
         Phase(EarPhase.Understanding);
         bool follow = _follow;
@@ -290,13 +290,13 @@ internal sealed class EarHost : IAsyncDisposable
                 if (next == WakeNext.SameBreath)
                 {
                     Phase(EarPhase.Understanding, "same-breath");
-                    _ = Task.Run(() => UnderstandAsync(seg.Heard, follow: false));
+                    _ = Task.Run(() => UnderstandAsync(seg.Said, follow: false));
                 }
                 else
                 {
                     // what came after his call: kept while it was checked, then what her open ear already has
                     SpeechSegment[] open = !Following ? [] : _listenVad.Flush() is { } going ? [.. _said, going] : [.. _said];
-                    short[] carry = [.. _waiting.Carry(seg), .. open.SelectMany(s => s.Beside)], carryRaw = [.. _waiting.CarryRaw(seg), .. open.SelectMany(s => s.Heard)];
+                    short[] carry = [.. _waiting.Carry(seg), .. open.SelectMany(s => s.Beside)], carryRaw = [.. _waiting.CarryRaw(seg), .. open.SelectMany(s => s.Said)];
                     _waiting.Reset();
                     Listen("wake");
                     if (next == WakeNext.Short)
