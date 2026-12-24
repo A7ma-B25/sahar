@@ -53,9 +53,9 @@ export function dress(T, renderer, scene, model, look) {
   return made;   // dispose() it with the scene
 }
 
-/** finish(T, renderer, look) -> { size(w, h) in real pixels, render(scene, camera), dispose() }: use its render in place of the renderer's. */
+/** finish(T, renderer, look) -> { size(w, h) in real pixels, ready(scene, camera), render(scene, camera), dispose() }: use its render in place of the renderer's. */
 export function finish(T, renderer, look = {}) {
-  const bloom = { threshold: 1.2, strength: 0.14, size: 0.7, spread: 0.78, ...look.bloom };
+  const bloom = { threshold: 1.2, strength: 0.2, size: 0.7, spread: 0.85, ...look.bloom };
   const slim = { type: T.UnsignedInt101111Type, format: T.RGBFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter, generateMipmaps: false };
   const picture = new T.WebGLRenderTarget(2, 2, { ...slim, samples: 4 }), steps = [];
   const raw = Uint8Array.from(atob(TABLE), (c) => c.charCodeAt(0)), rgba = new Uint8Array(N ** 3 * 4).fill(255);
@@ -82,6 +82,13 @@ export function finish(T, renderer, look = {}) {
       for (const s of steps.splice(0)) s.dispose();
       const deep = Math.max(2, Math.floor(Math.log2(Math.min(w, h) * bloom.size)) - 1);
       for (let i = 1; i <= deep; i++) steps.push(new T.WebGLRenderTarget(Math.max(1, w >> i), Math.max(1, h >> i), { ...slim, depthBuffer: false }));
+    },
+    /** The shaders, ready before the first picture. */
+    async ready(scene, camera) {
+      renderer.setRenderTarget(picture);
+      const done = renderer.compileAsync(scene, camera);
+      renderer.setRenderTarget(null);
+      await done;
     },
     render(scene, camera) {
       const { autoClear, info } = renderer, own = info.autoReset;

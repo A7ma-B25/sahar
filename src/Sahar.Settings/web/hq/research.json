@@ -18,14 +18,14 @@
   },
   "near": {
    "pos": [
-    9.8,
-    9.6,
-    18.2
+    -4.2,
+    10.8,
+    25.0
    ],
    "look": [
     0.9,
     0.5,
-    0.4
+    2.3
    ]
   },
   "min": 6,
@@ -121,11 +121,11 @@
    "node": "staff_4",
    "rest": {
     "pos": [
-     5.6,
+     -2.9,
      0.8,
-     -6.6
+     -6.0
     ],
-    "yaw": -1.0472
+    "yaw": -1.6581
    },
    "desk": {
     "pos": [
@@ -205,11 +205,11 @@
    "node": "staff_7",
    "rest": {
     "pos": [
-     11.2,
+     8.3,
      0.8,
-     3.2
+     1.7
     ],
-    "yaw": -1.0472
+    "yaw": -1.3963
    },
    "desk": {
     "pos": [
@@ -233,23 +233,26 @@
   {
    "node": "telescope",
    "axis": "y",
-   "speed": 0.06,
-   "swing": 0.5
+   "speed": 0.12,
+   "swing": 0.16
   },
   {
    "node": "dish_1",
    "axis": "y",
-   "speed": 0.12
+   "speed": 0.2,
+   "swing": 0.35
   },
   {
    "node": "dish_2",
    "axis": "y",
-   "speed": -0.1
+   "speed": -0.16,
+   "swing": 0.3
   },
   {
    "node": "dish_3",
    "axis": "y",
-   "speed": 0.16
+   "speed": 0.26,
+   "swing": 0.35
   }
  ],
  "breathe": [
@@ -260,9 +263,9 @@
  "dock": {
   "node": "dock_lantern",
   "label": [
-   -3.55,
+   -5.3,
    2.1,
-   16.45
+   13.4
   ]
  },
  "report": {
@@ -395,9 +398,9 @@
   ],
   "bloom": {
    "threshold": 1.2,
-   "strength": 0.12,
+   "strength": 0.2,
    "size": 0.7,
-   "spread": 0.7
+   "spread": 0.85
   }
  }
 }
