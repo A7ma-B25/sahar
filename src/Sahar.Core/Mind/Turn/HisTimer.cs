@@ -1,3 +1,4 @@
+using Sahar.Core.Chat;
 using Sahar.Core.Mind.Runtime;
 using Sahar.Core.Mind.Tools;
 
@@ -16,6 +17,11 @@ internal static class HisTimer
 
     /// <summary>In place of a stop he did not ask for: nothing ran. Its line shows only when she has none of her own.</summary>
     public static readonly CallOutcome NotAsked = new(Tool, false, ToolTemplates.BadOutput, null, false);
+
+    /// <summary>0.42.1: his line is the plain command and nothing else («وقفي المؤقت»): it needs no question. The reader of commands
+    /// looks at the first words only, and «وقف المؤقت لحالو» or «وقف المؤقت؟» asks for nothing: the timer's name must be the last word.</summary>
+    public static bool Plain(string line) => ChatCommands.Parse(line).Kind == ChatKind.TimerStop && !line.Contains('؟') && !line.Contains('?')
+        && ChatCommands.Parse(ChatCommands.Normalize(line).Split(' ')[^1]).Kind == ChatKind.Timer;
 
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
 

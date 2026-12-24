@@ -61,7 +61,7 @@ public sealed class HisTimerTests
     {
         SheStopsIt("تكرم");
         _llm.Throw("load-failed");
-        await Run("وقفي المؤقت");
+        await Run("بلا المؤقت");
         Assert.Single(_io.Of("call"));
     }
 
@@ -111,6 +111,44 @@ public sealed class HisTimerTests
         Assert.Equal("بالعافية", _io.Final.Text);
     }
 
+    /// <summary>0.42.1: a plain request, the one her own reader of commands knows: it stops at once, with no question, while she is still
+    /// writing her answer.</summary>
+    [Theory]
+    [InlineData("وقفي المؤقت")]
+    [InlineData("يلا الغي المؤقت!")]
+    [InlineData("stop the timer")]
+    public async Task HeAskedPlainly_ItStopsAtOnce(string line)
+    {
+        bool sent = false;
+        _llm.Script.Enqueue(async (_, partial, _) =>
+        {
+            var json = Decision("""[{"tool":"timer.cancel","args":{},"why":"x"}]""", say: "تكرم");
+            foreach (var c in json) partial!(c.ToString());
+            await Task.Yield();
+            sent = _io.Of("call").Any();
+            return json;
+        });
+        await Run(line);
+        Assert.True(sent);
+        Assert.Single(_io.Of("call"));
+        Assert.Single(_llm.Requests);
+    }
+
+    /// <summary>The same two words inside another line are read by her brain first: they may ask, or tell.</summary>
+    [Theory]
+    [InlineData("وقف المؤقت؟")]
+    [InlineData("وقف المؤقت لحالو")]
+    [InlineData("وقفي المؤقت بس يخلص الدرس")]
+    [InlineData("لا توقفي المؤقت")]
+    public async Task NotAPlainRequest_IsAskedAbout(string line)
+    {
+        SheStopsIt("تمام");
+        _llm.Reply("""{"asks":"other"}""");
+        await Run(line);
+        Assert.Empty(_io.Of("call"));
+        Assert.Equal(2, _llm.Requests.Count);
+    }
+
     /// <summary>…and his own request is not lost when her answer is cut off after it, or her brain fails or runs out of time there.</summary>
     [Theory]
     [InlineData("cut")]
@@ -128,7 +166,7 @@ public sealed class HisTimerTests
         });
         _llm.Reply("""{"asks":"stop"}""");
         await new TurnRunner(_llm, new FakePrompts(), new FakeStore()) { ChatBudget = TimeSpan.FromMilliseconds(200) }
-            .RunAsync(new MindMsg { T = "turn", Id = "t", Source = "chat", Text = "وقفي المؤقت" }, Hello, _io, default);
+            .RunAsync(new MindMsg { T = "turn", Id = "t", Source = "chat", Text = "خلص بلا المؤقت" }, Hello, _io, default);
         Assert.Equal(2, _llm.Requests.Count);
         Assert.Equal("timer.cancel", Assert.Single(_io.Of("call")).Tool);
         Assert.Equal("تمام", _io.Final.Text);
