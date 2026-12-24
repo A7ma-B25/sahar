@@ -193,6 +193,38 @@ test('he left while it was still opening: the late island is closed at once; the
   w.leave();
 });
 
+test('an answer that comes after he left is dropped: the next visit asks for everything', async () => {
+  let give;
+  const v = await opened({ says: () => new Promise((r) => { give = () => r(news(9, { run: RUN })); }) });
+  v.leave();
+  give(); await settle();
+  v.says = () => news(9);
+  await v.draw();
+  assert.deepEqual(v.asks.at(-1), ['hq', { since: 0 }]);
+  v.leave();
+});
+
+test('«حركة أقل» turned on while the island lives: it closes, the picture stays; turned off: it lives again', async () => {
+  const v = await opened();
+  v.islands[0].o.on.alive();
+  v.reduced = true; await v.draw();
+  assert.equal(v.islands[0].closed, 1);
+  assert.equal(v.mode(), 'still');
+  assert.ok(!all(v.roots).includes(v.islands[0].host));
+  v.reduced = false; await v.draw();
+  assert.equal(v.islands.length, 2);
+  v.leave();
+});
+
+test('he left before the first picture: there are no numbers to tell', async () => {
+  const v = await opened();
+  const i = v.islands[0];
+  i.numbers = () => ({ frames: 0, p95: 0, calls: 0, triangles: 0 });
+  v.leave();
+  assert.equal(i.closed, 1);
+  assert.equal(told.filter((m) => m.type === 'hq-frames').length, 0);
+});
+
 test('presses on the island: the approvals page, the report by its own request, a member’s card that follows the news', async () => {
   const v = await opened({ says: () => news(1, { approvals: 1, run: { ...RUN, state: 'done', report: true } }, { 2: { state: 'work', doing: 'search' } }) });
   const press = async (p) => { v.islands[0].o.on.pick(p); await settle(); };

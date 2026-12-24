@@ -219,7 +219,17 @@ test('a tired computer: ten seconds of late pictures and it stops itself, once, 
   o.s.beat(5000);
   assert.equal(o.s.drawn, n);
   assert.ok(o.s.quiet());
+  o.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));   // the driver falls after it had already stopped
   assert.deepEqual(o.stops, ['slow']);
+});
+
+test('the computer froze for a minute in plain sight: the island goes on from there, it does not leap', () => {
+  const o = open();
+  o.s.beat(2000);
+  const turn = o.at('dish_1').quaternion.clone();
+  o.s.now += 60000;
+  o.s.beat(100);
+  assert.ok(o.at('dish_1').quaternion.angleTo(turn) < 0.05);
 });
 
 test('the drawing is lost (the driver fell): it stops and says so', () => {
