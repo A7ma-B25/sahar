@@ -211,6 +211,19 @@ public sealed class HisTimerTests
         Assert.Equal("بالعافية", _io.Final.Text);
     }
 
+    /// <summary>0.42.1: a slow first question left the second only what remained of its time, and his «إي» was lost.</summary>
+    [Fact]
+    public async Task TheSecondQuestion_HasItsOwnTime()
+    {
+        CancellationToken first = default, second = default;
+        SheStopsIt("تكرم");
+        _llm.Script.Enqueue((_, _, ct) => { first = ct; return Task.FromResult("""{"asks":"other"}"""); });
+        _llm.Script.Enqueue((_, _, ct) => { second = ct; return Task.FromResult("""{"she":"timer","asks":"stop"}"""); });
+        await Answers("بدك وقفلك المؤقت؟", "إي");
+        Assert.Single(_io.Of("call"));
+        Assert.NotEqual(first, second);
+    }
+
     /// <summary>What she said of his content is not read in his line from outside, and no older line of hers in its place.</summary>
     [Fact]
     public async Task HerLineOfHisContent_IsNotReadFromOutside()

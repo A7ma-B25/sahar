@@ -62,11 +62,13 @@ internal static class HisTimer
     /// When her brain cannot say at all, he is obeyed: a stop is nearly always his own request.</summary>
     public static async Task<bool> Asked(ILlm llm, string line, string? her, CancellationToken ct)
     {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(Limit);
-        async Task<bool> Stop(IReadOnlyList<ChatMessage> question, string schema, string text) =>
-            !(await llm.CompleteAsync(new LlmRequest([.. question, new("user", PromptBuilder.Quote(text))], schema, new Sampling(0, 1, 1, 24)), null, limit.Token))
-                .Text.Contains("\"other\"", StringComparison.Ordinal);
+        async Task<bool> Stop(IReadOnlyList<ChatMessage> question, string schema, string text)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);   // each question its own
+            limit.CancelAfter(Limit);
+            var r = await llm.CompleteAsync(new LlmRequest([.. question, new("user", PromptBuilder.Quote(text))], schema, new Sampling(0, 1, 1, 24)), null, limit.Token);
+            return !r.Text.Contains("\"other\"", StringComparison.Ordinal);
+        }
         bool unsaid = true;   // his line alone is not read yet
         try
         {
