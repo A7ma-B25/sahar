@@ -129,7 +129,7 @@ public static class LifePrompt
         foreach (var m in d.Heart)
         {
             var info = Feelings.Of(m.Feeling);
-            b.Append("- ").Append(m.At.ToString("HH:mm", CultureInfo.InvariantCulture)).Append(' ')
+            b.Append("- ").Append(LifeWords.At(m.At, english)).Append(english ? ", " : "، ")
                 .Append(english ? info.English : info.Arabic).Append(Strength(m.Value, english)).Append(": ").Append(Clean(LifeWords.Event(m.Event, m.Feeling, who, english))).Append('\n');
         }
         b.Append("\nWhat you did (and how many times):\n");

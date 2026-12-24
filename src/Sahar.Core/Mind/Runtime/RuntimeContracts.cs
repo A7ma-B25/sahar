@@ -21,6 +21,9 @@ public sealed record ChatMessage(string Role, string Content)
 /// remember item mid-JSON); reflection may think, ≤ 2 K.</summary>
 public sealed record Sampling(double Temperature = 0.7, double TopP = 0.9, int TopK = 40, int MaxTokens = 256)
 {
+    /// <summary>24/12: write to <see cref="MaxTokens"/> whatever the model wants (her own server only): a speed is measured on it.</summary>
+    public bool ToTheLimit { get; init; }
+
     public static readonly Sampling Chat = new();
     /// <summary>0.17: the online brain's one plain-text request per turn (spec §6): long answers allowed.</summary>
     public static readonly Sampling Online = new(MaxTokens: 1500);

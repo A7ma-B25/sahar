@@ -183,7 +183,7 @@ public static class BenchRunner
         var ready = await warm();
         int loadMs = ready.LoadMs > 0 ? ready.LoadMs : (int)load.ElapsedMilliseconds;
         var her = new ChatMessage("system", system ?? BenchSuite.SystemPrompt(BenchSuite.Tools));
-        var speed = await llm.CompleteAsync(new LlmRequest([her, new ChatMessage("user", SpeedPrompt)], null, Sampling.Chat with { MaxTokens = 96 }), null, ct);
+        var speed = await llm.CompleteAsync(new LlmRequest([her, new ChatMessage("user", SpeedPrompt)], null, Sampling.Chat with { MaxTokens = 96, ToTheLimit = true }), null, ct);
         double decodeSec = Math.Max(0.001, (speed.Total - speed.FirstToken).TotalSeconds);
         double tps = speed.OutputTokens > 1 ? (speed.OutputTokens - 1) / decodeSec : 0;
         double prefill = speed.FirstToken > TimeSpan.Zero ? speed.PromptTokens / speed.FirstToken.TotalSeconds : 0;
