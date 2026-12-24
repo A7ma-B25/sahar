@@ -248,16 +248,17 @@ internal static unsafe partial class UiaPage
     /// 24/12 «شو عالشاشة؟»: the words on show in his window, for her local brain beside the picture: never its title, an edit box or
     /// what is written in one. In a browser the page alone (not his other tabs), under the page rules before and after the read;
     /// a password box anywhere = no words. <c>Why</c>: what the page's rules say (<see cref="ChromeRules.Picture"/>: whether the picture
-    /// goes). Not read within <paramref name="limit"/> = «unsure» and "". Not <paramref name="words"/> (an online look): the rules alone,
-    /// no word is read, and a page still cold is asked again while the time lasts: without its address there is no look.
+    /// goes). Not read within <paramref name="limit"/> = «unsure» and "". An online look or a glance of her own: the rules alone, no
+    /// word is read; online a page still cold is asked again while the time lasts (without its address there is no look; a glance comes again anyway).
     /// </summary>
-    internal static (string Why, string Text) Words(nint hwnd, WindowFacts facts, TimeSpan limit, IReadOnlyList<string> blocked, bool words)
+    internal static (string Why, string Text) Words(nint hwnd, WindowFacts facts, TimeSpan limit, IReadOnlyList<string> blocked, EyeLook look)
     {
+        bool words = look == EyeLook.Asked;
         var clock = new ReadClock(limit);
         var t = Task.Run(() =>
         {
             var r = WordsOnce(hwnd, facts, clock, blocked, words);
-            while (!words && r.Why == "unsure" && !clock.Over)
+            while (look == EyeLook.Online && r.Why == "unsure" && !clock.Over)
             {
                 Thread.Sleep(150);
                 r = WordsOnce(hwnd, facts, clock, blocked, words);

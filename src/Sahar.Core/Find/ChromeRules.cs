@@ -37,14 +37,14 @@ public static class ChromeRules
         _ => why,
     };
 
-    /// <summary>24/12: what <see cref="Check"/> means for the picture of the window («شو عالشاشة؟»): the reason she does not take it, or
-    /// null. A bank or sign-in address: never. What the page could not make sure of (no address read, a password box in it): for her local
-    /// brain only the words stay out and the window's own rules decide; <paramref name="online"/> = in doubt it does not leave the laptop.</summary>
-    public static string? Picture(string why, bool online) => why switch
+    /// <summary>24/12: what <see cref="Check"/> means for the picture of the window: the reason she does not take it, or null. A bank or
+    /// sign-in address: never. What the page could not make sure of (no address read, a password box in it): when he asked and it stays on
+    /// the laptop, only the words stay out and the window's own rules decide; online, or on her own, in doubt she does not look.</summary>
+    public static string? Picture(string why, EyeLook look) => why switch
     {
         Ok => null,
-        "password-field" => online ? why : null,
-        "unsure" or NotWeb => online ? "unsure" : null,
+        "password-field" or "unsure" or NotWeb when look == EyeLook.Asked => null,
+        NotWeb => "unsure",
         _ => why,
     };
 

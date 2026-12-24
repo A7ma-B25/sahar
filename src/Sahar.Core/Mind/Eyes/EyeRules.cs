@@ -29,6 +29,10 @@ public sealed record WindowFacts
 /// <summary>Whether she may look, and why not (a fixed code: never a title or a name).</summary>
 public readonly record struct EyeVerdict(bool Look, string Reason);
 
+/// <summary>Whose look it is: her own every minute or two, one he asked for (her local brain), or one he asked for online. What nobody
+/// asked for, or what leaves the laptop, is a «no» in doubt (<see cref="Find.ChromeRules.Picture"/>).</summary>
+public enum EyeLook { Glance, Asked, Online }
+
 /// <summary>
 /// 0.24 Mark I-b «ممنوع تصوّر» (spec §10.3): the windows she never captures — her own, hidden ones, the desktop, the lock
 /// screen and Windows' security prompts, password managers (apps and a browser's own password page), a focused password

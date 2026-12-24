@@ -31,23 +31,28 @@ public sealed class OnlineLookWireTests
     public void AnOnlineLook_CarriesNoNameAndNoWords()
     {
         var eyes = Src("Sahar.Engine", "Mind", "MindEngine.Eyes.cs");
-        Assert.Contains("words: !online", Body(eyes, "private void LookAt("));
+        Assert.Contains("online ? EyeLook.Online : EyeLook.Asked", Body(eyes, "private void LookAt("));
         Assert.Contains("Data = online ? null : data", Body(eyes, "private void DeepLook("));
         Assert.Contains("wantOnline ? null : ScreenFacts.Parse(m.Data)", Src("Sahar.Mind", "Eyes", "EyesHost.cs"));
     }
 
-    /// <summary>24/12: an online look stopped before the page's address was asked for: a bank or sign-in page with a plain title went out. In
-    /// a browser both looks ask (<c>ChromeRules.Picture</c> says what it means), and online no word is read and no name is given.</summary>
+    /// <summary>24/12: an online look, and a glance of her own, stopped before the page's address was asked for: a bank or sign-in page with a
+    /// plain title was looked at. In a browser every look asks (<c>ChromeRules.Picture</c> says what it means), and only a look he asked of
+    /// her local brain reads words or gives a name.</summary>
     [Fact]
-    public void AnOnlineLook_AsksForThePagesAddressToo()
+    public void EveryLook_AsksForThePagesAddress()
     {
         var look = Body(Src("Sahar.Engine", "Glances", "EyeFacts.cs"), "Look(nint hwnd");
-        int page = look.IndexOf("UiaPage.Words(", StringComparison.Ordinal), rule = look.IndexOf("ChromeRules.Picture(why, online: !words) is { } refused ? new(false, refused)", StringComparison.Ordinal);
+        int page = look.IndexOf("UiaPage.Words(", StringComparison.Ordinal), rule = look.IndexOf("ChromeRules.Picture(why, look) is { } refused ? new(false, refused)", StringComparison.Ordinal);
         Assert.True(page > 0 && rule > page);
-        Assert.Contains("if (!v.Look || !words && !EyeRules.IsBrowser(PrivacyLists.ExeName(f.Exe))) return", look[..page]);   // the only way out before it
-        Assert.Single(Regex.Matches(look[..page], @"\breturn\b"));
-        Assert.Contains("if (!words) return (v, ScreenFacts.Json(hwnd, \"\", \"\"));", look[rule..]);
-        var once = Body(Src("Sahar.Engine", "Glances", "UiaPage.cs"), "WordsOnce(nint hwnd");
+        Assert.Contains("if (!v.Look || look != EyeLook.Asked && !EyeRules.IsBrowser(PrivacyLists.ExeName(f.Exe))) return", look[..page]);
+        Assert.Equal(1, Regex.Count(look[..rule], @"\breturn\b"));   // the only way out before the page's rules
+        Assert.Contains("look == EyeLook.Glance ? Page.Same(", look[..page]);   // what was told before counts for a glance alone
+        Assert.Contains("after.Title == f.Title) Page.Saw(", look);   // and is kept only for the title it was read under
+        Assert.Contains("if (look != EyeLook.Asked) return (v, ScreenFacts.Json(hwnd, \"\", \"\"));", look[rule..]);
+        var words = Src("Sahar.Engine", "Glances", "UiaPage.cs");
+        Assert.Contains("bool words = look == EyeLook.Asked;", Body(words, "Words(nint hwnd"));
+        var once = Body(words, "WordsOnce(nint hwnd");
         int rules = once.IndexOf("Rules(HasPassword(doc))", StringComparison.Ordinal), noWords = once.IndexOf("|| !words) return (why, \"\")", StringComparison.Ordinal);
         Assert.True(rules > 0 && noWords > rules && once.LastIndexOf("Walk(doc", StringComparison.Ordinal) > noWords);
         int address = once.IndexOf("var why = Rules(false);", StringComparison.Ordinal);   // before the search of the whole page: on a heavy one the time may end in it

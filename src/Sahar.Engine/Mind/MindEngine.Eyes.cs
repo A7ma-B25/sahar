@@ -120,7 +120,7 @@ internal sealed partial class MindEngine
 
     private IReadOnlyList<string> Blocked(SaharSettings s) => [.. s.EyesBlockedApps, .. s.BlockedApps];
 
-    private EyeVerdict EyesVerdict(nint hwnd) => EyeRules.Check(EyeFacts.Read(hwnd, SessionLocked()), Blocked(Settings()));
+    private EyeVerdict EyesVerdict(nint hwnd) => EyeFacts.Look(hwnd, SessionLocked(), Blocked(Settings()), EyeLook.Glance).Verdict;
 
     private static unsafe bool BatterySaver(out bool onBattery)
     {
@@ -162,11 +162,12 @@ internal sealed partial class MindEngine
         var app = _front.App;
         if (force) return Glance(fg, app, now, EyesVerdict(fg));
         if (_checking) return _lastEyeStep = "checking";
-        // The facts (UI Automation may take a moment on a busy app) are read off her UI thread.
+        // The facts (UI Automation may take a moment on a busy app) are read off her UI thread. 24/12: a browser's page is asked for its
+        // address too, as for a look he asked for: a bank page with a plain title was glanced at.
         _checking = true;
         var blocked = Blocked(s);
         bool locked = SessionLocked();
-        _ = Task.Run(() => EyeRules.Check(EyeFacts.Read(fg, locked), blocked)).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
+        _ = Task.Run(() => EyeFacts.Look(fg, locked, blocked, EyeLook.Glance).Verdict).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
         {
             _checking = false;
             Glance(fg, app, now, t.IsCompletedSuccessfully ? t.Result : new EyeVerdict(false, "unsure"));
@@ -296,7 +297,7 @@ internal sealed partial class MindEngine
         bool locked = SessionLocked();
         var blocked = Blocked(Settings());
         // 24/12: off her UI thread (reading a window may take a second), and the name and the words only for her local brain.
-        _ = Task.Run(() => EyeFacts.Look(target, locked, blocked, words: !online)).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
+        _ = Task.Run(() => EyeFacts.Look(target, locked, blocked, online ? EyeLook.Online : EyeLook.Asked)).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
         {
             if (_deepId != id) return;   // Esc meanwhile
             _deepId = null;
@@ -354,7 +355,7 @@ internal sealed partial class MindEngine
         if (target == 0 || Native.IsWindow(target) == 0) return Sahar.Core.Mind.Tools.ToolOutcome.Fail("unavailable", EyesWords.NoWindow);
         bool locked = SessionLocked();
         var blocked = Blocked(Settings());
-        var (v, data) = await Task.Run(() => EyeFacts.Look(target, locked, blocked, words: true));
+        var (v, data) = await Task.Run(() => EyeFacts.Look(target, locked, blocked, EyeLook.Asked));
         if (!v.Look)
         {
             Ui.TryEnqueue(() => Refuse("tool look", v.Reason));
