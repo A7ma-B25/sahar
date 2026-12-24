@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, extname } from 'node:path';
+import { join, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const web = fileURLToPath(new URL('../../src/Sahar.Settings/web', import.meta.url));
@@ -18,7 +18,9 @@ test('no-network: no page file names an address outside https://sahar.settings, 
   for (const p of files(web)) {
     if (!['.html', '.css', '.js', '.svg', '.mjs'].includes(extname(p))) continue;
     n++;
-    const text = readFileSync(p, 'utf8');
+    let text = readFileSync(p, 'utf8');
+    // 2أ: three.js (vendor/three only) links to papers and docs in its comments; its code is held to the same rule as ours.
+    if (p.startsWith(join(web, 'vendor', 'three') + sep)) text = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
     const urls = text.match(/https?:\/\/[^\s"'`)<>]+/g) ?? [];
     for (const u of urls) {
       // SVG namespaces are names, not requests.
