@@ -41,7 +41,7 @@ internal sealed unsafe partial class Mic : IDisposable
     private byte* _memory;
     private Thread? _thread;
     private volatile bool _running;
-    private Task<RawMic?>? _rawMic;
+    private OnDefault<RawMic>? _raw;
 
     /// <summary>16 kHz mono samples, on the mic's own thread, and the untouched sound of the same moment (null: there is none).</summary>
     public event Action<short[], short[]?>? Heard;
@@ -80,7 +80,10 @@ internal sealed unsafe partial class Mic : IDisposable
             waveInAddBuffer(_wave, &_headers[b], (uint)sizeof(WAVEHDR));
         }
         _running = true;
-        _rawMic = Task.Run(() => RawMic.Open(device));   // it takes a moment: his first words do not wait for it
+        // the one he chose stays; Windows' default one is followed, as waveIn follows it by itself
+        var chosen = device == WAVE_MAPPER ? null : SoundDevices.OfWaveIn(device);
+        _raw = new(() => chosen ?? SoundDevices.Default(SoundDevices.Capture), RawMic.Open);
+        _raw.Now(Environment.TickCount64);   // it takes a moment: his first words do not wait for it
         _thread = new Thread(Loop) { IsBackground = true, Name = "Sahar mic" };
         _thread.Start();
         if (waveInStart(_wave) != 0) { Stop(); return false; }
@@ -89,7 +92,6 @@ internal sealed unsafe partial class Mic : IDisposable
 
     private void Loop()
     {
-        var beside = new RawSound();
         while (_running)
         {
             WaitForSingleObject(_event, 200);
@@ -101,9 +103,9 @@ internal sealed unsafe partial class Mic : IDisposable
                 {
                     var samples = new short[got];
                     new ReadOnlySpan<short>((void*)_headers[b].Data, got).CopyTo(samples);
-                    var raw = _rawMic is { IsCompletedSuccessfully: true } t ? t.Result : null;
-                    raw?.Read(beside);
-                    try { Heard?.Invoke(samples, raw is null ? null : beside.Beside(got)); } catch (Exception e) { MindLog.Write($"ear: mic handler error {e.GetType().Name}"); }
+                    var raw = _raw?.Now(Environment.TickCount64);
+                    if (raw?.Read() == false) { _raw?.Lost(); raw = null; }
+                    try { Heard?.Invoke(samples, raw?.Sound.Beside(got)); } catch (Exception e) { MindLog.Write($"ear: mic handler error {e.GetType().Name}"); }
                 }
                 _headers[b].Flags &= ~WHDR_DONE;
                 _headers[b].BytesRecorded = 0;
@@ -119,8 +121,8 @@ internal sealed unsafe partial class Mic : IDisposable
         if (_wave == 0) return;
         _running = false;
         _thread?.Join(1000);
-        _rawMic?.ContinueWith(t => t.Result?.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
-        _rawMic = null;
+        _raw?.Dispose();
+        _raw = null;
         waveInReset(_wave);
         for (int b = 0; b < Buffers; b++) waveInUnprepareHeader(_wave, &_headers[b], (uint)sizeof(WAVEHDR));
         waveInClose(_wave);
@@ -135,91 +137,132 @@ internal sealed unsafe partial class Mic : IDisposable
     public void Dispose() => Stop();
 }
 
+/// <summary>Windows' sound devices by their ids (MMDevice API through function pointers, nothing by reflection).</summary>
+internal static unsafe partial class SoundDevices
+{
+    [LibraryImport("winmm.dll")] private static partial uint waveInMessage(nuint device, uint message, void* a, nuint b);
+    [LibraryImport("ole32.dll")] private static partial int CoInitializeEx(nint reserved, uint coinit);
+    [LibraryImport("ole32.dll")] private static partial int CoCreateInstance(Guid* clsid, nint outer, uint context, Guid* iid, nint* obj);
+    [LibraryImport("ole32.dll")] private static partial void CoTaskMemFree(void* p);
+
+    public const int Capture = 1;   // EDataFlow
+    private const uint InstanceIdSize = 0x811, InstanceId = 0x812;   // DRV_QUERYFUNCTIONINSTANCEID(SIZE)
+
+    public static nint Slot(nint obj, int i) => ((nint*)*(nint*)obj)[i];
+    public static void Release(ref nint obj) { if (obj != 0) Marshal.Release(obj); obj = 0; }
+
+    /// <summary>The id of a waveIn device; null when it gives none.</summary>
+    public static string? OfWaveIn(uint device)
+    {
+        uint size = 0;
+        if (waveInMessage(device, InstanceIdSize, &size, 0) != 0 || size is <= 2 or >= 2048) return null;
+        char* id = stackalloc char[(int)size / 2 + 1];
+        return waveInMessage(device, InstanceId, id, size) == 0 ? new string(id) : null;
+    }
+
+    /// <summary>The id of Windows' default device for this direction; null when there is none.</summary>
+    public static string? Default(int flow)
+    {
+        nint enumerator = 0, endpoint = 0;
+        try
+        {
+            if (Enumerator(&enumerator) < 0 || ((delegate* unmanaged[Stdcall]<nint, int, int, nint*, int>)Slot(enumerator, 4))(enumerator, flow, 0 /* eConsole */, &endpoint) < 0) return null;
+            char* id = null;
+            if (((delegate* unmanaged[Stdcall]<nint, char**, int>)Slot(endpoint, 5))(endpoint, &id) < 0) return null;   // GetId
+            var name = new string(id);
+            CoTaskMemFree(id);
+            return name;
+        }
+        finally { Release(ref endpoint); Release(ref enumerator); }
+    }
+
+    /// <summary>One interface of the device with this id, to be released.</summary>
+    public static int Activate(string? id, Guid iid, nint* got)
+    {
+        nint enumerator = 0, endpoint = 0;
+        try
+        {
+            int hr = Enumerator(&enumerator);
+            if (hr < 0) return hr;
+            fixed (char* name = id ?? "") hr = ((delegate* unmanaged[Stdcall]<nint, char*, nint*, int>)Slot(enumerator, 5))(enumerator, name, &endpoint);   // GetDevice
+            return hr < 0 ? hr : ((delegate* unmanaged[Stdcall]<nint, Guid*, uint, void*, nint*, int>)Slot(endpoint, 3))(endpoint, &iid, 0x17, null, got);
+        }
+        finally { Release(ref endpoint); Release(ref enumerator); }
+    }
+
+    private static int Enumerator(nint* got)
+    {
+        CoInitializeEx(0, 0 /* COINIT_MULTITHREADED */);
+        Guid clsid = new("BCDE0395-E52F-467C-8E3D-C4579291692E"), devices = new("A95664D2-9614-4F35-A746-DE8DB63617E6");
+        return CoCreateInstance(&clsid, 0, 0x17, &devices, got);
+    }
+}
+
 /// <summary>
 /// The same microphone without the maker's effects: WASAPI shared with AUDCLNT_STREAMOPTIONS_RAW, 16 kHz mono PCM16. On his
 /// laptop Windows lists echo cancelling, noise suppression and automatic gain on every ordinary stream (waveIn too) and none
 /// on a raw one. Read on the mic's thread; a microphone without a raw way, or one that stops, gives nothing here and she
 /// hears as before.
 /// </summary>
-internal sealed unsafe partial class RawMic : IDisposable
+internal sealed unsafe class RawMic : IDisposable
 {
-    [LibraryImport("winmm.dll")] private static partial uint waveInMessage(nuint device, uint message, void* a, nuint b);
-    [LibraryImport("ole32.dll")] private static partial int CoInitializeEx(nint reserved, uint coinit);
-    [LibraryImport("ole32.dll")] private static partial int CoCreateInstance(Guid* clsid, nint outer, uint context, Guid* iid, nint* obj);
-
-    private const uint WAVE_MAPPER = 0xFFFFFFFF, InstanceIdSize = 0x811, InstanceId = 0x812;   // DRV_QUERYFUNCTIONINSTANCEID(SIZE)
+    private static int _said;   // a microphone without a raw way is asked every few seconds: one line for it
     private nint _client, _capture;
 
-    private static nint Slot(nint obj, int i) => ((nint*)*(nint*)obj)[i];
-    private static void Release(ref nint obj) { if (obj != 0) Marshal.Release(obj); obj = 0; }
+    /// <summary>What it gave, waiting for the filtered sound of the same moment.</summary>
+    public RawSound Sound { get; } = new();
 
-    /// <summary>The raw way of the waveIn <paramref name="device"/>; null when it has none.</summary>
-    public static RawMic? Open(uint device)
+    /// <summary>The raw way of the microphone with this id; null when it has none.</summary>
+    public static RawMic? Open(string? id)
     {
         var mic = new RawMic();
-        int hr = mic.Start(device);
-        MindLog.Write(FormattableString.Invariant($"ear: raw mic {(hr >= 0 ? "on" : "none")} (0x{hr:x8})"));
+        int hr = mic.Start(id);
+        if (hr >= 0 || hr != _said) MindLog.Write(FormattableString.Invariant($"ear: raw mic {(hr >= 0 ? "on" : "none")} (0x{hr:x8})"));
+        _said = hr;
         if (hr >= 0) return mic;
         mic.Dispose();
         return null;
     }
 
-    private int Start(uint device)
+    private int Start(string? id)
     {
-        nint enumerator = 0, endpoint = 0;
-        try
-        {
-            CoInitializeEx(0, 0 /* COINIT_MULTITHREADED */);
-            Guid clsid = new("BCDE0395-E52F-467C-8E3D-C4579291692E"), devices = new("A95664D2-9614-4F35-A746-DE8DB63617E6"),
-                client2 = new("726778CD-F60A-4EDA-82DE-E47610CD78AA"), capture = new("C8ADBD64-E71E-48A0-A4DE-185C395CD317");
-            int hr = CoCreateInstance(&clsid, 0, 0x17, &devices, &enumerator);
-            if (hr < 0) return hr;
-            uint size = 0;
-            if (device != WAVE_MAPPER && waveInMessage(device, InstanceIdSize, &size, 0) == 0 && size is > 2 and < 2048)
-            {
-                char* id = stackalloc char[(int)size / 2 + 1];
-                waveInMessage(device, InstanceId, id, size);
-                hr = ((delegate* unmanaged[Stdcall]<nint, char*, nint*, int>)Slot(enumerator, 5))(enumerator, id, &endpoint);   // GetDevice
-            }
-            else hr = ((delegate* unmanaged[Stdcall]<nint, int, int, nint*, int>)Slot(enumerator, 4))(enumerator, 1 /* eCapture */, 0 /* eConsole */, &endpoint);
-            if (hr < 0) return hr;
-            nint client = 0, got = 0;
-            hr = ((delegate* unmanaged[Stdcall]<nint, Guid*, uint, void*, nint*, int>)Slot(endpoint, 3))(endpoint, &client2, 0x17, null, &client);
-            if (hr < 0) return hr;
-            _client = client;
-            int* properties = stackalloc int[4] { 16, 0, 0, 1 /* AUDCLNT_STREAMOPTIONS_RAW */ };
-            hr = ((delegate* unmanaged[Stdcall]<nint, void*, int>)Slot(client, 16))(client, properties);
-            if (hr < 0) return hr;
-            ushort* format = stackalloc ushort[9] { 1, 1, 16000, 0, 32000, 0, 2, 16, 0 };   // WAVEFORMATEX
-            // shared, one second of buffer; Windows converts from the device's own format (AUTOCONVERTPCM | SRC_DEFAULT_QUALITY)
-            hr = ((delegate* unmanaged[Stdcall]<nint, int, uint, long, long, void*, Guid*, int>)Slot(client, 3))(client, 0, 0x88000000, 10_000_000, 0, format, null);
-            if (hr < 0) return hr;
-            hr = ((delegate* unmanaged[Stdcall]<nint, Guid*, nint*, int>)Slot(client, 14))(client, &capture, &got);
-            if (hr < 0) return hr;
-            _capture = got;
-            return ((delegate* unmanaged[Stdcall]<nint, int>)Slot(client, 10))(client);   // Start
-        }
-        finally { Release(ref endpoint); Release(ref enumerator); }
+        Guid client2 = new("726778CD-F60A-4EDA-82DE-E47610CD78AA"), capture = new("C8ADBD64-E71E-48A0-A4DE-185C395CD317");
+        nint client = 0, got = 0;
+        int hr = SoundDevices.Activate(id, client2, &client);
+        if (hr < 0) return hr;
+        _client = client;
+        int* properties = stackalloc int[4] { 16, 0, 0, 1 /* AUDCLNT_STREAMOPTIONS_RAW */ };
+        hr = ((delegate* unmanaged[Stdcall]<nint, void*, int>)SoundDevices.Slot(client, 16))(client, properties);
+        if (hr < 0) return hr;
+        ushort* format = stackalloc ushort[9] { 1, 1, 16000, 0, 32000, 0, 2, 16, 0 };   // WAVEFORMATEX
+        // shared, one second of buffer; Windows converts from the device's own format (AUTOCONVERTPCM | SRC_DEFAULT_QUALITY)
+        hr = ((delegate* unmanaged[Stdcall]<nint, int, uint, long, long, void*, Guid*, int>)SoundDevices.Slot(client, 3))(client, 0, 0x88000000, 10_000_000, 0, format, null);
+        if (hr < 0) return hr;
+        hr = ((delegate* unmanaged[Stdcall]<nint, Guid*, nint*, int>)SoundDevices.Slot(client, 14))(client, &capture, &got);
+        if (hr < 0) return hr;
+        _capture = got;
+        return ((delegate* unmanaged[Stdcall]<nint, int>)SoundDevices.Slot(client, 10))(client);   // Start
     }
 
-    /// <summary>What came since the last read.</summary>
-    public void Read(RawSound into)
+    /// <summary>Takes what came since the last read; false when the microphone is gone.</summary>
+    public bool Read()
     {
         while (true)
         {
             byte* data;
             uint frames, flags;
-            if (((delegate* unmanaged[Stdcall]<nint, byte**, uint*, uint*, ulong*, ulong*, int>)Slot(_capture, 3))(_capture, &data, &frames, &flags, null, null) != 0 || frames == 0) return;
-            into.Add((flags & 2 /* AUDCLNT_BUFFERFLAGS_SILENT */) != 0 ? new short[frames] : new ReadOnlySpan<short>(data, (int)frames));
-            ((delegate* unmanaged[Stdcall]<nint, uint, int>)Slot(_capture, 4))(_capture, frames);
+            int hr = ((delegate* unmanaged[Stdcall]<nint, byte**, uint*, uint*, ulong*, ulong*, int>)SoundDevices.Slot(_capture, 3))(_capture, &data, &frames, &flags, null, null);
+            if (hr != 0 || frames == 0) return hr >= 0;
+            Sound.Add((flags & 2 /* AUDCLNT_BUFFERFLAGS_SILENT */) != 0 ? new short[frames] : new ReadOnlySpan<short>(data, (int)frames));
+            ((delegate* unmanaged[Stdcall]<nint, uint, int>)SoundDevices.Slot(_capture, 4))(_capture, frames);
         }
     }
 
     public void Dispose()
     {
-        if (_client != 0) ((delegate* unmanaged[Stdcall]<nint, int>)Slot(_client, 11))(_client);   // Stop
-        Release(ref _capture);
-        Release(ref _client);
+        if (_client != 0) ((delegate* unmanaged[Stdcall]<nint, int>)SoundDevices.Slot(_client, 11))(_client);   // Stop
+        SoundDevices.Release(ref _capture);
+        SoundDevices.Release(ref _client);
     }
 }
 
