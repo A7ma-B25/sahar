@@ -127,4 +127,57 @@ public sealed class AnswerFromTests
         Assert.Equal("local", kept.Brain);   // never among the online pairs
         Assert.DoesNotContain(Planted, kept.Her);
     }
+
+    /// <summary>0.42.1: every tool the catalog marks as his content marks the kept turn, not only a page, his screen and his
+    /// clipboard: her line about his programs went into his talk from outside.</summary>
+    [Theory]
+    [InlineData("app.list", "{}")]
+    [InlineData("file.find", """{"name":"ميزانية"}""")]
+    [InlineData("day.summary", "{}")]
+    [InlineData("watch.list", "{}")]
+    public async Task HisContent_NeverGoesIntoHisLineFromOutside(string tool, string args)
+    {
+        var history = new TurnHistory(new MemBox(), () => DateTimeOffset.Now, () => 30);
+        var llm = new FakeLlm();
+        var io = new FakeIO { Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = "زعفران", Data = "زعفران" } };
+        var runner = new TurnRunner(llm, new FakePrompts(), new FakeStore()) { History = history };
+        llm.Reply(Decision("[{\"tool\":\"" + tool + "\",\"args\":" + args + ",\"why\":\"x\"}]", "need-results"));
+        llm.Reply(Decision(say: "عندك زعفران"));
+        await runner.RunAsync(Ask("شو عندي؟"), Hello, io, default);
+        Assert.Single(io.Of("call"));
+        Assert.True(Assert.Single(history.Recent()).His);
+        llm.Reply(Decision(say: "أهلين"));
+        await runner.RunAsync(Ask("كيفك؟") with { Outside = true }, Hello, io, default);
+        Assert.DoesNotContain(llm.Requests[^1].Messages, m => m.Content.Contains("زعفران"));
+        llm.Reply(Decision(say: "أهلين"));
+        await runner.RunAsync(Ask("كيفك؟"), Hello, io, default);   // at his laptop she remembers it
+        Assert.Contains(llm.Requests[^1].Messages, m => m.Content.Contains("عندك زعفران"));
+    }
+
+    /// <summary>0.42.1: an answer from a file of his that she studied is kept with the file's name: his content too. Something she studied
+    /// from the web is not.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhatSheStudied_OfHisOwnFile_NeverGoesIntoHisLineFromOutside(bool his)
+    {
+        var history = new TurnHistory(new MemBox(), () => DateTimeOffset.Now, () => 30);
+        var llm = new FakeLlm();
+        var source = Sahar.Core.Mind.Learn.Source.New(Sahar.Core.Mind.Learn.SourceKind.Text, "دفتر زعفران", "x", his, DateTimeOffset.Now);
+        var runner = new TurnRunner(llm, new FakePrompts(), new FakeStore())
+        {
+            History = history,
+            Library = new Sahar.Core.Mind.Learn.LibraryContext([new Sahar.Core.Mind.Learn.Found(source, 0, "السعر تلاتين", "صفحة 1", 0.6)], null),
+        };
+        llm.Reply(Decision(say: "تلاتين"));
+        await runner.RunAsync(Ask("قديش السعر؟"), Hello, new FakeIO(), default);
+        var kept = Assert.Single(history.Recent());
+        Assert.Contains("زعفران", kept.Her);
+        Assert.Equal(his, kept.His);
+        llm.Reply(Decision(say: "أهلين"));
+        await runner.RunAsync(Ask("كيفك؟") with { Outside = true }, Hello, new FakeIO(), default);
+        Assert.Equal(!his, llm.Requests[^1].Messages.Any(m => m.Content.Contains("زعفران")));
+    }
+
+    private static MindMsg Ask(string line) => new() { T = "turn", Id = "h1", Source = "chat", Text = line };
 }

@@ -87,7 +87,7 @@ public static partial class LifeWords
         if (english) return t.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
         int five = (t.Hour * 60 + t.Minute + 2) / 5;   // fives since midnight, to the nearest
         int hour = five / 12, m = five % 12;
-        return Hours[(m > 7 ? hour + 1 : hour) % 12] + Minutes[m] + t.Hour switch { < 4 => " بالليل", < 12 => " الصبح", < 15 => " الضهر", < 17 => " العصر", < 20 => " المسا", _ => " بالليل" };
+        return Hours[(m > 7 ? hour + 1 : hour) % 12] + Minutes[m] + (hour % 24) switch { < 4 => " بالليل", < 12 => " الصبح", < 15 => " الضهر", < 17 => " العصر", < 20 => " المسا", _ => " بالليل" };
     }
 
     /// <summary>What a tool of hers did, as a short sentence (two tools may share one: her page counts them together).</summary>
