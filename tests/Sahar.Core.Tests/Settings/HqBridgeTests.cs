@@ -96,6 +96,10 @@ public sealed class HqBridgeTests : IDisposable
         Assert.True((await Ask($"{rev}")).GetProperty("same").GetBoolean());
     }
 
+    /// <summary>The page shows his question: private before it exists, so adding it to the pages can never open it to Claude's door.</summary>
+    [Fact]
+    public void ThePage_IsPrivateToClaudesDoor() => Assert.Contains("hq", Sahar.Core.Link.LinkPages.Private);
+
     private sealed class Engine : IEngineLink
     {
         public bool Running { get; set; } = true;
