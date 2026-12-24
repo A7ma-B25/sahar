@@ -76,7 +76,7 @@ public sealed class SettingsBridgeTests : IDisposable
         var caps = r.GetProperty("caps");
         Assert.True(caps.GetProperty("engine").GetBoolean());
         Assert.False(caps.GetProperty("broken").GetBoolean());
-        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "freedom", "today", "approvals", "prayer", "listen", "activities", "general", "privacy", "claude", "about"],
+        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "hq", "models", "you", "freedom", "today", "approvals", "prayer", "listen", "activities", "general", "privacy", "claude", "about"],
             caps.GetProperty("pages").EnumerateArray().Select(p => p.GetString()!));
         Assert.Equal(6, caps.GetProperty("reciters").GetArrayLength());
         Assert.Equal("ar.alafasy", caps.GetProperty("reciters")[0].GetProperty("id").GetString());
@@ -99,7 +99,7 @@ public sealed class SettingsBridgeTests : IDisposable
         _hermesSetUp = setUp;
         var caps = (await Ask("""{"id":1,"type":"get"}""")).GetProperty("caps");
         var pages = caps.GetProperty("pages").EnumerateArray().Select(p => p.GetString()!).ToList();
-        Assert.Equal(22, pages.Count);   // 2ب: «الصندوق»
+        Assert.Equal(23, pages.Count);   // 2ب: «الصندوق»; 2أ: «المقر»
         Assert.Equal(pages.IndexOf("tools") + 1, pages.IndexOf("jobs"));
         Assert.Contains("online", pages);
         Assert.Equal(setUp, caps.GetProperty("hermes").GetBoolean());
@@ -395,7 +395,7 @@ public sealed class SettingsBridgeTests : IDisposable
 
     [Fact]
     public void Pages_ActivitiesAfterListening() =>
-        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "freedom", "today", "approvals", "prayer", "listen", "activities", "general", "privacy", "claude", "about"], SettingsBridge.Pages);   // 0.14: her brain's four after the menu; 0.16: «شخصية سحر» after «عقلي»
+        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "hq", "models", "you", "freedom", "today", "approvals", "prayer", "listen", "activities", "general", "privacy", "claude", "about"], SettingsBridge.Pages);   // 0.14: her brain's four after the menu; 0.16: «شخصية سحر» after «عقلي»
 
     [Fact]
     public async Task Claude_LinkStatusUnlink()

@@ -4599,7 +4599,7 @@ function Stage-Settings {
         Reload-Settings | Out-Null
         Start-SettingsApp | Out-Null
         [Mouse]::Move([int]$Work.Right - 2, [int]$Work.Bottom - 2)   # no hover in the owner's pictures
-        $titles = [ordered]@{ sahar = 'سحورة'; menu = 'القائمة'; brain = 'عقلي'; persona = 'شخصية سحر'; heart = 'قلبها'; journal = 'دفتري'; skills = 'مهاراتي'; online = 'العقل أونلاين'; tools = 'الأدوات'; jobs = 'شغلي'; models = 'النماذج'; you = 'شو فهمت عنك'; freedom = 'استقلاليتي'; today = 'شو عملت اليوم'; approvals = 'الصندوق'; prayer = 'الصلاة'; listen = 'الاستماع'; activities = 'النشاطات'; general = 'عام'; privacy = 'الخصوصية'; claude = 'باب Claude'; about = 'عن سحر' }
+        $titles = [ordered]@{ sahar = 'سحورة'; menu = 'القائمة'; brain = 'عقلي'; persona = 'شخصية سحر'; heart = 'قلبها'; journal = 'دفتري'; skills = 'مهاراتي'; online = 'العقل أونلاين'; tools = 'الأدوات'; jobs = 'شغلي'; hq = 'المقر'; models = 'النماذج'; you = 'شو فهمت عنك'; freedom = 'استقلاليتي'; today = 'شو عملت اليوم'; approvals = 'الصندوق'; prayer = 'الصلاة'; listen = 'الاستماع'; activities = 'النشاطات'; general = 'عام'; privacy = 'الخصوصية'; claude = 'باب Claude'; about = 'عن سحر' }
         $order = @(Js "[...document.querySelectorAll('.nav-item, .nav-about')].map(e => e.dataset.page).join(',')") -split ','
         if (($order -join ',') -ne ($titles.Keys -join ',')) { throw "sidebar order: $($order -join ',')" }
         foreach ($theme in 'light', 'dark') {
@@ -4687,11 +4687,52 @@ function Stage-Settings {
         SOk 'eval' ('{"code64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('window.sahar.reload(); true')) + '"}')
         Start-Sleep -Milliseconds 500
     }
+    # 2أ «المقر»: the living island. This machine has no graphics chip, so test mode lets the browser draw by software: slowly, and the
+    # island may give up on its own after ten bad seconds (its rule: the still picture). What it drew is read where it tells it, in settings.log.
+    Step '«المقر»: the island draws, not one picture while the window is hidden, and the still picture has the same buttons' {
+        function Hq-Mode { Js "document.getElementById('hq')?.dataset.mode ?? ''" }
+        function Hq-Pictures {   # the pictures of this visit so far: the page is asked for its numbers, as when the window closes
+            SOk 'eval' ('{"code64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('window.sahar.flush().then(() => true)')) + '"}')
+            Start-Sleep -Milliseconds 300
+            $told = @(Select-String -Path (Join-Path $env:LOCALAPPDATA 'Sahar\settings.log') -Pattern 'hq: pictures=(\d+) p95=\d+ ms pieces=\d+ triangles=\d+ end=(left|slow|lost)$')
+            if (-not $told) { return 0 }
+            Write-Host "    $($told[-1].Matches[0].Value)"
+            [int]$told[-1].Matches[0].Groups[1].Value
+        }
+        SOk 'emulate' '{"reducedMotion":"false"}'
+        SNav 'hq'
+        Wait-Until { (Hq-Mode) -eq 'live' } 90000 'the island never drew'
+        if ((Hq-Pictures) -lt 1) { throw 'the island says it lives but told no pictures' }
+        $hwnd = $script:settingsApp.MainWindowHandle
+        [Shell]::ShowWindow($hwnd, 6) | Out-Null   # SW_MINIMIZE
+        try {
+            Wait-Until { (SKv 'state').visible -eq 'hidden' } 5000 'a minimised window still says it is visible'
+            $before = Hq-Pictures
+            Start-Sleep -Seconds 4
+            $after = Hq-Pictures
+            if ($after -ne $before) { throw "it drew $($after - $before) pictures while the window was hidden" }
+        }
+        finally { [Shell]::ShowWindow($hwnd, 9) | Out-Null }   # SW_RESTORE
+        Wait-Until { (SKv 'state').visible -eq 'visible' } 5000 'the window did not come back'
+        Wait-Until { (Hq-Mode) -eq 'still' -or (Hq-Pictures) -gt $after } 30000 'it did not go on when the window came back'
+        Write-Host "    after it came back: $(Hq-Mode)"
+        Capture 'app-hq-live'
+        SOk 'emulate' '{"reducedMotion":"true"}'
+        Wait-Until { (Hq-Mode) -eq 'still' } 5000 '«حركة أقل» did not bring the still picture'
+        Wait-Until { (Js "document.querySelector('.hq-still')?.naturalWidth ?? 0") -gt 0 } 5000 'there is no still picture'
+        Wait-Until { [int](Js "document.querySelectorAll('#hq-list [id^=hq-who-]').length") -eq 7 } 10000 'the still picture is without its seven buttons'
+        SClick '#hq-who-2'
+        if ((Js "document.getElementById('hq-who-2').getAttribute('aria-expanded')") -ne 'true') { throw 'a press on a name opens nothing' }
+        if ((SKv 'state').blocked -ne '0') { throw "blocked=$((SKv 'state').blocked): the island asked for something outside" }
+        Capture 'app-hq-still'
+        SNav 'sahar'
+        SOk 'emulate' '{"reducedMotion":"false"}'
+    }
     Step 'keyboard reach' {
         SNav 'sahar'
         SOk 'eval' ('{"code64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("document.activeElement?.blur(); true")) + '"}')
         $seen = @()
-        $navCount = [int](Js "document.querySelectorAll('.nav-item, .nav-about').length")   # 2هـ-1: follows the sidebar (22 now); +3 as it was (20 entries, 23 Tabs)
+        $navCount = [int](Js "document.querySelectorAll('.nav-item, .nav-about').length")   # 2هـ-1: follows the sidebar (23 now); +3 as it was (20 entries, 23 Tabs)
         foreach ($i in 1..($navCount + 3)) {   # 0.14: four more sidebar entries (her brain's pages) before the page's controls; 0.17: «العقل أونلاين»; 0.22: «قلبي»; 0.26: «دفتري»; 0.28: «مهاراتي»; 0.31: «استقلاليتي»
             SKey 'Tab'
             $f = Text64 (SKv 'state').focus64
@@ -4864,7 +4905,7 @@ function Stage-Settings {
         $r = SSend '{"type":"cmd","name":"nav","args":{"page":"jobs"}}'
         if (-not $r.ok) { throw '«شغلي» did not open' }
         $n = [int](Js "document.querySelectorAll('.nav-item, .nav-about').length")
-        if ($n -ne 22) { throw "the sidebar has $n entries" }   # 0.13: «النشاطات»; 0.14: her brain's four; 0.16: «شخصية سحر»; 0.17: «العقل أونلاين»; 0.19: «الأدوات»; 0.21: «باب Claude»; 0.22: «قلبي»; 0.26: «دفتري»; 0.31: «استقلاليتي»; 2ب: «الصندوق»; 2هـ-1: «شغلي» always (22 = SettingsBridge.Pages)
+        if ($n -ne 23) { throw "the sidebar has $n entries" }   # 0.13: «النشاطات»; 0.14: her brain's four; 0.16: «شخصية سحر»; 0.17: «العقل أونلاين»; 0.19: «الأدوات»; 0.21: «باب Claude»; 0.22: «قلبي»; 0.26: «دفتري»; 0.31: «استقلاليتي»; 2ب: «الصندوق»; 2هـ-1: «شغلي» always; 2أ: «المقر» (23 = SettingsBridge.Pages)
         if ((Text64 (SKv 'state').title64) -ne 'إعدادات سَحَر') { throw 'window title' }
         SNav 'about'
         if ((Text64 (SKv 'state').h1_64) -ne 'عن سحر') { throw 'the last page is not «عن سحر»' }

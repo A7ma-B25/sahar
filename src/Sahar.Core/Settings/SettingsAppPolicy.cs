@@ -23,7 +23,8 @@ public static class SettingsAppPolicy
         if (testMode)
         {
             features.Add("CalculateNativeWinOcclusion");
-            args.AddRange(["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"]);
+            args.AddRange(["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
+                "--enable-unsafe-swiftshader"]);   // 2أ «المقر»: CI has no graphics chip, so there alone 3D may be drawn by software
         }
         args.Add("--disable-features=" + string.Join(',', features));   // one flag: Chromium keeps only the last of several
         return string.Join(' ', args);
