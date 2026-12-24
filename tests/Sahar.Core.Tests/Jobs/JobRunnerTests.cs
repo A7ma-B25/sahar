@@ -42,6 +42,7 @@ public sealed class JobRunnerTests : IDisposable
     private int _bigLoadCalls;
     private readonly List<Job> _changes = [];
     private readonly List<string> _log = [];
+    private readonly List<(string Id, string? What)> _does = [];   // what the island hears of it
     private readonly CountingBox _box;
     private Action<Job>? _onChange;
     private Action<string>? _onLog;
@@ -73,6 +74,7 @@ public sealed class JobRunnerTests : IDisposable
             His = _ => _his,
             Brains = () => _brains?.Invoke() ?? Facts,
             ReleaseBigModel = () => { lock (_changes) _releasedAt.Add(_changes[^1].State); return Task.CompletedTask; },
+            Doing = (id, what) => { lock (_does) if (_does.Count == 0 || _does[^1] != (id, what)) _does.Add((id, what)); },
         };
     }
 
@@ -122,6 +124,77 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Contains(_changes, c => c.State == JobState.Running);
         Assert.Contains(_changes, c => c.State == JobState.Verifying);
         Assert.Equal(JobState.Ready, _changes[^1].State);
+    }
+
+    // ---- «المقر», the live island: what is really being done this moment ----
+
+    [Fact]
+    public async Task Doing_FollowsHermesOwnEvents_ThenThePages_ThenNothing()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [Started("web_search", "d1"), Completed("web_search"), Started("web_extract", "d2"), Completed("web_extract"),
+            new("message.delta", null, null), new("message.delta", null, null), Done];
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal([null, "search", "read", "write", "check", null], _does.Select(d => d.What));
+        Assert.All(_does, d => Assert.Equal(job.Id, d.Id));
+    }
+
+    [Fact]
+    public async Task Doing_ARepairRun_OnlyWrites()
+    {
+        _online.Outputs.AddRange(["not a report", GoodReport]);
+        _online.Script = (run, _) => run == "r1" ? [Started("web_search", "d1"), Completed("web_search"), Done] : [Done];
+
+        await RunNew();
+
+        Assert.Equal([null, "search", "write", "check", null], _does.Select(d => d.What));
+    }
+
+    /// <summary>Hermes went away before the run began: the ledger keeps the job running (the same key finds it later), and nobody works on it.</summary>
+    [Fact]
+    public async Task Doing_HermesAway_TheJobStaysRunning_ButNothingIsDone()
+    {
+        _online.StartError = new HermesException("down");
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Running, job.State);
+        Assert.Equal([null], _does.Select(d => d.What));
+    }
+
+    /// <summary>Hermes falls after a page was opened: at the first call it does not answer nobody reads any more (not half a minute
+    /// later), and once it answers that the run goes on, he is back at what he was doing.</summary>
+    [Fact]
+    public async Task Doing_HermesFallsMidRun_NothingIsDoneAtOnce_ThenTheSameWordWhenItIsBack()
+    {
+        _online.Script = (_, _) => [Started("web_extract", "d1"), FakeHermes.Drop];
+        _online.StatusBehaviour = (_, n, _) => n switch
+        {
+            1 => Task.FromException<HermesRun>(new HermesException("down")),
+            2 => Task.FromResult(new HermesRun("running", null, null, [], null)),
+            _ => Task.FromResult(new HermesRun("completed", GoodReport, null, [], null)),
+        };
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal([null, "search", "read", null, "read", "check", null], _does.Select(d => d.What));
+    }
+
+    [Fact]
+    public async Task Doing_ANewTry_StartsFromNothing_NotFromTheLastWord()
+    {
+        _online.Outputs.AddRange(["", GoodReport]);
+        _online.Script = (run, _) => run == "r1" ? [Started("web_extract", "d1")] : [Started("web_search", "d2"), Completed("web_search"), Done];
+        _online.StatusOf = run => run == "r1" ? new HermesRun("interrupted", null, null, [], null) : null;
+
+        var job = await RunNew();
+
+        Assert.Equal((JobState.Ready, 2), (job.State, job.Attempt));
+        Assert.Equal([null, "search", "read", null, "search", "check", null], _does.Select(d => d.What));
     }
 
     [Fact]

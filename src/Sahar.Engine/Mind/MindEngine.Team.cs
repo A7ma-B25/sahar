@@ -201,16 +201,20 @@ internal sealed partial class MindEngine
         }
     }
 
-    /// <summary>«افتح التقرير»: a name <see cref="TeamHtml.SafeName"/> accepts AND a path under Documents\Sahar\بحث\ — nothing else is ever started.</summary>
-    private static void OpenReport(string file)
+    /// <summary>A report that is there: a name <see cref="TeamHtml.SafeName"/> accepts AND a path under Documents\Sahar\بحث\; else null.</summary>
+    private static string? ReportOnDisk(string file) =>
+        TeamHtml.ReportPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sahar"), file) is { } path && File.Exists(path) ? path : null;
+
+    /// <summary>«افتح التقرير»: only a <see cref="ReportOnDisk"/> — nothing else is ever started. True when it was.</summary>
+    private static bool OpenReport(string file)
     {
-        var path = TeamHtml.ReportPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sahar"), file);
         try
         {
-            if (path is null || !File.Exists(path)) { Log.Write("team: report not opened"); return; }
+            if (ReportOnDisk(file) is not { } path) { Log.Write("team: report not opened"); return false; }
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
             Log.Write("team: report opened");
+            return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { Log.Write("team: report not opened"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { Log.Write("team: report not opened"); return false; }
     }
 }

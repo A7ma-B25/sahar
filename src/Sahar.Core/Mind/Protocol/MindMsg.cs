@@ -200,6 +200,8 @@ public static class MindTypes
         // failed (Error = the code) | stopped | exam (Error = the code: ok | running | local-only | hermes-off | not-set-up) |
         // exam-done (Data = the score, Text = the failed questions' codes). Exam runs send no ready.
         "team",
+        // «المقر», the live island: what the department does now — Data = HqNews.Json (his question is in it: never logged), sent when it changed.
+        "hq",
     };
 }
 

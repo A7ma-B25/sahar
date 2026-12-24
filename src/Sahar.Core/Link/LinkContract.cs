@@ -117,8 +117,8 @@ public static class LinkPages
     /// user name) and «الصلاة» (his city) too.</summary>
     /// <summary>0.26: «دفتري» too — her diary is hers (owner 30/11); Claude neither opens nor photographs it.</summary>
     /// <summary>0.27: «شغلي» too — it lists his research questions. 0.31: «استقلاليتي» — her words to him.</summary>
-    /// <summary>2ب: «الصندوق» too — her questions to him, and the answers only his click gives.</summary>
-    public static IReadOnlyList<string> Private { get; } = ["you", "today", "sahar", "tools", "prayer", "journal", "jobs", "skills", "freedom", "approvals"];
+    /// <summary>2ب: «الصندوق» too — her questions to him, and the answers only his click gives. «المقر» too: it shows his question.</summary>
+    public static IReadOnlyList<string> Private { get; } = ["you", "today", "sahar", "tools", "prayer", "journal", "jobs", "skills", "freedom", "approvals", "hq"];
     public static IReadOnlyList<string> Allowed { get; } = SettingsBridge.Pages.Where(p => !Private.Contains(p)).ToList();
     public static bool IsAllowed(string? page) => page is not null && Allowed.Contains(page, StringComparer.Ordinal);
 }

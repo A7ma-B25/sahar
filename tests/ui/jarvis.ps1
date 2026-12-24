@@ -142,6 +142,9 @@ function Dp-Setting([string]$name, $value) {
     Write-Settings ($s | ConvertTo-Json -Depth 20)
     Reload-Settings | Out-Null
 }
+# «المقر»: what the live island's page is told, from her engine's memory; one of the seven as «state/doing»
+function Hq-Now { Text64 (Kva 'hq' '{}').json64 | ConvertFrom-Json }
+function Hq-Who($hq, [int]$id) { $s = @($hq.staff | Where-Object { $_.id -eq $id })[0]; "$($s.state)/$($s.doing)" }
 function Dp-Team { ([regex]::Matches((Jv-MindLog), '(team|meet|tool): [^\r\n]*') | Select-Object -Last 8 | ForEach-Object Value) -join '; ' }
 # 2هـ-1 Task 9: a number of the meeting report's «الأمن» section («نصوص انفحصت: 3»); numbers only, never a word of any text
 function Dp-SecNum([string]$html, [string]$label) {
@@ -300,6 +303,8 @@ function Stage-Jarvis {
             if ($turn -ge 3000) { throw "the start line took $turn ms (spec §1.2: < 3 s)" }
             Wait-Until { Start-Sleep -Milliseconds 300; $j = Jv-Job $jvMain; $j.state -eq 'running' -and [int]$j.steps -eq 2 } 30000 "not running with 2 steps: $((Jv-Job $jvMain) | ConvertTo-Json -Compress)"
             Wait-Until { (State).expression -eq 'work-searching' } 45000 "no searching face: $((State).expression)"
+            # «المقر»: a quick search has no department, so the leader does it himself (held after it read its page)
+            Wait-Until { $script:hq = Hq-Now; "$(Hq-Who $hq 1) $($hq.run.id) $($hq.run.state) $($hq.run.report)" -eq "work/read $jvMain working False" } 10000 '«المقر» does not show the leader at his search'
             $r = Jv-Runs $jvMain
             if ($r.Count -ne 1 -or $r[0].key -ne "sahar-$jvMain-1" -or $r[0].session -ne "sahar-$jvMain" -or $r[0].profile -ne 'sahar-research') { throw "the run: $($r | ConvertTo-Json -Compress)" }
             Start-SettingsApp | Out-Null
@@ -329,6 +334,7 @@ function Stage-Jarvis {
             $c = @(Jv-Cards)[-1]
             Write-Host "    card: $($c | ConvertTo-Json -Compress -Depth 5)"
             if ($c.head -ne $jvLine) { throw "her line above the card: $($c.head)" }   # spec §11: written by her local brain
+            Wait-Until { $script:hq = Hq-Now; "$(Hq-Who $hq 1) $($hq.run.id) $($hq.run.state) $($hq.run.report) $($hq.ready)" -eq "done/ $jvMain done True $jvMain" } 10000 '«المقر» does not show the search done with its card'
             if ((Jv-MindLog) -notmatch "jobs: $jvMain line hers \d+ms") { throw "her line was not hers: $(([regex]::Matches((Jv-MindLog), 'jobs: \w+ line [^\r\n]*') | ForEach-Object Value) -join '; ')" }
             if ((($c.opts | ForEach-Object id) -join ',') -ne 'A,B,C') { throw "options: $(($c.opts | ForEach-Object id) -join ',')" }
             if ($c.opts[0].badges[0] -ne 'ok:✔ تأكدت' -or $c.opts[1].badges[0] -ne 'ok:✔ تأكدت') { throw "A/B badges: $($c.opts[0].badges) / $($c.opts[1].badges)" }
@@ -568,8 +574,10 @@ function Stage-Jarvis {
             Wait-Until { (Js "!!document.getElementById('jb-mind-off')") -eq 'true' } 10000 "no «mind off» line: $(SText '#jb-list')"
             if ((SText '#jb-mind-off') -notmatch 'عقلي مو شغّال هلق') { throw "the line: $(SText '#jb-mind-off')" }
             if ((Js "!!document.getElementById('jb-empty')") -eq 'true') { throw '«no jobs» shown while her mind sleeps' }
+            $hq = Hq-Now
+            if ($hq.mind -or @($hq.staff).Count -ne 7 -or @($hq.staff | Where-Object { $_.state -ne 'rest' }).Count) { throw "«المقر» with her mind asleep: $($hq | ConvertTo-Json -Compress -Depth 5)" }
             Start-Sleep -Seconds 3
-            if ((Jv-Mind).Count -ne 0) { throw 'opening «شغلي» started her Mind' }
+            if ((Jv-Mind).Count -ne 0) { throw 'opening «شغلي» or «المقر» started her Mind' }
             Capture 'app-jobs-mind-off'
             Stop-SettingsApp
         }
@@ -620,9 +628,12 @@ function Stage-Jarvis {
                 if ((SText '#jb-list') -match $dpMarker) { throw '«شغلي» shows his question for the run' }
                 if ((Js "!!document.getElementById('jb-finish-$run')") -eq 'true') { throw 'the run''s row has «اكتب يلي عندك»' }
                 Capture 'app-jobs-team-run'
+                # «المقر»: the held section's member reads its page, the other waits for his turn, and so does the leader
+                Wait-Until { $script:hq = Hq-Now; "$(Hq-Who $hq 2) $(Hq-Who $hq 7) $(Hq-Who $hq 1) $($hq.run.id) $($hq.run.state)" -eq "work/read wait/ wait/ $run working" } 15000 '«المقر» does not show the run'
                 SClick "#jb-stop-$run"
                 Wait-Until { (Jv-HerCount 'تمام، وقّفت شغل قسم البحث\.') -ge 1 } 10000 "no «تمام، وقّفت شغل قسم البحث.» line: $((Jv-Her) -join ' | ') — $(Dp-Team)"
                 Wait-Until { (Js "!!document.getElementById('jb-row-$run')") -ne 'true' } 10000 'the stopped run stays on «شغلي»'
+                Wait-Until { $script:hq = Hq-Now; $hq.run.id -eq $run -and $hq.run.state -eq 'stopped' -and @($hq.staff | Where-Object { $_.state -in 'work', 'wait' }).Count -eq 0 } 10000 '«المقر» does not show the stop'
                 Wait-Until { @(@((Jv-Stats).runs | Where-Object { $_.key -eq $held })[0].stops).Count -ge 1 } 10000 'the running section was not stopped at Hermes'
                 if ((Jv-MindLog) -notmatch 'team: stopped') { throw "no «team: stopped» in mind.log: $(Dp-Team)" }
                 Stop-SettingsApp
@@ -663,6 +674,7 @@ function Stage-Jarvis {
             if ($html -notmatch 'dir="rtl"') { throw 'the report is not RTL' }
             if ($html -notmatch 'http-equiv="Content-Security-Policy"') { throw 'the report has no CSP meta' }
             if ($html -match '<script') { throw 'the report holds a <script' }
+            Wait-Until { $script:hq = Hq-Now; "$(Hq-Who $hq 1) $(Hq-Who $hq 2) $(Hq-Who $hq 7) $($hq.run.state) $($hq.run.report) $($hq.ready -eq $hq.run.id)" -eq 'done/ done/ done/ done True True' } 10000 '«المقر» does not show the report'
             $lines = @(Dp-Index)
             if ($lines.Count -ne $index + 1) { throw "index.jsonl gained $($lines.Count - $index) lines" }
             $o = $lines[-1] | ConvertFrom-Json

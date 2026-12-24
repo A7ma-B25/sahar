@@ -83,6 +83,34 @@ public sealed class ResearchFixR1Tests
         Assert.Equal("A", JobWire.ResultFrom(m.Data)!.RecommendOption);
     }
 
+    /// <summary>The island asks every second and a half: looking for a card never copies his conversations (it copied all of them once
+    /// for each one of them).</summary>
+    [Fact]
+    public void LookingForACard_DoesNotCopyHisConversations()
+    {
+        var at = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        var store = new Sahar.Core.Chat.ChatStore(new MemBox(), () => at);
+        string Card(string job) => JobWire.Card(new ResearchCardData(job, new VerifiedReport([], null, null, []), null, null, false, "q"));
+        void Say(string job)
+        {
+            at = at.AddSeconds(1);
+            var id = store.Append(null, new Sahar.Core.Chat.ChatEntry(at, Sahar.Core.Chat.ChatWho.Me, Sahar.Core.Chat.ChatLine.Text, "سؤال"));
+            for (int i = 0; i < 20; i++) store.Append(id, new Sahar.Core.Chat.ChatEntry(at, Sahar.Core.Chat.ChatWho.Me, Sahar.Core.Chat.ChatLine.Text, "سطر"));
+            store.Append(id, new Sahar.Core.Chat.ChatEntry(at, Sahar.Core.Chat.ChatWho.Her, Sahar.Core.Chat.ChatLine.Research, "خلصت") { Data = Card(job) });
+        }
+        for (int n = 0; n < 60; n++) Say($"{n:x12}");
+        Say($"{7:x12}");   // the same card in a newer conversation: the newer is the one that opens
+        Assert.Equal(store.List()[0].Id, ResearchCardData.ConversationOf(store, $"{7:x12}"));
+
+        store.List();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        store.List();
+        long once = GC.GetAllocatedBytesForCurrentThread() - before;
+        before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(ResearchCardData.ConversationOf(store, "ffffffffffff"));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, once);
+    }
+
     private sealed class MemBox : ISecretBox
     {
         private readonly Dictionary<string, byte[]> _f = [];
