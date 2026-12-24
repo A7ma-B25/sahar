@@ -334,7 +334,7 @@ function Stage-Jarvis {
             $c = @(Jv-Cards)[-1]
             Write-Host "    card: $($c | ConvertTo-Json -Compress -Depth 5)"
             if ($c.head -ne $jvLine) { throw "her line above the card: $($c.head)" }   # spec §11: written by her local brain
-            Wait-Until { $script:hq = Hq-Now; "$(Hq-Who $hq 1) $($hq.run.id) $($hq.run.state) $($hq.run.report)" -eq "done/ $jvMain done True" } 10000 '«المقر» does not show the search done with its card'
+            Wait-Until { $script:hq = Hq-Now; "$(Hq-Who $hq 1) $($hq.run.id) $($hq.run.state) $($hq.run.report) $($hq.ready)" -eq "done/ $jvMain done True $jvMain" } 10000 '«المقر» does not show the search done with its card'
             if ((Jv-MindLog) -notmatch "jobs: $jvMain line hers \d+ms") { throw "her line was not hers: $(([regex]::Matches((Jv-MindLog), 'jobs: \w+ line [^\r\n]*') | ForEach-Object Value) -join '; ')" }
             if ((($c.opts | ForEach-Object id) -join ',') -ne 'A,B,C') { throw "options: $(($c.opts | ForEach-Object id) -join ',')" }
             if ($c.opts[0].badges[0] -ne 'ok:✔ تأكدت' -or $c.opts[1].badges[0] -ne 'ok:✔ تأكدت') { throw "A/B badges: $($c.opts[0].badges) / $($c.opts[1].badges)" }
@@ -674,7 +674,7 @@ function Stage-Jarvis {
             if ($html -notmatch 'dir="rtl"') { throw 'the report is not RTL' }
             if ($html -notmatch 'http-equiv="Content-Security-Policy"') { throw 'the report has no CSP meta' }
             if ($html -match '<script') { throw 'the report holds a <script' }
-            Wait-Until { $script:hq = Hq-Now; "$(Hq-Who $hq 1) $(Hq-Who $hq 2) $(Hq-Who $hq 7) $($hq.run.state) $($hq.run.report)" -eq 'done/ done/ done/ done True' } 10000 '«المقر» does not show the report'
+            Wait-Until { $script:hq = Hq-Now; "$(Hq-Who $hq 1) $(Hq-Who $hq 2) $(Hq-Who $hq 7) $($hq.run.state) $($hq.run.report) $($hq.ready -eq $hq.run.id)" -eq 'done/ done/ done/ done True True' } 10000 '«المقر» does not show the report'
             $lines = @(Dp-Index)
             if ($lines.Count -ne $index + 1) { throw "index.jsonl gained $($lines.Count - $index) lines" }
             $o = $lines[-1] | ConvertFrom-Json

@@ -22,16 +22,17 @@ public sealed class HqBoard
     /// <summary>«انسي كل شي»: his question goes.</summary>
     public void Clear() => _news = null;
 
-    /// <summary>The report's file name of the request shown; null for any other id.</summary>
-    public string? FileOf(string run) => _news?.Run is { } r && r.Id == run ? r.File : null;
+    /// <summary>The report's file name of the request shown or of one ready for the pad; null for any other id.</summary>
+    public string? FileOf(string run) => _news is not { } n ? null : n.Run is { File: { } f } r && r.Id == run ? f : n.Ready?.FirstOrDefault(x => x.Id == run)?.File;
 
-    /// <summary>The request shown is a quick search that ended well: its id, for the engine to see whether its card is in his chat.</summary>
-    public string? Research => _news?.Run is { State: "done", File: null } r ? r.Id : null;
+    /// <summary>The quick searches that ended well, for the engine to see whose card is in his chat.</summary>
+    public IReadOnlyList<string> Cards => _news is not { } n ? [] :
+        [.. (n.Ready ?? []).Where(x => x.File is null).Select(x => x.Id).Concat(n.Run is { State: "done", File: null } r ? [r.Id] : []).Distinct()];
 
     /// <summary>The page's answer without its number: <c>{mind, dept, staff:[{id, name, line, leader, state, doing, job}], run:{id, q, state,
-    /// report} | null, approvals}</c>. <paramref name="opens"/>: this report's file would open now; <paramref name="card"/>: the quick search
-    /// whose card would (<see cref="Research"/>).</summary>
-    public string Json(bool mind, int approvals, Func<string, bool> opens, DateTimeOffset now, string? card = null)
+    /// report} | null, ready, approvals}</c>; ready is the id of the last report or card that opens, whatever he asked since.
+    /// <paramref name="opens"/>: this report's file would open now; <paramref name="cards"/>: the searches of <see cref="Cards"/> whose card would.</summary>
+    public string Json(bool mind, int approvals, Func<string, bool> opens, DateTimeOffset now, IReadOnlyCollection<string>? cards = null)
     {
         var news = _news;
         using var ms = new MemoryStream();
@@ -62,10 +63,11 @@ public sealed class HqBoard
                 w.WriteString("id", r.Id);
                 w.WriteString("q", r.Q);
                 w.WriteString("state", r.State);
-                w.WriteBoolean("report", r.File is { } f ? opens(f) : r.State == "done" && r.Id == card);
+                w.WriteBoolean("report", r.File is { } f ? opens(f) : r.State == "done" && cards?.Contains(r.Id) == true);
                 w.WriteEndObject();
             }
             else w.WriteNull("run");
+            w.WriteString("ready", news?.Ready?.FirstOrDefault(x => x.File is { } f ? opens(f) : cards?.Contains(x.Id) == true)?.Id);
             w.WriteNumber("approvals", approvals);
             w.WriteEndObject();
         }

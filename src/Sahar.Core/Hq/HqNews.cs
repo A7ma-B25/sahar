@@ -12,6 +12,9 @@ public sealed record HqStaff(int Id, string State, string? Doing = null, string?
 /// <summary>The request the island shows. <see cref="File"/> (the report's name) is for the engine alone; the page hears only that there is one.</summary>
 public sealed record HqRun(string Id, string Q, string State, string? File = null);
 
+/// <summary>Something for the pad: a department report (<see cref="File"/>, the engine's alone), or a quick search with its card (none).</summary>
+public sealed record HqReady(string Id, string? File = null);
+
 /// <summary>
 /// «المقر», the live island (spec 2026-12-24 «الأخبار»): what the research department does now, from the team book, the jobs and what really
 /// runs this moment. Honest first: <c>work</c> only while the runner is on that member's job (<see cref="JobRunner.Doing"/>) or the leader
@@ -19,8 +22,11 @@ public sealed record HqRun(string Id, string Q, string State, string? File = nul
 /// search (<see cref="JobRunner.Type"/>, no department) is the leader's own, by the same rules, while no department request is open. It
 /// holds his question: the private pipe and his own page only, never a log. Pure.
 /// </summary>
-public sealed record HqNews(IReadOnlyList<HqStaff> Staff, HqRun? Run)
+public sealed record HqNews(IReadOnlyList<HqStaff> Staff, HqRun? Run, IReadOnlyList<HqReady>? Ready = null)
 {
+    /// <summary>What ended well, newest first: more than one, as the newest may not open (its card is not in his chat yet, he deleted the file).</summary>
+    public const int Kept = 5;
+
     /// <summary>How long «خلص» shows before he is at rest again.</summary>
     public static readonly TimeSpan DoneFor = TimeSpan.FromMinutes(10);
 
@@ -49,7 +55,10 @@ public sealed record HqNews(IReadOnlyList<HqStaff> Staff, HqRun? Run)
         bool search = last is not null && (shown is null || (JobsPending.Open(last.State), last.Created).CompareTo((dept, shown.Started)) > 0);
         return new([.. staff.GroupBy(s => s.Id).Select(g => g.OrderBy(Rank).ThenBy(s => s.At).Last())],
             search ? new(last!.Id, last.Goal, JobsPending.Open(last.State) ? "working" : last.State is JobState.Ready or JobState.Decided ? "done" : JobInfo.StateName(last.State))
-            : shown is null ? null : new(shown.Id, shown.Exam is null ? shown.Question : TeamRow.Exam, shown.State.ToString().ToLowerInvariant(), shown.File));
+            : shown is null ? null : new(shown.Id, shown.Exam is null ? shown.Question : TeamRow.Exam, shown.State.ToString().ToLowerInvariant(), shown.File),
+            [.. runs.Where(r => r is { State: TeamRunState.Done, Exam: null, File: not null }).Select(r => (At: r.Ended ?? r.Started, new HqReady(r.Id, r.File)))
+                .Concat(own.Where(j => j.State is JobState.Ready or JobState.Decided).Select(j => (At: (j.Rechecks == 0 ? j.CheckedAt : null) ?? j.Created, new HqReady(j.Id))))
+                .OrderByDescending(x => x.At).Take(Kept).Select(x => x.Item2)]);
     }
 
     private static HqStaff? Part(int staff, Job j, (string Job, string Doing)? doing) => j.State switch

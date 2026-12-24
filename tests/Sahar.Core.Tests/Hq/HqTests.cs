@@ -80,7 +80,7 @@ public sealed class HqTests : IDisposable
         _doing = ("j2", "read");
         var page = Page(News(Run("r1", TeamRunState.Working, (2, "j2"))), approvals: 3);
         static string[] Keys(JsonElement e) => [.. e.EnumerateObject().Select(p => p.Name)];
-        Assert.Equal(["mind", "dept", "staff", "run", "approvals"], Keys(page));
+        Assert.Equal(["mind", "dept", "staff", "run", "ready", "approvals"], Keys(page));
         Assert.True(page.GetProperty("mind").GetBoolean());
         Assert.Equal("البحث", page.GetProperty("dept").GetString());
         Assert.Equal(3, page.GetProperty("approvals").GetInt32());
@@ -269,15 +269,57 @@ public sealed class HqTests : IDisposable
     {
         Quick("q1", JobState.Ready, checkedAt: _now);
         var b = Board(News());
-        bool Report(string? card) => JsonDocument.Parse(b.Json(true, 0, _ => true, _now, card)).RootElement.GetProperty("run").GetProperty("report").GetBoolean();
-        Assert.Equal("q1", b.Research);   // whose card the engine looks for
+        bool Report(params string[] cards) => JsonDocument.Parse(b.Json(true, 0, _ => true, _now, cards)).RootElement.GetProperty("run").GetProperty("report").GetBoolean();
+        Assert.Equal(["q1"], b.Cards);   // whose card the engine looks for
         Assert.True(Report("q1"));
-        Assert.False(Report(null));       // not in his chat yet, or he deleted the conversation
+        Assert.False(Report());          // not in his chat yet, or he deleted the conversation
         Assert.False(Report("q2"));
         _quick.Clear();
-        Quick("q1", JobState.Failed);     // its raw text has a card too, and that is no report
-        Assert.Null(Board(News()).Research);
-        Assert.Null(Board(News(Run("r1", TeamRunState.Done) with { Ended = _now, Started = _now, File = HqTests.Report })).Research);
+        Quick("q1", JobState.Failed);    // its raw text has a card too, and that is no report
+        Assert.Empty(Board(News()).Cards);
+        Assert.False(JsonDocument.Parse(Board(News()).Json(true, 0, _ => true, _now, ["q1"])).RootElement.GetProperty("run").GetProperty("report").GetBoolean());
+        Assert.Empty(Board(News(Run("r1", TeamRunState.Done) with { Ended = _now, Started = _now, File = HqTests.Report })).Cards);
+    }
+
+    // ---- the pad: the last report that opens, whatever he asked since ----
+
+    private string? Ready(HqBoard b, Func<string, bool>? opens = null, bool mind = true, params string[] cards) =>
+        JsonDocument.Parse(b.Json(mind, 0, opens ?? (_ => true), _now, cards)).RootElement.GetProperty("ready").GetString();
+
+    [Fact]
+    public void Ready_StaysOnThePad_WhateverHeAskedAfterIt()
+    {
+        var report = Run("r1", TeamRunState.Done) with { Ended = _now, File = Report };
+        var next = Run("r2", TeamRunState.Planning) with { Started = _now };
+        var b = Board(News(report, next));
+        Assert.Equal(("r2", false), (Asked(Page(b, opens: _ => true)).Id, Asked(Page(b, opens: _ => true)).Report));
+        Assert.Equal("r1", Ready(b));
+        Assert.Equal(Report, b.FileOf("r1"));                         // and a click on it opens it
+        Assert.Equal("r1", Ready(b, mind: false));                    // with her Mind asleep too
+        Assert.Equal("r1", Ready(Board(News(report, next with { State = TeamRunState.Stopped, Ended = _now.AddMinutes(1) }))));
+        Quick("q1", JobState.Running, 0);
+        Assert.Equal("r1", Ready(Board(News(report))));
+        Assert.Null(Ready(Board(News(next))));
+        b.Clear();
+        Assert.Null(Ready(b));
+    }
+
+    [Fact]
+    public void Ready_IsTheLastThatEnded_AndOnlyOneThatOpens()
+    {
+        const string older = "2026-12-24 1300.html";
+        Quick("q1", JobState.Ready, 30, _now.AddMinutes(-2)); Quick("q2", JobState.Decided, 20, _now.AddMinutes(-20)); Quick("q3", JobState.Failed, 1);
+        var b = Board(News(Run("r1", TeamRunState.Done) with { Ended = _now.AddMinutes(-9), File = older }, Run("r2", TeamRunState.Done) with { Ended = _now.AddMinutes(-5), File = Report },
+            Run("e1", TeamRunState.Done) with { Ended = _now, File = "2026-12-24 1430.html", Exam = 10 }));
+        Assert.Equal(["q1", "q2"], b.Cards.Order());
+        Assert.Equal("q1", Ready(b, cards: ["q1", "q2"]));
+        Assert.Equal("r2", Ready(b, cards: ["q2"]));                      // q1's card is not in his chat yet
+        Assert.Equal("r1", Ready(b, f => f == older, cards: ["q2"]));     // he deleted the newer file
+        Assert.Equal("q2", Ready(b, _ => false, cards: ["q2"]));
+        Assert.Null(Ready(b, _ => false));
+        Assert.Equal((older, Report), (b.FileOf("r1"), b.FileOf("r2")));
+        Assert.Null(b.FileOf("e1"));                                      // an exam ends silently
+        Assert.DoesNotContain(".html", b.Json(true, 0, _ => true, _now));
     }
 
     /// <summary>The ledger is the record: whatever order the moves are heard in, an open search is read again.</summary>
