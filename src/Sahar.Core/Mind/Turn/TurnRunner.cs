@@ -172,8 +172,9 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 var call = new ToolCall(action.Tool, action.Args, action.Why);
                 // 0.20: «ارسميلي شكلك» draws her real look, never the model's guess.
                 if (call.Tool == MediaTools.Image.Name && MediaTools.IsSelfPortrait(line)) call = MediaTools.WithHerLook(call);
-                return call.Tool == HisTimer.Tool && chat && !link ? Stop(call) : caller.Start(call);
+                return call.Tool == HisTimer.Tool && chat && !link && skill is null ? Stop(call) : caller.Start(call);
             }
+            // 0.42.1: not in a skill he taught her: its steps are his request, and his line («جو الراحة») only names it.
             async Task<CallOutcome> Stop(ToolCall call) =>
                 await HisTimer.Asked(llm, line, ct) && caller.Start(call) is { } go ? await go : HisTimer.NotAsked;
 

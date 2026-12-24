@@ -73,4 +73,17 @@ public sealed class HisTimerTests
         Assert.Single(_io.Of("call"));
         Assert.Single(_llm.Requests);
     }
+
+    /// <summary>0.42.1: the steps of a skill he taught her are his own request: «جو الراحة» stops the timer without the question.</summary>
+    [Fact]
+    public async Task ASkillHeTaught_StopsItWithoutTheQuestion()
+    {
+        SheStopsIt("تكرم");
+        _llm.Reply("""{"asks":"other"}""");
+        var skill = Sahar.Core.Mind.Learn.Skill.Start("جو الراحة", "", Sahar.Core.Mind.Learn.SkillOrigin.Taught, ["وقفي المؤقت"], [], false);
+        await new TurnRunner(_llm, new FakePrompts(), new FakeStore()) { Skill = skill }
+            .RunAsync(new MindMsg { T = "turn", Id = "t", Source = "chat", Text = "جو الراحة" }, Hello, _io, default);
+        Assert.Equal("timer.cancel", Assert.Single(_io.Of("call")).Tool);
+        Assert.Single(_llm.Requests);
+    }
 }
