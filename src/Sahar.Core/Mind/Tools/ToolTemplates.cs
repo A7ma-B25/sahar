@@ -41,6 +41,8 @@ public static class ToolTemplates
     /// <summary>2ب: his yes landed just after the question's two minutes ended: nothing ran, and it is not «ما وافقت».</summary>
     public const string TooLate = "خلص وقت السؤال قبل ما توصل موافقتك، فما عملتها. اطلبها مني كمان مرة.";
     public const string NothingDone = "ما عملت شي لسا.";
+    /// <summary>0.42.1: she wanted to stop his timer, he had not asked for it, and she has nothing else to say.</summary>
+    public const string TimerRuns = "المؤقت لسا ماشي.";
     public const string Unavailable = "هاد مو موجود عندي هلق.";
     public const string NoAnswer = AskedNo;
 

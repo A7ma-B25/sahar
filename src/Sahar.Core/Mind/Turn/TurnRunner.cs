@@ -239,7 +239,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     earlyCount = parsed.Count;
                     earlySent = true;
                     early = Start(first);
-                }, EarlyOk);
+                }, EarlyOk, words => notStopped ? HisTimer.Speaks(words) : Claims(words));
                 var stream = NewStream();
                 LlmReply reply;
                 using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -300,7 +300,12 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     if (answering) { say = ""; break; }
                     invalid = true;
                     // Review I1: cut off (max_tokens) after her action went out: it is awaited, her line says what ran.
-                    if (Sent() is { } ran) { outcomes.Add(await ran); calls.Add((earlyCall!, outcomes[^1])); }
+                    if (Sent() is { } ran)
+                    {
+                        var o = await ran;
+                        if (o == HisTimer.NotAsked) notStopped = true;
+                        else { outcomes.Add(o); calls.Add((earlyCall!, o)); }
+                    }
                     break;
                 }
                 say = d.Say;
@@ -355,7 +360,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     if (!outputs.All(o => o.Tool == "screen.look") || read.Contains(Security.Inbound.Warning, StringComparison.Ordinal)) keepInstead = ToolTemplates.Join(outputs.Select(o => o.Summary));
                     var noTools = MindParts.ToolRegistry([]).DecisionSchema();
                     messages.Add(new ChatMessage("assistant", reply.Text));
-                    messages.Add(new ChatMessage("user", read + "\n" + (png is null ? ReadOutputLine : ScreenLine(look?.Data))) { Png = png });
+                    messages.Add(new ChatMessage("user", read + "\n" + (notStopped ? HisTimer.Told + "\n" : "") + (png is null ? ReadOutputLine : ScreenLine(look?.Data))) { Png = png });
                     var leftRead = png is null ? budget - clock.Elapsed : PictureBudget;
                     if (leftRead > TimeSpan.Zero)
                     {
@@ -393,13 +398,21 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 var data = blocks.Values.ToList();
                 if (results.Length > 0 || data.Count == 0) data.Add(PromptBuilder.Data("نتايج الأدوات", results.Length > 0 ? results : "ما في"));
                 messages.Add(new ChatMessage("assistant", reply.Text));
+                if (notStopped) data.Add(HisTimer.Told);
                 if (answering) data.Add(ReadOutputLine);
                 messages.Add(new ChatMessage("user", string.Join('\n', data)));
                 if (!reads && results.Length == 0) break;
             }
 
+            if (answering && say.Trim().Length == 0) say = Found();
             // 0.42.1: she wrote her words before the stop was turned down («وقفت المؤقت وشغلت الموسيقى»): what really happened instead.
-            if (answering && say.Trim().Length == 0 || notStopped && outcomes.Count > 0 && Claims(say)) say = Found();
+            if (notStopped)
+            {
+                var kept = HisTimer.Without(say);
+                if (kept.Trim().Length == 0) kept = Found();
+                else if (kept != say) kept = ToolTemplates.Join([.. outcomes.Where(o => !o.Read).Select(o => o.Summary), kept]);
+                say = kept.Length > 0 ? kept : ToolTemplates.TimerRuns;
+            }
             var final = Final(say, outcomes, invalid);
             if (final == ToolTemplates.NothingDone) Dropped?.Invoke("claims-undone");
             if (chat && final.Trim().Length == 0) { Dropped?.Invoke("empty-say"); final = ToolTemplates.BadOutput; }   // he asked: never silence
@@ -569,7 +582,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     };
 
     /// <summary>Her fixed lines for a failed turn: never kept as "her" history (they taught the model to repeat them).</summary>
-    private static bool Fallback(string line) => line is ToolTemplates.BadOutput or ToolTemplates.NothingDone or ToolTemplates.Timeout || EyesWords.NotSeen(line);
+    private static bool Fallback(string line) => line is ToolTemplates.BadOutput or ToolTemplates.NothingDone or ToolTemplates.Timeout or ToolTemplates.TimerRuns || EyesWords.NotSeen(line);
 
     private void Keep(string line, string her, string? did = null, bool his = false)
     {
@@ -679,8 +692,9 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     /// <summary>Streams her words while the model writes them, word by word (0.15.0; it was whole sentences). The
     /// schema puts the actions first: once their array is written it is handed on (<paramref name="actions"/>) so they
     /// run at once. A word that claims an action is streamed only when every action already came back done
-    /// (<paramref name="claimsOk"/>); otherwise the stream stops there and her checked final line follows.</summary>
-    private sealed class SayStream(Action<string> send, Action<string> actions, Func<bool> claimsOk)
+    /// (<paramref name="claimsOk"/>); otherwise the stream stops there and her checked final line follows.
+    /// <paramref name="claims"/>: do these words claim one?</summary>
+    private sealed class SayStream(Action<string> send, Action<string> actions, Func<bool> claimsOk, Func<string, bool> claims)
     {
         private readonly StringBuilder _raw = new();
         private string _sent = "";
@@ -713,7 +727,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             // 0.23 bug 19: with an action in this step, no word shows before it really ran (never «تكرم، رح أرسملك…» while
             // his yes is still open): held, and sent with a later chunk once it ran; else her final line says it.
             if (_acts && !claimsOk()) return;
-            if (!_acts && Claims(part)) { _stopped = true; return; }
+            if (!_acts && claims(part)) { _stopped = true; return; }
             _sent = part;
             send(part);
             if (closed) _stopped = true;

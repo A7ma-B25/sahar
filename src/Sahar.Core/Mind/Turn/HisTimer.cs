@@ -11,12 +11,34 @@ namespace Sahar.Core.Mind.Turn;
 /// was right 21 to 35 times in 40, alone 40 in 40). He is never asked anything. The pairs teach the shape; it is her
 /// brain that reads him, not a list of words.
 /// </summary>
-internal static class HisTimer
+internal static partial class HisTimer
 {
     public const string Tool = "timer.cancel";
 
     /// <summary>In place of a stop he did not ask for: nothing ran. Its line shows only when she has none of her own.</summary>
-    public static readonly CallOutcome NotAsked = new(Tool, false, ToolTemplates.BadOutput, null, false);
+    public static readonly CallOutcome NotAsked = new(Tool, false, ToolTemplates.TimerRuns, null, false);
+
+    /// <summary>0.42.1: told to her before she answers from what she read in the same turn.</summary>
+    public const string Told = ToolTemplates.TimerRuns + " هو ما طلب منك توقفيه، فما وقف: ما تقولي إنو وقف.";
+
+    /// <summary>0.42.1: do these words of hers speak of his timer, of a stop, or of something done?</summary>
+    public static bool Speaks(string words) => Stopped().IsMatch(ChatCommands.Normalize(words)) || TurnRunner.Claims(words);
+
+    /// <summary>0.42.1: her line was written before the stop was turned down («تم إيقاف المؤقت، بالعافية»): the parts that speak of it go, a
+    /// question to him stays. "" when no word is left; the very same line when nothing goes.</summary>
+    public static string Without(string say)
+    {
+        var parts = Parts().Matches(say).Select(m => m.Value).ToList();
+        var kept = parts.Where(p => !Speaks(p) || p.TrimEnd().EndsWith('؟') && !TurnRunner.Claims(p)).ToList();
+        return kept.Count == parts.Count ? say : string.Concat(kept) is var left && left.Any(char.IsLetter) ? left.Trim().TrimEnd('،', ',', '؛') : "";
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"[^.!?؟…،,؛\n]*[.!?؟…،,؛\n]+|[^.!?؟…،,؛\n]+")]
+    private static partial System.Text.RegularExpressions.Regex Parts();
+
+    /// <summary>Her own words only (his are read by her brain), after <see cref="ChatCommands.Normalize"/>.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"م[ؤو]قت|تايمر|timer|عداد|\bالعد\b|(?<!م)وقف|واقف|[يا]قاف|لغ[يى]|لغاء|تغى|stop|cancel")]
+    private static partial System.Text.RegularExpressions.Regex Stopped();
 
     /// <summary>0.42.1: his line is the plain command and nothing else («وقفي المؤقت»): it needs no question. The reader of commands
     /// looks at the first words only, and «وقف المؤقت لحالو» or «وقف المؤقت؟» asks for nothing: the timer's name must be the last word.</summary>

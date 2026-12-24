@@ -216,15 +216,72 @@ public sealed class HisTimerTests
         Assert.DoesNotContain(_io.Sent, m => m.Text?.Contains("وقفت") == true);
     }
 
+    /// <summary>0.42.1: whatever words she says it with, a part of her line that speaks of his timer goes out (it runs), a question stays.</summary>
+    [Theory]
+    [InlineData("تم إيقاف المؤقت", ToolTemplates.TimerRuns)]
+    [InlineData("المؤقت وقف ✅", ToolTemplates.TimerRuns)]
+    [InlineData("خلص، ألغيتو.", "خلص")]
+    [InlineData("المؤقت وقف، بالعافية عالقهوة ☕", "بالعافية عالقهوة ☕")]
+    [InlineData("بالعافية! المؤقت صار واقف.", "بالعافية!")]
+    [InlineData("تم إيقاف المؤقت، بدك شي تاني؟", "بدك شي تاني؟")]
+    [InlineData("Timer cancelled. Enjoy!", "Enjoy!")]
+    [InlineData("", ToolTemplates.TimerRuns)]
+    [InlineData("بدك وقفلك المؤقت؟", "بدك وقفلك المؤقت؟")]
+    [InlineData("بالعافية، القهوة بـ 3.5 دقايق بتجهز", "بالعافية، القهوة بـ 3.5 دقايق بتجهز")]
+    public async Task StopRefused_NothingOfHisTimerInHerWords(string say, string want)
+    {
+        SheStopsIt(say);
+        _llm.Reply("""{"asks":"other"}""");
+        await Run("رايح اعمل قهوة");
+        Assert.Empty(_io.Of("call"));
+        Assert.Equal(want, _io.Final.Text);
+        Assert.All(_io.Of("partial"), p => Assert.Contains(p.Text!, want));
+    }
+
+    /// <summary>A page read in the same turn: she is told the timer runs, and what she says of the page stays.</summary>
+    [Theory]
+    [InlineData("تم إيقاف المؤقت. الصفحة عن الزعفران.", "الصفحة عن الزعفران.")]
+    [InlineData("وقفت المؤقت، والصفحة عن الزعفران", "والصفحة عن الزعفران")]
+    [InlineData("المؤقت وقف", ToolTemplates.TimerRuns)]
+    public async Task StopRefused_APageRead_HerAnswerStays(string say, string want)
+    {
+        _io.Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = "قريتها", Data = "الزعفران غالي" };
+        _llm.Reply(Decision("""[{"tool":"timer.cancel","args":{},"why":"x"},{"tool":"page.read","args":{},"why":"y"}]""", "need-results", ""));
+        _llm.Reply("""{"asks":"other"}""");
+        _llm.Reply(Decision(say: say));
+        await Run("شو بهالصفحة؟");
+        Assert.Equal("page.read", Assert.Single(_io.Of("call")).Tool);
+        Assert.Contains("المؤقت لسا ماشي", _llm.Requests[2].Messages[^1].Content);
+        Assert.Equal(want, _io.Final.Text);
+        Assert.DoesNotContain(_io.Of("partial"), p => p.Text!.Contains("المؤقت"));
+    }
+
+    /// <summary>Her answer was cut off or failed after a stop he did not ask for: not «ما فهمت عليك», and not a failure of hers.</summary>
     [Fact]
-    public async Task StopRefused_ARead_SheSaysWhatSheRead()
+    public async Task StopRefused_HerBrainFails_SheSaysItRuns()
+    {
+        _llm.Script.Enqueue((_, partial, _) =>
+        {
+            partial!("""{"actions":[{"tool":"timer.cancel","args":{},"why":"x"}],"next":"done","say":"بال""");
+            throw new Sahar.Core.Mind.Runtime.MindRuntimeException("load-failed");
+        });
+        _llm.Reply("""{"asks":"other"}""");
+        await Run("رايح اعمل قهوة");
+        Assert.Empty(_io.Of("call"));
+        Assert.Equal(ToolTemplates.TimerRuns, _io.Final.Text);
+    }
+
+    [Theory]
+    [InlineData("وقفت المؤقت، والجو 17", "والجو 17")]
+    [InlineData("تم إيقاف المؤقت", "17 درجة وغيوم")]
+    public async Task StopRefused_ARead_SheSaysWhatSheRead(string say, string want)
     {
         _io.Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = "17 درجة وغيوم" };
         _llm.Reply(Decision("""[{"tool":"timer.cancel","args":{},"why":"x"},{"tool":"weather.now","args":{},"why":"y"}]""", "need-results", ""));
         _llm.Reply("""{"asks":"other"}""");
-        _llm.Reply(Decision(say: "وقفت المؤقت، والجو 17"));
+        _llm.Reply(Decision(say: say));
         await Run("كيف الجو؟");
-        Assert.Equal("17 درجة وغيوم", _io.Final.Text);
+        Assert.Equal(want, _io.Final.Text);
     }
 
     /// <summary>She said <paramref name="her"/>, then he says <paramref name="line"/> and her brain stops the timer.</summary>
