@@ -10,7 +10,7 @@ using Sahar.Mind.Voice;
 namespace Sahar.Mind
 {
     // ponytail: WhisperHost only needs this to put whisper-server in a kill-on-close job; a dev console has no use for it.
-    internal static class Native { public static void KillWithMe(nint process) { } }
+    internal static class Native { public static void KillWithMe(nint process) { } public static string Downloads() => ""; }
 }
 
 // ear-check's engine: for each NN.wav prints one line of numbers, never any text (the sentence, the transcript, the key). The one exception is EAR_FORMS=1, a local-only diagnostic (off by default, never set by a script) that prints how her name was spelled (the first words heard) to stderr.
@@ -24,6 +24,8 @@ static class Program
 
     static async Task<int> Main(string[] a)
     {
+        if (a is ["record", var to, var lines, var from]) return Record(to, lines, int.Parse(from, System.Globalization.CultureInfo.InvariantCulture));
+        if (a is ["two-check"]) return TwoCheck();
         if (a.Length != 2) { Console.Error.WriteLine("usage: EarCheck <wav-folder> <sentences-file>"); return 2; }
         var sentences = File.ReadAllLines(a[1]).Where(l => l.Trim().Length > 0).ToArray();
         string? key = null;
@@ -58,6 +60,59 @@ static class Program
             Console.WriteLine(FormattableString.Invariant($"n={i} level={level:0} cut={(seg is null ? 0 : 1)} wake={(wake ? 1 : 0)} wer_local={Wer(sentences[i - 1], local):0.00} wer_groq={(g is null ? "na" : Wer(sentences[i - 1], g).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))} cer_local={Cer(sentences[i - 1], local):0.00} cer_groq={(g is null ? "na" : Cer(sentences[i - 1], g).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))}"));
         }
         return 0;
+    }
+
+    // record-two.ps1: each sentence once, kept twice (NN.wav as programs get the mic, NN.raw.wav without the maker's effects)
+    static int Record(string dir, string file, int from)
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        var sentences = File.ReadAllLines(file).Where(l => l.Trim().Length > 0).ToArray();
+        TwoMics mics;
+        try { mics = new TwoMics(); mics.Start(); mics.Stop(); }
+        catch (Exception e) { Console.WriteLine(TwoMics.Why(e)); return 1; }
+        Directory.CreateDirectory(dir);
+        for (int i = from; i <= sentences.Length; i++)
+        {
+            Console.WriteLine($"\n[{i}/{sentences.Length}]  {sentences[i - 1]}");
+            Console.Write("كبّس Enter، خود نفس، واحكي الجملة، وكبّس Enter كمان مرة: ");
+            if (Console.ReadLine() is null) return 0;
+            mics.Start();
+            Console.ReadLine();
+            var (processed, raw) = mics.Stop();
+            if (Again(processed, raw) is { } why) { Console.WriteLine(why); i--; continue; }
+            File.WriteAllBytes(Path.Combine(dir, $"{i:00}.wav"), Wav.Write(processed));
+            File.WriteAllBytes(Path.Combine(dir, $"{i:00}.raw.wav"), Wav.Write(raw));
+            Console.WriteLine("انحفظت.");
+        }
+        Console.WriteLine("\nخلصنا. التسجيلات ضلّت عاللابتوب بس.");
+        return 0;
+    }
+
+    // a take that would teach nothing: no speech in it, or the name already begun when the mic opened
+    static string? Again(short[] processed, short[] raw)
+    {
+        var (_, seg) = Capture(processed);
+        if (raw.Length < EnergyVad.Rate / 2 || seg is null) return "ما سمعت حكي بهالتسجيلة. عيدها وقرّب شوي عالمايك.";
+        return EnergyVad.Rms(processed.AsSpan(0, Math.Min(processed.Length, EnergyVad.Rate / 4))) > EnergyVad.MinRms ? "بلّشت قبل ما يفتح المايك. عيدها، وخود نفس بعد Enter." : null;
+    }
+
+    // two-check: twice a second of the room, nothing kept: both streams open, start twice, and how loud the room is. Numbers only.
+    static int TwoCheck()
+    {
+        try
+        {
+            var m = new TwoMics();
+            for (int take = 0; take < 2; take++)
+            {
+                m.Start(); Thread.Sleep(1200);
+                var (p, r) = m.Stop();
+                double dc = r.Average(v => (double)v), low = 0, y = 0, hum = 0;
+                foreach (var v in r) { y += 0.075 * (v - dc - y); low += (v - dc - y) * (v - dc - y); hum += y * y; }   // about 200 Hz
+                Console.WriteLine(FormattableString.Invariant($"gap={m.Gap} samples={p.Length}/{r.Length} level={EnergyVad.Rms(p):0.0}/{EnergyVad.Rms(r):0.0} raw: dc={dc:0} above200Hz={Math.Sqrt(low / r.Length):0} below={Math.Sqrt(hum / r.Length):0} breaks={m.Breaks}"));
+            }
+            return 0;
+        }
+        catch (Exception e) { Console.WriteLine(TwoMics.Why(e)); return 1; }
     }
 
     // The app's own VAD, fed the file the way the test hook does (1600-sample chunks, then silence); the first piece it cuts.
