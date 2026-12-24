@@ -495,6 +495,7 @@ public sealed class SettingsBridgeTests : IDisposable
     [Fact]
     public async Task Erase_SheDidNotQuit_NamesWhatIsOpenInTheLocalFolder()
     {
+        if (!OperatingSystem.IsWindows()) return;   // only Windows keeps an open file from being deleted
         _engine.Erase = null!;
         var local = Directory.CreateDirectory(Path.Combine(_dir, "..", Path.GetFileName(_dir) + "-local")).FullName;
         try

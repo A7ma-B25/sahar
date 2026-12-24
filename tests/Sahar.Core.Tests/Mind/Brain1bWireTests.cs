@@ -88,7 +88,7 @@ public sealed class Brain1bWireTests
         Assert.Contains("await _swap.PassAsync(ct);", Part(mind, "private void StartLife(MindMsg req)", "private const int LocalLineMax"));
         // her «opening» line goes to the chat window only: elsewhere the engine takes a «say» for her last line
         Assert.Contains("if (id == _windowTurn) Send(new MindMsg { T = \"say\"", Part(mind, "private Task<string?> OpenEyesAsync(", "private static SaharSettings Settings()"));
-        Assert.StartsWith("private async Task Warm()\n    {\n        if (_swap.Active) return;", Part(mind, "private async Task Warm()", "private async Task ReadPrefixAsync"));
+        Assert.StartsWith("private async Task Warm()\n    {\n        if (_swap.Active) { _swap.Asleep = false; return; }", Part(mind, "private async Task Warm()", "private async Task ReadPrefixAsync"));
     }
 
     /// <summary>The one that sits in is loaded with eyes and never swapped for another; what ran before it is gone first.</summary>
