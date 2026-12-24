@@ -74,7 +74,7 @@ internal sealed unsafe partial class Mic : IDisposable
         }
         // the one he chose stays; Windows' default one is followed, as waveIn follows it by itself
         var chosen = device == WAVE_MAPPER ? null : SoundDevices.OfWaveIn(device);
-        var rawMic = new OnDefault<RawMic>(() => chosen ?? SoundDevices.Default(SoundDevices.Capture), RawMic.Open);
+        var rawMic = new OnDefault<RawMic>(() => device == WAVE_MAPPER ? SoundDevices.Default(SoundDevices.Capture) : chosen, RawMic.Open);
         var speakers = new OnDefault<SpeakerMeter>(() => SoundDevices.Default(SoundDevices.Render), SpeakerMeter.Open);
         rawMic.Now(Environment.TickCount64);   // it takes a moment: his first words do not wait for it
         speakers.Now(Environment.TickCount64);
@@ -144,7 +144,7 @@ internal static unsafe partial class SoundDevices
     [LibraryImport("ole32.dll")] private static partial void CoTaskMemFree(void* p);
 
     public const int Render = 0, Capture = 1;   // EDataFlow
-    private const uint InstanceIdSize = 0x811, InstanceId = 0x812;   // DRV_QUERYFUNCTIONINSTANCEID(SIZE)
+    private const uint InstanceId = 0x811, InstanceIdSize = 0x812;   // DRV_QUERYFUNCTIONINSTANCEID, …SIZE
 
     public static nint Slot(nint obj, int i) => ((nint*)*(nint*)obj)[i];
     public static void Release(ref nint obj) { if (obj != 0) Marshal.Release(obj); obj = 0; }
