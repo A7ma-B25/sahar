@@ -66,6 +66,8 @@ internal sealed class ChatHub
 
     /// <summary>He was answered while the window was closed: her content-free say bubble («ردّيت عليك»).</summary>
     public Action? AnsweredWhileClosed { get; set; }
+    /// <summary>He closed the window with Esc (its «سكّر» button is no «stop»).</summary>
+    public Action? Escaped { get; set; }
 
     public bool IsOpen => _open;
     public int Drafts { get; private set; }
@@ -135,7 +137,10 @@ internal sealed class ChatHub
                     _open = false;
                     if (e.Kind == "failed") Log.Write("chat: no window (host missing)");
                     break;
-                case "close": Close(); break;
+                case "close":
+                    if (e.Value == "esc") Escaped?.Invoke();
+                    Close();
+                    break;
                 case "typed": Typed?.Invoke(); break;
                 case "send" when !string.IsNullOrWhiteSpace(e.Value):
                     var text = e.Value!.Trim();

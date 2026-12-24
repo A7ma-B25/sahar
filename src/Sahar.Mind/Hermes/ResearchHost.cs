@@ -238,6 +238,17 @@ internal sealed class ResearchHost : IDisposable
         get { lock (_gate) return _runner.Busy || !_pump.IsCompleted || Volatile.Read(ref _meeting) == 1; }
     }
 
+    /// <summary>Why her own brain may not be moved out now (a code for EyesWords.Failed), or null.</summary>
+    public string? Holds
+    {
+        get
+        {
+            if (Volatile.Read(ref _secExam) == 1) return "busy-exam";
+            lock (_writing) if (_writing.Count > 0) return "busy-research";
+            return Busy ? "busy-research" : null;
+        }
+    }
+
     /// <summary>At «hello»: the relay when the big brain is there, the jobs left from before (spec §8), the waiting loop.</summary>
     public void Begin()
     {
@@ -772,6 +783,7 @@ internal sealed class ResearchHost : IDisposable
             if (_runtime is RuntimeHost mine && ServesBig(mine) || _research is { } r && ServesBig(r)) return (true, true);   // up already
             // 1ب: the small one stands in for her big one: it leaves after 5 quiet minutes, so the job waits («no room») and is not put off till tomorrow.
             if (HerBrainIsBig && _runtime is RuntimeHost { Loaded: true, SteppedIn: true }) return (true, false);
+            if (HerBrainIsBig && _runtime is RuntimeHost { StandingIn: true }) return (true, false);   // her eyes sit in its place for a look: the job waits a moment
             var s = _settings();
             return (true, Tiers.FitsNow(Tiers.ForModel(Tiers.Plan(probe, s.MindUseGpu, s.MindBackend), probe, bytes), probe, bytes));   // 1ب: the RAM free now; full = later
         }

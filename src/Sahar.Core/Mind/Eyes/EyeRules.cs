@@ -19,6 +19,9 @@ public sealed record WindowFacts
     public string Class { get; init; } = "";
     public string? Title { get; init; }
     public bool? PasswordFocused { get; init; }
+    /// <summary>24/12: what a Chromium browser calls its own window for a screen reader («page - Google Chrome (Incognito)»): the title
+    /// says nothing of a private window. In memory only, like the title. "" = no such browser; null = it could not be read.</summary>
+    public string? Frame { get; init; } = "";
     /// <summary>The session is locked or the secure desktop is up.</summary>
     public bool Locked { get; init; }
 }
@@ -75,21 +78,29 @@ public static class EyeRules
         if (!f.Visible) return No("hidden");
         var exe = f.Exe.Length > 0 ? PrivacyLists.ExeName(f.Exe) : "";
         if (f.Locked || LockExes.Contains(exe)) return No("locked");
-        if (DesktopClasses.Contains(f.Class, StringComparer.Ordinal)) return No("desktop");
+        if (IsDesktop(f.Class)) return No("desktop");
         if (exe.Length == 0) return No("unsure");
         var title = Fold(f.Title ?? "");
         if (PrivacyLists.IsPasswordManager(exe) || MoreVaults.Any(v => exe.Contains(v, StringComparison.Ordinal)) || Has(title, PasswordPages))
             return No("password-manager");
         if (blocked.Any(b => b.Trim().Length > 0 && PrivacyLists.ExeName(b.Trim()) == exe)) return No("blocked");
-        bool browser = Browsers.Any(b => exe == b || exe.StartsWith(b + "_", StringComparison.Ordinal));
-        if (PrivacyLists.IsPrivateWindow(f.Title ?? "") || Has(title, PrivateMarks)) return No("private");
+        bool browser = IsBrowser(exe);
+        if (Private(f.Title) || Private(f.Frame)) return No("private");
         if (BankExes.Any(b => exe.Contains(b, StringComparison.Ordinal)) || Has(title, BankWords)) return No("bank");
         if (Has(title, LoginWords)) return No("login");
-        if (browser && title.Trim().Length == 0) return No("unsure");
+        if (browser && title.Trim().Length == 0 || f.Frame is null) return No("unsure");
         if (f.PasswordFocused == true) return No("password-field");
         if (f.PasswordFocused is null) return No("unsure");
         return new(true, Ok);
     }
+
+    private static bool Private(string? words) => PrivacyLists.IsPrivateWindow(words ?? "") || Has(Fold(words ?? ""), PrivateMarks);
+
+    /// <summary>The desktop or the taskbar: never a window of his (a click on them is not «the window he is on»).</summary>
+    public static bool IsDesktop(string cls) => DesktopClasses.Contains(cls, StringComparer.Ordinal);
+
+    /// <param name="exe">The program's name as <see cref="PrivacyLists.ExeName"/> gives it.</param>
+    public static bool IsBrowser(string exe) => Browsers.Any(b => exe == b || exe.StartsWith(b + "_", StringComparison.Ordinal));
 
     private static EyeVerdict No(string reason) => new(false, reason);
 

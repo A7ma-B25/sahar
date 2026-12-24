@@ -73,6 +73,40 @@ public sealed class Brain1bWireTests
     public void AStandIn_MakesResearchWait() =>
         Assert.Contains("if (HerBrainIsBig && _runtime is RuntimeHost { Loaded: true, SteppedIn: true }) return (true, false);", Src("Sahar.Mind", "Hermes", "ResearchHost.cs"));
 
+    /// <summary>Her eyes sit in for a brain that has none: a local search waits too, an exam and the idle rest leave them alone, his
+    /// turns pass the door before they look for a brain, and typing never loads his brain under the look.</summary>
+    [Fact]
+    public void HerEyesSittingIn_AreLeftAlone()
+    {
+        Assert.Contains("if (HerBrainIsBig && _runtime is RuntimeHost { StandingIn: true }) return (true, false);", Src("Sahar.Mind", "Hermes", "ResearchHost.cs"));
+        var mind = Src("Sahar.Mind", "MindHost.cs");
+        Assert.Contains("if (!TurnsIdle() || _swap.Active ||", Part(mind, "private async Task Bench(bool quick)", "private int _benching;"));
+        Assert.Contains("|| _swap.Active) continue;", Part(mind, "private async Task IdleLoop()", "private async Task WatchParent"));
+        Assert.Contains("&& !_swap.Active && Interlocked.Exchange(ref _switchAfterTurn", mind);
+        var turn = Part(mind, "private void StartTurn(MindMsg turn)", "private bool TurnBusy");
+        Assert.True(turn.IndexOf("await _swap.PassAsync(ct);", StringComparison.Ordinal) is var at and > 0 && at < turn.IndexOf("_find.RunAsync(", StringComparison.Ordinal));
+        Assert.Contains("await _swap.PassAsync(ct);", Part(mind, "private void StartLife(MindMsg req)", "private const int LocalLineMax"));
+        // her «opening» line goes to the chat window only: elsewhere the engine takes a «say» for her last line
+        Assert.Contains("if (id == _windowTurn) Send(new MindMsg { T = \"say\"", Part(mind, "private Task<string?> OpenEyesAsync(", "private static SaharSettings Settings()"));
+        Assert.StartsWith("private async Task Warm()\n    {\n        if (_swap.Active) return;", Part(mind, "private async Task Warm()", "private async Task ReadPrefixAsync"));
+    }
+
+    /// <summary>The one that sits in is loaded with eyes and never swapped for another; what ran before it is gone first.</summary>
+    [Fact]
+    public void WhoSitsIn_LoadsAloneAndSees()
+    {
+        var rt = Src("Sahar.Mind", "RuntimeHost.cs");
+        var sit = Part(rt, "public async Task SitAsync(string? modelId)", "private async Task<RuntimeReady> LoadCoreAsync");
+        Assert.True(sit.IndexOf("old.Cancel();", StringComparison.Ordinal) < sit.IndexOf("await loading", StringComparison.Ordinal)
+            && sit.IndexOf("await loading", StringComparison.Ordinal) < sit.IndexOf("Kill();", StringComparison.Ordinal));
+        Assert.Matches("if \\(sits is not null\\) SteppedIn = sits != registry\\.Active\\?\\.Id;[^\n]*\n\\s*else if \\(Model is null && !Exact\\)", rt);
+        var eyes = Src("Sahar.Mind", "Eyes", "EyesHost.cs");
+        Assert.Contains("runtime is RuntimeHost { StandingIn: true }) && !testMode && Ready(ProjectorPath", eyes);
+        // the picture first, then the change of brains
+        var look = Part(eyes, "private async Task LookAsync(MindMsg m)", "public const string Asker");
+        Assert.True(look.IndexOf("WindowShot.Take(", StringComparison.Ordinal) is var shot and > 0 && shot < look.IndexOf("await OpenAsync(Asker", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ADigThatFails_HasALineToo()
     {

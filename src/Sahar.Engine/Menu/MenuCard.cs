@@ -66,6 +66,8 @@ internal sealed partial class MenuCard : IDisposable
     public event Action<string>? ChatSent;
     /// <summary>0.16 «كمّل بالمحادثة» (Ctrl+Enter in the chat row): the chat window opens with this line (maybe empty).</summary>
     public event Action<string>? ChatContinue;
+    /// <summary>Esc (a click away or a game closes the card too, but is no «stop»).</summary>
+    public event Action? Escaped;
 
     public MenuCard(CompositionHost host, bool capturable, Func<RectF> body, SaharVisual sahar, DispatcherQueue ui)
     {
@@ -98,7 +100,7 @@ internal sealed partial class MenuCard : IDisposable
             ChatContinue?.Invoke(text);
         });
         _chat.Typed += first => Safe(() => { _typedAt = Environment.TickCount64; if (first) ChatTyped?.Invoke(); });
-        _chat.Escaped += () => Safe(Close);
+        _chat.Escaped += () => Safe(() => { Escaped?.Invoke(); Close(); });
         _chat.TabbedOut += shift => Safe(() => { _catcher.Focus(); Key(shift ? MenuKey.ShiftTab : MenuKey.Tab); });
         _chat.Deactivated += next => Safe(() => { if (next != _catcher.Hwnd && !Win.Own.Contains(next)) Close(restoreFocus: false); });
         _tick = ui.CreateTimer();
@@ -363,7 +365,7 @@ internal sealed partial class MenuCard : IDisposable
         if (_layout is null || _view is null) return;
         if (MindKey(key)) return;   // 0.14: 1 = «إي», 2 = «لا» while she asks
         var r = MenuKeys.Handle(_layout, _view, _focus, key, rtl: true, inChat: false);
-        if (r.Close) { Close(); return; }
+        if (r.Close) { Escaped?.Invoke(); Close(); return; }   // only Esc closes by key
         if (r.Back) { Show("main", fade: true); return; }
         if (r.Activate is { } id) { Press(id); return; }
         if (r.Focus != _focus)

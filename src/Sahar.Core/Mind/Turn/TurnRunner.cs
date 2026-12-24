@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Sahar.Core.Chat;
+using Sahar.Core.Mind.Eyes;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Runtime;
@@ -22,6 +23,9 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
 {
     public const int MaxSteps = 3, MaxActions = 3;
     public TimeSpan ChatBudget { get; init; } = TimeSpan.FromSeconds(20);
+    /// <summary>24/12: reading a picture is timed alone: on his laptop the picture itself takes 12–14 s (its part runs on the CPU), so inside
+    /// the chat's 20 s the same screen was seen one time and «not seen» the next, by how busy the laptop was.</summary>
+    public TimeSpan PictureBudget { get; init; } = TimeSpan.FromSeconds(60);
     public TimeSpan ReflectBudget { get; init; } = TimeSpan.FromMinutes(10);
     /// <summary>How long a call may wait for the engine (an Ask waits up to 2 min for him).</summary>
     public TimeSpan ReplyWait { get; init; } = TimeSpan.FromSeconds(150);
@@ -60,12 +64,12 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
 
     /// <summary>The local brain's history: the persisted short pairs (an online essay never pushes them out of its
     /// 800-token budget), newest last.</summary>
-    private IReadOnlyList<(string User, string Her, string? Did)> Recent()
+    private IReadOnlyList<(string User, string Her, string? Did)> Recent(bool outside)
     {
         if (History is { } h)   // each turn: an online turn in between is part of it too
         {
             _history.Clear();
-            _history.AddRange(h.Recent().Where(t => PromptBuilder.Tokens(t.User) + PromptBuilder.Tokens(t.Her) + PromptBuilder.Tokens(t.Did ?? "") <= PromptBuilder.HistoryTokens / 3)
+            _history.AddRange(h.Recent().Where(t => !(outside && t.His)).Where(t => PromptBuilder.Tokens(t.User) + PromptBuilder.Tokens(t.Her) + PromptBuilder.Tokens(t.Did ?? "") <= PromptBuilder.HistoryTokens / 3)
                 .TakeLast(PromptBuilder.HistoryTurns).Select(t => (t.User, t.Her, t.Did)));
         }
         return _history;
@@ -136,7 +140,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             var registry = MindParts.ToolRegistry(tools);
             var schema = registry.DecisionSchema();
             var scans = new Security.TurnScan(Seen, io.Send, id, [.. tools.Select(t => t.Name)]);   // 2هـ-1: the tools offered in this turn
-            var messages = PromptBuilder.Build(Prefix(hello, source, tools, link, outside), source == "draft" || link ? [] : Recent(),
+            var messages = PromptBuilder.Build(Prefix(hello, source, tools, link, outside), source == "draft" || link ? [] : Recent(outside),
                 (chat || source == "initiative") && !link ? prompts.PersonalBlock(line, PromptBuilder.PersonalTokens) : "", turn.Situation, source, line, lib.Block(lib.Any ? scans.Scan(lib.Body()) : null), skill is not null ? Learn.Teach.Block(skill) : chat && source != "draft" && !link && !outside && KnownSkill is { } known ? Learn.Teach.Block(known, now: false) : null);
             var budget = source == "reflect" ? ReflectBudget : ChatBudget;
             bool learn = !link && !outside && !lib.Any && hello.Caps?.Learn != false && !(_distressAt is { } at && Now() - at < DistressQuiet);
@@ -322,19 +326,22 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 var outputs = outcomes.Where(o => o.Output is not null).ToList();
                 // 2ج: a look at his screen is read the same way, the picture attached (only when her eyes are ready).
                 byte[]? png = null;
-                if (outcomes.LastOrDefault(o => o.Tool == "screen.look" && o.Ok) is { } look)
+                var look = outcomes.LastOrDefault(o => o.Tool == "screen.look" && o.Ok);
+                if (look is not null)
                 {
-                    if (Eyes?.Invoke().Ready != true) { say = Sahar.Core.Mind.Eyes.EyesWords.NoEyes; break; }
-                    if ((png = Shot?.Invoke(look.Data)) is null) { say = Sahar.Core.Mind.Eyes.EyesWords.NoWindow; break; }
-                    outputs.Add(look with { Output = ScreenNote });
+                    (png, var no) = await PictureAsync(null, look.Data, ct);
+                    if (no is not null) { say = no; break; }
+                    outputs.Add(look with { Output = look.Data ?? "" });
                 }
                 if (outputs.Count > 0)
                 {
-                    keepInstead = ToolTemplates.Join(outputs.Select(o => o.Summary));
+                    var read = string.Join("\n", outputs.Select(o => o.Tool == "screen.look" ? ScreenBlock(o.Output, scans) : scans.Block(o.Tool, o.Output!)));
+                    // 24/12: what she says of his screen is kept, so she knows she saw it (as AnswerFromAsync keeps it); not when its words held orders.
+                    if (!outputs.All(o => o.Tool == "screen.look") || read.Contains(Security.Inbound.Warning, StringComparison.Ordinal)) keepInstead = ToolTemplates.Join(outputs.Select(o => o.Summary));
                     var noTools = MindParts.ToolRegistry([]).DecisionSchema();
                     messages.Add(new ChatMessage("assistant", reply.Text));
-                    messages.Add(new ChatMessage("user", string.Join("\n", outputs.Select(o => o.Tool == "screen.look" ? ToolOutput.Block(o.Tool, o.Output!) : scans.Block(o.Tool, o.Output!))) + "\n" + ReadOutputLine) { Png = png });
-                    var leftRead = budget - clock.Elapsed;
+                    messages.Add(new ChatMessage("user", read + "\n" + (png is null ? ReadOutputLine : ScreenLine(look?.Data))) { Png = png });
+                    var leftRead = png is null ? budget - clock.Elapsed : PictureBudget;
                     if (leftRead > TimeSpan.Zero)
                     {
                         using var readLimit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -387,7 +394,11 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     .Select(o => (o.Tool, registry.Announced.FirstOrDefault(t => t.Name == o.Tool) is { Source: ToolSource.Builtin } spec ? spec.DescriptionAr : o.Tool, o.Ok, o.Summary))];
                 if (acted.Count > 0 && tried(skill, acted) is { } add) final += "\n" + add;
             }
-            if (chat && source != "draft" && !link && !Fallback(final)) Keep(line, keepInstead ?? final, TurnHistory.Did(calls, lib.Any));
+            if (chat && source != "draft" && !link && !Fallback(final))
+            {
+                Keep(line, keepInstead ?? final, TurnHistory.Did(calls, lib.Any), his: outcomes.Any(Untrusted));
+                if (outcomes.Any(o => o.Tool == "screen.look" && o.Ok)) ToolEvents?.Add("screen.look", true, null);
+            }
             io.Send(new MindMsg { T = "say", Id = id, Text = final, Mood = mood, Final = true, Risk = risk });
             if (firstWord < 0) firstWord = turnClock.ElapsedMilliseconds;
             Report();
@@ -403,7 +414,41 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     /// The Mind host sets it (the capture lives there).</summary>
     public Func<string?, byte[]?>? Shot { get; init; }
 
+    /// <summary>Why she cannot see at all (a code for <see cref="EyesWords.Failed"/>), when <see cref="Eyes"/> says not ready.</summary>
+    public Func<string?>? Blind { get; init; }
+
+    /// <summary>The picture is taken; the brain that reads it must see: one loaded without her eyes starts again with them, and when his has
+    /// none the one that has sits in for this turn. Null: ready; else why not, a code for <see cref="EyesWords.Failed"/>.</summary>
+    public Func<CancellationToken, Task<string?>>? OpenEyes { get; init; }
+
+    /// <summary>24/12: the picture at once, of the window as the engine checked it (her eyes may take a minute to open), then a brain that
+    /// sees. <c>No</c>: her line when there is no look.</summary>
+    private async Task<(byte[]? Png, string? No)> PictureAsync(byte[]? png, string? data, CancellationToken ct)
+    {
+        if (Eyes?.Invoke().Ready != true) return (null, EyesWords.Failed(Blind?.Invoke() ?? "no-eyes"));
+        if ((png ??= Shot?.Invoke(data)) is null) return (null, EyesWords.NoWindow);
+        return OpenEyes is { } open && await open(ct) is { } why ? (null, EyesWords.Failed(why)) : (png, null);
+    }
+
+    /// <summary>24/12: the quick «شو عالشاشة؟» is answered beside the turns: she remembers that she looked and what she said of it, as
+    /// a local turn; the online brain is told only that she looked.</summary>
+    public void Saw(string words)
+    {
+        Keep(EyePrompt.Ask(english: false), words, his: true);
+        ToolEvents?.Add("screen.look", true, null);
+    }
+
     private const string ScreenNote = "صورة شاشته هلق (مرفقة).";
+
+    /// <summary>24/12: beside the picture, what the engine knows of that window (<see cref="ScreenFacts"/>): scanned and marked like a page.</summary>
+    private static string ScreenBlock(string? data, Security.TurnScan scans) =>
+        ScreenFacts.Parse(data)?.Words is { } words ? scans.Block("screen.look", ScreenNote + "\n" + words) : ToolOutput.Block("screen.look", ScreenNote);
+
+    /// <summary>24/12: <see cref="ReadOutputLine"/> for his screen: a known name is certain (she took Telegram for WhatsApp by its colours), and
+    /// what she says of it is kept: no secrets in it.</summary>
+    private static string ScreenLine(string? data) => ReadOutputLine
+        + (ScreenFacts.Parse(data) is { App.Length: > 0 } ? " اسم البرنامج يلي فوق أكيد: سمّيه هيك، وما تحزري غيرو من شكله أو ألوانه." : "")
+        + " وما تكتبي كلمات سر ولا أرقام بطاقات ولا أكواد.";
 
     /// <summary>2ج spec §5.2: his content, and her local brain cannot read it now.</summary>
     public const string CannotNow = "هالشي بقراه بس بعقلي يلي عالجهاز، وهو مش جاهز هلق.";
@@ -421,20 +466,20 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         {
             string say;
             bool screen = content.Tool == "screen.look";
-            if (screen && content.Png is null && Eyes?.Invoke().Ready == true) content = content with { Text = null, Png = Shot?.Invoke(content.Text) };
-            if (screen && Eyes?.Invoke().Ready != true) say = CannotNow;
-            else if (screen && content.Png is null) say = Sahar.Core.Mind.Eyes.EyesWords.NoWindow;
+            var (png, no) = screen ? await PictureAsync(content.Png, content.Text, ct) : (null, null);
+            if (screen) content = content with { Png = png };
+            if (no is not null) say = no;
             else
             {
-                var block = screen ? ToolOutput.Block(content.Tool, ScreenNote)
-                    : new Security.TurnScan(Seen, io.Send, id, []).Block(content.Tool, content.Text ?? "");   // 2هـ-1: no tools are offered in this step
+                var scans = new Security.TurnScan(Seen, io.Send, id, []);   // 2هـ-1: no tools are offered in this step
+                var block = screen ? ScreenBlock(content.Text, scans) : scans.Block(content.Tool, content.Text ?? "");
                 var messages = new List<ChatMessage>
                 {
                     new("system", Prefix(hello, "chat", [])),
-                    new("user", PromptBuilder.Quote(line) + "\n" + block + "\n" + ReadOutputLine) { Png = content.Png },
+                    new("user", PromptBuilder.Quote(line) + "\n" + block + "\n" + (screen ? ScreenLine(content.Text) : ReadOutputLine)) { Png = content.Png },
                 };
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                limit.CancelAfter(ChatBudget);
+                limit.CancelAfter(screen ? PictureBudget : ChatBudget);
                 try
                 {
                     var r = await llm.CompleteAsync(new LlmRequest(messages, MindParts.ToolRegistry([]).DecisionSchema(), Sampling.Chat), null, limit.Token);
@@ -443,7 +488,11 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { Dropped?.Invoke("his-content timeout"); say = CannotNow; }
                 catch (MindRuntimeException e) { Dropped?.Invoke("his-content " + e.Code); say = CannotNow; }
             }
-            if (say != CannotNow) Keep(line, say, content.Did);   // a local turn: never among the online pairs
+            if (say != CannotNow && !(screen && Fallback(say)))   // 24/12: a look that did not happen is not her memory of one
+            {
+                Keep(line, say, content.Did, his: true);   // a local turn: never among the online pairs
+                if (screen) ToolEvents?.Add("screen.look", true, null);
+            }
             io.Send(new MindMsg { T = "say", Id = id, Text = say, Final = true, Brain = "local" });
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -504,12 +553,12 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     };
 
     /// <summary>Her fixed lines for a failed turn: never kept as "her" history (they taught the model to repeat them).</summary>
-    private static bool Fallback(string line) => line is ToolTemplates.BadOutput or ToolTemplates.NothingDone or ToolTemplates.Timeout;
+    private static bool Fallback(string line) => line is ToolTemplates.BadOutput or ToolTemplates.NothingDone or ToolTemplates.Timeout || EyesWords.NotSeen(line);
 
-    private void Keep(string line, string her, string? did = null)
+    private void Keep(string line, string her, string? did = null, bool his = false)
     {
         if (line.Length == 0) return;
-        if (History is { } h) { h.Add(line, her, "local", did); return; }
+        if (History is { } h) { h.Add(line, her, "local", did, his); return; }
         _history.Add((line, her, did));
         if (_history.Count > PromptBuilder.HistoryTurns) _history.RemoveRange(0, _history.Count - PromptBuilder.HistoryTurns);
     }

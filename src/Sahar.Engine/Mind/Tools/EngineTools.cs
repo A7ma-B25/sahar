@@ -198,7 +198,7 @@ internal sealed class EngineTools
         Add("settings.set", SetSetting, UndoSetting, CanUndoSetting);
         // 2ج spec §6ب.2: his page, his screen, her day, the clock.
         Add("page.read", c => ToolOutcome.Fail("failed"), runAsync: _ => _m.PageToolAsync());
-        Add("screen.look", _ => _m.ScreenTool());
+        Add("screen.look", c => ToolOutcome.Fail("failed"), runAsync: _ => _m.ScreenToolAsync());
         Add("day.summary", _ => DayTools.Day(_m.ActionLog, DateTimeOffset.Now));
         Add("clock.now", _ => DayTools.Clock(DateTimeOffset.Now));
         // 0.23 Mark I-a «الإيدين»: each hand with its level from Core (HandsCatalog); nothing here deletes anything.
