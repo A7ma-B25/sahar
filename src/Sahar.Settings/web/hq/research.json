@@ -1,0 +1,406 @@
+{
+ "v": 1,
+ "file": "research.glb",
+ "still": "research.jpg",
+ "camera": {
+  "fov": 35,
+  "far": {
+   "pos": [
+    44.0,
+    34.0,
+    52.0
+   ],
+   "look": [
+    1.0,
+    1.0,
+    -2.0
+   ]
+  },
+  "near": {
+   "pos": [
+    -4.2,
+    10.8,
+    25.0
+   ],
+   "look": [
+    0.9,
+    0.5,
+    2.3
+   ]
+  },
+  "min": 6,
+  "max": 90
+ },
+ "staff": [
+  {
+   "id": 1,
+   "node": "staff_1",
+   "rest": {
+    "pos": [
+     -0.58,
+     1.6,
+     4.16
+    ],
+    "yaw": 4.5728
+   },
+   "desk": {
+    "pos": [
+     -2.944,
+     1.6,
+     1.7
+    ],
+    "yaw": 0.5236
+   },
+   "lamp": "lamp_1",
+   "label": [
+    0,
+    1.0,
+    0
+   ],
+   "idle": "idle_1",
+   "work": "work_1"
+  },
+  {
+   "id": 2,
+   "node": "staff_2",
+   "rest": {
+    "pos": [
+     4.9,
+     0.8,
+     10.6
+    ],
+    "yaw": -1.1345
+   },
+   "desk": {
+    "pos": [
+     6.588,
+     0.8,
+     5.528
+    ],
+    "yaw": -0.6981
+   },
+   "lamp": "lamp_2",
+   "label": [
+    0,
+    1.0,
+    0
+   ],
+   "idle": "idle_2",
+   "work": "work_2"
+  },
+  {
+   "id": 3,
+   "node": "staff_3",
+   "rest": {
+    "pos": [
+     -8.3,
+     0.8,
+     4.6
+    ],
+    "yaw": -0.6109
+   },
+   "desk": {
+    "pos": [
+     -9.08,
+     0.8,
+     -2.433
+    ],
+    "yaw": 2.8798
+   },
+   "lamp": "lamp_3",
+   "label": [
+    0,
+    1.0,
+    0
+   ],
+   "idle": "idle_3",
+   "work": "work_3"
+  },
+  {
+   "id": 4,
+   "node": "staff_4",
+   "rest": {
+    "pos": [
+     -2.9,
+     0.8,
+     -6.0
+    ],
+    "yaw": -1.6581
+   },
+   "desk": {
+    "pos": [
+     -2.488,
+     1.0,
+     -10.077
+    ],
+    "yaw": -0.2094
+   },
+   "lamp": "lamp_4",
+   "label": [
+    0,
+    1.0,
+    0
+   ],
+   "idle": "idle_4",
+   "work": "work_4"
+  },
+  {
+   "id": 5,
+   "node": "staff_5",
+   "rest": {
+    "pos": [
+     16.6,
+     0.8,
+     -13.6
+    ],
+    "yaw": 3.8048
+   },
+   "desk": {
+    "pos": [
+     18.087,
+     0.85,
+     -15.02
+    ],
+    "yaw": -3.002
+   },
+   "lamp": "lamp_5",
+   "label": [
+    0,
+    1.0,
+    0
+   ],
+   "idle": "idle_5",
+   "work": "work_5"
+  },
+  {
+   "id": 6,
+   "node": "staff_6",
+   "rest": {
+    "pos": [
+     9.6,
+     0.8,
+     -6.3
+    ],
+    "yaw": -0.9599
+   },
+   "desk": {
+    "pos": [
+     7.535,
+     0.95,
+     -8.351
+    ],
+    "yaw": 2.618
+   },
+   "lamp": "lamp_6",
+   "label": [
+    0,
+    1.0,
+    0
+   ],
+   "idle": "idle_6",
+   "work": "work_6"
+  },
+  {
+   "id": 7,
+   "node": "staff_7",
+   "rest": {
+    "pos": [
+     8.3,
+     0.8,
+     1.7
+    ],
+    "yaw": -1.3963
+   },
+   "desk": {
+    "pos": [
+     10.333,
+     0.98,
+     -0.31
+    ],
+    "yaw": -1.9208
+   },
+   "lamp": "lamp_7",
+   "label": [
+    0,
+    1.0,
+    0
+   ],
+   "idle": "idle_7",
+   "work": "work_7"
+  }
+ ],
+ "turn": [
+  {
+   "node": "telescope",
+   "axis": "y",
+   "speed": 0.12,
+   "swing": 0.16
+  },
+  {
+   "node": "dish_1",
+   "axis": "y",
+   "speed": 0.2,
+   "swing": 0.35
+  },
+  {
+   "node": "dish_2",
+   "axis": "y",
+   "speed": -0.16,
+   "swing": 0.3
+  },
+  {
+   "node": "dish_3",
+   "axis": "y",
+   "speed": 0.26,
+   "swing": 0.35
+  }
+ ],
+ "breathe": [
+  "glow_warm",
+  "glow_path",
+  "glow_lens"
+ ],
+ "dock": {
+  "node": "dock_lantern",
+  "label": [
+   -5.3,
+   2.1,
+   13.4
+  ]
+ },
+ "report": {
+  "node": "report_pad",
+  "label": [
+   2.49,
+   1.7,
+   11.74
+  ]
+ },
+ "boat": {
+  "node": "boat",
+  "path": [
+   [
+    19.97,
+    3.5,
+    12.0
+   ],
+   [
+    22.76,
+    3.6,
+    17.15
+   ],
+   [
+    18.78,
+    4.2,
+    24.03
+   ],
+   [
+    7.38,
+    4.4,
+    27.53
+   ],
+   [
+    -6.29,
+    3.6,
+    25.23
+   ],
+   [
+    -20.68,
+    4.6,
+    17.36
+   ],
+   [
+    -27.73,
+    6.0,
+    3.9
+   ],
+   [
+    -27.35,
+    7.0,
+    -11.05
+   ],
+   [
+    -16.63,
+    7.8,
+    -23.76
+   ],
+   [
+    0.0,
+    8.0,
+    -28.0
+   ],
+   [
+    15.25,
+    7.6,
+    -26.41
+   ],
+   [
+    25.61,
+    6.8,
+    -20.01
+   ],
+   [
+    29.8,
+    6.0,
+    -8.54
+   ],
+   [
+    25.96,
+    5.0,
+    1.36
+   ],
+   [
+    20.56,
+    4.0,
+    6.29
+   ],
+   [
+    19.97,
+    3.5,
+    12.0
+   ]
+  ],
+  "seconds": 28,
+  "every": 90
+ },
+ "look": {
+  "exposure": 0.785,
+  "contrast": 1.2,
+  "background": "#04061a",
+  "env": 1,
+  "envNode": "env",
+  "lights": [
+   {
+    "type": "ambient",
+    "color": "#ffffff",
+    "intensity": 12.566
+   },
+   {
+    "type": "directional",
+    "color": "#ffe6c8",
+    "intensity": 3.2,
+    "pos": [
+     13.85,
+     30.55,
+     37.05
+    ]
+   }
+  ],
+  "glass": [
+   "canopy",
+   "crate",
+   "crystal",
+   "glass",
+   "handglass",
+   "lensglass",
+   "prismglass",
+   "seedglass"
+  ],
+  "bloom": {
+   "threshold": 1.2,
+   "strength": 0.2,
+   "size": 0.7,
+   "spread": 0.85
+  }
+ }
+}
