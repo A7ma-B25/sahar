@@ -62,6 +62,7 @@ public class LifeParseTests
     public void Parse_Note()
     {
         Assert.Equal("فرحت كتير لما خلص الشغل.", LifeParse.Note("  \"فرحت كتير لما خلص الشغل.\"  ", false));
+        Assert.Equal("انبسطت كتير.", LifeParse.Note("انبسطت كتير. وبعدين لما", false));   // 1ج: cut short, whole sentences only
         Assert.Null(LifeParse.Note("", false));
         Assert.Null(LifeParse.Note("I was so happy today.", false));
         Assert.Null(LifeParse.Note(Words(120, "فرحت"), false));
@@ -84,4 +85,31 @@ public class LifeParseTests
         Assert.False(LifeParse.Repeats("اليوم كنت مبسوطة كتير", last7));   // 4 words
         Assert.False(LifeParse.Repeats("اليوم كنت مبسوطة كتير لأنو حكينا سوا عن الموسيقا.", []));
     }
+
+    /// <summary>1ج: a text that stops mid-sentence (the model closed its string at a quote mark, or ran out).</summary>
+    [Theory]
+    [InlineData("رجع لعندي.", true)]
+    [InlineData("رجع لعندي!", true)]
+    [InlineData("شو بدي احكي؟", true)]
+    [InlineData("رجع لعندي…", true)]
+    [InlineData("قلي «حلو»", true)]
+    [InlineData("كنت مبسوطة 😊", true)]
+    [InlineData("كنت مبسوطة ❤\uFE0F ", true)]
+    [InlineData("رجع لعندي", false)]
+    [InlineData("كنت مبسوطة جداً", false)]
+    [InlineData("رجع لعندي،", false)]
+    [InlineData("قلي:", false)]
+    [InlineData("قلي «", false)]
+    [InlineData("حسّيت بـ -", false)]
+    public void Finished(string text, bool finished) => Assert.Equal(finished, LifeParse.Finished(text));
+
+    [Theory]
+    [InlineData("أول جملة. تاني جملة", "أول جملة.")]
+    [InlineData("أول جملة.\n\nتاني جملة", "أول جملة.")]
+    [InlineData("كاملة. وكاملة.", "كاملة. وكاملة.")]
+    [InlineData("يوم حلو! وبعد\nفقرة بلا نقطة بالآخر\nوبعدين لما", "يوم حلو! وبعد\nفقرة بلا نقطة بالآخر")]
+    [InlineData("بلا نقطة أبداً", "بلا نقطة أبداً")]
+    [InlineData("أول جملة. قلي «شو؟» وأنا", "أول جملة.")]
+    [InlineData("الساعة 10.30 رجع", "الساعة 10.30 رجع")]
+    public void Whole(string text, string kept) => Assert.Equal(kept, LifeParse.Whole(text));
 }

@@ -26,7 +26,7 @@ public sealed class LifeJobTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch (DirectoryNotFoundException) { }
     }
 
-    private static readonly string Entry = string.Join(' ', Enumerable.Repeat("كان نهاري حلو وهادي", 50));   // 200 words
+    private static readonly string Entry = string.Join(' ', Enumerable.Repeat("كان نهاري حلو وهادي", 50)) + ".";   // 200 words
     private static string JournalJson(string entry) => JsonSerializer.Serialize(new { entry });
     private const string ReviewJson = "{\"summary\":\"نهار هادي ومليان موسيقا\",\"ideas\":[\"اسألو عن الغنية الجديدة\",\"ذكّرو يشرب مي\"]}";
 
@@ -53,7 +53,7 @@ public sealed class LifeJobTests : IDisposable
 
     private LifeRunner Runner(ILlm llm, int limit = 20, IReadOnlyList<ActionEntry>? actions = null) => new(
         llm, Journal(),
-        day => actions ?? [new("1", T, "music.play", "شغّلت فيروز", ActSource.User, null, ActionOutcome.Done)],
+        day => actions ?? [new("1", T, "music.control", "شغّلت فيروز", ActSource.User, null, ActionOutcome.Done)],
         day => { _gistsAsked.Add(day.ToString()); return ["حكينا عن امتحان الرياضيات"]; },
         () => new LifeContext(limit, _learn, English: false, new MindAddress(Gender.Male, "Sami")),
         () => _now, () => 1, _log.Add)
@@ -94,8 +94,77 @@ public sealed class LifeJobTests : IDisposable
             new("3", T, "own.diary", "كتبت", ActSource.Self, "x", ActionOutcome.Done),
         ]).RunAsync(Req(), CancellationToken.None);
         var prompt = string.Join('\n', llm.Asked.Select(Prompt));
-        Assert.Contains("timer.start", prompt);
+        Assert.Contains("حطيتلو مؤقت", prompt);
         Assert.DoesNotContain("own.", prompt);
+        Assert.DoesNotContain("شغلة صغيرة", prompt);   // nor as an unnamed deed
+    }
+
+    /// <summary>1ج: a sentence says she did it, so only what was really done is told as done; the rest is in the counts.</summary>
+    [Fact]
+    public async Task WhatWasNotDone_IsNotToldAsDone()
+    {
+        var llm = new Fake(this, TimeSpan.FromSeconds(1), Parts(ReviewJson));
+        await Runner(llm, actions:
+        [
+            new("1", T, "timer.start", "مؤقت", ActSource.User, null, ActionOutcome.Done),
+            new("2", T, "app.close", "سكّرت", ActSource.User, null, ActionOutcome.AskedYes),
+            new("3", T, "shelf.tidy", "رتّبت", ActSource.User, null, ActionOutcome.Undone),
+            new("4", T, "note.save", "ما زبطت", ActSource.User, null, ActionOutcome.Failed),
+            new("5", T, "web.open", "بفتح؟", ActSource.User, null, ActionOutcome.AskedNo),
+            new("6", T, "text.type", "رفضت", ActSource.User, null, ActionOutcome.Refused),
+            new("7", T, "system.lock", "بقفل؟", ActSource.User, null, ActionOutcome.Asked),
+        ]).RunAsync(Req(), CancellationToken.None);
+        var closing = Prompt(llm.Asked[2]);
+        foreach (var done in new[] { "حطيتلو مؤقت", "سكّرتلو برنامج", "رتّبت رفّي" }) Assert.Contains(done, closing);
+        foreach (var not in new[] { "ملاحظة", "صفحة", "كتبتلو", "قفلتلو" }) Assert.DoesNotContain(not, closing);
+        Assert.Contains("failed 1, they said no 1, undone 1", closing);
+    }
+
+    /// <summary>1ج: a part that stops mid-sentence is written once more.</summary>
+    [Fact]
+    public async Task Runner_APartCutMidSentence_IsWrittenAgainOnce()
+    {
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson("الصبح كنت مبسوطة. وبعدين لما رجع حسّيت إنو"),
+            JournalJson("الصبح كنت مبسوطة لأنو رجع لعندي."), JournalJson(Entry), JournalJson(Entry), ReviewJson);
+        await Runner(llm).RunAsync(Req(), CancellationToken.None);
+        Assert.Equal(5, llm.Calls);
+        Assert.Equal("الصبح كنت مبسوطة لأنو رجع لعندي.\n\n" + Entry + "\n\n" + Entry, Journal().Day(Day)!.Entry);
+        Assert.DoesNotContain(LifePrompt.RetryLine, Prompt(llm.Asked[1]));   // asked again plainly: she repeated nothing
+        Assert.Contains(_log, l => l.Contains("cut"));
+    }
+
+    [Fact]
+    public async Task Runner_CutTwice_KeepsItsWholeSentences_NeverLoops()
+    {
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson("الصبح كنت مبسوطة. وبعدين لما"), JournalJson("الصبح رجع لعندي وحكينا. قلي «شو؟» وأنا كنت"),
+            JournalJson(Entry), JournalJson(Entry), ReviewJson);
+        await Runner(llm).RunAsync(Req(), CancellationToken.None);
+        Assert.Equal(5, llm.Calls);
+        Assert.StartsWith("الصبح رجع لعندي وحكينا.\n\n", Journal().Day(Day)!.Entry);
+    }
+
+    /// <summary>1ج: the second answer takes the place of a cut one only when it is better: never a shorter cut, never a copy.</summary>
+    [Theory]
+    [InlineData("الصبح")]
+    [InlineData("كتبت اليوم عن شي مختلف تماما وما بقي بالملخص.")]
+    public async Task Runner_CutThenWorse_KeepsTheFirst(string second)
+    {
+        Journal().Write(Day.AddDays(-2), new JournalOut("كتبت اليوم عن شي مختلف تماما وما بقي بالملخص. " + Entry, "ملخص تاني", []), T.AddDays(-2), false);
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson("الصبح كنت مبسوطة. رجع لعندي وحكينا. وبعدين لما"), JournalJson(second),
+            Evening, Closing, ReviewJson);
+        await Runner(llm).RunAsync(Req(), CancellationToken.None);
+        Assert.Equal(5, llm.Calls);
+        Assert.StartsWith("الصبح كنت مبسوطة. رجع لعندي وحكينا.\n\n", Journal().Day(Day)!.Entry);
+    }
+
+    [Fact]
+    public async Task Runner_CutAndNoMinutesLeft_KeepsItsWholeSentences()
+    {
+        Journal().AddUsed(Day, 1199);
+        var llm = new Fake(this, TimeSpan.FromSeconds(40), JournalJson("الصبح كنت مبسوطة. وبعدين لما"), ReviewJson);
+        await Runner(llm).RunAsync(Req(), CancellationToken.None);
+        Assert.Equal(1, llm.Calls);
+        Assert.Equal("الصبح كنت مبسوطة.", Journal().Day(Day)!.Entry);
     }
 
     [Fact]
@@ -119,12 +188,12 @@ public sealed class LifeJobTests : IDisposable
         // morning: the 09:00 mark, not the 21:30 action; evening: the action; closing: the whole day and his chats
         Assert.Contains("morning", Prompt(llm.Asked[0]));
         Assert.Contains("فرح", Prompt(llm.Asked[0]));
-        Assert.DoesNotContain("music.play", Prompt(llm.Asked[0]));
+        Assert.DoesNotContain("بالموسيقى", Prompt(llm.Asked[0]));
         Assert.Contains("evening", Prompt(llm.Asked[1]));
-        Assert.Contains("music.play: 1", Prompt(llm.Asked[1]));
+        Assert.Contains("تحكّمتلو بالموسيقى: 1", Prompt(llm.Asked[1]));
         Assert.DoesNotContain("امتحان", Prompt(llm.Asked[1]));
         Assert.Contains("tomorrow", Prompt(llm.Asked[2]));
-        Assert.Contains("music.play: 1", Prompt(llm.Asked[2]));
+        Assert.Contains("تحكّمتلو بالموسيقى: 1", Prompt(llm.Asked[2]));
         Assert.Contains("امتحان الرياضيات", Prompt(llm.Asked[2]));
         Assert.DoesNotContain(llm.Asked, a => Prompt(a).Contains("afternoon"));   // nothing happened then: no part invented
     }
@@ -194,7 +263,7 @@ public sealed class LifeJobTests : IDisposable
     [Fact]
     public async Task Runner_APartFailsOnce_TheRetryIsKept()
     {
-        var llm = new Fake(this, TimeSpan.FromSeconds(5), "", JournalJson("الصبح كنت مبسوطة لأنو سلّم عليي بكير"), JournalJson(Entry), JournalJson(Entry), ReviewJson);
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), "", JournalJson("الصبح كنت مبسوطة لأنو سلّم عليي بكير."), JournalJson(Entry), JournalJson(Entry), ReviewJson);
         await Runner(llm).RunAsync(Req(), CancellationToken.None);
         Assert.StartsWith("الصبح كنت مبسوطة", Journal().Day(Day)!.Entry);
     }
@@ -322,18 +391,18 @@ public sealed class LifeJobTests : IDisposable
             Assert.DoesNotContain(word, all);
     }
 
-    private static readonly string Repeated = "اليوم كنت مبسوطة كتير لأنو حكينا سوا عن الموسيقا";
-    private static readonly string Evening = JournalJson("بالمسا شغّلتلو فيروز وحسّيت إنو ارتاح شوي من الشغل");
-    private static readonly string Closing = JournalJson("بكرا بتمنى نحكي أكتر لأني بحب لما يضحك معي");
+    private static readonly string Repeated = "اليوم كنت مبسوطة كتير لأنو حكينا سوا عن الموسيقا.";
+    private static readonly string Evening = JournalJson("بالمسا شغّلتلو فيروز وحسّيت إنو ارتاح شوي من الشغل.");
+    private static readonly string Closing = JournalJson("بكرا بتمنى نحكي أكتر لأني بحب لما يضحك معي.");
 
     private void Yesterday() =>
-        Journal().Write(Day.AddDays(-1), new JournalOut(Entry, Repeated + ".", []), T.AddDays(-1), false);
+        Journal().Write(Day.AddDays(-1), new JournalOut(Entry, Repeated, []), T.AddDays(-1), false);
 
     [Fact]
     public async Task Runner_Repeat_RetriesThePartOnce_ThenStores()
     {
         Yesterday();
-        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Repeated), JournalJson("اليوم تعبت شوي بس خلصنا الشغل بنجاح سوا"), Evening, Closing, ReviewJson);
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Repeated), JournalJson("اليوم تعبت شوي بس خلصنا الشغل بنجاح سوا."), Evening, Closing, ReviewJson);
         var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
         Assert.True(r.Ok);
         Assert.Equal(5, llm.Calls);   // morning, its retry, evening, closing, review
@@ -347,11 +416,11 @@ public sealed class LifeJobTests : IDisposable
     public async Task Runner_Repeat_RetryAlsoRepeats_StoresTheSecond_NeverLoops()
     {
         Yesterday();
-        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Repeated), JournalJson(Repeated + " تاني"), Evening, Closing, ReviewJson);
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(Repeated), JournalJson(Repeated + " تاني مرة."), Evening, Closing, ReviewJson);
         var r = await Runner(llm).RunAsync(Req(), CancellationToken.None);
         Assert.True(r.Ok);
         Assert.Equal(5, llm.Calls);
-        Assert.StartsWith(Repeated + " تاني\n\n", Journal().Day(Day)!.Entry);
+        Assert.StartsWith(Repeated + " تاني مرة.\n\n", Journal().Day(Day)!.Entry);
         Assert.DoesNotContain(Repeated, string.Join('\n', _log));   // counts only, never text
     }
 
@@ -370,7 +439,7 @@ public sealed class LifeJobTests : IDisposable
     {
         const string old = "كتبت اليوم عن شي مختلف تماما وما بقي بالملخص";
         Journal().Write(Day.AddDays(-2), new JournalOut(old + ". " + Entry, "ملخص تاني", []), T.AddDays(-2), false);
-        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(old), JournalJson("شي جديد كلياً هالمرة والله يا ريت"), Evening, Closing, ReviewJson);
+        var llm = new Fake(this, TimeSpan.FromSeconds(5), JournalJson(old), JournalJson("شي جديد كلياً هالمرة والله يا ريت."), Evening, Closing, ReviewJson);
         await Runner(llm).RunAsync(Req(), CancellationToken.None);
         Assert.Equal(5, llm.Calls);
         Assert.Contains(LifePrompt.RetryLine, Prompt(llm.Asked[1]));
