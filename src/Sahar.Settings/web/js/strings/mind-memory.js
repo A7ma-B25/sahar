@@ -110,7 +110,7 @@ addStrings({
     youStoreLocked: 'ما عم اقدر افتح ذاكرتي على هالجهاز هلق، فما عم احفظ شي جديد. ما مسحت شي منها.',
     youStoreRecovered: 'كان في ملف من ذاكرتي ما انفتح. حطّيتو على جنب بدل ما امسحو، وكمّلت من جديد.',
 
-    eraseConfirmMind: 'رح انسى كل شي: اسمك، ملاحظاتك، شو نسخت، تسجيلات صوتك، وشو فهمت عنك.',
+    eraseConfirmMind: 'رح انسى كل شي: اسمك، ملاحظاتك، شو نسخت، تسجيلات صوتك، ملفات التجارب، وشو فهمت عنك.',
     eraseModelToo: 'واحذفي عقلي المنزّل كمان (ما فيه شي عنك)',
   },
   en: {
@@ -220,7 +220,7 @@ addStrings({
     youStoreLocked: 'I can’t open my memory on this PC right now, so I’m not saving anything new. I erased nothing.',
     youStoreRecovered: 'One of my memory files wouldn’t open. I put it aside instead of erasing it, and started fresh.',
 
-    eraseConfirmMind: 'I’ll forget everything: your name, your notes, what you copied, the recordings of your voice, and what I understood about you.',
+    eraseConfirmMind: 'I’ll forget everything: your name, your notes, what you copied, the recordings of your voice, the trial files, and what I understood about you.',
     eraseModelToo: 'And delete my downloaded mind too (it holds nothing about you)',
   },
 });

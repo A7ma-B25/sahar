@@ -22,11 +22,9 @@ public static class DataEraser
     /// <summary>0.26: her inner life's folder (the diary's own box inside it, and her own things).</summary>
     public const string LifeFolder = "life";
 
-    /// <summary>The trials on his laptop, in <c>%LOCALAPPDATA%\Sahar</c>.</summary>
+    /// <summary>The trials on his laptop, in <c>%LOCALAPPDATA%\Sahar</c>: his voice, his screen, a trial diary of his days. «امسح كل شي عني»
+    /// takes all of it (24/12/2026); «انسي كل شي» only his voice (<see cref="ForgetVoice"/>).</summary>
     public const string DiagFolder = "diag";
-
-    /// <summary>His voice read aloud for the hearing check (<c>tools/ear/record.ps1</c>), plain WAVs.</summary>
-    public static readonly string EarCheckFolder = Path.Combine(DiagFolder, "ear");
 
     /// <summary>0.28: her skills and what she studied from public sources: no forget and no erase touches them (owner 30/11).</summary>
     public const string LearnFolder = "learn";
@@ -60,7 +58,7 @@ public static class DataEraser
     }
 
     /// <summary>Owner 24/12/2026 «انسي كل شي»: his voice goes too: what she kept after «سحر» with the words she learned from it (their box in
-    /// <paramref name="voiceFolder"/>, key first), and the hearing checks' recordings (every <c>diag\ear…</c> in
+    /// <paramref name="voiceFolder"/>, key first), and the hearing checks' recordings (<c>tools/ear</c>, every <c>diag\ear…</c> in
     /// <paramref name="localFolder"/>). False: something of it is in use and still there.</summary>
     public static bool ForgetVoice(string voiceFolder, string localFolder, Sahar.Core.Mind.Memory.IKeyWrap wrap)
     {
@@ -82,18 +80,18 @@ public static class DataEraser
     {
         var kept = new HashSet<string>(keep, StringComparer.OrdinalIgnoreCase) { PendingMarker };
         delete ??= DeleteEntry;
-        var entries = Entries(folder).Select(e => (Name: Path.GetFileName(e), Path: e)).Where(e => !kept.Contains(e.Name))
-            .Concat(localFolder is null ? [] : ActivityEntries.Select(n => (Name: n, Path: Path.Combine(localFolder, n))).Where(e => Path.Exists(e.Path)))
-            .Where(e => only is null || only.Contains(e.Name)).ToList();
+        var entries = Entries(folder).Where(e => !kept.Contains(Path.GetFileName(e)))
+            .Concat(localFolder is null ? [] : ActivityEntries.Select(n => Path.Combine(localFolder, n)).Where(Path.Exists))
+            .Where(e => only is null || only.Contains(Path.GetFileName(e))).ToList();
         var marker = Path.Combine(folder, PendingMarker);
         // Named before the first delete (the second folder too: she reaches it only at her exit): cut in the middle, her next
         // start finishes it.
         if (only is null && Directory.Exists(folder))
-            try { File.WriteAllText(marker, string.Join('\n', entries.Select(e => e.Name).Union(ActivityEntries))); }
+            try { File.WriteAllText(marker, string.Join('\n', entries.Select(e => Path.GetFileName(e)).Union(ActivityEntries))); }
             catch (Exception) { /* the marker is a courtesy */ }
         int removed = 0;
         var left = new List<string>();
-        foreach (var (name, entry) in entries)
+        foreach (var entry in entries)
         {
             try
             {
@@ -102,7 +100,7 @@ public static class DataEraser
             }
             catch (Exception)
             {
-                left.Add(name);   // in use: the next start finishes it
+                left.Add(Path.GetFileName(entry));   // in use: the next start finishes it
             }
         }
         try
@@ -183,8 +181,8 @@ public static class DataEraser
     }
 
     /// <summary>The activities' local data (0.13): screen time (usage), the shelf's saved images and list, the lyrics
-    /// cache; and the hearing check's recordings of his voice; in <c>%LOCALAPPDATA%\Sahar</c>, next to the log, which stays.</summary>
-    public static IReadOnlyList<string> ActivityEntries { get; } = ["usage", "Shelf", "lyrics", "shelf.json", "shelf.json.bad", "shelf.json.tmp", BrowserFolder, EarCheckFolder];
+    /// cache; and the trials folder; in <c>%LOCALAPPDATA%\Sahar</c>, next to the log, which stays.</summary>
+    public static IReadOnlyList<string> ActivityEntries { get; } = ["usage", "Shelf", "lyrics", "shelf.json", "shelf.json.bad", "shelf.json.tmp", BrowserFolder, DiagFolder];
 
     /// <summary>0.32.1: her own search window's WebView2 folder in <c>%LOCALAPPDATA%\Sahar</c> (cookies, cache). Nothing of his.</summary>
     public const string BrowserFolder = "Browser.WebView2";

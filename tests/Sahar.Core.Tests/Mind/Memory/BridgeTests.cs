@@ -404,7 +404,7 @@ public sealed class BridgeTests : IDisposable
         var words = kept.Lexicon();
         words.LearnTranscript("كروم فوتوشوب");
         kept.SaveLexicon(words);
-        var check = Directory.CreateDirectory(Path.Combine(_dir, DataEraser.EarCheckFolder)).FullName;
+        var check = Directory.CreateDirectory(Path.Combine(_dir, DataEraser.DiagFolder, "ear")).FullName;
         File.WriteAllBytes(Path.Combine(check, "01.wav"), [1, 2, 3]);
         File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(check + "2").FullName, "far.wav"), [1, 2, 3]);   // record-two.ps1's
         return (kept, check);

@@ -37,6 +37,8 @@ test('forget: the old words stay, and one plain line says the diary goes too', a
   assert.equal(strings.en.youForgetDiary, 'My diary goes with it too.');
   assert.equal(strings.ar.youForgetWork, 'وتذكيراتي وأبحاثي، وتسجيلات صوتك والكلمات يلي تعلّمتها منها.');
   assert.equal(strings.en.youForgetWork, 'My reminders and research, the recordings of your voice, and the words I learned from them.');
+  assert.match(strings.ar.eraseConfirmMind, /تسجيلات صوتك، ملفات التجارب/);   // the whole diag folder goes with «امسح كل شي عني»
+  assert.match(strings.en.eraseConfirmMind, /the trial files/);
   const tx = (k) => strings.ar[k] ?? k;
   const roots = [page.render({ S: { value: {} }, tx, set: async () => ({ ok: true }), ask: async () => ({ ok: false }), reload: () => {} })].flat().filter(Boolean);
   const ask = byId(roots, 'forget-ask');
