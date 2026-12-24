@@ -46,7 +46,7 @@ public sealed class TeamRunnerTests : IDisposable
     private TeamBook Book() => new(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()), () => Now);
 
     private TeamRunner Runner(Func<CancellationToken, Task<ILlm?>>? leader = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
-        string? notWorking = null, bool localFirst = false, TeamBook? book = null, Func<bool>? localOnly = null) =>
+        string? notWorking = null, bool localFirst = false, TeamBook? book = null, Func<bool>? localOnly = null, Action? moved = null) =>
         new(book ?? Book(), StartJob, StopJob, id => _jobs.GetValueOrDefault(id), leader ?? (_ => Task.FromResult<ILlm?>(new Leader(this))), WriteReport,
             e => { lock (_told) _told.Add(e); }, () => Now)
         {
@@ -55,6 +55,7 @@ public sealed class TeamRunnerTests : IDisposable
             LocalOnly = localOnly ?? (() => false),
             Log = l => { lock (_logs) _logs.Add(l); },
             Delay = delay ?? ((_, ct) => Task.Delay(Timeout.Infinite, ct)),
+            Moved = moved,
         };
 
     private string? StartJob(string goal, int staff)
@@ -291,6 +292,37 @@ public sealed class TeamRunnerTests : IDisposable
         Assert.Equal(ToolTemplates.NothingFound, Assert.Single(report.Summary).Text);
         Assert.Empty(report.Sources);
         Assert.DoesNotContain(_requests, q => q.JsonSchema == TeamCompose.Schema);   // nothing for the leader to write from
+    }
+
+    // ---- «المقر», the live island: when the leader really plans or writes, and when a run ended ----
+
+    [Fact]
+    public async Task Leading_PlansThenWrites_ToldAtEachMove_AndTheRunKeepsItsEnd()
+    {
+        var seen = new List<(TeamRunState, string?)>();
+        TeamRunner r = null!;
+        r = Runner(moved: () => { var x = Book().Read()!.Runs.Single(); var now = (x.State, r.Leading(x.Id)); if (seen.Count == 0 || seen[^1] != now) seen.Add(now); });
+        var (_, run, parts) = await PlannedAsync(r);
+        Assert.Equal([(TeamRunState.Planning, "plan"), (TeamRunState.Working, "plan"), (TeamRunState.Working, null)], seen);
+        Assert.Null(Run(run).Ended);
+        seen.Clear();
+        foreach (var p in parts) Ready(p);
+        await SettleAsync(r, parts);
+        Assert.Equal([(TeamRunState.Working, "write"), (TeamRunState.Composing, "write"), (TeamRunState.Done, null)], seen);
+        Assert.Equal(Now, Run(run).Ended);
+        Assert.Null(r.Leading("nosuchrun000"));
+    }
+
+    [Fact]
+    public async Task Ended_IsKeptForAStoppedAndAFailedRunToo()
+    {
+        var (r, stopped, _) = await PlannedAsync();
+        r.Stop(stopped);
+        Assert.Equal((TeamRunState.Stopped, (DateTimeOffset?)Now), (Run(stopped).State, Run(stopped).Ended));
+        var (_, failed, parts) = await PlannedAsync(r);
+        foreach (var p in parts) Set(p, JobState.Failed, "attempts");
+        await SettleAsync(r, parts);
+        Assert.Equal((TeamRunState.Failed, (DateTimeOffset?)Now), (Run(failed).State, Run(failed).Ended));
     }
 
     // ---- his stop ----

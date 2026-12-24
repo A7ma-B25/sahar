@@ -1,4 +1,5 @@
 using System.Text;
+using Sahar.Core.Hq;
 using Sahar.Core.Jobs;
 using Sahar.Core.Jobs.Hermes;
 using Sahar.Core.Mind;
@@ -49,6 +50,7 @@ internal sealed class ResearchHost : IDisposable
     private readonly JobRunner _runner;
     private readonly TeamBook _book;
     private readonly TeamRunner _team;   // 2د: the research department — its runs in the same box as the ledger
+    private readonly HqTeller _hq;       // «المقر»: what it does now, for the live island
     private readonly HermesGateway _gateway;   // 0.28 Task 0b: she starts Hermes herself, and stops only what she started
     private DateTimeOffset _busyAt;
     private static readonly TimeSpan GatewayIdle = TimeSpan.FromMinutes(10);
@@ -98,6 +100,7 @@ internal sealed class ResearchHost : IDisposable
             His = His,
             Brains = Brains,
             NetworkOk = test is null ? NetworkOkAsync : null,   // the UI tests' names are not on the network
+            Doing = (id, what) => _hq!.Does(id, what),
         };
         // Task 7 ruling: the team book in the jobs box, so «امسح كل شي عني» takes it with the ledger
         _book = new TeamBook(box, () => DateTimeOffset.UtcNow);
@@ -110,8 +113,10 @@ internal sealed class ResearchHost : IDisposable
             LocalFirst = () => _settings() is { ResearchLocalFirst: true } or { MindLocalOnly: true },
             Log = MindLog.Write,
             // ruling P6: a run counts in the marker, so she resumes it at boot; final fix wave F1: and it is one «شغلي» row while open
-            Pending = (run, open) => { _pending.Seen(run, open); _send(TeamRow.Msg(run, open && IsExam(run), open)); },
+            Pending = (run, open) => { _pending.Seen(run, open); _send(TeamRow.Msg(run, open && IsExam(run), open)); _hq!.Tell(); },
+            Moved = () => _hq!.Tell(),
         };
+        _hq = new HqTeller(_book, Get, _team.Leading, line => _send(new MindMsg { T = "hq", Data = line }), () => DateTimeOffset.UtcNow) { Log = MindLog.Write };
     }
 
     private async Task<string> WakeAsync(CancellationToken ct)
@@ -261,6 +266,7 @@ internal sealed class ResearchHost : IDisposable
         Tracked(() => Tasks?.FromJobs(_ledger));   // 2أ: the jobs from before become tasks, never rewritten
         try { _pending.Seed(_ledger.All()); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: pending not read ({e.GetType().Name})"); }
+        _hq.Tell();   // «المقر»: his last request, before anything moves
         _ = TeamAsync(_team.ResumeAsync);   // 2د: after the seed (it counts the runs again); a run or the exam goes on where it was
         _ = ReachAsync();
         ResendReady();   // ruling 3: a result the engine may not have shown before the restart
@@ -478,6 +484,7 @@ internal sealed class ResearchHost : IDisposable
         {
             // 2د (Task 3 rulings): a team section is hidden — no job, no job-result, no task, no marker of its own; its run hears it
             if (j.State == JobState.Verifying || j.State == JobState.Running && j.RunId is not null) _used();
+            _hq.Tell();
             _ = TeamAsync(ct => _team.JobChangedAsync(j, ct));
             return;
         }

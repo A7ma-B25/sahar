@@ -9,7 +9,7 @@ public enum TeamRunState { Planning, Working, Composing, Done, Failed, Stopped }
 public sealed record TeamPartRec(int Staff, string Ask, string JobId);
 
 public sealed record TeamRun(string Id, string Question, string Dept, TeamRunState State, IReadOnlyList<TeamPartRec> Parts,
-    DateTimeOffset Started, int? Exam = null, string? File = null, string? Code = null);
+    DateTimeOffset Started, int? Exam = null, string? File = null, string? Code = null, DateTimeOffset? Ended = null);
 
 /// <summary>Failed entries look like <c>q3:cite</c>.</summary>
 public sealed record TeamScore(int Score, DateTimeOffset At, IReadOnlyList<string> Failed);

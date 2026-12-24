@@ -36,6 +36,7 @@ internal sealed partial class MindEngine
 
     private readonly JobBoard _board = new();   // Task 19: the jobs as the Mind last said them, for the «شغلي» page
     private string? _hermes;                   // Task 19: the Mind's last hermes-status (a code, a number, yes/no)
+    private readonly Sahar.Core.Hq.HqBoard _hq = new();   // «المقر»: the department as the Mind last said it, for the live island
 
     /// <summary>Task 19: the settings app's «شغلي» and «هيرمز» commands. Replies are key=value data; a job passes by its id only.</summary>
     private void RegisterJobPipes()
@@ -51,8 +52,17 @@ internal sealed partial class MindEngine
             var op = Arg(r, "op");
             if (op is not ("stop" or "finish" or "open") || Arg(r, "job") is not { } id || !JobIdShape().IsMatch(id)) return new PipeReply(false, "bad jobs op");
             Log.Write($"mind: research {op} asked {id}");
-            if (op == "open") return new PipeReply(true, Chat?.OpenResearch(id) == true ? "ok=true" : "ok=false");
+            // «المقر»: the id of the department's request opens its report, by the same checks as its card's button
+            if (op == "open") return new PipeReply(true, (_hq.FileOf(id) is { } file ? OpenReport(file) : Chat?.OpenResearch(id) == true) ? "ok=true" : "ok=false");
             return new PipeReply(true, Send(new MindMsg { T = "job-op", Op = op, Id = id }) ? "ok=true" : "ok=false");
+        });
+        // «المقر», asked every 1.5 s while it shows: from memory, off her UI thread (the box and the disk are looked at), and her Mind is
+        // neither asked nor started. approvals: all that waits in «الصندوق», the number its page shows.
+        Pipe.RegisterAsync("hq", _ =>
+        {
+            bool mind = MindUp;
+            return Task.Run(() => new PipeReply(true, "json64=" + B64(_hq.Json(mind, Sahar.Core.Mind.Approvals.ApprovalView.Box(ApprovalsPending()).Count,
+                file => ReportOnDisk(file) is not null, DateTimeOffset.Now))));
         });
         Pipe.Register("hermes-status", r =>
         {
@@ -100,7 +110,7 @@ internal sealed partial class MindEngine
     }
 
     /// <summary>Task 19: her Mind (re)started — what it said before is stale (the page asks again and shows «unknown» until it answers).</summary>
-    internal void MindStarted() { _hermes = null; _board.ListRequested(); }
+    internal void MindStarted() { _hermes = null; _board.ListRequested(); _hq.MindStarted(); }
 
     /// <summary>Task 19: the switch or the budget changed on the «هيرمز» page — her Mind announces her tools again and says the status.
     /// Final fix wave M3: her running Mind also kicks its pump on «refresh» (a job waiting since the switch was off goes on now); a
@@ -117,6 +127,7 @@ internal sealed partial class MindEngine
     private void ForgetJobs()
     {
         _board.Clear();
+        _hq.Clear();
         _jobWatch = new JobWatch();
         _doneUnsaid = null;
     }

@@ -18,7 +18,8 @@ public static partial class MindBridges
     /// <summary>Which request types the Mind-page table answers (one rule for the router and its test).</summary>
     public static bool Routes(string type) =>
         type.StartsWith("mind-", StringComparison.Ordinal) || type.StartsWith("jobs.", StringComparison.Ordinal) || type.StartsWith("hermes.", StringComparison.Ordinal)
-        || type is "approvals" or "approvals-answer";   // 2ب «الصندوق»
+        || type is "approvals" or "approvals-answer"   // 2ب «الصندوق»
+        or "hq";   // «المقر»
 
     /// <summary>Which profiles have a key, from the box's names alone (no decryption, no Mind needed); null = it cannot be read.
     /// A seam so tests need no box.</summary>
