@@ -30,9 +30,7 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
     private readonly CancellationTokenSource _quit = new();
     private CancellationTokenSource? _download;
     private volatile bool _wantDeep;
-    private ulong _lastHash;
-    private long _lastHwnd;
-    private Glance? _last;
+    private readonly LastGlance _last = new();
     private int _glances, _same, _deep, _online, _lastMs;
     private string? _state;
     private long _done;
@@ -46,7 +44,7 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
     /// <summary>The projector is here in full (test mode: the fake brain needs none).</summary>
     public bool ProjectorReady => testMode || Ready(ProjectorPath, Pin.Bytes);
     /// <summary>Her brain has eyes (Gemma 4 E4B; the fake brain in test mode): the one that runs now (1ب: a smaller one may stand in), else the active one.</summary>
-    public bool Fits => runtime is ScriptRuntime || ModelCatalog.ProjectorFits(runtime is RuntimeHost { SteppedIn: true, Serving: { } now } ? now.ModelId : registry.Active?.Id);
+    public bool Fits => runtime is ScriptRuntime || ModelCatalog.ProjectorFits(runtime is RuntimeHost { SteppedIn: true, StandingIn: false, Serving: { } now } ? now.ModelId : registry.Active?.Id);
 
     private static bool Ready(string path, long bytes)
     {
@@ -55,7 +53,7 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
 
     /// <summary>For <see cref="RuntimeHost.Projector"/>: the projector while her eyes (or a deep look) want it.</summary>
     public string? ProjectorFor(ModelEntry model) =>
-        (On || _wantDeep) && !testMode && Ready(ProjectorPath, Pin.Bytes) && ModelCatalog.ProjectorFits(model.Id) ? ProjectorPath : null;
+        (On || _wantDeep || runtime is RuntimeHost { StandingIn: true }) && !testMode && Ready(ProjectorPath, Pin.Bytes) && ModelCatalog.ProjectorFits(model.Id) ? ProjectorPath : null;
 
     /// <summary>With her eyes on and a glance within 5 minutes, her brain stays loaded (a reload per glance costs more).</summary>
     public bool KeepsLoaded(DateTimeOffset now) => On && now - LastGlance < KeepLoaded;
@@ -77,6 +75,7 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
                 break;
             case "status": SendStatus(); break;
             case "look": _ = Task.Run(() => LookAsync(m)); break;
+            case "cancel": CancelLook(m.Id); break;
             case "script" when testMode && runtime is ScriptRuntime fake && m.Data is { Length: > 0 and < 512 } glance: fake.Glance = glance; break;
         }
     }
@@ -139,14 +138,14 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
         ThumbImage? shot = null;
         try
         {
-            if (!wantOnline && !Fits) { MindLog.Write($"eyes: {what} skipped (model)"); Seen(m.Id, deep, brain, "model"); return; }
-            if (!wantOnline && !ProjectorReady) { MindLog.Write($"eyes: {what} skipped (no-eyes)"); Seen(m.Id, deep, brain, "no-eyes"); return; }
+            if (!wantOnline && !Fits && !(deep && Sitter is not null)) { MindLog.Write($"eyes: {what} skipped (model)"); Seen(m.Id, deep, brain, "model"); return; }
+            if (!wantOnline && !ProjectorReady) { MindLog.Write($"eyes: {what} skipped (no-eyes)"); Seen(m.Id, deep, brain, deep && Blind is { } blind ? blind : "no-eyes"); return; }
             shot = WindowShot.Take((nint)(m.Hwnd ?? 0), deep ? Thumb.DeepSide : Thumb.GlanceSide, front: !deep, out var miss);
             if (shot is not { } pic) { MindLog.Write($"eyes: {what} skipped ({miss.ToString().ToLowerInvariant()})"); Seen(m.Id, deep, brain, miss.ToString().ToLowerInvariant()); return; }
+            var hash = deep ? 0 : Thumb.Hash(pic.Bgra, pic.Width, pic.Height);
             if (!deep)
             {
-                var hash = Thumb.Hash(pic.Bgra, pic.Width, pic.Height);
-                if (hash == _lastHash && m.Hwnd == _lastHwnd && _last is { } before)
+                if (_last.Same(hash, m.Hwnd ?? 0) is { } before)
                 {
                     _same++;
                     LastGlance = DateTimeOffset.UtcNow;
@@ -154,13 +153,14 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
                     Seen(m.Id, false, "local", null, before);
                     return;
                 }
-                (_lastHash, _lastHwnd) = (hash, m.Hwnd ?? 0);
             }
             png = Png.FromBgra(pic.Width, pic.Height, pic.Bgra, premultiplied: false);
             var h = hello();
             bool english = h.Lang == "en", her = h.Address?.Gender == Gender.Female;
-            var request = deep ? EyePrompt.Deep(png, english, her) : EyePrompt.Glance(png);
+            var facts = wantOnline ? null : ScreenFacts.Parse(m.Data);   // 24/12: the name and the words: her local brain only
+            var request = deep ? EyePrompt.Deep(png, english, her, facts) : EyePrompt.Glance(png);
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(_quit.Token);
+            if (deep) lock (_cancelGate) _looking = (m.Id, cts);
             LlmReply reply;
             if (wantOnline)
             {
@@ -172,17 +172,18 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
                     ProviderProfiles.OpenRouter(model), key);
                 reply = await client.CompleteAsync(request, null, cts.Token);
             }
+            else if (deep && NoEyesOfItsOwn)
+            {
+                cts.CancelAfter(SitInLimit);
+                if (await OpenAsync(Asker, () => send(new MindMsg { T = "seen", Id = m.Id, Phase = "opening" }), cts.Token) is { } why)
+                { MindLog.Write($"eyes: deep local not now ({why})"); Seen(m.Id, true, brain, why); return; }
+                reply = await runtime.Llm.CompleteAsync(request, null, cts.Token);
+            }
             else
             {
-                _wantDeep = deep;
-                if (runtime is RuntimeHost rh && rh.Loaded && !rh.Vision)
-                {
-                    if (busy()) { Seen(m.Id, deep, brain, "busy"); return; }
-                    MindLog.Write("eyes: her brain restarts with her eyes");
-                    await rh.UnloadAsync();
-                }
+                if (runtime is RuntimeHost { Loaded: true, Vision: false } && busy()) { Seen(m.Id, deep, brain, "busy"); return; }
                 cts.CancelAfter(ServerArgs.LoadDeadline(registry.Active?.Bytes ?? 0) + TimeSpan.FromSeconds(deep ? 120 : 90));
-                if (!runtime.Loaded) send(new MindMsg { T = "ready", Ready = await runtime.WarmAsync(cts.Token) });
+                if (!await SeesAsync(cts.Token)) { Seen(m.Id, deep, brain, "blind"); return; }
                 reply = await runtime.Llm.CompleteAsync(request, null, cts.Token);
             }
             _lastMs = (int)sw.ElapsedMilliseconds;
@@ -192,13 +193,13 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
                 if (words.Length == 0) { MindLog.Write($"eyes: deep {brain} empty"); Seen(m.Id, true, brain, "bad-output"); return; }
                 _deep++;
                 if (wantOnline) _online++;
-                MindLog.Write(FormattableString.Invariant($"eyes: deep {brain} ok {_lastMs}ms {pic.Width}x{pic.Height} {words.Length} chars"));
+                MindLog.Write(FormattableString.Invariant($"eyes: deep {brain} ok {_lastMs}ms {pic.Width}x{pic.Height} {words.Length} chars, named={(facts?.App.Length > 0 ? 1 : 0)} read={facts?.Text.Length ?? 0}"));
                 Seen(m.Id, true, brain, null, words: words);
                 return;
             }
             if (EyePrompt.ParseGlance(reply.Text) is not { } g) { MindLog.Write("eyes: glance bad-output"); Seen(m.Id, false, brain, "bad-output"); return; }
             _glances++;
-            _last = g;
+            _last.Saw(hash, m.Hwnd ?? 0, g);
             LastGlance = DateTimeOffset.UtcNow;
             MindLog.Write(FormattableString.Invariant($"eyes: glance ok kind={g.Kind}{(g.Stuck ? " stuck" : "")} {_lastMs}ms {pic.Width}x{pic.Height}"));
             Seen(m.Id, false, brain, null, g);
@@ -210,11 +211,76 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
         finally
         {
             _wantDeep = false;
+            lock (_cancelGate) _looking = default;
             if (png is not null) Array.Clear(png);   // the picture goes with the look
             if (shot is { } s0) Array.Clear(s0.Bgra);
             _one.Release();
             SendStatus();
         }
+    }
+
+    /// <summary>24/12: her running brain was loaded with the vision file: else it starts again with it. The load is checked too: one
+    /// already under way (a chat's) may be without it, and a picture sent there only failed. False = blind after two loads.</summary>
+    private async Task<bool> SeesAsync(CancellationToken ct)
+    {
+        _wantDeep = true;
+        for (int load = 0; load < 2; load++)
+        {
+            if (runtime is RuntimeHost { Loaded: true, Vision: false } rh)
+            {
+                MindLog.Write("eyes: her brain restarts with her eyes");
+                await rh.UnloadAsync();
+            }
+            if (!runtime.Loaded) send(new MindMsg { T = "ready", Ready = await runtime.WarmAsync(ct) });
+            if (runtime is not RuntimeHost { Vision: false }) return true;
+        }
+        MindLog.Write("eyes: her brain is up without her eyes");
+        return false;
+    }
+
+    // ---- his brain has no eyes (Qwen): the one that sees sits in for a look he asked for (EyeSwap: when, and the way back) ----
+
+    /// <summary>The look he asked for by «شو عالشاشة؟», as <see cref="EyeSwap"/> knows it (a turn that looks goes by its own id).</summary>
+    public const string Asker = "look";
+    /// <summary>Less than the engine's own 4 minutes: she always gets the real reason.</summary>
+    private static readonly TimeSpan SitInLimit = TimeSpan.FromSeconds(220);
+    private readonly Lock _cancelGate = new();
+    private (string? Id, CancellationTokenSource? Cts) _looking;
+
+    public EyeSwap? Swap { get; set; }
+    /// <summary>A look or a page is being read (or waits for its brain).</summary>
+    public bool Looking => _one.CurrentCount == 0;
+    private bool NoEyesOfItsOwn => runtime is RuntimeHost && !ModelCatalog.ProjectorFits(registry.Active?.Id);
+    /// <summary>The model with eyes he has on this PC.</summary>
+    private ModelEntry? Sitter => runtime is not RuntimeHost ? null
+        : registry.List().Where(m => m.Installed && ModelCatalog.ProjectorFits(m.Id) && File.Exists(m.LocalPath)).OrderByDescending(m => m.Active).ThenBy(m => m.Bytes).FirstOrDefault();
+    /// <summary>His brain has no eyes, and a look he asks for works all the same.</summary>
+    public bool SitsIn => !Fits && ProjectorReady && Sitter is not null;
+    /// <summary>Why a look he asks for cannot work, or null. «Turn them on» only while they are off.</summary>
+    public string? Blind => !Fits && Sitter is null ? "model" : ProjectorReady ? null : On ? "eyes-coming" : "no-eyes";
+
+    /// <summary>A brain that sees is loaded (null), or why not. <paramref name="opening"/>: it takes a while now.</summary>
+    public async Task<string?> OpenAsync(string asker, Action opening, CancellationToken ct)
+    {
+        if (runtime is not RuntimeHost rh || Swap is not { } swap || (rh is { Loaded: true, Vision: true } && !swap.Active)) return null;
+        if (Sitter is not { } model) return "model";
+        if (await swap.OpenAsync(model.Id, asker, ct) is { } why) return why;
+        if (!rh.Loaded)
+        {
+            MindLog.Write("eyes: her eyes sit in for his brain");
+            opening();
+            try { send(new MindMsg { T = "ready", Ready = await rh.WarmAsync(ct) }); }
+            catch (MindRuntimeException e) { MindLog.Write($"eyes: not opened ({e.Code})"); return e.Code; }
+        }
+        return rh.Vision ? null : "load-failed";
+    }
+
+    /// <summary>Esc: the look ends now (its brain goes, his comes back by itself).</summary>
+    private void CancelLook(string? id)
+    {
+        lock (_cancelGate)
+            if (id is not null && _looking is { Cts: { } cts } now && now.Id == id)
+                try { cts.Cancel(); } catch (ObjectDisposedException) { }   // it just ended
     }
 
     /// <summary>0.28: a picture or a scanned page he gave her to study, read by her local brain (inside the study's own turn);
@@ -225,13 +291,7 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
         await _one.WaitAsync(ct);
         try
         {
-            _wantDeep = true;
-            if (runtime is RuntimeHost rh && rh.Loaded && !rh.Vision)
-            {
-                MindLog.Write("eyes: her brain restarts with her eyes");
-                await rh.UnloadAsync();
-            }
-            if (!runtime.Loaded) send(new MindMsg { T = "ready", Ready = await runtime.WarmAsync(ct) });
+            if (!await SeesAsync(ct)) return null;
             var sw = Stopwatch.StartNew();
             var text = (await runtime.Llm.CompleteAsync(EyePrompt.Page(png), null, ct)).Text.Trim();
             MindLog.Write(FormattableString.Invariant($"eyes: page ok {sw.ElapsedMilliseconds}ms {text.Length} chars"));
@@ -248,7 +308,7 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
     {
         var s = settings();
         var st = new EyesStatus(On, ProjectorReady && Fits, Fits, Pin.Bytes, ProjectorReady ? Pin.Bytes : _done, ProjectorReady ? "done" : _state,
-            _glances, _same, _deep, _online, _lastMs, _last?.Kind, !s.MindLocalOnly && online.OpenRouterKey is not null && s.EyesOnlineModel is { Length: > 0 });
+            _glances, _same, _deep, _online, _lastMs, _last.Kind, !s.MindLocalOnly && online.OpenRouterKey is not null && s.EyesOnlineModel is { Length: > 0 }) { SitsIn = SitsIn };
         if (testMode && runtime is ScriptRuntime f) st = st with { Test = new EyesTest(f.Pictures, f.PictureWidth, f.PictureHeight, f.PictureBytes) };
         send(new MindMsg { T = "eyes-status", Data = JsonSerializer.Serialize(st, EyesJson.Default.EyesStatus) });
     }

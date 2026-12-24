@@ -53,26 +53,24 @@ public class FindGateRulesTests
     public void CancelCode_FollowsTheTurnsOwnNet(int minutes, string code) =>
         Assert.Equal(code, FindGateRules.CancelCode(false, false, TimeSpan.FromMinutes(minutes), TimeSpan.FromMinutes(7)));
 
-    private static string Start(SaharSettings? s = null, FindKind kind = FindKind.Hers, bool link = false, bool mind = true, bool window = true, string take = FindCode.Ok)
+    private static string Start(FindKind kind = FindKind.Hers, bool link = false, bool mind = true, bool window = true, string take = FindCode.Ok)
     {
         int took = 0;
-        var code = FindGateRules.Start(s ?? new(), kind, link, mind, window, () => { took++; return take; });
+        var code = FindGateRules.Start(kind, link, mind, window, () => { took++; return take; });
         Assert.True(took <= 1);
         return code;
     }
 
+    /// <summary>Owner 24/12/2026 («ليش ليرفض إذا أنا عم اطلب؟»): a find is always his own line, so «محلي فقط» is not asked here at
+    /// all; Claude's door is refused first, and a refused start never uses the gap.</summary>
     [Fact]
-    public void LocalOnly_RefusesBeforeSearch()
+    public void HisAsk_IsTheLeave_NoLocalOnlyInTheWay()
     {
+        Assert.DoesNotContain(typeof(FindGateRules).GetMethod(nameof(FindGateRules.Start))!.GetParameters(), p => p.ParameterType == typeof(SaharSettings));
         int took = 0;
-        Assert.Equal(FindCode.LocalOnly, FindGateRules.Start(new() { MindLocalOnly = true }, FindKind.Hers, false, true, true, () => { took++; return FindCode.Ok; }));
-        Assert.Equal(FindCode.LocalOnly, Start(new() { MindLocalOnly = true }, FindKind.Chrome));
-        Assert.Equal(0, took);   // a refused start never uses the gap
-        Assert.Equal(FindCode.Ok, Start(new() { MindLocalOnly = true, MindWebUnderLocalOnly = true }));
+        Assert.Equal(FindCode.Refused, FindGateRules.Start(FindKind.Hers, true, true, true, () => { took++; return FindCode.Ok; }));
+        Assert.Equal(0, took);
     }
-
-    [Fact]
-    public void ThisPage_WorksUnderLocalOnly() => Assert.Equal(FindCode.Ok, Start(new() { MindLocalOnly = true }, FindKind.ThisPage));
 
     [Theory]
     [InlineData(FindKind.Hers)]
@@ -190,7 +188,7 @@ public class FindGateRulesTests
     {
         var end = new System.Text.RegularExpressions.Regex(@"find: ([\w-]+) kind=");
         Assert.False(end.IsMatch(FindGateRules.StartLine(FindCode.Ok, "hers")));
-        Assert.Equal("local-only", end.Match(FindGateRules.StartLine(FindCode.LocalOnly, "hers")).Groups[1].Value);
+        Assert.Equal("no-brain", end.Match(FindGateRules.StartLine(FindCode.NoBrain, "hers")).Groups[1].Value);
         var u = new FindUse(new FindRequest(FindKind.Hers, "q"), Searches: 2, Renders: 1);
         Assert.Equal("find: blocked kind=hers q=2 read=1 total=900", FindGateRules.EndLine(FindCode.Blocked, "hers", u, 900));
         Assert.Equal("stopped", end.Match(FindGateRules.EndLine("cancelled", "hers", u, 1)).Groups[1].Value);   // the Mind's cancel

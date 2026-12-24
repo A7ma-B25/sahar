@@ -123,6 +123,10 @@ public static class ToolTemplates
     public static string ResearchStarted(int minutes) =>
         $"بعتتها لهيرمز 🔎، بتاخد لحد {Num(minutes)} دقايق وحوالي {Num(Sahar.Core.Jobs.JobBudget.Reserve)} طلب من حصة اليوم. بخبرك لما تخلص";
 
+    /// <summary>24/12: the same under «محلي فقط»: her big local brain, no online quota.</summary>
+    public static string ResearchStartedLocal { get; } =
+        $"بلّشت ابحث 🔎 بعقلي الكبير لأنو «محلي فقط» شغّال، رح ياخد لحد {Num(Sahar.Core.Jobs.JobRunner.LocalMinutes)} دقيقة. بخبرك لما تخلص";
+
     /// <summary>Spec §7.1 «بتقلّه دايماً، ما بتبدّل بالسر»: the first time a job's brain turns local.</summary>
     public const string ResearchLocal = "خلصت حصة اليوم، عم كمّل البحث بعقلي الكبير. رح يطوّل أكتر 🐢";
     /// <summary>0.32: the same with only her big brain's key: no online quota was spent, so none is named.</summary>
@@ -139,8 +143,20 @@ public static class ToolTemplates
     public const string MissingLine = "ما لقينا شي متأكدين منو لواحد من الأسئلة.";
     /// <summary>2د spec §4.3 step 2: «dept.ask» started a run (<paramref name="span"/>: <see cref="Span"/>).</summary>
     public static string DeptStarted(string span) => $"بعتت طلبك لقسم البحث، رح ياخد لحد {span}، وبخبرك لما يخلص.";
-    /// <summary>2د: the department cannot start: «محلي فقط» is on.</summary>
-    public const string DeptLocalOnly = "قسم البحث مو شغّال هلق: «محلي فقط» مشغّل.";
+    /// <summary>The department cannot start: «محلي فقط» is on and nothing here can do the search for it (24/12: why, in words).</summary>
+    public const string DeptLocalOnly = "«محلي فقط» شغّال، وقسم البحث ما بيقدر يشتغل محلي هلق: ناقصني عقلي الكبير مع مفتاحه.";
+    public const string DeptLocalBusy = "«محلي فقط» شغّال، وعقلي الكبير ما إلو مكان بالرام هلق، فقسم البحث ما بيقدر يبلّش. جرّب بعد شوي.";
+    /// <summary>The exam is not a search of his: «محلي فقط» stops it.</summary>
+    public const string ExamLocalOnly = "«محلي فقط» شغّال، فما بعمل امتحان لقسم البحث هلق.";
+    /// <summary>Why the department (or its exam) cannot work now, in her words; null = another code.</summary>
+    public static string? DeptWhy(string? code) => code switch
+    {
+        Sahar.Core.Jobs.JobRunner.LocalOnlyCode => DeptLocalOnly,
+        Sahar.Core.Jobs.BrainChooser.LocalBusy => DeptLocalBusy,
+        Sahar.Core.Teams.TeamRunner.ExamLocalOnly => ExamLocalOnly,
+        "hermes-off" or "not-set-up" => DeptHermesOff,
+        _ => null,
+    };
     /// <summary>2د: the department cannot start: Hermes is off or not set up.</summary>
     public const string DeptHermesOff = "قسم البحث مو شغّال هلق لأنو هيرمز مو جاهز.";
     /// <summary>2د spec §4.4: «dept.exam» started the ten questions.</summary>
@@ -160,11 +176,9 @@ public static class ToolTemplates
     /// <summary>2د final fix wave F5: a run's failure code in her words — the reason it really ended.</summary>
     public static string TeamFailedLine(string? code) => code switch
     {
-        "local-only" => DeptLocalOnly,
-        "hermes-off" or "not-set-up" => DeptHermesOff,
         "file" => TeamFileFailed,
         "book" => TeamBookFailed,
-        _ => TeamFailed,
+        _ => DeptWhy(code) ?? TeamFailed,
     };
     /// <summary>2د: his stop reached the department.</summary>
     public const string TeamStopped = "تمام، وقّفت شغل قسم البحث.";
@@ -204,8 +218,8 @@ public static class ToolTemplates
     public const string ResearchNoHermes = "ما لقيت برنامج هيرمز على جهازك، فالبحث ناطر. لما تنزّله ببلّش لحالي؛ ومفاتيحه بصفحة «هيرمز» بالإعدادات.";
     public const string ResearchNotStarted = "جرّبت شغّل هيرمز وما اشتغل، فالبحث ناطر. شوف حالته بصفحة «هيرمز» بالإعدادات، وأنا بجرّب كمان مرة بعد شوي.";
     public const string ResearchSlowNet = "النت بطيء كتير هلق، وما بدي ضيّع حصتك عالفاضي. البحث ناطر، وببلّش فيه أول ما يتحسّن.";
-    /// <summary>0.32: «محلي فقط» is on (Hermes' brain is online), or there is no brain to research with.</summary>
-    public const string ResearchLocalOnly = "«محلي فقط» شغّال، فالبحث ناطر. بكمّل أول ما تطفّيه.";
+    /// <summary>0.32: «محلي فقط» is on and her big brain cannot do it here, or there is no brain to research with.</summary>
+    public const string ResearchLocalOnly = "«محلي فقط» شغّال، وناقصني عقلي الكبير مع مفتاحه لأبحث محلي، فالبحث ناطر هلق. بكمّل أول ما تطفّيه.";
     public const string ResearchNoBrain = "ما عندي شي ابحث فيه هلق: بدها مفتاح هيرمز أونلاين، أو عقلي الكبير مع مفتاحه.";
     public const string ResearchLocalBusy = "عقلي الكبير مو فاضي هلق، بكمّل لما يفضى مكان بالرام.";
     /// <summary>0.32: the reminder was not written; the reminders' file does not open and was kept aside.</summary>

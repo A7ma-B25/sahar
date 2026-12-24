@@ -90,8 +90,8 @@ public sealed class HeartDayTests : IDisposable
     public void Notable_FiresOncePerRise()
     {
         var h = New();
-        var fired = new List<(Feeling F, float V)>();
-        h.Notable += (f, v) => fired.Add((f, v));
+        var fired = new List<(Feeling F, float V, string Ev)>();
+        h.Notable += (f, v, ev) => fired.Add((f, v, ev));
         h.Post("a", T0);        // joy 0.75: fires
         h.Post("nudge", T0);    // 0.8: no
         h.Post("down", T0);     // 0.4: re-armed
@@ -99,5 +99,6 @@ public sealed class HeartDayTests : IDisposable
         Assert.Equal(2, fired.Count(x => x.F == Feeling.Joy));
         Assert.Equal(0.75f, fired[0].V, 3);
         Assert.InRange(fired[^1].V, 0.71f, 0.73f);
+        Assert.Equal(["a", "up"], fired.Where(x => x.F == Feeling.Joy).Select(x => x.Ev));   // 24/12: what moved it, never the last thing that happened
     }
 }

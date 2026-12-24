@@ -37,7 +37,7 @@ public sealed class HeartDay
     /// <summary>Takes the state as it is now without marking anything (a start, a restore, the time she was off).</summary>
     internal void Sync(HeartState s, DateTimeOffset now) => Observe(s, now, TimeEvent, null, quiet: true);
 
-    internal void Observe(HeartState s, DateTimeOffset now, string ev, Action<Feeling, float>? notable, bool quiet = false)
+    internal void Observe(HeartState s, DateTimeOffset now, string ev, Action<Feeling, float, string>? notable, bool quiet = false)
     {
         var today = DayOf(now);
         if (_date != today) { _marks.Clear(); _date = today; }
@@ -64,7 +64,7 @@ public sealed class HeartDay
             else if (feel[i] >= NotableAt && _armed[i])
             {
                 _armed[i] = false;
-                if (!quiet) notable?.Invoke((Feeling)i, feel[i]);
+                if (!quiet) notable?.Invoke((Feeling)i, feel[i], ev);
             }
         }
         Array.Copy(feel, _prev, feel.Length);

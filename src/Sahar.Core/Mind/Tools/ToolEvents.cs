@@ -33,6 +33,7 @@ public sealed class ToolEvents
     {
         if (tool == MediaTools.Image.Name) return ok ? "رسمت صورة قبل شوي" : "حاولت ارسم صورة وما زبطت";
         if (tool == MediaTools.Voice.Name) return ok ? "عملت ملف صوتي قبل شوي" : "حاولت اعمل ملف صوتي وما زبط";
+        if (tool == "screen.look") return "طلّعت عالشاشة قبل شوي ووصفتها (بعقلي يلي عالجهاز بس: شو كان فيها ما بيوصلك)";   // 24/12: that she looked, never at what
         var (server, name) = ToolTemplates.McpParts(tool);
         var what = server.Length > 0 ? $"أداة {name} من {server}" : $"أداة {name}";
         return ok ? $"استعملت {what}" : error == "tool-error" ? $"استعملت {what} ورجّعت غلط" : $"حاولت استعمل {what} وما زبطت";

@@ -15,7 +15,7 @@ public static class ResearchTool
         [new("question", ArgType.String, true, MaxLength: QuestionMax), new("minutes", ArgType.Int, false, MinMinutes, MaxMinutes)],
         ActionClass.Read, ReadOnly: true, Source: ToolSource.Hermes, Grant: ToolGrant.Read);
 
-    /// <summary>Task 18 ruling 2: offered only when Hermes is set up (a profile key saved), «هيرمز» is on, and «محلي فقط» is off
-    /// (his question goes to the web). Otherwise she answers from her own brain as before.</summary>
-    public static bool Offered(bool localOnly, bool switchOn, bool setUp) => !localOnly && switchOn && setUp;
+    /// <summary>Task 18 ruling 2: offered only when Hermes is set up (a profile key saved) and «هيرمز» is on. Owner 24/12/2026: under
+    /// «محلي فقط» too, unless her big brain cannot do it here (<paramref name="noLocalBrain"/>); then «ابحثيلي» is her own quick search.</summary>
+    public static bool Offered(bool noLocalBrain, bool switchOn, bool setUp) => !noLocalBrain && switchOn && setUp;
 }

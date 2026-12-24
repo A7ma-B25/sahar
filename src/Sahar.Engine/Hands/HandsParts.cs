@@ -144,13 +144,19 @@ internal static unsafe class Apps
         if (path.Length == 0) return null;
         var exe = Path.GetFileNameWithoutExtension(path);
         if (exe.StartsWith("Sahar.", StringComparison.OrdinalIgnoreCase) || exe.Equals("msedgewebview2", StringComparison.OrdinalIgnoreCase)) return null;
+        return Describe(path) is { Length: > 0 } d ? d : exe;
+    }
+
+    /// <summary>The program file's own description («Telegram Desktop»), or "" when it has none.</summary>
+    internal static string Describe(string path)
+    {
         try
         {
             var d = FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim();
             if (!string.IsNullOrEmpty(d) && d.Length <= 60) return d;
         }
         catch (Exception) { }
-        return exe;
+        return "";
     }
 
     /// <summary>Brings a window to the front (restored if minimized); true when it is in front now.</summary>

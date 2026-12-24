@@ -6,12 +6,11 @@ using Sahar.Core.Settings;
 namespace Sahar.Core.Find;
 
 /// <summary>Everything one find needs. <see cref="Fetch"/>: the safe page reader (null: not read). <see cref="Online"/>: null
-/// when the online brain may not answer. <see cref="TakeSearch"/>: <see cref="SearchQuota.Take"/>. <see cref="WebOk"/>: may she
-/// open web pages now (false under «محلي فقط» without the web setting). <see cref="Idle"/>: done when no other turn runs
+/// when the online brain may not answer. <see cref="TakeSearch"/>: <see cref="SearchQuota.Take"/>. <see cref="Idle"/>: done when no other turn runs
 /// (Deeper waits for it before its one answer call); null: never waits.</summary>
 public sealed record FindDeps(IFindWindow Window, Func<string, CancellationToken, Task<FindPage?>> Fetch,
     Func<LlmRequest, CancellationToken, IAsyncEnumerable<string>> Local, Func<LlmRequest, CancellationToken, IAsyncEnumerable<string>>? Online,
-    Func<bool> BrainLoaded, Func<string> TakeSearch, Func<bool> WebOk, int ContextTokens, TimeProvider Clock,
+    Func<bool> BrainLoaded, Func<string> TakeSearch, int ContextTokens, TimeProvider Clock,
     Func<CancellationToken, Task>? Idle = null);
 
 /// <summary>
@@ -66,18 +65,15 @@ public sealed class FindTurn(FindDeps d)
 
     private async Task<FindAnswer> Web(string q, bool deeper, Run run, Action<string> phase, Action<string> partial, CancellationToken token)
     {
-        if (!d.WebOk()) return Empty(FindCode.LocalOnly);
         phase(FindWords.Searching);
         var queries = await Queries(q, mayOnline: true, token);
         if (deeper) queries = [.. queries.Concat(FindQuery.FromWords(q)).Distinct().Take(DeeperQueries)];
         var (code, hits) = await Search(queries, token);
-        if (!d.WebOk()) return Empty(FindCode.LocalOnly);
         run.Links = Pick(hits, deeper ? DeeperPages : FindLimits.Pages);
         if (run.Links.Count == 0) return Empty(code == FindCode.Ok ? FindCode.None : code);
 
         phase(FindWords.Reading(run.Links.Count));
         var pages = await Read(run.Links, token);
-        if (!d.WebOk()) return Empty(FindCode.LocalOnly);
         if (deeper && d.Idle is { } idle) await idle(token);   // gathered; the one answer call waits for the brain to be free
         phase(FindWords.Thinking);
         return await Answer(q, pages, mayOnline: true, run, partial, token);
@@ -85,11 +81,9 @@ public sealed class FindTurn(FindDeps d)
 
     private async Task<FindAnswer> Chrome(string q, Run run, Action<string> phase, Action<string> partial, CancellationToken token)
     {
-        if (!d.WebOk()) return Empty(FindCode.LocalOnly);
         phase(FindWords.Searching);
         var queries = await Queries(q, mayOnline: false, token);
         if (queries.Count == 0) return Empty(FindCode.None);
-        if (!d.WebOk()) return Empty(FindCode.LocalOnly);
         if (d.TakeSearch() != FindCode.Ok) return Empty(FindCode.Busy);
         SearchReply reply;
         using (var cap = CancellationTokenSource.CreateLinkedTokenSource(token))
@@ -122,7 +116,7 @@ public sealed class FindTurn(FindDeps d)
         return await Answer(q, pages, mayOnline: false, run, partial, token);
     }
 
-    /// <summary>The page in front of him: one read. Not web traffic, so «محلي فقط» does not stop it.</summary>
+    /// <summary>The page in front of him: one read.</summary>
     private async Task<FindAnswer> ThisPage(string q, Run run, Action<string> phase, Action<string> partial, CancellationToken token)
     {
         phase(FindWords.Reading(1));
@@ -167,7 +161,6 @@ public sealed class FindTurn(FindDeps d)
             for (int i = 0; i < queries.Count; i++)
             {
                 if (i > 0) await Task.Delay(FindLimits.Gap, d.Clock, cap.Token);
-                if (!d.WebOk()) break;   // the caller says «محلي فقط»
                 if (d.TakeSearch() != FindCode.Ok) { first ??= FindCode.Busy; break; }
                 var reply = await d.Window.SearchAsync(queries[i], cap.Token);
                 first ??= reply.Code;

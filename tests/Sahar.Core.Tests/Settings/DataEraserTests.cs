@@ -126,6 +126,20 @@ public sealed class DataEraserTests : IDisposable
         Assert.False(File.Exists(Path.Combine(home, DataEraser.PendingMarker)));
     }
 
+    /// <summary>«امسح كل شي عني»: the whole trials folder goes (his voice, his screen, his days in a trial diary); in use, at her next
+    /// start.</summary>
+    [Fact]
+    public void Erase_TakesTheTrialsFolderToo()
+    {
+        var home = Directory.CreateDirectory(Path.Combine(_dir, "home")).FullName;
+        var local = Local(Path.Combine("diag", "ear"), Path.Combine("diag", "screen"));
+        File.WriteAllText(Path.Combine(local, "diag", "note.txt"), "x");
+        Assert.Equal(["diag"], DataEraser.Erase(home, [], _ => throw new IOException("in use"), local).Left);
+        Assert.True(File.Exists(Path.Combine(local, "diag", "note.txt")));
+        Assert.Empty(DataEraser.ResumeIfPending(home, [], localFolder: local)!.Left);
+        Assert.Equal(["engine.log"], Directory.EnumerateFileSystemEntries(local).Select(Path.GetFileName));
+    }
+
     /// <summary>The next start finishes what was named, never what he made since.</summary>
     [Fact]
     public void ResumeIfPending_TouchesOnlyWhatWasLeft()

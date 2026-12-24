@@ -56,10 +56,10 @@ public sealed class ResearchFixR1Tests
         Assert.False(HermesProfiles.SetUp(new Box("tools", "budget")));
         Assert.True(HermesProfiles.SetUp(new Box("hermes-key-online")));
         Assert.True(HermesProfiles.SetUp(new Box("hermes-key-local")));
-        Assert.False(ResearchTool.Offered(localOnly: false, switchOn: true, setUp: false));
-        Assert.False(ResearchTool.Offered(localOnly: false, switchOn: false, setUp: true));
-        Assert.False(ResearchTool.Offered(localOnly: true, switchOn: true, setUp: true));
-        Assert.True(ResearchTool.Offered(localOnly: false, switchOn: true, setUp: true));
+        Assert.False(ResearchTool.Offered(noLocalBrain: false, switchOn: true, setUp: false));
+        Assert.False(ResearchTool.Offered(noLocalBrain: false, switchOn: false, setUp: true));
+        Assert.False(ResearchTool.Offered(noLocalBrain: true, switchOn: true, setUp: true));
+        Assert.True(ResearchTool.Offered(noLocalBrain: false, switchOn: true, setUp: true));
     }
 
     // ---- 3: a Ready result is not lost ----

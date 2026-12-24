@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Sahar.Core.Find;
+using Sahar.Core.Mind.Eyes;
 using Sahar.Core.Senses;
 using Sahar.Engine.Diagnostics;
 
@@ -33,9 +34,10 @@ internal static unsafe partial class UiaPage
     private const int DocumentRange = 7, RangeGetText = 12;  // IUIAutomationTextPattern, IUIAutomationTextRange
     // Property, control type and pattern ids (UIAutomationClient.h)
     private const int PBoundingRectangle = 30001, PControlType = 30003, PName = 30005, PIsPassword = 30019, PIsOffscreen = 30022,
-        PValue = 30045, PLegacyValue = 30093;
-    private const int CEdit = 50004, CHyperlink = 50005, CImage = 50006, CDocument = 50030, TextPatternId = 10014;
-    private const int ScopeDescendants = 4, ScopeSubtree = 7;
+        PClassName = 30012, PValue = 30045, PLegacyValue = 30093;
+    private const int CEdit = 50004, CHyperlink = 50005, CImage = 50006, CScrollBar = 50014, CDocument = 50030, CTitleBar = 50037, TextPatternId = 10014;
+    private const int ScopeChildren = 2, ScopeDescendants = 4, ScopeSubtree = 7;
+    private const uint CallLimit = 2000;   // ms; the default is 20 s
 
     [StructLayout(LayoutKind.Explicit, Size = 24)]
     private struct Variant
@@ -138,18 +140,8 @@ internal static unsafe partial class UiaPage
         if (!Monitor.TryEnter(Uia.Gate)) return null;   // one still waiting on a hung app: no queue
         try
         {
-            CoInitializeEx(0, COINIT_MULTITHREADED);   // a pool thread: MTA (S_FALSE when already so)
-            if (_uia == null)
-            {
-                void* a;
-                Guid clsid = ClsidCUIAutomation8, iid = IidIUIAutomation2;
-                if (CoCreateInstance(&clsid, 0, CLSCTX_INPROC_SERVER, &iid, &a) < 0 || a == null) return null;
-                ((delegate* unmanaged[Stdcall]<void*, uint, int>)Slot(a, PutConnectionTimeout))(a, 1000);
-                ((delegate* unmanaged[Stdcall]<void*, uint, int>)Slot(a, PutTransactionTimeout))(a, 2000);   // the default is 20 s
-                _uia = a;
-            }
-            void* root = null, doc = null;
-            if (((delegate* unmanaged[Stdcall]<void*, nint, void**, int>)Slot(_uia, ElementFromHandle))(_uia, hwnd, &root) < 0 || root == null) return null;
+            void* root = Root(hwnd), doc = null;
+            if (root == null) return null;
             try
             {
                 if (!PickDocument(root, out doc, seen)) return null;
@@ -173,6 +165,112 @@ internal static unsafe partial class UiaPage
             finally { Free(doc); Free(root); }
         }
         finally { Monitor.Exit(Uia.Gate); }
+    }
+
+    /// <summary>The window's element (null = no UI Automation, or it does not answer). Under the gate, on a pool thread.</summary>
+    private static void* Root(nint hwnd)
+    {
+        CoInitializeEx(0, COINIT_MULTITHREADED);   // a pool thread: MTA (S_FALSE when already so)
+        if (_uia == null)
+        {
+            void* a;
+            Guid clsid = ClsidCUIAutomation8, iid = IidIUIAutomation2;
+            if (CoCreateInstance(&clsid, 0, CLSCTX_INPROC_SERVER, &iid, &a) < 0 || a == null) return null;
+            ((delegate* unmanaged[Stdcall]<void*, uint, int>)Slot(a, PutConnectionTimeout))(a, 1000);
+            ((delegate* unmanaged[Stdcall]<void*, uint, int>)Slot(a, PutTransactionTimeout))(a, CallLimit);
+            _uia = a;
+        }
+        void* root = null;
+        return ((delegate* unmanaged[Stdcall]<void*, nint, void**, int>)Slot(_uia, ElementFromHandle))(_uia, hwnd, &root) < 0 ? null : root;
+    }
+
+    /// <summary>
+    /// 24/12: what a Chromium browser calls its own window for a screen reader: «page - Google Chrome (Incognito)», «(التصفح المتخفي)»,
+    /// «(InPrivate)». The title says nothing of it (Chrome 159); this frame is the window's direct child, so the page is not
+    /// walked. For <see cref="EyeRules"/> only, never kept or logged. Null = it could not be read (cold for the whole limit, or hung).
+    /// </summary>
+    internal static string? Frame(nint hwnd, bool known, TimeSpan limit)
+    {
+        var clock = Stopwatch.StartNew();
+        var t = Task.Run(() =>
+        {
+            string? names;
+            while ((names = FrameOnce(hwnd, known)) is null && clock.Elapsed < limit) Thread.Sleep(150);   // the first ask makes it build its tree
+            return names;
+        });
+        try { return t.Wait(limit) ? t.Result : null; }
+        catch (AggregateException) { return null; }
+    }
+
+    /// <param name="known">Chrome or Edge: only its own frame's word counts (another child alone = not built yet). Another
+    /// Chromium may name its frame differently: then every named child counts.</param>
+    private static string? FrameOnce(nint hwnd, bool known)
+    {
+        if (IsHungAppWindow(hwnd) != 0 || !Monitor.TryEnter(Uia.Gate, Uia.Wait)) return null;
+        void* root = null, any = null, cache = null, all = null;
+        try
+        {
+            root = Root(hwnd);
+            if (root == null) return null;
+            ((delegate* unmanaged[Stdcall]<void*, void**, int>)Slot(_uia, RawViewCondition))(_uia, &any);
+            cache = Cache(PName, PClassName);
+            if (((delegate* unmanaged[Stdcall]<void*, int, void*, void*, void**, int>)Slot(root, FindAllBuildCache))(root, ScopeChildren, any, cache, &all) < 0) return null;
+            string names = "";
+            for (int i = 0, n = Length(all); i < n; i++)
+            {
+                void* e = Item(all, i);
+                if (e == null) continue;
+                if (!known || CachedText(e, PClassName) == "BrowserRootView") names += CachedName_(e) + "\n";
+                Free(e);
+            }
+            return names.Trim().Length == 0 ? null : names;
+        }
+        finally { Free(all); Free(cache); Free(any); Free(root); Monitor.Exit(Uia.Gate); }
+    }
+
+    /// <summary>
+    /// 24/12 «شو عالشاشة؟»: the words on show in his window, for her local brain beside the picture: never its title, an edit box or
+    /// what is written in one. In a browser the page alone (not his other tabs), under the page rules before and after the read;
+    /// a password box anywhere = no words. <c>Refused</c>: the page is one she never looks at (its address says bank, sign-in…): then no
+    /// picture either. Not read within <paramref name="limit"/> = "" (the picture goes alone).
+    /// </summary>
+    internal static (string? Refused, string Text) Words(nint hwnd, WindowFacts facts, TimeSpan limit, IReadOnlyList<string> blocked)
+    {
+        var t = Task.Run(() => WordsOnce(hwnd, facts, (uint)limit.TotalMilliseconds, blocked));
+        try { return t.Wait(limit) ? t.Result : (null, ""); }
+        catch (AggregateException) { return (null, ""); }
+    }
+
+    private static (string? Refused, string Text) WordsOnce(nint hwnd, WindowFacts facts, uint limit, IReadOnlyList<string> blocked)
+    {
+        if (IsHungAppWindow(hwnd) != 0 || !Monitor.TryEnter(Uia.Gate, Uia.Wait)) return (null, "");
+        void* root = null, doc = null;
+        try
+        {
+            root = Root(hwnd);
+            if (root == null) return (null, "");
+            ((delegate* unmanaged[Stdcall]<void*, uint, int>)Slot(_uia, PutTransactionTimeout))(_uia, limit);
+            if (!EyeRules.IsBrowser(PrivacyLists.ExeName(facts.Exe)))
+                return Walk(root, shown: true, Title(hwnd)) is { Password: false } w ? (null, w.Text) : (null, "");
+            if (!PickDocument(root, out doc, new int[6]) || doc == null) return (null, "");   // cold, or a tab with no web page
+            var url = Address();
+            var why = Rules(HasPassword(doc));
+            if (why != ChromeRules.Ok) return (Never(why), "");
+            var (text, _, password) = Walk(doc, shown: true, Title(hwnd));
+            why = Rules(password);
+            return why != ChromeRules.Ok ? (Never(why), "") : (null, ChromeRules.Same(url, Address()) ? text : "");
+        }
+        finally
+        {
+            if (_uia != null) ((delegate* unmanaged[Stdcall]<void*, uint, int>)Slot(_uia, PutTransactionTimeout))(_uia, CallLimit);
+            Free(doc);
+            Free(root);
+            Monitor.Exit(Uia.Gate);
+        }
+
+        string? Address() => Text(doc, PValue) ?? Text(doc, PLegacyValue);
+        string Rules(bool? password) => ChromeRules.Check(facts with { Title = Title(hwnd) }, password, Address(), Name(root) ?? "", blocked, incognito: false);   // the frame already spoke: facts.Frame
+        static string? Never(string why) => why is "password-field" or "unsure" or ChromeRules.NotWeb ? null : why;   // these three: no words, the picture's own rules decide
     }
 
     /// <summary>The biggest visible Document with a web address (the first of equals: an iframe comes after its page).
@@ -278,14 +376,16 @@ internal static unsafe partial class UiaPage
     /// <summary>
     /// The page's whole tree in one cross-process call (raw view), then its leaves' names in tree order: the words as the
     /// page wrote them (a table cell keeps its words in its own name). An edit box gives nothing, an image not its alt.
-    /// Password = any edit box that is one; null when the tree could not be read.
+    /// Password = any edit box that is one; null when the tree could not be read. <paramref name="shown"/> (24/12, a look at his
+    /// screen): only what is on show, nothing from inside an edit box (a web page's writing box holds his words as leaves), a
+    /// title bar or a scroll bar, and never <paramref name="title"/>.
     /// </summary>
-    private static (string Text, List<(string?, string?)> Links, bool? Password) Walk(void* doc)
+    private static (string Text, List<(string?, string?)> Links, bool? Password) Walk(void* doc, bool shown = false, string? title = null)
     {
         var links = new List<(string?, string?)>();
         var b = new System.Text.StringBuilder();
         bool password = false;
-        void* raw = null, cache = Cache(PControlType, PName, PValue, PLegacyValue, PIsPassword), tree = null;
+        void* raw = null, cache = Cache(PControlType, PName, PValue, PLegacyValue, PIsPassword, PIsOffscreen), tree = null;
         try
         {
             ((delegate* unmanaged[Stdcall]<void*, void**, int>)Slot(_uia, RawViewCondition))(_uia, &raw);
@@ -303,10 +403,12 @@ internal static unsafe partial class UiaPage
             ((delegate* unmanaged[Stdcall]<void*, int*, int>)Slot(e, CachedControlType))(e, &type);
             if (type == CHyperlink && links.Count < 500) links.Add((CachedName_(e), CachedText(e, PValue) ?? CachedText(e, PLegacyValue)));
             if (type == CEdit) password |= CachedBool(e, PIsPassword);   // never what he typed
+            if (shown && type is CEdit or CTitleBar or CScrollBar) return;
             void* children = null;
             ((delegate* unmanaged[Stdcall]<void*, void**, int>)Slot(e, GetCachedChildren))(e, &children);
             int n = Length(children);
-            if (n == 0 && type is not (CEdit or CImage) && b.Length < ChromeText.Max * 2 && CachedName_(e) is { Length: > 0 } name)
+            if (n == 0 && type is not (CEdit or CImage) && b.Length < ChromeText.Max * 2 && CachedName_(e) is { Length: > 0 } name
+                && !(shown && (name == title || CachedBool(e, PIsOffscreen))))
                 b.Append(name).Append('\n');
             for (int i = 0; i < n && depth < 256; i++)
             {

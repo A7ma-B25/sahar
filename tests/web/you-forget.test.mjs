@@ -35,8 +35,10 @@ test('forget: the old words stay, and one plain line says the diary goes too', a
   assert.equal(strings.en.youForgetConfirm, 'I’ll forget everything I understood about you. There’s no undo.');
   assert.equal(strings.ar.youForgetDiary, 'ودفتري كمان بيروح معو.');
   assert.equal(strings.en.youForgetDiary, 'My diary goes with it too.');
-  assert.equal(strings.ar.youForgetWork, 'وتذكيراتي وأبحاثي كمان.');
-  assert.equal(strings.en.youForgetWork, 'My reminders and research too.');
+  assert.equal(strings.ar.youForgetWork, 'وتذكيراتي وأبحاثي، وتسجيلات صوتك والكلمات يلي تعلّمتها منها.');
+  assert.equal(strings.en.youForgetWork, 'My reminders and research, the recordings of your voice, and the words I learned from them.');
+  assert.match(strings.ar.eraseConfirmMind, /تسجيلات صوتك، ملفات التجارب/);   // the whole diag folder goes with «امسح كل شي عني»
+  assert.match(strings.en.eraseConfirmMind, /the trial files/);
   const tx = (k) => strings.ar[k] ?? k;
   const roots = [page.render({ S: { value: {} }, tx, set: async () => ({ ok: true }), ask: async () => ({ ok: false }), reload: () => {} })].flat().filter(Boolean);
   const ask = byId(roots, 'forget-ask');
@@ -46,7 +48,7 @@ test('forget: the old words stay, and one plain line says the diary goes too', a
   assert.match(all, /رح انسى كل شي فهمته عنك/);
   assert.match(all, /ودفتري كمان بيروح معو/);
   assert.ok(byId(roots, 'forget-work'), 'the reminders and research line');   // 0.32 (owner decision 4)
-  assert.match(all, /وتذكيراتي وأبحاثي كمان/);
+  assert.match(all, /وتسجيلات صوتك والكلمات يلي تعلّمتها منها/);
 });
 
 const you = await import('../../src/Sahar.Settings/web/js/pages/you.js');

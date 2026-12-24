@@ -29,6 +29,14 @@ test('eyes: the section uses textContent only, its bridge requests and settings 
   assert.match(src, /stopPoll\('eyes'\)/);   // the download poller ends when he leaves
 });
 
+test('eyes: with a brain that has no eyes, the page says what stops and what still works', () => {
+  assert.match(strings.ar.eyesSitsIn, /ما بطلّع لحالي/);
+  assert.match(strings.ar.eyesSitsIn, /شو عالشاشة؟/);
+  assert.match(strings.ar.eyesSitsIn, /بيرجع عقلي لحالو/);
+  const src = readFileSync(new URL('../../src/Sahar.Settings/web/js/pages/brain.js', import.meta.url), 'utf8');
+  assert.match(src, /!e\.fits \? note\(tx\(e\.sitsIn \? 'eyesSitsIn' : 'eyesNoFit'\)\)/);
+});
+
 test('eyes: a blocked program is a name, never a path', async () => {
   const { appName } = await import('../../src/Sahar.Settings/web/js/pages/brain.js');
   assert.equal(appName(' WhatsApp.exe '), 'whatsapp');

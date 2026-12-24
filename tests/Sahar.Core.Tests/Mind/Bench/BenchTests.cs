@@ -65,6 +65,18 @@ public sealed class BenchTests
         Assert.True(r.TokPerSec > 0);
     }
 
+    /// <summary>CI 51583299165: a model that happened to end at its first token measured 0 tokens a second. The speed
+    /// question writes to its limit whatever the model wants; the rows end where the model ends.</summary>
+    [Fact]
+    public async Task Bench_SpeedQuestion_WritesToItsLimit()
+    {
+        var llm = new Scripted(good: true);
+        await BenchRunner.RunAsync(llm, "m", "{}", () => Task.FromResult(new RuntimeReady("m", "Q4_K_M", Tier.Gpu6, Backend.Vulkan, 1, 0, 0)),
+            () => (0, 0), golden: true, null, () => DateTimeOffset.UnixEpoch, default, rowsPerKind: 1);
+        Assert.True(llm.Asked[0].Sampling!.ToTheLimit);
+        Assert.All(llm.Asked.Skip(1), r => Assert.False(r.Sampling!.ToTheLimit));
+    }
+
     [Fact]
     public async Task Bench_BadToolJson_ChatOnly()
     {
@@ -238,9 +250,11 @@ public sealed class BenchTests
     {
         public int Calls;
         public int FailEvery, CrashAt;
+        public readonly List<LlmRequest> Asked = [];
         public Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
         {
             Calls++;
+            Asked.Add(request);
             if (FailEvery > 0 && Calls > 1 && Calls % FailEvery == 0) throw new MindRuntimeException("bad-output");
             if (Calls == CrashAt) throw new MindRuntimeException("load-failed");
             var line = request.Messages[^1].Content;

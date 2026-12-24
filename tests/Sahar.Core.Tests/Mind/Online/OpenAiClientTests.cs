@@ -23,6 +23,10 @@ public sealed class OpenAiClientTests
         Assert.True(b.TryGetProperty("top_k", out _));
         Assert.True(b.TryGetProperty("chat_template_kwargs", out _));
         Assert.True(b.TryGetProperty("response_format", out _));
+        Assert.False(b.TryGetProperty("ignore_eos", out _));
+        var speed = new FakeProvider(FakeProvider.Ok("هلا"));
+        await new OpenAiClient(speed, 5000, "k").CompleteAsync(new LlmRequest([new ChatMessage("user", "x")], null, new Sampling { ToTheLimit = true }), null, default);
+        Assert.True(Body(speed).GetProperty("ignore_eos").GetBoolean());
     }
 
     [Fact]

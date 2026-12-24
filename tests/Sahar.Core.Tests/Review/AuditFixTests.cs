@@ -159,7 +159,9 @@ public class AuditFixTests
         var warm = Body(rt, "public Task<RuntimeReady> WarmAsync(CancellationToken ct)");
         Assert.Contains("_loading ??= Task.Run(LoadAsync)", warm);
         Assert.Contains(".WaitAsync(ct)", warm);
-        Assert.Contains("LoadCoreAsync(CancellationToken.None)", rt);
+        // Only the runtime's own cut ends a load (her eyes sit in): never a waiter's cancel.
+        Assert.Contains("lock (_loadingGate) cut = _cut.Token;", Body(rt, "private async Task<RuntimeReady> LoadAsync()"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(rt, @"old\.Cancel\(\)"));
     }
 
     [Fact]

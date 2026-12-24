@@ -42,6 +42,25 @@ public class LifeWordsTests
         Assert.DoesNotContain('\n', LifeWords.Event("user.back", Feeling.Joy, new(Gender.Male, "سا\nمي"), false));
     }
 
+    /// <summary>24/12: she read 13:05 as «تلاتة وخمس دقايق» on her page: the hour comes the way people say it, to five minutes.</summary>
+    [Theory]
+    [InlineData("13:05", "وحدة وخمسة الضهر", "1:05 PM")]
+    [InlineData("08:40", "تسعة إلا تلت الصبح", "8:40 AM")]
+    [InlineData("10:15", "عشرة وربع الصبح", "10:15 AM")]
+    [InlineData("16:20", "أربعة وتلت العصر", "4:20 PM")]
+    [InlineData("21:10", "تسعة وعشرة بالليل", "9:10 PM")]
+    [InlineData("18:30", "ستة ونص المسا", "6:30 PM")]
+    [InlineData("12:00", "تنعش الضهر", "12:00 PM")]
+    [InlineData("23:58", "تنعش بالليل", "11:58 PM")]
+    [InlineData("00:36", "تنعش ونص وخمسة بالليل", "12:36 AM")]
+    [InlineData("11:46", "تنعش إلا ربع الصبح", "11:46 AM")]
+    public void At_AsPeopleSayTheHour(string time, string arabic, string english)
+    {
+        var t = TimeOnly.Parse(time, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(arabic, LifeWords.At(t, english: false));
+        Assert.Equal(english, LifeWords.At(t, english: true));
+    }
+
     /// <summary>Time alone moved her: what time does depends on the feeling it left.</summary>
     [Fact]
     public void Time_SaysWhatPassed()

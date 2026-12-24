@@ -92,7 +92,7 @@ public class FindTurnTests
         public readonly Window Window = new();
         public readonly Model Local = new(), Online = new();
         public Func<string, CancellationToken, Task<FindPage?>> Fetch;
-        public bool Warm, WebOk = true, WithOnline;
+        public bool Warm, WithOnline;
         public Queue<string> Takes = new();
         public Func<CancellationToken, Task>? Idle;
         public readonly List<string> Phases = [], Partials = [];
@@ -105,7 +105,7 @@ public class FindTurnTests
         }
 
         public FindTurn Turn() => new(new FindDeps(Window, Fetch, Local.Run, WithOnline ? Online.Run : null, () => Warm,
-            () => Takes.Count > 0 ? Takes.Dequeue() : FindCode.Ok, () => WebOk, 8192, Clock, Idle));
+            () => Takes.Count > 0 ? Takes.Dequeue() : FindCode.Ok, 8192, Clock, Idle));
 
         public async Task<FindAnswer> Run(FindRequest? r = null, CancellationToken ct = default)
         {
@@ -298,7 +298,7 @@ public class FindTurnTests
             return new FindPage(0, url, "بن", stage == "render" ? "قريباً" : Text);
         };
         var window = new StopOnRender(rig.Window, stage == "render" ? stop : null);
-        var turn = new FindTurn(new FindDeps(window, rig.Fetch, local, null, () => rig.Warm, () => FindCode.Ok, () => true, 8192, rig.Clock));
+        var turn = new FindTurn(new FindDeps(window, rig.Fetch, local, null, () => rig.Warm, () => FindCode.Ok, 8192, rig.Clock));
         var run = turn.RunAsync(Ask, _ => { }, _ => { }, stop.Token);
         for (int i = 0; i < 200 && !run.IsCompleted; i++) { await Task.Delay(1); rig.Clock.Advance(TimeSpan.FromMilliseconds(100)); }
         var a = await run.WaitAsync(TimeSpan.FromSeconds(10));
@@ -344,17 +344,6 @@ public class FindTurnTests
         var busy = new Rig { Takes = new([FindCode.Busy]) };
         Assert.Equal(FindCode.Busy, (await busy.Run()).Code);
         Assert.Empty(busy.Window.Searches);
-    }
-
-    [Fact]
-    public async Task LocalOnly_NoSearch_ButThisPageReads()
-    {
-        var rig = new Rig { WebOk = false };
-        Assert.Equal(FindCode.LocalOnly, (await rig.Run()).Code);
-        Assert.Empty(rig.Window.Searches);
-        Assert.Equal(FindCode.LocalOnly, (await rig.Run(new FindRequest(FindKind.Chrome, "سعر البن"))).Code);
-        Assert.Empty(rig.Window.ChromeSearches);
-        Assert.Equal(FindCode.Ok, (await rig.Run(new FindRequest(FindKind.ThisPage, "شو مكتوب بهالصفحة؟"))).Code);
     }
 
     [Theory]

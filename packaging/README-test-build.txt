@@ -1,6 +1,16 @@
 سَحَر · Sahar — نسخة تجريبية 0.41.4 (ويندوز)
 =============================================
 
+شو الجديد بالنسخة الجاية — «محلي فقط» وخصوصيتك 🔒
+-------------------------------------------------
+- «محلي فقط» شغّال وإنت طلبت بحث: ما عاد ترفض. طلبك هو الإذن. «دوّري» بتمشي دغري، وكلمات البحث بتطلع وعقلها المحلي بيجاوب. والبحث الطويل وقسم البحث بيشتغلو على عقلها الكبير إذا جاهز مع مفتاحه، وإذا لأ بتقلّك ليش. شي ما طلبتو إنت (امتحان القسم، أو طلب من باب Claude) بيضل ممنوع.
+- زر «اسمحيلي افتح صفحات الويب» انشال: ما ضل إلو شغل.
+- تحت «محلي فقط» صار مكتوب شو بيوقف وشو بيضل يطلع: بحث طلبتو، واسم مدينتك لما تكتبو، والقرآن إذا شغّلتو، وفحص التحديث (ما بيبعت شي عنك).
+- أسماء البرامج المفتوحة ما عاد تطلع للعقل الأونلاين: «شو فاتح عندي؟» بيجاوب عليها عقلها المحلي.
+- «شو عملت» بيحفظ كل شي بلا حد، مقفول على جهازك، والصفحة بتعرض آخر 30 يوم.
+- «انسي كل شي» بتمسح كمان تسجيلات صوتك والكلمات يلي تعلّمتها منها. و«امسح كل شي عني» بتمسح كمان مجلد التجارب كلو.
+- لسا ما جرّبناه على لابتوب حقيقي: البحث الطويل على العقل الكبير و«محلي فقط» شغّال.
+
 شو الجديد بـ 0.41.4 — عقلها بيتحضّر وانت عم تكتب ⚡
 -------------------------------------------------
 - لما تكتب بنافذة المحادثة، عقلها المحلي بيبلّش يتحمّل وانت عم تكتب. قبل كان يستنى لتكبس «إرسال»، فكان التحميل (حوالي 18 ثانية) ينزاد فوق كل شي.
@@ -704,6 +714,16 @@
 
 Sahar — test build 0.41.4 (Windows)
 ==================================
+
+What's new in the next version — «محلي فقط» and your privacy 🔒
+-------------------------------------------------
+- With «محلي فقط» on, a search you ask for is no longer refused: your asking is the permission. “دوّري” runs at once; the search words go out and her local brain answers. A long research and the research department run on her big brain when it is there with its key; if not, she tells you why. What you did not ask for (the department's exam, a request through Claude's door) stays blocked.
+- The switch “Let me open web pages” is gone: it had nothing left to do.
+- Under «محلي فقط» it now says what stops and what still goes out: a search you asked for, your city's name when you type it, the Quran when you play it, and the update check (it sends nothing about you).
+- The names of your open programs no longer go to the online brain: “what do I have open?” is answered by her local brain.
+- “What I did” now keeps everything, with no limit, locked on your PC; the page shows the last 30 days.
+- “Forget everything” now also wipes the recordings of your voice and the words she learned from them. “Erase everything about me” also wipes the whole trials folder.
+- Not tested on a real laptop yet: a long research on the big brain with «محلي فقط» on.
 
 What's new in 0.41.4 — her brain gets ready while you type ⚡
 -------------------------------------------------

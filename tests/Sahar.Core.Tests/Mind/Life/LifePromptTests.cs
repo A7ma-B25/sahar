@@ -43,7 +43,7 @@ public class LifePromptTests
         {
             var text = All(LifePrompt.Part(Digest(), DayPart.Closing, Who, english));
             Assert.Contains(english ? "joy" : "فرح", text);
-            Assert.Contains(english ? "worry" : "قلق عليه", text);
+            Assert.Contains(english ? "worry" : "قلق: ", text);   // 24/12: no «عليه»: it stayed so for a woman too
             // 1ج: what happened in words, never a code or a tool's name; two tools with one sentence count together
             Assert.Contains(english ? "Sami talked with me" : "Sami حكى معي", text);
             Assert.Contains(english ? "worked the music for him: 2" : "تحكّمتلو بالموسيقى: 2", text);
@@ -96,7 +96,8 @@ public class LifePromptTests
     {
         var d = Digest() with { Heart = [new HeartMark(new TimeOnly(9, 0), Feeling.Joy, value, "talked")] };
         var text = All(LifePrompt.Part(d, DayPart.Closing, Who, english));
-        Assert.Contains("- 09:00 " + expected, text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains((english ? "- 9:00 AM, " : "- تسعة الصبح، ") + expected, text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("09:00", text);
         Assert.DoesNotContain("0.", text);
     }
 

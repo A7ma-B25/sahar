@@ -28,7 +28,7 @@ public static class SettingsPatch
         "mindEnabled", "mindUnloadMinutes", "mindInitiative", "mindSelfActions", "mindTrustTime", "mindTrustMusic", "mindTrustPlay", "mindTrustNotes", "mindVoice", "mindBackend", "mindUseGpu",
         "mindLearnChats", "mindLearnImports", "mindLearnExamples", "mindLearnMusic", "mindEpisodeDays", "mindLifeMinutes",
         "allowCapture",
-        "researchLocalFirst", "mindLocalOnly", "mindWebUnderLocalOnly", "mindOnlineConsent", "mindOnlineChain", "mindGroqModel", "mindOpenRouterModel", "mindCustomUrl", "mindCustomModel", "mindChatBrain",
+        "researchLocalFirst", "mindLocalOnly", "mindOnlineConsent", "mindOnlineChain", "mindGroqModel", "mindOpenRouterModel", "mindCustomUrl", "mindCustomModel", "mindChatBrain",
         "voiceWake", "voiceFollow", "voiceHotkey", "voiceMic",
         "eyesOn", "eyesEveryMinutes", "eyesBlockedApps", "eyesOnlineModel",
         "meetingOn", "meetingDay",
@@ -111,8 +111,7 @@ public static class SettingsPatch
             "mindLifeMinutes" => Int(value) is { } lm ? s with { MindLifeMinutes = LifeMinutes(lm) } : null,
             "allowCapture" => Bool(value) is { } c1 ? s with { AllowCapture = c1 } : null,
             // 0.32: the web switch under it starts off every time it changes
-            "mindLocalOnly" => Bool(value) is { } o1 ? s with { MindLocalOnly = o1, MindWebUnderLocalOnly = s.MindWebUnderLocalOnly && s.MindLocalOnly == o1 } : null,
-            "mindWebUnderLocalOnly" => Bool(value) is { } o3 ? s with { MindWebUnderLocalOnly = o3 } : null,
+            "mindLocalOnly" => Bool(value) is { } o1 ? s with { MindLocalOnly = o1 } : null,
             "researchLocalFirst" => Bool(value) is { } rl ? s with { ResearchLocalFirst = rl } : null,
             "mindOnlineConsent" => Bool(value) is { } o2 ? s with { MindOnlineConsent = o2 } : null,
             "mindOnlineChain" => Chain(value) is { } chain ? s with { MindOnlineChain = chain } : null,

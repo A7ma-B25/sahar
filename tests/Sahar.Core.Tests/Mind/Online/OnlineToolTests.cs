@@ -291,6 +291,60 @@ public sealed class OnlineToolTests
         Assert.Empty(io.Of("say"));
     }
 
+    // Owner 24/12/2026: no name of a program of his goes out. What is open is his content: her local brain says it.
+    [Fact]
+    public async Task HisOpenPrograms_AreAnsweredByTheLocalBrain()
+    {
+        Calls("groq", ("app.list", "{}"));
+        var io = new FakeIO { Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = Planted, Data = Planted } };
+        var r = await Turn().RunAsync(Line("شو فاتح عندي عالجهاز؟"), Hello with { Tools = [ToolCatalog.Get("app.list")!] }, Chain("groq", "openrouter"), io, default, Caller(io));
+        Assert.False(r.Answered);
+        Assert.Equal("app.list", r.Local!.Tool);
+        Assert.Single(_asked);
+        Assert.False(Leaked());
+    }
+
+    public static TheoryData<string, bool> AppTools()
+    {
+        var data = new TheoryData<string, bool>();
+        foreach (var t in ToolCatalog.All.Where(t => t.Args.Any(a => a.Name == "app")).Select(t => t.Name).Append("app.open").Append(FindTools.Open))
+            foreach (var ok in new[] { true, false }) data.Add(t, ok);
+        return data;
+    }
+
+    /// <summary>«صغّري الفوتوشوب»: the engine's line holds the program's real name; the online brain gets his own word back.</summary>
+    [Theory]
+    [MemberData(nameof(AppTools))]
+    public async Task AProgramsRealName_NeverGoesBackOnline(string tool, bool ok)
+    {
+        var spec = ToolCatalog.Get(tool);
+        Calls("groq", (ToolSchema.Wire(tool), "{" + string.Join(",", (spec?.Args.Select(a => a.Name) ?? ["name"]).Select(a => $"\"{a}\":\"الفوتوشوب\"")) + "}"));
+        Say("groq", "تمام");
+        var io = new FakeIO { Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = ok, Text = $"صغّرت {ToolTemplates.Iso(Planted)} هلق" } };
+        await Turn().RunAsync(Line("صغّري الفوتوشوب"), Hello with { Tools = spec is null ? [] : [spec] }, Chain("groq"), io, default, Caller(io));
+        Assert.Single(io.Of("call"));
+        Assert.Equal(2, _asked.Count);
+        Assert.False(Leaked());
+        Assert.Contains($"صغّرت {ToolTemplates.Iso("الفوتوشوب")} هلق", _asked[1].Req.Messages[^1].Content);
+    }
+
+    /// <summary>24/12, his rule: not even the program's name leaves the laptop. What a look brings back (<c>app</c>, <c>text</c>) ends the online
+    /// turn, and the later ones do not carry it.</summary>
+    [Fact]
+    public async Task ALookAtHisScreen_NoNameAndNoWordsGoOnline()
+    {
+        Calls("groq", ("screen.look", "{}"));
+        Say("groq", "أهلين");
+        var hello = Hello with { Tools = [ToolCatalog.All.Single(t => t.Name == "screen.look")] };
+        var io = new FakeIO { Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = "شفت الشاشة", Data = "{\"hwnd\":5,\"app\":\"Secret Program\",\"text\":\"" + Planted + "\"}" } };
+        var r = await Turn().RunAsync(Line("شو عالشاشة قدامي؟"), hello, Chain("groq", "openrouter"), io, default, Caller(io));
+        Assert.Contains("Secret Program", r.Local!.Text);   // for her local brain
+        await Turn().RunAsync(Line("مرحبا"), hello, Chain("groq"), new FakeIO(), default, Caller(new FakeIO()));
+        Assert.Equal(2, _asked.Count);
+        Assert.False(Leaked());
+        Assert.DoesNotContain(_asked, a => a.Req.Messages.Any(m => m.Content.Contains("Secret Program", StringComparison.Ordinal)));
+    }
+
     // His call (09/12, final review I1, «المحلي بس»): what a program tool he added brings back (his files, notes, mail)
     // is his content: only her local brain reads it.
     [Fact]

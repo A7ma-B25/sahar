@@ -10,7 +10,7 @@
 # Proves: «افتحي» opens at once with no brain and no question; «لا تفتحي» opens nothing; an unknown site is searched; «دوّري» gives
 # a card with the right links and only checked sentences; a hostile page makes her do nothing; a thin page is drawn and used; no
 # request reaches the house; his typing stays in his window; «وقّفي» ends every stage within 2 s; robot, offline and empty are three
-# different lines; «محلي فقط» stops it before any search; a stranger on the browser pipe is shut out; Claude's door opens and finds
+# different lines; «محلي فقط» does not stop a search he asks for; a stranger on the browser pipe is shut out; Claude's door opens and finds
 # nothing; his Chrome page is read and a password page refused; Forget empties her browser folder; no log holds a query word, host,
 # title or answer.
 
@@ -361,18 +361,13 @@ public static class FdText {
             if ($lines[0] -notmatch 'كروم') { throw 'the robot line does not offer his Chrome' }
             Fd-Reset
         }
-        Step 'find: «محلي فقط» on — no search starts and she names the setting; with «اسمحيلي افتح صفحات الويب» it works' {
+        Step 'find: «محلي فقط» on — a search he asks for still runs, on her local brain (24/12)' {
             Fd-Reset
             Write-Settings '{ "helloDone": true, "mindEnabled": true, "mindChatBrain": "local", "mindInitiative": "Off", "mindLocalOnly": true }'
             Reload-Settings | Out-Null
             Fd-ChatOpen
-            if (($code = Fd-Find $fdQuestion 15000) -ne 'local-only') { throw "with «محلي فقط»: $code" }
-            if ((Fd-Count 'engine') -ne 0) { throw 'the engine was asked' }
-            # 2ج: her line is her brain's final line after the refused call, a moment after the refusal is logged.
-            Wait-Until { (@(Chat-Her)[-1]) -match 'اسمحيلي افتح صفحات الويب' } 5000 "she did not name the setting: $(@(Chat-Her)[-1])"
-            Write-Settings '{ "helloDone": true, "mindEnabled": true, "mindChatBrain": "local", "mindInitiative": "Off", "mindLocalOnly": true, "mindWebUnderLocalOnly": true }'
-            Reload-Settings | Out-Null
-            if (($code = Fd-Find $fdQuestion) -ne 'ok') { throw "with the web allowed: $code" }
+            if (($code = Fd-Find $fdQuestion) -ne 'ok') { throw "with «محلي فقط»: $code" }
+            if ((Fd-Count 'engine') -eq 0) { throw 'the engine was not asked' }
         }
         Step 'find: another program connects to her browser pipe — it is closed, no command is read' {
             $h = @(Fd-Hosts)
