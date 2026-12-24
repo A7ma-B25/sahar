@@ -1,0 +1,76 @@
+using Sahar.Core.Mind;
+using Sahar.Core.Mind.Memory;
+using Sahar.Core.Mind.Protocol;
+using Sahar.Core.Mind.Tools;
+using Sahar.Core.Mind.Turn;
+using Sahar.Core.Settings;
+using static Sahar.Core.Tests.Mind.Turn.TurnRunnerTests;
+
+namespace Sahar.Core.Tests.Mind.Turn;
+
+/// <summary>Owner 24/12 («شو دخل هاد بالمؤقت»): his timer stops only when he asks. Her brain sometimes decided for him
+/// («رايح اعمل قهوة» → stop it): before she stops it, it answers one question about his line alone.</summary>
+public sealed class HisTimerTests
+{
+    private readonly FakeLlm _llm = new();
+    private readonly FakeIO _io = new();
+    private static readonly MindMsg Hello = new() { T = "hello", Address = new MindAddress(Gender.Male, null), Tools = ToolCatalog.All, Caps = new MindCaps(true, true, MindVoice.Complementary) };
+
+    private Task Run(string line, string source = "chat") => new TurnRunner(_llm, new FakePrompts(), new FakeStore())
+        .RunAsync(new MindMsg { T = "turn", Id = "t", Source = source, Text = line }, Hello, _io, default);
+
+    private void SheStopsIt(string say) => _llm.Reply(Decision("""[{"tool":"timer.cancel","args":{},"why":"x"}]""", say: say));
+
+    [Fact]
+    public async Task HeDidNotAsk_TheTimerRuns_AndSheAnswersHim()
+    {
+        SheStopsIt("بالعافية عالقهوة ☕");
+        _llm.Reply("""{"asks":"other"}""");
+        await Run("رايح اعمل قهوة");
+        Assert.Empty(_io.Of("call"));
+        Assert.Equal("بالعافية عالقهوة ☕", _io.Final.Text);
+        // the question is about his line alone: none of her long instructions, no history
+        Assert.Equal("رايح اعمل قهوة", _llm.Requests[1].Messages[^1].Content);
+        Assert.DoesNotContain(_llm.Requests[1].Messages, m => m.Content.Contains("PERSONA"));
+    }
+
+    [Fact]
+    public async Task HeDidNotAsk_SheNeverSaysSheStoppedIt()
+    {
+        SheStopsIt("وقفت المؤقت، بالعافية");
+        _llm.Reply("""{"asks":"other"}""");
+        await Run("رايح اعمل قهوة");
+        Assert.Empty(_io.Of("call"));
+        Assert.DoesNotContain(_io.Sent, m => m.Text?.Contains("وقفت") == true);
+    }
+
+    [Fact]
+    public async Task HeAsked_ItStops()
+    {
+        SheStopsIt("تكرم، وقفتو");
+        _llm.Reply("""{"asks":"stop"}""");
+        await Run("بلا المؤقت");
+        Assert.Equal("timer.cancel", Assert.Single(_io.Of("call")).Tool);
+        Assert.Equal("تكرم، وقفتو", _io.Final.Text);
+    }
+
+    /// <summary>The question could not be answered: almost always he did ask, so he is obeyed as before.</summary>
+    [Fact]
+    public async Task NoAnswerToTheQuestion_HeIsObeyed()
+    {
+        SheStopsIt("تكرم");
+        _llm.Throw("load-failed");
+        await Run("وقفي المؤقت");
+        Assert.Single(_io.Of("call"));
+    }
+
+    /// <summary>Only stopping is asked about: any other act goes out as before, with no second request.</summary>
+    [Fact]
+    public async Task OtherActs_AreNotQuestioned()
+    {
+        _llm.Reply(Decision("""[{"tool":"timer.start","args":{"minutes":5},"why":"x"}]""", say: "تكرم"));
+        await Run("حطيلي مؤقت 5 دقايق");
+        Assert.Single(_io.Of("call"));
+        Assert.Single(_llm.Requests);
+    }
+}

@@ -112,6 +112,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
         if (caller is not null && lib.Any) io.Send(new MindMsg { T = "tainted", Id = id });
         var exchange = new List<ChatMessage>();   // the rounds so far: the next provider gets them too (nothing runs twice)
         var outcomes = new List<CallOutcome>();
+        var did = new List<(Tools.ToolCall Call, CallOutcome Outcome)>();
         HisContent? his = null;
         int rounds = 0;
         var personal = link ? "" : OnlinePolicy.Personal(store, line, PromptBuilder.PersonalTokens);
@@ -189,7 +190,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                     // 0.26.1: the rest's line goes BEFORE the final say (the engine drops a note after its turn ended).
                     if (TakeRestLine(restReason) is { } told) io.Send(new MindMsg { T = "say", Id = id, Text = told, Final = false, Kind = "note", Brain = "local" });
                     io.Send(new MindMsg { T = "say", Id = id, Text = guarded.Text, Mood = guarded.Mood, Final = true, Brain = "online" });
-                    if (!link) history.Add(line, lib.Any ? lib.Kept : guarded.Text ?? said, "online");
+                    if (!link) history.Add(line, lib.Any ? lib.Kept : guarded.Text ?? said, "online", TurnHistory.Did(did, lib.Any));
                     return new(true, p.Id, null, null, first < 0 ? (int)sw.ElapsedMilliseconds : first, (int)sw.ElapsedMilliseconds, reply.OutputTokens);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested && cap.IsCancellationRequested)
@@ -280,10 +281,11 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                 {
                     var o = await task;
                     outcomes.Add(o);
+                    did.Add((new Tools.ToolCall(spec.Name, args), o));
                     // His call (09/12, final review I1): a program tool he added (his files, notes, mail) is his content too.
                     if (o.Ok && (spec.HisContent || spec.Source == Tools.ToolSource.Mcp))
                     {
-                        his = new HisContent(spec.Name, o.Output ?? o.Data ?? o.Summary, null);   // the screen: the host takes the picture
+                        his = new HisContent(spec.Name, o.Output ?? o.Data ?? o.Summary, null) { Did = TurnHistory.Did(did, lib.Any) };   // the screen: the host takes the picture
                         break;   // the rest of this round does not run: the local brain answers his line from this
                     }
                     content = o.Ok ? o.Output ?? o.Data ?? o.Summary : NotDone + " " + o.Summary;

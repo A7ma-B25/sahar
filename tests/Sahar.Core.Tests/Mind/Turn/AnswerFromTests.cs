@@ -98,8 +98,9 @@ public sealed class AnswerFromTests
         var llm = new FakeLlm();
         llm.Reply(Decision(say: "ناسخ رسالة"));
         await new TurnRunner(llm, new FakePrompts(), new FakeStore()) { History = h }
-            .AnswerFromAsync(Line, Hello, new HisContent("clipboard.read", Planted, null), new FakeIO(), default);
+            .AnswerFromAsync(Line, Hello, new HisContent("clipboard.read", Planted, null) { Did = """[{"tool":"timer.start","args":{"minutes":5}}]""" }, new FakeIO(), default);
         var kept = h.Recent().Single();
+        Assert.Contains("timer.start", kept.Did);   // 24/12: what the online brain did before it asked for his content
         Assert.Equal("local", kept.Brain);   // never among the online pairs
         Assert.DoesNotContain(Planted, kept.Her);
     }

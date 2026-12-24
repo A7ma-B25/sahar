@@ -200,5 +200,6 @@ public sealed class ToolHistoryTests
             .RunAsync(new MindMsg { T = "turn", Id = "t", Source = "chat", Text = "اقرا" }, hello, io, default);
         Assert.Equal("الملف بيحكي عن SECRET WORDS", io.Final.Text);   // he reads her summary now
         Assert.Equal("هاد اللي رجّعته read.", h.Recent().Single().Her);   // but only her template line is kept
+        Assert.Equal("""[{"tool":"mcp.f.read","args":{},"why":"x"}]""", h.Recent().Single().Did);   // 24/12: and that she did run it
     }
 }

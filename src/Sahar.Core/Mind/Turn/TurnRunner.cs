@@ -35,7 +35,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     /// <summary>0.15.0: where each turn's time went (model, waiting for the engine or him, first word), for the log.</summary>
     public Action<TurnTiming>? Timed { get; init; }
 
-    private readonly List<(string User, string Her)> _history = [];
+    private readonly List<(string User, string Her, string? Did)> _history = [];
     /// <summary>0.17: the persisted turns (she remembers them after a restart); null = this session only.</summary>
     public TurnHistory? History { get; init; }
     /// <summary>0.19: the MCP and media tools the Mind runs itself (announced for his chat/voice turns only).</summary>
@@ -60,13 +60,13 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
 
     /// <summary>The local brain's history: the persisted short pairs (an online essay never pushes them out of its
     /// 800-token budget), newest last.</summary>
-    private IReadOnlyList<(string User, string Her)> Recent()
+    private IReadOnlyList<(string User, string Her, string? Did)> Recent()
     {
         if (History is { } h)   // each turn: an online turn in between is part of it too
         {
             _history.Clear();
-            _history.AddRange(h.Recent().Where(t => PromptBuilder.Tokens(t.User) + PromptBuilder.Tokens(t.Her) <= PromptBuilder.HistoryTokens / 3)
-                .TakeLast(PromptBuilder.HistoryTurns).Select(t => (t.User, t.Her)));
+            _history.AddRange(h.Recent().Where(t => PromptBuilder.Tokens(t.User) + PromptBuilder.Tokens(t.Her) + PromptBuilder.Tokens(t.Did ?? "") <= PromptBuilder.HistoryTokens / 3)
+                .TakeLast(PromptBuilder.HistoryTurns).Select(t => (t.User, t.Her, t.Did)));
         }
         return _history;
     }
@@ -146,6 +146,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             int steps = 0, promptTokens = 0, outTokens = 0;
             bool invalid = false, thoughtOnce = false;
             string say = "";
+            var calls = new List<(ToolCall Call, CallOutcome Outcome)>();   // 24/12: for her history
             string? keepInstead = null;   // 0.19 review: after a tool's words were read, her history keeps only her template line
             string? mood = null, risk = null;
             // 0.15.0: time to her first visible word, and time spent waiting for the engine (or for his «إي»).
@@ -167,19 +168,21 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 var call = new ToolCall(action.Tool, action.Args, action.Why);
                 // 0.20: «ارسميلي شكلك» draws her real look, never the model's guess.
                 if (call.Tool == MediaTools.Image.Name && MediaTools.IsSelfPortrait(line)) call = MediaTools.WithHerLook(call);
-                return caller.Start(call);
+                return call.Tool == HisTimer.Tool && chat && !link ? Stop(call) : caller.Start(call);
             }
+            async Task<CallOutcome> Stop(ToolCall call) =>
+                await HisTimer.Asked(llm, line, ct) && caller.Start(call) is { } go ? await go : HisTimer.NotAsked;
 
             // 0.27 live bugs 1 and 3: plain research and a time/prayer question need no model at all.
             if (chat && source != "draft" && DirectCalls.Is(line, registry.Announced))
             {
-                var direct = new List<CallOutcome>();
+                var direct = new List<(ToolCall Call, CallOutcome Outcome)>();
                 waitClock.Start();
                 foreach (var c in DirectCalls.Calls(line, registry.Announced))
-                    if (Start(new Decision.Act(c.Tool, c.Args, null)) is { } task) direct.Add(await task);
+                    if (Start(new Decision.Act(c.Tool, c.Args, null)) is { } task) direct.Add((c, await task));
                 waitClock.Stop();
-                var answer = DirectCalls.Say(line, turn.Situation?.LocalTime ?? Now().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), direct);
-                if (!link) Keep(line, answer);
+                var answer = DirectCalls.Say(line, turn.Situation?.LocalTime ?? Now().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), [.. direct.Select(d => d.Outcome)]);
+                if (!link) Keep(line, answer, TurnHistory.Did(direct));
                 io.Send(new MindMsg { T = "say", Id = id, Text = answer, Final = true });
                 Report();
                 return;
@@ -206,6 +209,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 // first), so a game, a move or a timer starts while she is still writing her words. The others follow one
                 // by one as before (CI 45853945366: two Asks at once left one waiting in her bubble).
                 Task<CallOutcome>? early = null;
+                ToolCall? earlyCall = null;
                 bool earlySent = false;
                 int earlyCount = 0;
                 bool EarlyOk() => earlyCount == 1 && early is { IsCompletedSuccessfully: true, Result: { Ok: true, Read: false } };
@@ -214,6 +218,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     if (answering || Decision.ParseActions(acts) is not [var first, ..] parsed) return;
                     earlyCount = parsed.Count;
                     earlySent = true;
+                    earlyCall = new ToolCall(first.Tool, first.Args, first.Why);
                     early = Start(first);
                 }, EarlyOk);
                 var stream = NewStream();
@@ -276,7 +281,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     if (answering) { say = ""; break; }
                     invalid = true;
                     // Review I1: cut off (max_tokens) after her action went out: it is awaited, her line says what ran.
-                    if (early is { } ran) outcomes.Add(await ran);
+                    if (early is { } ran) { outcomes.Add(await ran); calls.Add((earlyCall!, outcomes[^1])); }
                     break;
                 }
                 say = d.Say;
@@ -301,7 +306,9 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                         var task = i == 0 && earlySent ? early : Start(acts[i]);
                         if (task is null) { if (!invalid) Dropped?.Invoke("invalid-call"); invalid = true; continue; }
                         var o = await task;
+                        if (o == HisTimer.NotAsked) { Dropped?.Invoke("timer-not-asked"); continue; }
                         outcomes.Add(o);
+                        calls.Add((new ToolCall(acts[i].Tool, acts[i].Args, acts[i].Why), o));
                         reads |= o.Read && o.Ok;
                         asked |= o.Read;
                         declined = o.Summary == ToolTemplates.AskedNo;   // 0.23: NoAnswer is the same line
@@ -380,7 +387,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     .Select(o => (o.Tool, registry.Announced.FirstOrDefault(t => t.Name == o.Tool) is { Source: ToolSource.Builtin } spec ? spec.DescriptionAr : o.Tool, o.Ok, o.Summary))];
                 if (acted.Count > 0 && tried(skill, acted) is { } add) final += "\n" + add;
             }
-            if (chat && source != "draft" && !link && !Fallback(final)) Keep(line, keepInstead ?? final);
+            if (chat && source != "draft" && !link && !Fallback(final)) Keep(line, keepInstead ?? final, TurnHistory.Did(calls, lib.Any));
             io.Send(new MindMsg { T = "say", Id = id, Text = final, Mood = mood, Final = true, Risk = risk });
             if (firstWord < 0) firstWord = turnClock.ElapsedMilliseconds;
             Report();
@@ -436,7 +443,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { Dropped?.Invoke("his-content timeout"); say = CannotNow; }
                 catch (MindRuntimeException e) { Dropped?.Invoke("his-content " + e.Code); say = CannotNow; }
             }
-            if (say != CannotNow) Keep(line, say);   // a local turn: never among the online pairs
+            if (say != CannotNow) Keep(line, say, content.Did);   // a local turn: never among the online pairs
             io.Send(new MindMsg { T = "say", Id = id, Text = say, Final = true, Brain = "local" });
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -499,11 +506,11 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     /// <summary>Her fixed lines for a failed turn: never kept as "her" history (they taught the model to repeat them).</summary>
     private static bool Fallback(string line) => line is ToolTemplates.BadOutput or ToolTemplates.NothingDone or ToolTemplates.Timeout;
 
-    private void Keep(string line, string her)
+    private void Keep(string line, string her, string? did = null)
     {
         if (line.Length == 0) return;
-        if (History is { } h) { h.Add(line, her, "local"); return; }
-        _history.Add((line, her));
+        if (History is { } h) { h.Add(line, her, "local", did); return; }
+        _history.Add((line, her, did));
         if (_history.Count > PromptBuilder.HistoryTurns) _history.RemoveRange(0, _history.Count - PromptBuilder.HistoryTurns);
     }
 

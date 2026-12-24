@@ -63,4 +63,8 @@ public sealed record TurnTiming(int ModelMs, int WaitMs, int FirstWordMs, int St
 
 /// <summary>2ج spec §5.2: what a <see cref="Tools.ToolSpec.HisContent"/> tool returned for the online brain's call: his, so it
 /// goes only to her local brain (<see cref="TurnRunner.AnswerFromAsync"/>). <see cref="Png"/>: a look at his screen.</summary>
-public sealed record HisContent(string Tool, string? Text, byte[]? Png);
+public sealed record HisContent(string Tool, string? Text, byte[]? Png)
+{
+    /// <summary>24/12: what the online brain had already done in this turn (<see cref="TurnHistory.Did"/>), for the kept turn.</summary>
+    public string? Did { get; init; }
+}

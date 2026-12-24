@@ -63,6 +63,8 @@ public static class PromptBuilder
         {
             b.AppendLine("«حطيلي مؤقت 10 دقايق» → " + Example("""[{"tool":"timer.start","args":{"minutes":10},"why":"طلب مؤقت"}]""", "تكرم، عشر دقايق من هلق ⏳", null));
             b.AppendLine("«شغلي المؤقت 5 ثواني» → " + Example("""[{"tool":"timer.start","args":{"seconds":5},"why":"ثواني مو دقايق"}]""", "تكرم، خمس ثواني من هلق ⏳", null));
+            // mind-eval 48378437837 e03 (2ج: the timer turn is now in her history): a greeting while it runs touches nothing.
+            b.AppendLine("«صباح الخير» (timerMinutesLeft: 5) → " + Example("[]", "صباح النور! ☀️ شو أخبارك اليوم؟", "happy"));
         }
         if (tools.Any(t => t.Name == "music.control"))
             b.AppendLine("«شغليلي غنية» → " + Example("""[{"tool":"music.control","args":{"op":"toggle"},"why":"بدو موسيقى"}]""", "يلا، هي الموسيقى 🎶", "happy"));
@@ -134,23 +136,23 @@ public static class PromptBuilder
     }
 
     /// <summary>The whole request: prefix, history (newest kept within budget), then the moment and his line.</summary>
-    public static List<ChatMessage> Build(string prefix, IReadOnlyList<(string User, string Her)> history, string personal, Situation? situation,
+    public static List<ChatMessage> Build(string prefix, IReadOnlyList<(string User, string Her, string? Did)> history, string personal, Situation? situation,
         string source, string? line, string? library = null, string? skill = null)
     {
         var msgs = new List<ChatMessage> { new("system", prefix) };
-        var kept = new List<(string, string)>();
+        var kept = new List<(string, string, string?)>();
         int used = 0;
         foreach (var h in history.Reverse().Take(HistoryTurns))
         {
-            int t = Tokens(h.User) + Tokens(h.Her);
+            int t = Tokens(h.User) + Tokens(h.Her) + Tokens(h.Did ?? "");
             if (used + t > HistoryTokens) break;
             used += t;
             kept.Insert(0, h);
         }
-        foreach (var (u, a) in kept)
+        foreach (var (u, a, did) in kept)
         {
             msgs.Add(new("user", Quote(u)));
-            msgs.Add(new("assistant", AsDecision(Quote(a))));
+            msgs.Add(new("assistant", AsDecision(Quote(a), did is null ? null : Quote(did))));
         }
         var b = new StringBuilder();
         var sit = SituationBlock(situation);
@@ -172,14 +174,16 @@ public static class PromptBuilder
     }
 
     /// <summary>0.14.1: her past line in the shape she answers in (the schema's decision), so the history never shows
-    /// the model plain-text answers to copy.</summary>
-    public static string AsDecision(string say)
+    /// the model plain-text answers to copy. 24/12: with what she did in that turn; an empty list there told her brain that his
+    /// request was never done, and it did it again, or undid it, on his next word («صباح الخير» stopped his timer).</summary>
+    public static string AsDecision(string say, string? did = null)
     {
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
         {
             w.WriteStartObject();
-            w.WriteStartArray("actions"); w.WriteEndArray();
+            w.WritePropertyName("actions");
+            w.WriteRawValue(did ?? "[]");
             w.WriteString("next", "done");
             w.WriteString("say", say);
             w.WriteNull("mood");
