@@ -53,6 +53,48 @@ public sealed class RawSoundTests
         Assert.Equal(piece.Samples.Length, piece.Heard.Length);
     }
 
+    /// <summary>His recording of 24/12: in 7 sentences of 20 the filter opened 0.2 to 1.4 s after he began, and «سحر» was gone before
+    /// the piece started. Her ear goes back over the untouched sound to his first word.</summary>
+    [Fact]
+    public void TheFilterOpenedLate_HerEarGoesBackToHisFirstWord()
+    {
+        var ear = new WakeEar();
+        Hear(ear, [.. Silence(2), .. Tone(0.6), .. Silence(1)], [.. Tone(1, 40, 300), .. Tone(1.6), .. Tone(1, 40, 300)]);
+        var piece = ear.Next()!;
+        double back = (piece.Heard.Length - piece.Samples.Length) / (double)EnergyVad.Rate;
+        Assert.InRange(back, 0.8, 1.0);                          // the piece starts at 1.7 s, he at 1.0 s, and 200 ms before that
+    }
+
+    [Theory]
+    [InlineData(3000, 1000)]   // a fan that never stops is not his first word
+    [InlineData(40, 1000)]     // a quiet room
+    public void NothingToGoBackTo_ThePieceIsAsLongAsEver(double amp, double hz)
+    {
+        var vad = new EnergyVad();
+        var piece = Assert.Single(vad.Feed([.. Silence(3), .. Tone(0.6), .. Silence(1)], [.. Tone(3, amp, hz), .. Tone(0.6), .. Tone(1, amp, hz)]));
+        Assert.Equal(piece.Samples.Length, piece.Heard.Length);
+    }
+
+    /// <summary>A breath cut at its length limit goes on in the next piece: nothing of it is heard twice.</summary>
+    [Fact]
+    public void AfterACutPiece_NothingComesTwice()
+    {
+        var vad = new EnergyVad(TimeSpan.FromSeconds(2));
+        var pieces = vad.Feed([.. Silence(1), .. Tone(3.5), .. Silence(1)], [.. Tone(1, 40, 300), .. Tone(3.5), .. Tone(1, 40, 300)]);
+        Assert.Equal(2, pieces.Count);
+        Assert.Equal(pieces[1].Samples.Length, pieces[1].Heard.Length);
+    }
+
+    /// <summary>The untouched sound carries the desk's and the fan's rumble, louder than a far voice: her ear does not need it.</summary>
+    [Fact]
+    public void TheRumbleUnderHisVoice_IsTakenOut()
+    {
+        var vad = new EnergyVad();
+        var piece = Assert.Single(vad.Feed([.. Silence(1), .. Tone(0.6), .. Silence(1)], [.. Tone(1, 1500, 50), .. Tone(0.6, 4000, 600), .. Tone(1, 1500, 50)]));
+        Assert.True(EnergyVad.Rms(piece.Heard.AsSpan(1600, 1600)) < 120, $"{EnergyVad.Rms(piece.Heard.AsSpan(1600, 1600)):0}");
+        Assert.True(piece.Heard.Max() > 3500);                   // his voice stays
+    }
+
     [Fact]
     public void TheFilteredSound_StillDecidesWhenHeSpeaks()
     {
