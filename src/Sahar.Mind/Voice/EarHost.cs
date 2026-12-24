@@ -47,7 +47,8 @@ internal sealed class EarHost : IAsyncDisposable
     private TimeSpan _listenFor = ListenFor;
     private long _hold, _deaf;   // 0.29: how long one word after her name waits for more; the first moments after her own voice
     private bool _follow;        // 0.29: listening on without her name (silence, noise and failures end it without a word)
-    private readonly List<short> _said = [];   // his words that ended in the sound kept from the check, while he still talks
+    private long _echo;          // her own voice may still be in the room: only the filtered sound, which has it taken out
+    private readonly List<SpeechSegment> _said = [];   // his words that ended in the sound kept from the check, while he still talks
     private VoiceStore? _store;
     private VoiceLexicon? _lexicon;
     private int _wakes, _groqSent, _localHeard = -1, _checks;
@@ -177,8 +178,8 @@ internal sealed class EarHost : IAsyncDisposable
                 bool nothing = _said.Count == 0 && !_listenVad.InSpeech;
                 if (_follow && nothing) { Listen("hotkey"); return; }   // «كبسة: بسمعك», not a close
                 _follow = false;   // his key: a failure is told, as after her name
-                if (_listenVad.Flush() is { } seg) Understand(seg.Samples);
-                else if (_said.Count > 0) Understand([]);
+                if (_listenVad.Flush() is { } seg) Understand(seg);
+                else if (_said.Count > 0) Understand();
                 else Back();
                 return;
             }
@@ -197,14 +198,17 @@ internal sealed class EarHost : IAsyncDisposable
         Phase(EarPhase.Listening, why);
     }
 
-    private void OnAudio(short[] samples)
+    private void OnAudio(short[] samples, short[]? raw = null)
     {
         lock (_gate)
         {
+            if (_voice.Speaking) _echo = EnergyVad.Rate / 2;
+            else if (_echo > 0) _echo -= samples.Length;
+            if (_echo > 0) raw = null;
             switch (_phase)
             {
                 case EarPhase.Waiting:
-                    _waiting.Hear(samples, hers: _voice.Speaking);
+                    _waiting.Hear(samples, hers: _voice.Speaking, raw);
                     _quietSamples += samples.Length;
                     CheckNext();
                     // a voice too quiet to be cut as speech leaves this trace (numbers only, at most once a minute)
@@ -218,8 +222,8 @@ internal sealed class EarHost : IAsyncDisposable
                     if (_follow && _voice.Speaking) { Back(); break; }   // a reminder of hers started: she does not answer herself
                     if (_deaf > 0) { _deaf -= samples.Length; break; }   // the end of her own voice in the room
                     _listenSamples += samples.Length;
-                    if (HearHim(samples)) break;
-                    if (_said.Count > 0 && !_listenVad.InSpeech && _listenSamples >= _hold) { Understand([]); break; }   // what followed was too short to be words
+                    if (HearHim(samples, raw)) break;
+                    if (_said.Count > 0 && !_listenVad.InSpeech && _listenSamples >= _hold) { Understand(); break; }   // what followed was too short to be words
                     if (!_listenVad.InSpeech && _said.Count == 0 && _listenSamples > _listenFor.TotalSeconds * EnergyVad.Rate)
                     {
                         MindLog.Write(FormattableString.Invariant($"ear: nothing said (loudest {_listenVad.TakeLoudest():0}, floor {_listenVad.Floor:0})"));
@@ -231,18 +235,18 @@ internal sealed class EarHost : IAsyncDisposable
     }
 
     /// <summary>His words, as they come; true when they ended and went to be understood.</summary>
-    private bool HearHim(short[] samples)
+    private bool HearHim(short[] samples, short[]? raw)
     {
-        var ended = _listenVad.Feed(samples);
-        foreach (var seg in ended) _said.AddRange(seg.Samples);
+        var ended = _listenVad.Feed(samples, raw);
+        _said.AddRange(ended);
         if (ended.Count == 0 || _listenVad.InSpeech) return false;
-        Understand([]);
+        Understand();
         return true;
     }
 
-    private void Understand(short[] last)
+    private void Understand(SpeechSegment? last = null)
     {
-        short[] all = [.. _said, .. last];
+        short[] all = [.. _said.SelectMany(s => s.Heard), .. last?.Heard ?? []];
         _said.Clear();
         Phase(EarPhase.Understanding);
         bool follow = _follow;
@@ -266,7 +270,7 @@ internal sealed class EarHost : IAsyncDisposable
             var sw = Stopwatch.StartNew();
             if (slow) await Task.Delay(3000, _quit.Token);   // test mode: as slow as whisper on a busy laptop
             Interlocked.Increment(ref _checks);
-            var head = seg.Samples.Length > WakeWindow.TotalSeconds * EnergyVad.Rate ? seg.Samples[..(int)(WakeWindow.TotalSeconds * EnergyVad.Rate)] : seg.Samples;
+            var head = seg.Heard.Length > WakeWindow.TotalSeconds * EnergyVad.Rate ? seg.Heard[..(int)(WakeWindow.TotalSeconds * EnergyVad.Rate)] : seg.Heard;
             string? text = null;
             if (!force || localTest) text = await _whisper.TranscribeAsync(Wav.Write(head), "سحر", (int)WakeWindow.TotalMilliseconds, _quit.Token);
             if (localTest) _localHeard = text?.Length ?? -1;
@@ -286,21 +290,22 @@ internal sealed class EarHost : IAsyncDisposable
                 if (next == WakeNext.SameBreath)
                 {
                     Phase(EarPhase.Understanding, "same-breath");
-                    _ = Task.Run(() => UnderstandAsync(seg.Samples, follow: false));
+                    _ = Task.Run(() => UnderstandAsync(seg.Heard, follow: false));
                 }
                 else
                 {
                     // what came after his call: kept while it was checked, then what her open ear already has
-                    short[] carry = Following ? [.. _waiting.Carry(seg), .. _said, .. _listenVad.Flush()?.Samples ?? []] : _waiting.Carry(seg);
+                    SpeechSegment[] open = !Following ? [] : _listenVad.Flush() is { } going ? [.. _said, going] : [.. _said];
+                    short[] carry = [.. _waiting.Carry(seg), .. open.SelectMany(s => s.Samples)], carryRaw = [.. _waiting.CarryRaw(seg), .. open.SelectMany(s => s.Heard)];
                     _waiting.Reset();
                     Listen("wake");
                     if (next == WakeNext.Short)
                     {
                         // «سحر وقفي»: one word may be all of it; a moment for more, then it goes as it is
-                        _said.AddRange(seg.Samples);
+                        _said.Add(seg);
                         _hold = (long)(TalkOn.Breath.TotalSeconds * EnergyVad.Rate);
                     }
-                    if (carry.Length > 0) HearHim(carry);
+                    if (carry.Length > 0) HearHim(carry, carryRaw);
                 }
             }
         }

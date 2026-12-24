@@ -10,7 +10,7 @@ using Sahar.Mind.Voice;
 namespace Sahar.Mind
 {
     // ponytail: WhisperHost only needs this to put whisper-server in a kill-on-close job; a dev console has no use for it.
-    internal static class Native { public static void KillWithMe(nint process) { } }
+    internal static class Native { public static void KillWithMe(nint process) { } public static string Downloads() => ""; }
 }
 
 // ear-check's engine: for each NN.wav prints one line of numbers, never any text (the sentence, the transcript, the key). The one exception is EAR_FORMS=1, a local-only diagnostic (off by default, never set by a script) that prints how her name was spelled (the first words heard) to stderr.
@@ -24,6 +24,7 @@ static class Program
 
     static async Task<int> Main(string[] a)
     {
+        if (a is ["record", var to, var lines, var from]) return Record(to, lines, int.Parse(from, System.Globalization.CultureInfo.InvariantCulture));
         if (a.Length != 2) { Console.Error.WriteLine("usage: EarCheck <wav-folder> <sentences-file>"); return 2; }
         var sentences = File.ReadAllLines(a[1]).Where(l => l.Trim().Length > 0).ToArray();
         string? key = null;
@@ -58,6 +59,64 @@ static class Program
             Console.WriteLine(FormattableString.Invariant($"n={i} level={level:0} cut={(seg is null ? 0 : 1)} wake={(wake ? 1 : 0)} wer_local={Wer(sentences[i - 1], local):0.00} wer_groq={(g is null ? "na" : Wer(sentences[i - 1], g).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))} cer_local={Cer(sentences[i - 1], local):0.00} cer_groq={(g is null ? "na" : Cer(sentences[i - 1], g).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))}"));
         }
         return 0;
+    }
+
+    // record-two.ps1: each sentence once, kept twice (NN.wav as programs get the mic, NN.raw.wav without the maker's effects)
+    static int Record(string dir, string file, int from)
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        var sentences = File.ReadAllLines(file).Where(l => l.Trim().Length > 0).ToArray();
+        TwoMics mics;
+        try { mics = new TwoMics(); mics.Start(); mics.Stop(); }
+        catch (Exception e) { Console.WriteLine(TwoMics.Why(e)); return 1; }
+        Directory.CreateDirectory(dir);
+        for (int i = from; i <= sentences.Length; i++)
+        {
+            Console.WriteLine($"\n[{i}/{sentences.Length}]  {sentences[i - 1]}");
+            Console.Write("كبّس Enter، خود نفس، واحكي الجملة، وكبّس Enter كمان مرة: ");
+            if (Console.ReadLine() is null) return 0;
+            mics.Start();
+            Console.ReadLine();
+            var (processed, raw) = mics.Stop();
+            if (Again(processed, raw) is { } why) { Console.WriteLine(why); i--; continue; }
+            File.WriteAllBytes(Path.Combine(dir, $"{i:00}.wav"), Wav.Write(processed));
+            File.WriteAllBytes(Path.Combine(dir, $"{i:00}.raw.wav"), Wav.Write(raw));
+            Console.WriteLine("انحفظت.");
+        }
+        Console.WriteLine("\nالجمل خلصت. آخر شي: المايك بيضل مفتوح ثانيتين لفحص صغير، ما بينحفظ منو صوت.");
+        Environment.SetEnvironmentVariable("SAHAR_MIND_HOME", dir);   // her log lines of this check stay beside the recordings
+        try { MicCheck(dir); } catch (Exception e) { Console.WriteLine($"الفحص الصغير ما زبط (الرمز 0x{e.HResult:X8})، بس تسجيلاتك محفوظة."); }
+        Console.WriteLine("خلصنا. التسجيلات ضلّت عاللابتوب بس.");
+        return 0;
+    }
+
+    // a take that would teach nothing: no speech in it, or the name already begun when the mic opened
+    static string? Again(short[] processed, short[] raw)
+    {
+        var (_, seg) = Capture(processed);
+        if (raw.Length < EnergyVad.Rate / 2 || seg is null) return "ما سمعت حكي بهالتسجيلة. عيدها وقرّب شوي عالمايك.";
+        return EnergyVad.Rms(processed.AsSpan(0, Math.Min(processed.Length, EnergyVad.Rate / 4))) > EnergyVad.MinRms ? "بلّشت قبل ما يفتح المايك. عيدها، وخود نفس بعد Enter." : null;
+    }
+
+    // At the end of his recording, by his hand: her own microphone class for two seconds. Do the untouched blocks come beside
+    // the others? Numbers only, into mic.txt; the sound is not kept.
+    static void MicCheck(string dir)
+    {
+        int blocks = 0, beside = 0, first = -1;
+        double level = 0, raw = 0;
+        using var mic = new Mic();
+        mic.Heard += (s, r) =>
+        {
+            blocks++;
+            level += EnergyVad.Rms(s);
+            if (r is null) return;
+            if (first < 0) first = blocks;
+            if (r.Length == s.Length) { beside++; raw += EnergyVad.Rms(r); }
+        };
+        if (!mic.Start(null)) return;
+        Thread.Sleep(2000);
+        mic.Stop();
+        File.WriteAllText(Path.Combine(dir, "mic.txt"), FormattableString.Invariant($"blocks={blocks} beside={beside} first={first} level={level / Math.Max(1, blocks):0.0}/{raw / Math.Max(1, beside):0.0}"));
     }
 
     // The app's own VAD, fed the file the way the test hook does (1600-sample chunks, then silence); the first piece it cuts.

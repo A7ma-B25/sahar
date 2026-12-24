@@ -145,8 +145,11 @@ internal sealed class WhisperHost : IAsyncDisposable
                 RedirectStandardError = true, RedirectStandardOutput = true,
             };
             int threads = Math.Clamp(Environment.ProcessorCount / 2, 2, 6);
+            // whisper's own speech filter keeps noise from being read as words, and by its own 30 ms margin it cut the soft «س» of «سحر» off
+            // (his recordings of 24/12/2026: her name in 13 of 20; with this margin in 16, and still none in 20 noises).
+            const string SpeechPadMs = "400";
             foreach (var a in new[] { "-m", ModelPath, "--host", "127.0.0.1", "--port", _port.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                         "-t", threads.ToString(System.Globalization.CultureInfo.InvariantCulture), "-l", "ar", "-nt", "--vad", "--vad-model", VadPath })
+                         "-t", threads.ToString(System.Globalization.CultureInfo.InvariantCulture), "-l", "ar", "-nt", "--vad", "--vad-model", VadPath, "--vad-speech-pad-ms", SpeechPadMs })
                 psi.ArgumentList.Add(a);
             var sw = Stopwatch.StartNew();
             var p = Process.Start(psi);
