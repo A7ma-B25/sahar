@@ -13,6 +13,7 @@ import '../strings/hq.js';
 
 /** A finished report opens by the request «شغلي» already has: the one place that names it. */
 const openReport = (ask, run) => ask('jobs.open', { job: run.id });
+const OPENED = 'hq-opened';   // on the disk: the number of the last report he opened, never a word (both ways to forget clear it: privacy.js)
 
 const STILL = 'hq/research.jpg';
 const PARTS = {
@@ -30,6 +31,12 @@ let said = null;     // a refusal just given to a press: {text, polls} (it stays
 let live = null;     // this visit's island: {el, island, alive}; a re-draw moves it into the new page
 let over = false;    // it gave up: the still picture for the rest of the visit
 let picked = null;   // whose card is open
+
+/** What the island is told: a report he has opened stays on its place, quiet. */
+function forIsland() {
+  if (!news) return NOBODY;
+  return news.run?.report && news.run.id === localStorage.getItem(OPENED) ? { ...news, run: { ...news.run, opened: true } } : news;
+}
 
 export function leave() {
   gen++;
@@ -69,7 +76,7 @@ async function wake(parts, words, pick) {
     });
     if (live !== me) { opened.close(); return; }   // he left while it was opening
     me.island = opened;
-    if (news) opened.tell(news);
+    if (news) opened.tell(forIsland());
   } catch {
     if (live !== me) return;
     live = null;
@@ -82,7 +89,7 @@ function take(r) {
   misses = r.ok ? 0 : misses + 1;
   if (r.ok ? r.same : misses < PATIENCE) return;
   news = r.ok ? r : null;
-  live?.island?.tell(news ?? NOBODY);
+  live?.island?.tell(forIsland());
 }
 
 export async function render({ tx, ask, reduced, parts = PARTS }) {
@@ -95,8 +102,11 @@ export async function render({ tx, ask, reduced, parts = PARTS }) {
     picked = p?.kind === 'staff' && p.id !== picked ? p.id : null;
     if (p?.kind === 'ask') { window.sahar.nav('approvals'); return; }
     if (p?.kind === 'report' && news?.run) {
-      const r = await openReport(ask, news.run);
-      if (!r.ok) said = { text: tx(r.error === 'no-card' ? 'jbOpenFailed' : 'jbActFailed'), polls: 5 };
+      const { run } = news, r = await openReport(ask, run);
+      if (r.ok) {
+        localStorage.setItem(OPENED, run.id);
+        live?.island?.tell(forIsland());
+      } else said = { text: tx(r.error === 'no-card' ? 'jbOpenFailed' : 'jbActFailed'), polls: 5 };
     }
     ui?.show();
   }

@@ -179,6 +179,27 @@ test('an approval lights the gold lantern and a finished report its place, each 
   assert.deepEqual(o.spans(), ['افتح التقرير']);
 });
 
+test('a report he has opened: its place goes dark and says nothing, and a press on it still opens it', () => {
+  const done = { ...RUN, state: 'done', report: true }, o = open({}, news({ run: done }));
+  o.s.beat(12000);
+  const pad = () => o.at('report_pad').material.emissiveIntensity, lit = pad();
+  assert.deepEqual(o.spans(), ['افتح التقرير']);
+  o.island.tell(news({ run: { ...done, opened: true } }));
+  o.s.beat(4000);
+  assert.ok(pad() < lit / 5, `${lit} → ${pad()}`);
+  assert.deepEqual(o.spans(), []);
+  const v = o.at('report_pad').position.clone().project(o.island.camera), at = { clientX: (v.x / 2 + 0.5) * 680, clientY: (0.5 - v.y / 2) * 440, pointerId: 1, button: 0 };
+  for (const type of ['pointerdown', 'pointerup']) o.host.dispatchEvent(Object.assign(new Event(type), at));
+  assert.deepEqual(o.picks, [{ kind: 'report' }]);
+});
+
+test('a piece that swings goes to and fro and never past its reach', () => {
+  const o = open({ island: { ...ISLAND, turn: [{ node: 'dish_1', axis: 'y', speed: 0.06, swing: 0.5 }] } }, news({ run: RUN }));
+  let lo = 0, hi = 0;
+  for (let i = 0; i < 200; i++) { o.s.beat(1000); const q = o.at('dish_1').quaternion, a = 2 * Math.atan2(q.y, q.w); lo = Math.min(lo, a); hi = Math.max(hi, a); }
+  assert.ok(hi > 0.45 && hi <= 0.501 && lo < -0.45 && lo >= -0.501, `${lo} … ${hi}`);
+});
+
 test('pace: at most 30 pictures a second, 20 while her brain works, on a slow and on a fast screen', () => {
   for (const hz of [60, 75, 144, 165]) {
     const o = open({ hz });

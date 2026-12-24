@@ -22,6 +22,8 @@ const navs = [], told = [];
 globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {} }), sahar: { nav: (p) => { navs.push(p); return true; } } };
 globalThis.chrome = { webview: { addEventListener() {}, postMessage: (j) => told.push(JSON.parse(j)) } };   // where bridge.js tells the window
 mock.timers.enable({ apis: ['setInterval'] });
+const kept = new Map();   // what the page leaves on the disk
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), clear: () => kept.clear() } });
 
 const { strings, t, setLang } = await import('../../src/Sahar.Settings/web/js/i18n.js');
 const page = await import('../../src/Sahar.Settings/web/js/pages/hq.js');
@@ -257,6 +259,28 @@ test('presses on the island: the approvals page, the report by its own request, 
   await press({ kind: 'staff', id: 5 });
   await v.id('hq-close').click();
   assert.ok(v.id('hq-card').hidden);
+  v.leave();
+});
+
+test('a report once opened is quiet from then on, after a re-draw and another visit too; a newer one is not', async () => {
+  kept.clear();
+  const done = (id, rev) => news(rev, { run: { ...RUN, id, state: 'done', report: true } });
+  const v = await opened({ says: () => done(RUN.id, 1), answers: { 'jobs.open': { ok: false, error: 'no-card' } } });
+  const press = async () => { v.islands.at(-1).o.on.pick({ kind: 'report' }); await settle(); };
+  assert.ok(!v.islands[0].told.at(-1).run.opened);
+  await press();
+  assert.ok(!v.islands[0].told.at(-1).run.opened, 'it did not open, so it still waits for him');
+  assert.equal(kept.size, 0);
+  v.answers['jobs.open'] = { ok: true };
+  await press();
+  assert.equal(v.islands[0].told.at(-1).run.opened, true);
+  assert.deepEqual([...kept.values()], [RUN.id], 'only the number stays, never a word of his question');
+  assert.ok(seen(v.id('hq-report')), 'the plain button still opens it');
+  v.leave();
+  await v.draw();
+  assert.equal(v.islands.at(-1).told.at(-1).run.opened, true);
+  v.says = () => done('bbbbbbbbbbbb', 2); await v.poll();
+  assert.ok(!v.islands.at(-1).told.at(-1).run.opened);
   v.leave();
 });
 

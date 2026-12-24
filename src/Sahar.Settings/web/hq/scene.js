@@ -164,7 +164,7 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
   const dock = { lamp: lamp(island.dock.node, 0xffc648, 4, true), level: 0, say: word('ask', 0, () => island.dock.label) };
   const pad = { lamp: lamp(island.report.node, 0xbfe6ff, 5, true), level: 0, k: 0, say: word('report', 0, () => island.report.label) };
   const falling = glowing('the report on its way', 0xfff0d2, 1.6);
-  const turning = island.turn.map((d) => ({ node: named.get(d.node), axis: new T.Vector3(+(d.axis === 'x'), +(d.axis === 'y'), +(d.axis === 'z')), speed: d.speed })).filter((d) => d.node);
+  const turning = island.turn.map((d) => ({ node: named.get(d.node), axis: new T.Vector3(+(d.axis === 'x'), +(d.axis === 'y'), +(d.axis === 'z')), speed: d.speed, swing: d.swing, on: 0 })).filter((d) => d.node);
   const breathing = island.breathe.map((n) => painted.get(n)).filter((m) => m?.emissive).map((m, i) => [m, m.emissiveIntensity, i * 1.9]);
   const boat = named.get(island.boat.node), stops = island.boat.path.map((p) => new T.Vector3(...p));
   const moored = stops[0].equals(stops.at(-1));   // its way ends where it began: there it waits; else it comes from afar and is gone
@@ -208,11 +208,11 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
       if (m.work) { m.work.visible = m.level >= 0.5; m.work.scale.setScalar(ease(Math.max(0.01, m.level * 2 - 1))); }   // his tools come out with his lamp
       m.say(there && m.now ? words.staff(m.now) : null);
     }
-    const asks = news?.approvals > 0, report = !!news?.run?.report;
+    const asks = news?.approvals > 0, waits = !!news?.run?.report && !news.run.opened;   // a report he has opened lies there quietly
     dock.level = toward(dock.level, asks ? 0.8 + 0.2 * Math.sin(t * 2.6) : 0, dt, 5);
     dock.lamp.set(dock.level);
     dock.say(asks ? words.ask : null);
-    pad.k = report ? Math.min(1, pad.k + dt / LANDING) : 0;
+    pad.k = waits ? Math.min(1, pad.k + dt / LANDING) : 0;
     pad.level = toward(pad.level, pad.k === 1 ? 0.9 + 0.1 * Math.sin(t * 1.3) : 0, dt);
     pad.lamp.set(pad.level);
     pad.say(pad.k === 1 ? words.report : null);
@@ -220,7 +220,11 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
     if (falling.visible) falling.position.copy(pad.lamp.at).setY(pad.lamp.at.y + 9 * (1 - ease(pad.k)));
 
     spin = toward(spin, busy(news) ? 5 : 1, dt, 1);
-    for (const d of turning) d.node.rotateOnAxis(d.axis, d.speed * spin * dt);
+    for (const d of turning) {   // all the way round, or to and fro within `swing`
+      const by = d.speed * spin * dt, was = d.on;
+      if (d.swing) d.on += by / d.swing;
+      d.node.rotateOnAxis(d.axis, d.swing ? d.swing * (Math.sin(d.on) - Math.sin(was)) : by);
+    }
     for (const [m, full, shift] of breathing) m.emissiveIntensity = full * (0.85 + 0.15 * Math.sin(t * 0.9 + shift));
     dust.rotation.y = t * 0.004;
     dust.material.opacity = 0.7 + 0.15 * Math.sin(t * 0.5);
@@ -316,7 +320,7 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
     const box = host.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
     const things = crew.filter((m) => m.node).map((m) => [{ kind: 'staff', id: m.d.id }, m.node.position, 0.75]);
     if (news?.approvals > 0) things.push([{ kind: 'ask' }, dock.lamp.at, 1.1]);
-    if (pad.k === 1) things.push([{ kind: 'report' }, pad.lamp.at, 1.5]);
+    if (news?.run?.report) things.push([{ kind: 'report' }, pad.lamp.at, 1.5]);
     let best = null, near = Infinity;
     for (const [pick, at, size] of things) {
       if (!at) continue;
