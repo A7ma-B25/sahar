@@ -4,8 +4,8 @@
 const RUNNING = new Set(['planning', 'working', 'composing']);
 const DOING = new Set(['plan', 'search', 'read', 'check', 'write']);
 
-/** Her brain is on a research now. */
-export const busy = (news) => RUNNING.has(news?.run?.state);
+/** Her brain is on a research now. (The last request stays in the news while her mind sleeps: nobody works on it then.) */
+export const busy = (news) => !!news && news.mind !== false && RUNNING.has(news.run?.state);
 /** Pictures a second at most: 30, and 20 while her brain needs the computer. */
 export const perSecond = (news) => (busy(news) ? 20 : 30);
 

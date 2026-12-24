@@ -90,19 +90,19 @@ test('news: asked at once, then every 1.5 s with the last number; «same» chang
   assert.equal(v.asks.length, 4, 'it still asks after he left');
 });
 
-test('her line: asleep, nothing to do, his question, she is off, no news — and back by itself', async () => {
-  const v = await opened({ says: () => news(1, { mind: false }) });
-  assert.equal(v.line(), strings.ar.hqAsleep);
+test('her line: asleep, nothing to do, his question; a late answer keeps what is shown, no answer for long says so — and back by itself', async () => {
+  const v = await opened({ says: () => news(1, { mind: false, run: RUN }) });
+  assert.equal(v.line(), strings.ar.hqAsleep);          // the last request is still in the news: asleep, nobody works on it
   v.says = () => news(2, { run: { ...RUN, state: 'done', report: true } }); await v.poll();
   assert.equal(v.line(), strings.ar.hqIdle);            // it is over: the question is not «now»
-  v.says = () => news(3, { run: RUN }, { 1: { state: 'work' } }); await v.poll();
-  v.says = () => ({ ok: false, error: 'timeout' }); await v.poll();
-  assert.equal(v.line(), RUN.q, 'one missed answer is not trouble');
+  v.says = () => news(3, { run: { ...RUN, q: 'امتحان القسم' } }, { 1: { state: 'wait' } }); await v.poll();
+  assert.equal(v.line(), 'امتحان القسم');
+  v.says = () => ({ ok: false, error: 'failed' }); await v.poll(3);
+  assert.equal(v.line(), 'امتحان القسم', 'an engine that is late is not trouble');
+  assert.equal(v.islands[0].told.at(-1).rev, 3);
   await v.poll();
   assert.equal(v.line(), strings.ar.hqNoNews);
   assert.deepEqual(v.islands[0].told.at(-1).staff, [], 'nobody is shown at work when she does not know');
-  v.says = () => ({ ok: false, error: 'engine-off' }); await v.poll();
-  assert.equal(v.line(), strings.ar.engineOff);
   v.says = (b) => (b.since === 0 ? news(3, { run: RUN }) : { ok: true, rev: 3, same: true }); await v.poll();
   assert.equal(v.line(), RUN.q);
   v.leave();

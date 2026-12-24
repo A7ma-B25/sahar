@@ -34,6 +34,7 @@ test('pace: 30 a second, 20 while her brain is on a research', () => {
   for (const s of ['planning', 'working', 'composing']) { assert.equal(busy(run(s)), true, s); assert.equal(perSecond(run(s)), 20, s); }
   for (const s of ['done', 'failed', 'stopped']) assert.equal(perSecond(run(s)), 30, s);
   assert.equal(perSecond({ run: null }), 30);
+  assert.equal(busy({ mind: false, ...run('working') }), false);   // the last request stays in the news while her mind sleeps
   assert.equal(perSecond(null), 30);
 });
 

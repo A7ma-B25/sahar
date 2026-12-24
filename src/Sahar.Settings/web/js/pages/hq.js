@@ -24,8 +24,8 @@ const NOBODY = { staff: [], run: null, approvals: 0 };   // she does not know: n
 let gen = 0;         // the newest draw: an older one's answers are dropped
 let ui = null;       // the parts on screen now
 let news = null;     // the last full news
-let misses = 0;      // answers in a row that did not come
-let trouble = null;  // what is wrong (a string key), or null
+let misses = 0;      // answers in a row that did not come: her engine may be late, so what is shown stays for a while
+const PATIENCE = 4;
 let said = null;     // a refusal just given to a press: {text, polls} (it stays for a few polls)
 let live = null;     // this visit's island: {el, island, alive}; a re-draw moves it into the new page
 let over = false;    // it gave up: the still picture for the rest of the visit
@@ -39,7 +39,7 @@ export function leave() {
 export function away() {
   leave();
   finish('left');
-  ui = news = trouble = said = picked = null;
+  ui = news = said = picked = null;
   misses = 0;
   over = false;
 }
@@ -79,17 +79,9 @@ async function wake(parts, words, pick) {
 }
 
 function take(r) {
-  if (r.ok && r.same) { misses = 0; return; }
-  const off = r.error === 'engine-off' || r.engine === false;
-  if (r.ok && !off) {
-    news = r;
-    trouble = null;
-    misses = 0;
-  } else {
-    if (!off && ++misses < 2) return;   // one answer that did not come is not trouble yet
-    news = null;
-    trouble = off ? 'engineOff' : 'hqNoNews';
-  }
+  misses = r.ok ? 0 : misses + 1;
+  if (r.ok ? r.same : misses < PATIENCE) return;
+  news = r.ok ? r : null;
   live?.island?.tell(news ?? NOBODY);
 }
 
@@ -144,7 +136,7 @@ export async function render({ tx, ask, reduced, parts = PARTS }) {
       root.setAttribute('data-mode', mode);
       back.hidden = mode !== 'live';
       const question = busy(news) && news.run.q ? (getLang() === 'ar' ? shown(news.run.q) : news.run.q) : null;
-      const text = said?.text ?? (trouble ? tx(trouble) : !news ? '' : news.mind === false ? tx('hqAsleep') : question ?? tx('hqIdle'));
+      const text = said?.text ?? (misses >= PATIENCE ? tx('hqNoNews') : !news ? '' : news.mind === false ? tx('hqAsleep') : question ?? tx('hqIdle'));
       if (line.textContent !== text) line.textContent = text;   // a screen reader hears it only when it changes
       for (const s of news?.staff ?? []) if (!rows.has(s.id)) row(s);
       for (const [id, does] of rows) does.textContent = news ? tx(nowKey(news.staff.find((s) => s.id === id))) : '';
