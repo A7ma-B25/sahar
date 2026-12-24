@@ -12,7 +12,7 @@ import '../strings/jobs.js';   // jbOpenFailed, jbActFailed: her lines when a re
 import '../strings/hq.js';
 
 /** A finished report opens by the request «شغلي» already has: the one place that names it. */
-const openReport = (ask, run) => ask('jobs.open', { job: run.id });
+const openReport = (ask, id) => ask('jobs.open', { job: id });
 const OPENED = 'hq-opened';   // on the disk: the number of the last report he opened, never a word (both ways to forget clear it: privacy.js)
 
 const STILL = 'hq/research.jpg';
@@ -32,10 +32,12 @@ let live = null;     // this visit's island: {el, island, alive}; a re-draw move
 let over = false;    // it gave up: the still picture for the rest of the visit
 let picked = null;   // whose card is open
 
-/** What the island is told: a report he has opened stays on its place, quiet. */
+/** The number of the report that would open now, or null. An older engine has no `ready`: its last request's then. */
+const reportOf = (n) => (n?.ready !== undefined ? n.ready : n?.run?.report ? n.run.id : null);
+/** What the island is told: the news, and whether a report is new, already opened (it lies there quietly) or none. */
 function forIsland() {
-  if (!news) return NOBODY;
-  return news.run?.report && news.run.id === localStorage.getItem(OPENED) ? { ...news, run: { ...news.run, opened: true } } : news;
+  const id = reportOf(news);
+  return { ...(news ?? NOBODY), report: id && (id === localStorage.getItem(OPENED) ? 'opened' : 'new') };
 }
 
 export function leave() {
@@ -101,10 +103,11 @@ export async function render({ tx, ask, reduced, parts = PARTS }) {
     said = null;
     picked = p?.kind === 'staff' && p.id !== picked ? p.id : null;
     if (p?.kind === 'ask') { window.sahar.nav('approvals'); return; }
-    if (p?.kind === 'report' && news?.run) {
-      const { run } = news, r = await openReport(ask, run);
+    const id = reportOf(news);
+    if (p?.kind === 'report' && id) {
+      const r = await openReport(ask, id);
       if (r.ok) {
-        localStorage.setItem(OPENED, run.id);
+        localStorage.setItem(OPENED, id);
         live?.island?.tell(forIsland());
       } else said = { text: tx(r.error === 'no-card' ? 'jbOpenFailed' : 'jbActFailed'), polls: 5 };
     }
@@ -151,7 +154,7 @@ export async function render({ tx, ask, reduced, parts = PARTS }) {
       for (const s of news?.staff ?? []) if (!rows.has(s.id)) row(s);
       for (const [id, does] of rows) does.textContent = news ? tx(nowKey(news.staff.find((s) => s.id === id))) : '';
       asks.hidden = !(news?.approvals > 0);
-      report.hidden = !news?.run?.report;
+      report.hidden = !reportOf(news);
       const who = mode === 'live' && news?.staff.find((s) => s.id === picked);
       card.hidden = !who;
       if (who) [name.textContent, about.textContent, now.textContent] = [who.name, who.line, tx(nowKey(who))];

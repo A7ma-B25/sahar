@@ -264,23 +264,40 @@ test('presses on the island: the approvals page, the report by its own request, 
 
 test('a report once opened is quiet from then on, after a re-draw and another visit too; a newer one is not', async () => {
   kept.clear();
-  const done = (id, rev) => news(rev, { run: { ...RUN, id, state: 'done', report: true } });
-  const v = await opened({ says: () => done(RUN.id, 1), answers: { 'jobs.open': { ok: false, error: 'no-card' } } });
+  const v = await opened({ says: () => news(1, { ready: RUN.id }), answers: { 'jobs.open': { ok: false, error: 'no-card' } } });
   const press = async () => { v.islands.at(-1).o.on.pick({ kind: 'report' }); await settle(); };
-  assert.ok(!v.islands[0].told.at(-1).run.opened);
+  const report = () => v.islands.at(-1).told.at(-1).report;
+  assert.equal(report(), 'new');
   await press();
-  assert.ok(!v.islands[0].told.at(-1).run.opened, 'it did not open, so it still waits for him');
+  assert.equal(report(), 'new', 'it did not open, so it still waits for him');
   assert.equal(kept.size, 0);
   v.answers['jobs.open'] = { ok: true };
   await press();
-  assert.equal(v.islands[0].told.at(-1).run.opened, true);
+  assert.equal(report(), 'opened');
   assert.deepEqual([...kept.values()], [RUN.id], 'only the number stays, never a word of his question');
   assert.ok(seen(v.id('hq-report')), 'the plain button still opens it');
   v.leave();
   await v.draw();
-  assert.equal(v.islands.at(-1).told.at(-1).run.opened, true);
-  v.says = () => done('bbbbbbbbbbbb', 2); await v.poll();
-  assert.ok(!v.islands.at(-1).told.at(-1).run.opened);
+  assert.equal(report(), 'opened');
+  v.says = () => news(2, { ready: 'bbbbbbbbbbbb' }); await v.poll();
+  assert.equal(report(), 'new');
+  v.leave();
+});
+
+test('the report that is ready is its own thing: a new request does not hide it, and a press opens that one', async () => {
+  kept.clear();
+  const v = await opened({ says: () => news(1, { ready: 'cccccccccccc', run: RUN }, { 1: { state: 'work' } }) });
+  assert.equal(v.islands[0].told.at(-1).report, 'new');
+  assert.ok(seen(v.id('hq-report')));
+  await v.id('hq-report').click();
+  assert.deepEqual(v.asks.at(-1), ['jobs.open', { job: 'cccccccccccc' }]);
+  v.says = () => news(2, { ready: null, run: { ...RUN, state: 'done', report: true } }); await v.poll();
+  assert.equal(v.islands[0].told.at(-1).report, null, 'she says none is ready');
+  assert.ok(!seen(v.id('hq-report')));
+  v.says = () => news(3, { run: { ...RUN, state: 'done', report: true } }); await v.poll();   // an older engine: no such field
+  assert.equal(v.islands[0].told.at(-1).report, 'new');
+  await v.id('hq-report').click();
+  assert.deepEqual(v.asks.at(-1), ['jobs.open', { job: RUN.id }]);
   v.leave();
 });
 

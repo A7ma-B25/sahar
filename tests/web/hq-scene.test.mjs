@@ -16,7 +16,7 @@ const ISLAND = {
 };
 const news = (over = {}, staff = {}) => ({ ok: true, rev: 1, mind: true, dept: 'البحث', approvals: 0, run: null, ...over,
   staff: STAFF.map((id) => ({ id, name: `م${id}`, line: 'سطر', leader: id === 1, state: 'rest', doing: null, job: null, ...staff[id] })) });
-const RUN = { id: 'aaaaaaaaaaaa', q: 'سؤال', state: 'working', report: false };
+const RUN = { id: 'aaaaaaaaaaaa', q: 'سؤال', state: 'working' };
 
 function model() {
   const g = new T.Group(), add = (name, o) => { o.name = name; g.add(o); return o; };
@@ -122,7 +122,7 @@ test('a job begins: he flies softly to his desk, his lamp lights and one word st
   assert.ok(o.at('work_4').visible && !o.at('idle_4').visible, 'he works with empty hands');
   assert.deepEqual(o.spans(), ['عم يدوّر']);
 
-  o.island.tell(news({ run: { ...RUN, state: 'done', report: true } }, { 4: { state: 'done' } }));
+  o.island.tell(news({ report: 'new', run: { ...RUN, state: 'done' } }, { 4: { state: 'done' } }));
   o.s.beat(4000);
   assert.ok(near(o.at('staff_4'), desk(4)), 'ten minutes at his desk after it');
   assert.ok(lamp() < dark * 1.5);
@@ -173,18 +173,18 @@ test('an approval lights the gold lantern and a finished report its place, each 
   o.s.beat(2000);
   assert.ok(lantern() > l * 2.5); assert.equal(pad(), p);
   assert.deepEqual(o.spans(), ['موافقة ناطرة']);            // never a number
-  o.island.tell(news({ run: { ...RUN, state: 'done', report: true } }));
+  o.island.tell(news({ report: 'new', run: { ...RUN, state: 'done' } }));
   o.s.beat(4000);
   assert.ok(lantern() < l * 1.5); assert.ok(pad() > p * 2.5);
   assert.deepEqual(o.spans(), ['افتح التقرير']);
 });
 
 test('a report he has opened: its place goes dark and says nothing, and a press on it still opens it', () => {
-  const done = { ...RUN, state: 'done', report: true }, o = open({}, news({ run: done }));
+  const o = open({}, news({ report: 'new' }));
   o.s.beat(12000);
   const pad = () => o.at('report_pad').material.emissiveIntensity, lit = pad();
   assert.deepEqual(o.spans(), ['افتح التقرير']);
-  o.island.tell(news({ run: { ...done, opened: true } }));
+  o.island.tell(news({ report: 'opened' }));
   o.s.beat(4000);
   assert.ok(pad() < lit / 3, `${lit} → ${pad()}`);
   assert.deepEqual(o.spans(), []);

@@ -183,7 +183,7 @@ export function runIsland(host, island, { scene, model, renderer, env = null, la
       if (m.work) { m.work.visible = m.level >= 0.5; m.work.scale.setScalar(ease(Math.max(0.01, m.level * 2 - 1))); }   // his tools come out with his lamp
       m.say(there && m.now ? words.staff(m.now) : null);
     }
-    const asks = news?.approvals > 0, waits = !!news?.run?.report && !news.run.opened;   // a report he has opened lies there quietly
+    const asks = news?.approvals > 0, waits = news?.report === 'new';   // one he has opened lies there quietly
     dock.level = toward(dock.level, asks ? 0.8 + 0.2 * Math.sin(t * 2.6) : 0, dt, 5);
     dock.lamp.set(dock.level);
     dock.say(asks ? words.ask : null);
@@ -296,7 +296,7 @@ export function runIsland(host, island, { scene, model, renderer, env = null, la
     const box = host.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
     const things = crew.filter((m) => m.node).map((m) => [{ kind: 'staff', id: m.d.id }, m.node.position, 0.75]);
     if (news?.approvals > 0) things.push([{ kind: 'ask' }, dock.lamp.at, 1.1]);
-    if (news?.run?.report) things.push([{ kind: 'report' }, pad.lamp.at, 1.5]);
+    if (news?.report) things.push([{ kind: 'report' }, pad.lamp.at, 1.5]);
     let best = null, near = Infinity;
     for (const [pick, at, size] of things) {
       if (!at) continue;
@@ -330,7 +330,7 @@ export function runIsland(host, island, { scene, model, renderer, env = null, la
 
   return {
     camera,
-    /** The news, as the page got them. The first ones find everyone already in his place. */
+    /** The news, as the page got them, with `report`: 'new', 'opened' or null. The first ones find everyone already in his place. */
     tell(n) {
       const first = !news;
       news = n;
@@ -343,7 +343,7 @@ export function runIsland(host, island, { scene, model, renderer, env = null, la
         m.k = first ? 1 : 0;
         m.seconds = flight(m.from.pos, to.pos);
       }
-      if (first && n.run?.report) pad.k = 1;
+      if (first && n.report) pad.k = 1;
     },
     /** «المنظر الأول». */
     home() { glideTo(eye.far, 2.5); },
