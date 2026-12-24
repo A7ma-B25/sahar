@@ -217,13 +217,18 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 ToolCall? earlyCall = null;
                 bool earlySent = false;
                 int earlyCount = 0;
+                // 0.42.1: a stop of his timer waits for the end of her answer: her brain does one thing at a time, so the question about it
+                // (HisTimer) would wait behind her own words until its limit passed. When the answer never ends, it goes out then.
+                Decision.Act? held = null;
+                Task<CallOutcome>? Sent() => early ?? (held is { } stop ? Start(stop) : null);
                 bool EarlyOk() => earlyCount == 1 && early is { IsCompletedSuccessfully: true, Result: { Ok: true, Read: false } };
                 SayStream NewStream() => new(Partial, acts =>
                 {
                     if (answering || Decision.ParseActions(acts) is not [var first, ..] parsed) return;
+                    earlyCall = new ToolCall(first.Tool, first.Args, first.Why);
+                    if (first.Tool == HisTimer.Tool) { held = first; return; }
                     earlyCount = parsed.Count;
                     earlySent = true;
-                    earlyCall = new ToolCall(first.Tool, first.Args, first.Why);
                     early = Start(first);
                 }, EarlyOk);
                 var stream = NewStream();
@@ -248,7 +253,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     {
                         if (answering) { Dropped?.Invoke("read-answer timeout"); say = ""; break; }
                         // Her action already went out: say what really happened instead of «عم فكّر كتير».
-                        if (early is { } sent)
+                        if (Sent() is { } sent)
                         {
                             outcomes.Add(await sent);
                             io.Send(new MindMsg { T = "say", Id = id, Text = Final("", outcomes, false), Final = true });
@@ -262,7 +267,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                         Dropped?.Invoke(e.Detail is { } detail ? e.Code + " " + detail : e.Code);
                         if (answering) { say = ""; break; }
                         // Review I1: her action already ran — say what happened (an error now would hide it).
-                        if (early is { } ran)
+                        if (Sent() is { } ran)
                         {
                             outcomes.Add(await ran);
                             io.Send(new MindMsg { T = "say", Id = id, Text = Final("", outcomes, false), Final = true });
@@ -286,7 +291,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     if (answering) { say = ""; break; }
                     invalid = true;
                     // Review I1: cut off (max_tokens) after her action went out: it is awaited, her line says what ran.
-                    if (early is { } ran) { outcomes.Add(await ran); calls.Add((earlyCall!, outcomes[^1])); }
+                    if (Sent() is { } ran) { outcomes.Add(await ran); calls.Add((earlyCall!, outcomes[^1])); }
                     break;
                 }
                 say = d.Say;

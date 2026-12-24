@@ -86,4 +86,50 @@ public sealed class HisTimerTests
         Assert.Equal("timer.cancel", Assert.Single(_io.Of("call")).Tool);
         Assert.Single(_llm.Requests);
     }
+
+    /// <summary>0.42.1: her local brain does one thing at a time: asked while it was still writing her answer, the question waited in
+    /// line until its limit passed, and the timer stopped unasked.</summary>
+    [Fact]
+    public async Task TheQuestion_WaitsUntilHerAnswerIsWritten()
+    {
+        bool writing = false, during = false;
+        _llm.Script.Enqueue(async (_, partial, _) =>
+        {
+            var json = Decision("""[{"tool":"timer.cancel","args":{},"why":"x"}]""", say: "بالعافية");
+            writing = true;
+            foreach (var c in json) partial!(c.ToString());
+            await Task.Yield();
+            writing = false;
+            return json;
+        });
+        _llm.Script.Enqueue((_, _, _) => { during = writing; return Task.FromResult("""{"asks":"other"}"""); });
+        await Run("رايح اعمل قهوة");
+        Assert.Equal(2, _llm.Requests.Count);
+        Assert.False(during);
+        Assert.Empty(_io.Of("call"));
+        Assert.Equal("بالعافية", _io.Final.Text);
+    }
+
+    /// <summary>…and his own request is not lost when her answer is cut off after it, or her brain fails or runs out of time there.</summary>
+    [Theory]
+    [InlineData("cut")]
+    [InlineData("error")]
+    [InlineData("slow")]
+    public async Task HeAsked_HerAnswerNeverEnds_ItStillStops(string how)
+    {
+        _llm.Script.Enqueue(async (_, partial, ct) =>
+        {
+            const string json = """{"actions":[{"tool":"timer.cancel","args":{},"why":"x"}],"next":"done","say":"تكر""";
+            partial!(json);
+            if (how == "error") throw new Sahar.Core.Mind.Runtime.MindRuntimeException("load-failed");
+            if (how == "slow") await Task.Delay(Timeout.Infinite, ct);
+            return json;
+        });
+        _llm.Reply("""{"asks":"stop"}""");
+        await new TurnRunner(_llm, new FakePrompts(), new FakeStore()) { ChatBudget = TimeSpan.FromMilliseconds(200) }
+            .RunAsync(new MindMsg { T = "turn", Id = "t", Source = "chat", Text = "وقفي المؤقت" }, Hello, _io, default);
+        Assert.Equal(2, _llm.Requests.Count);
+        Assert.Equal("timer.cancel", Assert.Single(_io.Of("call")).Tool);
+        Assert.Equal("تمام", _io.Final.Text);
+    }
 }
