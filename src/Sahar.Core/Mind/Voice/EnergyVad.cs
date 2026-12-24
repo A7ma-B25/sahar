@@ -7,6 +7,8 @@ public sealed record SpeechSegment(short[] Samples, bool Capped, long EndAt = 0,
     /// <summary>What her ear understands: the same moment as the microphone gave it, before the maker's filter, and from his first
     /// word when the filter opened after it (as <see cref="Samples"/> when there is no such sound).</summary>
     public short[] Heard => Raw ?? Samples;
+    /// <summary><see cref="Samples"/> as long as <see cref="Heard"/>, sample beside sample: the untouched sound while the filter was still shut.</summary>
+    public short[] Beside => [.. Heard.AsSpan(0, Heard.Length - Samples.Length), .. Samples];
     public TimeSpan Length => TimeSpan.FromSeconds(Samples.Length / (double)EnergyVad.Rate);
 }
 

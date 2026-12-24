@@ -128,6 +128,24 @@ public sealed class RawSoundTests
         Assert.True(Hiss(ear.CarryRaw(piece)));
     }
 
+    /// <summary>Review of 0.42.0: a request in one breath longer than a piece, and the filter opened late. The two sounds were
+    /// handed on with two lengths, so the untouched one was thrown away, and the start of the request with it.</summary>
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1.8)]
+    public void ALongBreathTheFilterOpenedLateOn_IsHandedOnFromHisFirstWord(double late)
+    {
+        var ear = new WakeEar();
+        Hear(ear, [.. Silence(3), .. Tone(8)], [.. Tone(3 - late, 40, 300), .. Tone(8 + late)]);
+        var piece = ear.Next()!;
+        Assert.True(piece.Capped);
+        Assert.True(piece.Heard.Length > piece.Samples.Length + EnergyVad.Rate / 2);
+        short[] carry = ear.Carry(piece), raw = ear.CarryRaw(piece);
+        Assert.Equal(raw.Length, carry.Length);
+        var heard = Assert.Single(new EnergyVad().Feed([.. carry, .. Silence(1)], [.. raw, .. Tone(1, 40, 300)])).Heard;
+        Assert.InRange(heard.Length / (double)EnergyVad.Rate, late + 8.2, late + 8.6);   // his voice, and a little around it
+    }
+
     [Fact]
     public void AMicrophoneWithoutARawWay_IsHeardAsBefore()
     {

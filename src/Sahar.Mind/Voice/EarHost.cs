@@ -296,7 +296,7 @@ internal sealed class EarHost : IAsyncDisposable
                 {
                     // what came after his call: kept while it was checked, then what her open ear already has
                     SpeechSegment[] open = !Following ? [] : _listenVad.Flush() is { } going ? [.. _said, going] : [.. _said];
-                    short[] carry = [.. _waiting.Carry(seg), .. open.SelectMany(s => s.Samples)], carryRaw = [.. _waiting.CarryRaw(seg), .. open.SelectMany(s => s.Heard)];
+                    short[] carry = [.. _waiting.Carry(seg), .. open.SelectMany(s => s.Beside)], carryRaw = [.. _waiting.CarryRaw(seg), .. open.SelectMany(s => s.Heard)];
                     _waiting.Reset();
                     Listen("wake");
                     if (next == WakeNext.Short)

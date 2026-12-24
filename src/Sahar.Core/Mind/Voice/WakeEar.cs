@@ -60,7 +60,7 @@ public sealed class WakeEar
 
     /// <summary>What he said after <paramref name="piece"/>; a piece cut by its length limit comes along whole, since his
     /// sentence goes on.</summary>
-    public short[] Carry(SpeechSegment piece) => After(piece, piece.Samples, _kept);
+    public short[] Carry(SpeechSegment piece) => After(piece, piece.Beside, _kept);
 
     /// <summary>The untouched sound of <see cref="Carry"/>, sample beside sample.</summary>
     public short[] CarryRaw(SpeechSegment piece) => After(piece, piece.Heard, _keptRaw);
