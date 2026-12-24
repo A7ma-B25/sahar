@@ -80,7 +80,7 @@ public sealed class DropKindsTests
     [Fact]
     public void HistoryAssistantTurns_AreDecisions_LikeHerAnswers()
     {
-        var msgs = PromptBuilder.Build("P", [("شلونك", "منيحة، وإنت؟")], "", null, "chat", "شو اسمك");
+        var msgs = PromptBuilder.Build("P", [("شلونك", "منيحة، وإنت؟", null)], "", null, "chat", "شو اسمك");
         var her = msgs.Single(m => m.Role == "assistant").Content;
         using var d = System.Text.Json.JsonDocument.Parse(her);
         Assert.Equal("منيحة، وإنت؟", d.RootElement.GetProperty("say").GetString());

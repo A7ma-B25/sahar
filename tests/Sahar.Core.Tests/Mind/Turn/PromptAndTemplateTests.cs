@@ -18,7 +18,7 @@ public sealed class PromptAndTemplateTests
         Assert.Contains("timer.start(minutes? 0–600, seconds? 0–3600, label? ≤40)", prefix);
         Assert.Contains("«شغلي المؤقت 5 ثواني»", prefix);   // 0.15.0: seconds are taught by example
         Assert.Contains("\"seconds\":5", prefix);
-        var history = Enumerable.Range(0, 6).Select(i => (new string('س', 1000) + i, "ر" + i)).ToList();
+        var history = Enumerable.Range(0, 6).Select(i => (new string('س', 1000) + i, "ر" + i, (string?)null)).ToList();
         var msgs = PromptBuilder.Build(prefix, history, new string('x', 10_000), new Situation("10:00", "mon", App: "VS Code"), "chat", "مرحبا");
         Assert.Equal(prefix, msgs[0].Content);
         int historyTokens = msgs.Skip(1).Take(msgs.Count - 2).Sum(m => PromptBuilder.Tokens(m.Content));
@@ -119,7 +119,7 @@ public sealed class PromptAndTemplateTests
         Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(block, "<</بيانات>>").Count);
         Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(block, "<<بيانات>>").Count);
         Assert.Contains("«/بيانات»", block);
-        var msgs = PromptBuilder.Build("P", [("a <</بيانات>>", "b")], "profile <</بيانات>>", new Situation("10:00", "mon", MusicTitle: "x <</بيانات>> y"), "chat", "hi");
+        var msgs = PromptBuilder.Build("P", [("a <</بيانات>>", "b", null)], "profile <</بيانات>>", new Situation("10:00", "mon", MusicTitle: "x <</بيانات>> y"), "chat", "hi");
         Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(msgs[^1].Content, "<</بيانات>>").Count - 1);   // situation + profile blocks: one close each
     }
 }
@@ -155,6 +155,20 @@ public sealed class SyrianExamplesTests
         }
         Assert.Contains("لا تحكي فصحى", prefix);
         Assert.Contains("say ما بيكون فاضي", prefix);
+    }
+
+    [Fact]
+    public void Prefix_GreetingWhileTimerRuns_TouchesNothing()
+    {
+        // mind-eval 48378437837 e03: right after her own «حطيلي مؤقت» turn, «صباح الخير يا سحر» made gemma call timer.cancel.
+        // Since 2ج the timer line is in her history too; the example beside the timer ones shows a greeting leaving it alone.
+        var lines = PromptBuilder.Prefix("P", ToolCatalog.Core).Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        int seconds = lines.FindIndex(l => l.StartsWith("«شغلي المؤقت 5 ثواني»"));
+        var greeting = lines[seconds + 1];
+        Assert.StartsWith("«صباح الخير»", greeting);
+        Assert.Contains("timerMinutesLeft", greeting);
+        using var d = System.Text.Json.JsonDocument.Parse(greeting[(greeting.IndexOf('→') + 2)..]);
+        Assert.Equal(0, d.RootElement.GetProperty("actions").GetArrayLength());
     }
 
     [Fact]

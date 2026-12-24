@@ -74,9 +74,12 @@ public sealed class StreamingTests
     public async Task EarlySent_ThenTruncatedJson_SaysWhatRan()
     {
         Partly(Butterfly);
-        await Runner().RunAsync(Chat("العبي مع الفراشة"), Hello(), _io, default);
+        var runner = Runner();
+        await runner.RunAsync(Chat("العبي مع الفراشة"), Hello(), _io, default);
         Assert.Single(_io.Of("call"));
         Assert.Equal("تمام", _io.Final.Text);   // the engine's confirmation, not BadOutput
+        await runner.RunAsync(Chat("مرحبا"), Hello(), _io, default);
+        Assert.Contains("move.play", _llm.Requests[^1].Messages.Single(m => m.Role == "assistant").Content);   // 24/12: her history says so too
     }
 
     /// <summary>Review I1: llama-server died mid-stream after the action went out.</summary>

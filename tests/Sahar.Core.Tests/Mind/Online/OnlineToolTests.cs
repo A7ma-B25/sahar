@@ -160,6 +160,7 @@ public sealed class OnlineToolTests
         Assert.True(r.Answered);
         var call = Assert.Single(io.Of("call"));
         Assert.Equal(("timer.start", "{\"minutes\":5}"), (call.Tool, call.Data));
+        Assert.Equal("""[{"tool":"timer.start","args":{"minutes":5}}]""", History.Recent().Single().Did);   // 24/12: the local brain reads this turn too
         Assert.NotNull(_asked[0].Req.Tools);
         Assert.Contains(_asked[0].Req.Tools!, t => t.Name == "timer.start");
         var second = _asked[1].Req.Messages;
@@ -324,6 +325,25 @@ public sealed class OnlineToolTests
         var io = new FakeIO { Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = Planted } };
         await Turn().RunAsync(Line("مؤقت"), HelloHands, Chain("groq"), io, default, Caller(io));
         Assert.True(Leaked());
+    }
+
+    /// <summary>24/12: she set his timer, then needed his clipboard: her local brain answers, and the kept turn still says the timer.</summary>
+    [Fact]
+    public async Task ActedThenAskedForHisContent_WhatSheDidGoesAlong()
+    {
+        Calls("groq", ("timer.start", "{\"minutes\":5}"), ("clipboard.read", "{}"));
+        var r = await Turn().RunAsync(Line("حطيلي مؤقت وقليلي شو ناسخ"), HelloHands, Chain("groq"), new FakeIO(), default, Caller(new FakeIO()));
+        Assert.Equal("clipboard.read", r.Local!.Tool);
+        Assert.Equal("""[{"tool":"timer.start","args":{"minutes":5}}]""", r.Local.Did);
+    }
+
+    [Fact]
+    public async Task WhatSheDid_NeverGoesOnline()
+    {
+        History.Add("حطيلي مؤقت", "تكرم", "online", """[{"tool":"timer.start","args":{"minutes":5}}]""");
+        Say("groq", "أهلين");
+        await Run(new FakeIO(), "مرحبا");
+        Assert.Equal("تكرم", Assert.Single(_asked[0].Req.Messages, m => m.Role == "assistant").Content);
     }
 
     [Fact]

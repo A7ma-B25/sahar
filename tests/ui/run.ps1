@@ -1943,8 +1943,15 @@ function Stage-Menu {
         Send '{"type":"cmd","name":"motion","args":{"kind":"Hover"}}' | Out-Null
         Send '{"type":"cmd","name":"showcase","args":{"from":"1"}}' | Out-Null
         Start-Sleep -Seconds 2
-        $c = Body-Centre
-        [Mouse]::Click($c[0], $c[1], $true)
+        # She flies ~320 px a second here and the click lands ~120 ms after her place is read, almost half her body
+        # away (CI 51575866447): a click that missed her, so the show goes on, is made again, as he would.
+        foreach ($try in 1..3) {
+            $c = Body-Centre
+            [Mouse]::Click($c[0], $c[1], $true)
+            Start-Sleep -Milliseconds 150
+            if ((Kv 'debug-showcase').running -eq 'false') { break }
+            [System.Windows.Forms.SendKeys]::SendWait('{ESC}')   # whatever it opened under her
+        }
         $m = Wait-Menu 'true' 2000 'menu open during the show'
         if ((Kv 'debug-showcase').running -ne 'false') { throw 'the show is still running with the menu open' }
         $c = Body-Centre
