@@ -10,7 +10,7 @@ addStrings({
     onLocalOnly: 'محلي فقط',
     onLocalOnlyHint: 'ما بستعمل عقل أونلاين، وكلامك وأشياءك بيضلو على جهازك. وبوقّف الطقس وكلمات الأغاني وتلغرام والصفحات يلي براقبها وروابط الدراسة.',
     // owner 24/12/2026: what still goes out, each said; a new way out has to be added here
-    onLocalOut: 'بيضل يطلع عالنت: بحث إنت طلبتو (كلمات البحث، وبفكّر بالجواب من جهازك)، والقرآن إذا شغّلتو، وفحص التحديث (بيسأل إذا في نسخة جديدة، وما بيبعت شي عنك). والمواقع يلي بفتحها للبحث بتشوف عنوان جهازك.',
+    onLocalOut: 'بيضل يطلع عالنت: بحث إنت طلبتو (كلمات البحث، وبفكّر بالجواب من جهازك)، واسم مدينتك لما تكتبو، والقرآن إذا شغّلتو، وفحص التحديث (بيسأل إذا في نسخة جديدة، وما بيبعت شي عنك). والمواقع يلي بفتحها للبحث بتشوف عنوان جهازك.',
     onFindNote: 'لما تقلّها «دوّري»: كلمات البحث بتروح لموقع البحث، وكلام الصفحات العامة بيروح لعقل المحادثة يلي اخترتو. صفحات كرومك بتضل للعقل المحلي بس.',
     onConsentTitle: 'قبل ما نبلّش',
     onConsentSent: 'شو بيطلع: كلامك بنافذة المحادثة، وآخر حكينا، واسمك، وشغلات أكّدتلي ياها عنك ومو حساسة.',
@@ -57,7 +57,7 @@ addStrings({
     onNowOff: 'The online brain is not set up yet',
     onLocalOnly: 'Local only',
     onLocalOnlyHint: 'I use no online brain, and your words and things stay on your PC. The weather, song lyrics, Telegram, watched pages and study links stop too.',
-    onLocalOut: "Still goes online: a search you asked for (its words; I think about the answer on your PC), the Quran when you play it, and the update check (it asks if there is a new version and sends nothing about you). The sites I open for a search see your PC's address.",
+    onLocalOut: "Still goes online: a search you asked for (its words; I think about the answer on your PC), your city's name when you type it, the Quran when you play it, and the update check (it asks if there is a new version and sends nothing about you). The sites I open for a search see your PC's address.",
     onFindNote: 'When you say "دوّري": the search words go to the search site, and public page text goes to the chat brain you chose. Your Chrome pages stay with the local brain only.',
     onConsentTitle: 'Before we start',
     onConsentSent: 'What is sent: your words in the chat window, our last turns, your name, and things you confirmed about you that are not sensitive.',

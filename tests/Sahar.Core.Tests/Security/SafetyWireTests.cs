@@ -30,6 +30,19 @@ public sealed class SafetyWireTests
             Assert.DoesNotMatch("NetAllowed|LocalOnly", Src("Sahar.Engine", "Tools", file));
     }
 
+    /// <summary>24/12: his city is looked up because he typed its name, «محلي فقط» or not, and only that name goes; the weather itself still
+    /// stops.</summary>
+    [Fact]
+    public void LocalOnly_HisCity_IsLookedUp_TheWeatherIsNot()
+    {
+        var weather = Src("Sahar.Engine", "Senses", "Weather.cs");
+        int find = weather.IndexOf("FindAsync(string city)", StringComparison.Ordinal), use = weather.IndexOf("public void Use(", StringComparison.Ordinal),
+            check = weather.IndexOf("public async Task CheckAsync()", StringComparison.Ordinal);
+        Assert.DoesNotContain("_netAllowed", weather[find..use]);
+        Assert.Contains("search?count=1&language=ar&name=\" + Uri.EscapeDataString(city.Trim())", weather[find..use]);
+        Assert.Contains("!_netAllowed()", weather[check..]);
+    }
+
     [Fact]
     public void SettingsApp_ErasesTheSecondFolderToo() =>
         Assert.Contains("LocalFolder = SettingsLog.Folder", Src("Sahar.Settings", "Program.cs"));

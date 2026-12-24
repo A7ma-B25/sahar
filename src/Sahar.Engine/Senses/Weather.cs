@@ -48,10 +48,10 @@ internal sealed class Weather : IDisposable
         Log.Write("weather: off");
     }
 
-    /// <summary>Finds a city; null if Open-Meteo doesn't know it or can't be reached (the error says which).</summary>
+    /// <summary>Finds a city he typed; null if Open-Meteo doesn't know it or can't be reached (the error says which). Under «محلي فقط»
+    /// too (24/12: his asking is the leave): only the name he typed goes.</summary>
     public async Task<(GeoResult? Place, string? Error)> FindAsync(string city)
     {
-        if (!_netAllowed()) return (null, "«محلي فقط» شغّال، ما بقدر أدوّر على المدينة");
         try
         {
             var json = _stub is not null

@@ -79,7 +79,7 @@ test('24/12: «محلي فقط» is one switch, and what still goes out is under
     assert.equal(all([roots[3]]).filter((e) => e.attrs?.role === 'switch').length, 1);
     assert.ok(text(roots[3]).includes(strings.ar.onLocalOut));
   }
-  for (const [l, words] of [['ar', [/بحث إنت طلبتو/, /القرآن إذا شغّلتو/, /فحص التحديث/, /ما بيبعت شي عنك/]], ['en', [/a search you asked for/, /the Quran when you play it/, /the update check/, /nothing about you/]]])
+  for (const [l, words] of [['ar', [/بحث إنت طلبتو/, /اسم مدينتك لما تكتبو/, /القرآن إذا شغّلتو/, /فحص التحديث/, /ما بيبعت شي عنك/]], ['en', [/a search you asked for/, /your city's name when you type it/, /the Quran when you play it/, /the update check/, /nothing about you/]]])
     for (const w of words) assert.match(strings[l].onLocalOut, w);
 });
 
