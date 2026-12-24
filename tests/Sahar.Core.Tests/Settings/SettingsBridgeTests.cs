@@ -491,6 +491,26 @@ public sealed class SettingsBridgeTests : IDisposable
         finally { Directory.Delete(local, recursive: true); }
     }
 
+    /// <summary>She is there but did not quit in time (null): both folders are erased here, and what is open in the second one is named.</summary>
+    [Fact]
+    public async Task Erase_SheDidNotQuit_NamesWhatIsOpenInTheLocalFolder()
+    {
+        _engine.Erase = null!;
+        var local = Directory.CreateDirectory(Path.Combine(_dir, "..", Path.GetFileName(_dir) + "-local")).FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(local, "diag", "ear"));
+            using (File.Create(Path.Combine(local, "diag", "ear", "1.wav")))
+            {
+                var bridge = new SettingsBridge(PathOf, _engine, _locator, () => _now, _dir) { LocalFolder = local };
+                var said = await bridge.HandleAsync("""{"id":33,"type":"erase"}""");
+                Assert.Contains("\"left\":[\"diag\"]", said);
+                Assert.Contains("\"restarted\":false", said);
+            }
+        }
+        finally { Directory.Delete(local, recursive: true); }
+    }
+
     [Fact]
     public async Task ClipboardClear_NotDone_SaysWhetherSheIsThere()
     {
