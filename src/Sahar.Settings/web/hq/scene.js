@@ -4,52 +4,38 @@
 import * as T from '../vendor/three/three.module.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
+import { dress, finish } from './look.js';
 import { busy, perSecond, spot, lit, frameTime, meter, ratioFor, ease, flight, flightAt, turnTo, boatAt, spread, moveOf } from './logic.js';
 
 const ASPECT = 1.6;       // the island's cameras are made for a picture this wide; a narrower stage opens the lens, so nothing is cut
-const DIM = 0.08;         // a lamp that is off still shows as a lamp
+const DIM = 0.25;         // a lamp that is off still shows as a lamp (as in the approved pictures)
 const LANDING = 2.6;      // seconds a finished report takes to come down on its place
 
 /** Opens the island in `host`. Rejects without WebGL or without its file. The quiet graphics chip draws: her brain keeps the strong one. */
 export async function openIsland(host, island, { base, words, on }) {
-  const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'low-power' }), scene = new T.Scene();
+  const renderer = new T.WebGLRenderer({ powerPreference: 'low-power' }), scene = new T.Scene(), last = finish(T, renderer, island.look);
   let env = null;
   try {
     const { scene: model } = await new GLTFLoader().loadAsync(base + island.file);
-    env = dress(renderer, scene, model, island.look ?? {});
-    return runIsland(host, island, { scene, model, renderer, env }, { words, on, prepare: (camera) => renderer.compileAsync(scene, camera) });
+    env = dress(T, renderer, scene, model, island.look);
+    return runIsland(host, island, { scene, model, renderer, env, last }, { words, on, prepare: (camera) => shaders(renderer, scene, camera) });
   } catch (e) {
     env?.dispose();
+    last.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
     throw e;
   }
 }
 
-/** The approved pictures' light, from the json's `look`: tone and contrast, lights, what the gold mirrors, thin glass. */
-function dress(renderer, scene, model, look) {
-  // Their contrast goes inside three's own tone curve, so no second pass is drawn over the picture (once: the curve is shared).
-  const curve = 'tonemapping_pars_fragment', at = 'color = log2( color );';
-  if (look.contrast) T.ShaderChunk[curve] = T.ShaderChunk[curve].replace(at, `color = ( log2( color ) + 2.473931 ) * ${look.contrast.toFixed(3)} - 2.473931;`);
-  renderer.toneMapping = T.AgXToneMapping;
-  renderer.toneMappingExposure = look.exposure ?? 1;
-  scene.background = new T.Color(look.background ?? '#04061a');
-  for (const l of look.lights ?? [{ type: 'ambient', color: '#ffffff', intensity: 1.5 }, { type: 'directional', color: '#ffe6c8', intensity: 3.2, pos: [14, 31, 37] }]) {
-    const light = l.type === 'ambient' ? new T.AmbientLight(l.color, l.intensity) : new T.DirectionalLight(l.color, l.intensity);
-    if (l.pos) light.position.fromArray(l.pos);
-    scene.add(light);
-  }
-  model.traverse((o) => {   // thin glass: its shine is whole, only what is behind it dims (real glass draws the island twice)
-    if (look.glass?.includes(o.material?.name)) Object.assign(o.material, { blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor });
-  });
-  const round = model.getObjectByName(look.envNode ?? '');   // the sky the metal mirrors: a piece of the file, never drawn itself
-  if (!round) return null;
-  const room = new T.Scene().add(round), maker = new T.PMREMGenerator(renderer), made = maker.fromScene(room, 0, 0.1, 200);
-  maker.dispose();
-  scene.environment = made.texture;
-  scene.environmentIntensity = look.env ?? 1;
-  drop(room);
-  return made;
+/** The shaders, ready before the first picture. They are made for a picture that is finished later (look.js), not for the page itself. */
+async function shaders(renderer, scene, camera) {
+  const later = new T.WebGLRenderTarget(1, 1);
+  renderer.setRenderTarget(later);
+  const made = renderer.compileAsync(scene, camera);
+  renderer.setRenderTarget(null);
+  later.dispose();
+  await made;
 }
 
 /** Gives back the memory of everything under `root`. */
@@ -88,10 +74,10 @@ function starDust(dot) {
 /**
  * Brings the island to life in `host`. `words`: {staff(news of him): his word or null, ask, report}.
  * `on`: {pick({kind: 'staff'|'ask'|'report', id}) or pick(null), stop('slow'|'lost'), alive() at the first picture}.
- * `prepare`: what must be ready before the first picture (the shaders).
+ * `last`: the finish every picture goes through (look.js). `prepare`: what must be ready before the first one (the shaders).
  */
-export function runIsland(host, island, { scene, model, renderer, env = null }, { words, on, prepare = null }) {
-  const doc = host.ownerDocument, view = doc.defaultView, canvas = renderer.domElement;
+export function runIsland(host, island, { scene, model, renderer, env = null, last: finished = null }, { words, on, prepare = null }) {
+  const doc = host.ownerDocument, view = doc.defaultView, canvas = renderer.domElement, draw = () => (finished ?? renderer).render(scene, camera);
   const dot = dotTexture(), dust = starDust(dot), frames = meter();
   scene.add(model, dust);
 
@@ -102,16 +88,8 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
     named.set(o.userData.name ?? o.name, o);
     if (o.material) painted.set(o.material.name, o.material);
   });
-  const glowing = (name, color, size, over = false) => {   // over: near the floor, which would cut a round glow in two
-    const s = new T.Sprite(new T.SpriteMaterial({ map: dot, color, transparent: true, depthWrite: false, depthTest: !over, blending: T.AdditiveBlending, toneMapped: false }));
-    s.name = name;
-    s.scale.setScalar(size);
-    s.visible = false;
-    scene.add(s);
-    return s;
-  };
-  /** A light at a node: set(0 to 1) lights the shining parts of that piece alone, and a soft halo round them. */
-  function lamp(name, color, size, over) {
+  /** A light at a node: set(0 to 1) lights the shining parts of that piece alone (the finish gives them their glow). */
+  function lamp(name) {
     const node = named.get(name), shine = [], box = new T.Box3();
     node?.traverse((o) => {
       if (!o.material?.emissive?.getHex()) return;   // the pole of a lamp does not light
@@ -120,16 +98,9 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
       box.expandByObject(o);
     });
     if (node && !shine.length) box.setFromObject(node);
-    const halo = node ? glowing(`halo ${name}`, color, size, over) : null;
-    if (halo) box.getCenter(halo.position);
     return {
-      at: halo?.position ?? null,
-      set(k) {
-        for (const [m, full] of shine) m.emissiveIntensity = full * (DIM + (1 - DIM) * k);
-        if (!halo) return;
-        halo.material.opacity = 0.8 * k;
-        halo.visible = k > 0.02;
-      },
+      at: node ? box.getCenter(new T.Vector3()) : null,
+      set(k) { for (const [m, full] of shine) m.emissiveIntensity = full * (DIM + (1 - DIM) * k); },
     };
   }
 
@@ -156,14 +127,17 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
 
   // ---- who and what lives here ----
   const crew = island.staff.map((d) => {
-    const m = { d, node: named.get(d.node), idle: named.get(d.idle), work: named.get(d.work), lamp: lamp(d.lamp, 0xffc070, 2), level: 0, now: null,
+    const m = { d, node: named.get(d.node), idle: named.get(d.idle), work: named.get(d.work), body: named.get(`body_${d.id}`), mirror: named.get(`mirror_${d.id}`), lamp: lamp(d.lamp), level: 0, now: null,
       from: d.rest, to: d.rest, k: 1, seconds: 1, at: d.rest.pos, yaw: d.rest.yaw, move: { yaw: 0, tilt: 0, rise: 0 } };
     m.say = word('staff', d.id, () => m.at.map((v, i) => v + d.label[i]));
     return m;
   });
-  const dock = { lamp: lamp(island.dock.node, 0xffc648, 4, true), level: 0, say: word('ask', 0, () => island.dock.label) };
-  const pad = { lamp: lamp(island.report.node, 0xbfe6ff, 5, true), level: 0, k: 0, say: word('report', 0, () => island.report.label) };
-  const falling = glowing('the report on its way', 0xfff0d2, 1.6);
+  const dock = { lamp: lamp(island.dock.node), level: 0, say: word('ask', 0, () => island.dock.label) };
+  const pad = { lamp: lamp(island.report.node), level: 0, k: 0, say: word('report', 0, () => island.report.label) };
+  const falling = new T.Sprite(new T.SpriteMaterial({ map: dot, color: new T.Color(0xfff0d2).multiplyScalar(6), transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false }));   // the report on its way, bright enough to glow
+  falling.scale.setScalar(1.6);
+  falling.visible = false;
+  scene.add(falling);
   const turning = island.turn.map((d) => ({ node: named.get(d.node), axis: new T.Vector3(+(d.axis === 'x'), +(d.axis === 'y'), +(d.axis === 'z')), speed: d.speed, swing: d.swing, on: 0 })).filter((d) => d.node);
   const breathing = island.breathe.map((n) => painted.get(n)).filter((m) => m?.emissive).map((m, i) => [m, m.emissiveIntensity, i * 1.9]);
   const boat = named.get(island.boat.node), stops = island.boat.path.map((p) => new T.Vector3(...p));
@@ -201,6 +175,7 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
       const there = m.k === 1, want = moveOf(there ? m.now : null, t);
       for (const key of ['yaw', 'tilt', 'rise']) m.move[key] = toward(m.move[key], want[key], dt, 4);
       m.node?.position.set(m.at[0], m.at[1] + m.move.rise, m.at[2]);
+      if (m.body && m.mirror) m.mirror.position.y = -2 * m.node.position.y - m.body.position.y;   // his picture in the floor (at height 0): he rises, it sinks
       m.node?.rotation.set(0, m.yaw + m.move.yaw, m.move.tilt, 'YXZ');   // the figures look along +X: they bow about Z
       m.level = toward(m.level, there && lit(m.now) ? 1 : 0, dt);
       m.lamp.set(m.level);
@@ -269,7 +244,7 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
     if (wait < slot - 1) { raf = view.requestAnimationFrame(frame); return; }
     const from = view.performance.now();
     step(Math.min(wait, 100) / 1000);   // after a pause the island goes on; it does not leap
-    renderer.render(scene, camera);
+    draw();
     placeWords();
     const work = view.performance.now() - from;
     frames.add(now, frameTime(wait, slot, work));
@@ -300,10 +275,11 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
     high = host.clientHeight;
     renderer.setPixelRatio(ratioFor(wide, high, view.devicePixelRatio));
     renderer.setSize(wide, high, false);
+    finished?.size(canvas.width, canvas.height);
     camera.aspect = wide / high;
     camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.tan(T.MathUtils.degToRad(eye.fov) / 2) * Math.max(1, ASPECT / camera.aspect)));
     camera.updateProjectionMatrix();
-    if (running) renderer.render(scene, camera);   // a new size empties the picture: never a blank one between
+    if (running) draw();   // a new size empties the picture: never a blank one between
     look();
   }
   function stop(why) {
@@ -384,6 +360,7 @@ export function runIsland(host, island, { scene, model, renderer, env = null }, 
       controls.dispose();
       drop(scene);
       dot.dispose();
+      finished?.dispose();
       env?.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

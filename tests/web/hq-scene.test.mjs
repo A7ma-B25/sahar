@@ -23,7 +23,7 @@ function model() {
   const light = new T.MeshStandardMaterial({ emissive: 0xffcc88, emissiveIntensity: 5 }), wood = new T.MeshStandardMaterial();
   for (const id of STAFF) {
     const him = add(`staff_${id}`, new T.Group());
-    for (const n of ['body', 'idle', 'work']) { const part = new T.Mesh(new T.SphereGeometry(0.4), new T.MeshStandardMaterial()); part.name = `${n}_${id}`; him.add(part); }
+    for (const n of ['body', 'idle', 'work', 'mirror']) { const part = new T.Mesh(new T.SphereGeometry(0.4), new T.MeshStandardMaterial()); part.name = `${n}_${id}`; him.add(part); }
     const post = add(`lamp_${id}`, new T.Group()), bulb = new T.Mesh(new T.SphereGeometry(0.1), light), pole = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 2), wood);
     bulb.name = `bulb_${id}`; pole.name = `pole_${id}`; bulb.position.y = 1; post.add(bulb, pole);
     post.position.set(id * 3 - 11, 1, 9);
@@ -64,7 +64,7 @@ function screen({ hz = 60, load = 0 } = {}) {
   const canvas = new El('canvas', doc);
   const painter = {
     domElement: canvas, info: { render: { calls: 12, triangles: 900 } }, gone: 0, lostOn: 0,
-    render() { s.drawn++; s.now += load; }, setSize() {}, setPixelRatio(v) { this.ratio = v; }, dispose() { this.gone++; }, forceContextLoss() { this.lostOn++; },
+    render() { s.drawn++; s.now += load; }, setSize(x, y) { canvas.width = x * this.ratio; canvas.height = y * this.ratio; }, setPixelRatio(v) { this.ratio = v; }, dispose() { this.gone++; }, forceContextLoss() { this.lostOn++; },
   };
   const host = new El('div', doc);
   s.beat = (ms) => {
@@ -82,7 +82,7 @@ function screen({ hz = 60, load = 0 } = {}) {
 
 function open(opt = {}, first = news()) {
   const w = screen(opt), picks = [], stops = [], m = opt.model ?? model();
-  const island = runIsland(w.host, opt.island ?? ISLAND, { scene: new T.Scene(), model: m, renderer: w.painter }, {
+  const island = runIsland(w.host, opt.island ?? ISLAND, { scene: new T.Scene(), model: m, renderer: w.painter, last: opt.last }, {
     words: { staff: (n) => (n.state === 'work' ? 'عم يدوّر' : n.state === 'wait' ? 'ناطر دورو' : null), ask: 'موافقة ناطرة', report: 'افتح التقرير' },
     on: { pick: (p) => picks.push(p), stop: (why) => stops.push(why) },
   });
@@ -116,7 +116,7 @@ test('a job begins: he flies softly to his desk, his lamp lights and one word st
   assert.ok(step < 0.6, `a jump of ${step}`);
   assert.ok(top > 1.8, 'no arc over what is between');
   assert.ok(near(o.at('staff_4'), desk(4)));
-  assert.ok(lamp() > dark * 5, `${dark} → ${lamp()}`);
+  assert.ok(lamp() > dark * 3, `${dark} → ${lamp()}`);
   assert.equal(o.at('bulb_5').material.emissiveIntensity, dark, 'only his own lamp');
   assert.equal(o.at('pole_4').material.emissive.getHex(), 0, 'the pole glows');
   assert.ok(o.at('work_4').visible && !o.at('idle_4').visible, 'he works with empty hands');
@@ -149,7 +149,7 @@ test('waiting his turn: at the desk, the lamp off, «ناطر دورو»', () =>
   const o = open({}, news({}, { 6: { state: 'wait' } }));
   o.s.beat(200);
   assert.ok(near(o.at('staff_6'), desk(6)));
-  assert.ok(o.at('bulb_6').material.emissiveIntensity < 1);
+  assert.ok(o.at('bulb_6').material.emissiveIntensity < 5 * 0.3);
   assert.ok(!o.at('work_6').visible);
   assert.deepEqual(o.spans(), ['ناطر دورو']);
 });
@@ -171,11 +171,11 @@ test('an approval lights the gold lantern and a finished report its place, each 
   const [l, p] = [lantern(), pad()];
   o.island.tell(news({ approvals: 2 }));
   o.s.beat(2000);
-  assert.ok(lantern() > l * 3); assert.equal(pad(), p);
+  assert.ok(lantern() > l * 2.5); assert.equal(pad(), p);
   assert.deepEqual(o.spans(), ['موافقة ناطرة']);            // never a number
   o.island.tell(news({ run: { ...RUN, state: 'done', report: true } }));
   o.s.beat(4000);
-  assert.ok(lantern() < l * 1.5); assert.ok(pad() > p * 3);
+  assert.ok(lantern() < l * 1.5); assert.ok(pad() > p * 2.5);
   assert.deepEqual(o.spans(), ['افتح التقرير']);
 });
 
@@ -186,7 +186,7 @@ test('a report he has opened: its place goes dark and says nothing, and a press 
   assert.deepEqual(o.spans(), ['افتح التقرير']);
   o.island.tell(news({ run: { ...done, opened: true } }));
   o.s.beat(4000);
-  assert.ok(pad() < lit / 5, `${lit} → ${pad()}`);
+  assert.ok(pad() < lit / 3, `${lit} → ${pad()}`);
   assert.deepEqual(o.spans(), []);
   const v = o.at('report_pad').position.clone().project(o.island.camera), at = { clientX: (v.x / 2 + 0.5) * 680, clientY: (0.5 - v.y / 2) * 440, pointerId: 1, button: 0 };
   for (const type of ['pointerdown', 'pointerup']) o.host.dispatchEvent(Object.assign(new Event(type), at));
@@ -332,6 +332,33 @@ test('leaving: the drawing, its memory, its listeners and its watchers all go, a
   o.island.close();
   assert.equal(o.painter.gone, 1);
   assert.deepEqual(o.stops, []);
+});
+
+test('the approved finish: every picture goes through it, at the real size of the drawing, and it closes with the island', () => {
+  const did = { drawn: 0, sizes: [], gone: 0 };
+  const o = open({ last: { render(scene, camera) { assert.ok(scene.isScene && camera.isCamera); did.drawn++; }, size: (...a) => did.sizes.push(a), dispose() { did.gone++; } } });
+  o.s.beat(1000);
+  assert.ok(did.drawn > 20);
+  assert.equal(o.s.drawn, 0, 'a picture without the finish');
+  o.doc.defaultView.devicePixelRatio = 1.5;
+  o.host.clientWidth = 1000; o.host.clientHeight = 600;
+  const n = did.drawn;
+  o.s.sizes[0].f();
+  assert.deepEqual(did.sizes, [[680, 440], [1500, 900]]);
+  assert.equal(did.drawn, n + 1, 'a blank picture between two sizes');
+  o.island.close(); o.island.close();
+  assert.equal(did.gone, 1);
+});
+
+test('his picture in the shiny floor stays under his feet: he flies up, it goes down', () => {
+  const o = open();
+  o.at('body_4').position.y = -0.2;
+  o.s.beat(300);
+  const under = () => o.at('staff_4').position.y + o.at('mirror_4').position.y, over = () => o.at('staff_4').position.y + o.at('body_4').position.y;
+  o.island.tell(news({ run: RUN }, { 4: { state: 'work' } }));
+  let top = 0;
+  for (let i = 0; i < 60 * 6; i++) { o.s.beat(16); top = Math.max(top, over()); assert.ok(Math.abs(under() + over()) < 1e-9, `${over()} over, ${under()} under`); }
+  assert.ok(top > 1.6);
 });
 
 test('pieces the file lacks do not break it', () => {

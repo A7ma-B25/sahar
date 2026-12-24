@@ -27,6 +27,13 @@ test('island: its json is what the scene reads', { skip }, () => {
   assert.ok(statSync(new URL(island.still, dir)).size < 1024 * 1024);
 });
 
+test('island: its look has what the finish reads (look.js)', { skip }, () => {
+  const { look } = island;
+  assert.match(look.background, /^#[0-9a-f]{6}$/i);
+  assert.ok(look.lights.length && look.lights.every((l) => ['ambient', 'directional'].includes(l.type) && l.intensity > 0 && (l.type === 'ambient' || spot(l.pos))));
+  assert.ok(Array.isArray(look.glass) && typeof look.envNode === 'string');
+});
+
 test('island: every piece and paint the json names is in the file', { skip }, () => {
   const g = inside(island.file), nodes = new Set(g.nodes.map((n) => n.name)), paints = new Map(g.materials.map((m) => [m.name, m]));
   const asked = [...island.staff.flatMap((s) => [s.node, s.lamp, s.idle, s.work]), ...island.turn.map((d) => d.node), island.dock.node, island.report.node, island.boat.node, island.look?.envNode];
@@ -40,7 +47,7 @@ test('island: at most 8 MB, 400 thousand triangles and 150 pieces with the scene
   for (const n of g.nodes) for (const p of g.meshes[n.mesh]?.primitives ?? []) { pieces++; triangles += g.accessors[p.indices ?? p.attributes.POSITION].count / 3; }
   assert.ok(statSync(new URL(island.file, dir)).size <= 8 * 1024 * 1024);
   assert.ok(triangles <= 400000, `${triangles}`);
-  assert.ok(pieces + 11 < 150, `${pieces}`);   // the dust, a halo a lamp, the lantern's, the pad's and the falling report
+  assert.ok(pieces + 2 < 150, `${pieces}`);   // and the dust and the falling report (the finish draws no pieces of the island)
 });
 
 test('island: nothing the page may not open: no pictures inside (they need blob: in the CSP), no packing that needs a decoder, no real glass', { skip }, () => {
