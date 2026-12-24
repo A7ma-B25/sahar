@@ -1,15 +1,24 @@
-سَحَر · Sahar — نسخة تجريبية 0.41.4 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.42.0 (ويندوز)
 =============================================
 
-شو الجديد بالنسخة الجاية — «محلي فقط» وخصوصيتك 🔒
+شو الجديد بـ 0.42.0 — بتسمعك من أول كلمة، وبتعرف شو قدامها 🎧
 -------------------------------------------------
+- السمع: معالج الضجة تبع المايك كان بيفتح متأخر وبيقص «سحر» من أول الجملة. صارت ترجع لورا لأول كلمة قلتها.
+  بعشرين جملة مسجّلة لقطت اسمها 16 مرة بدل 3، وما زادت الفيقة بالغلط.
+- العيون: صار يوصلها اسم البرنامج وكتابتو من ويندوز مع الصورة، لعقلها المحلي بس، فما عاد تخلط بين برنامجين بيتشابهو.
+  وبتتذكر إنها شافت. ونافذة التخفي ما بتتطلّع عليها أبداً. وإذا كوين هو عقلها، جيما بيتطلّع بدالو وبعدها بيرجع كوين.
+- المؤقت: ما بيوقف إلا إذا إنت طلبت. كانت «صباح الخير» توقفو أوقات.
+- دفترها: بتكتب شو صار بجمل سورية بدل الرموز، وبالساعة متل ما منحكيها، وما بتوقف بنص جملة.
+- عقلها: امتحان عادل، وبتقرا الجواب قبل ما تحكي، وبتبلّش أسرع، وإذا صار غلط بتقلك.
+- الشغل اليومي: التذكيرات بترجع بعد نوم الجهاز، وبتفهم «ساعة ونص»، والجواب بينكتب بالمحادثة يلي سألت فيها.
+- بياناتك: ملف خربان ما بينمسح، بينحط على جنب، وما بتطلع صورة لصفحة ممنوعة.
 - «محلي فقط» شغّال وإنت طلبت بحث: ما عاد ترفض. طلبك هو الإذن. «دوّري» بتمشي دغري، وكلمات البحث بتطلع وعقلها المحلي بيجاوب. والبحث الطويل وقسم البحث بيشتغلو على عقلها الكبير إذا جاهز مع مفتاحه، وإذا لأ بتقلّك ليش. شي ما طلبتو إنت (امتحان القسم، أو طلب من باب Claude) بيضل ممنوع.
 - زر «اسمحيلي افتح صفحات الويب» انشال: ما ضل إلو شغل.
 - تحت «محلي فقط» صار مكتوب شو بيوقف وشو بيضل يطلع: بحث طلبتو، واسم مدينتك لما تكتبو، والقرآن إذا شغّلتو، وفحص التحديث (ما بيبعت شي عنك).
 - أسماء البرامج المفتوحة ما عاد تطلع للعقل الأونلاين: «شو فاتح عندي؟» بيجاوب عليها عقلها المحلي.
 - «شو عملت» بيحفظ كل شي بلا حد، مقفول على جهازك، والصفحة بتعرض آخر 30 يوم.
 - «انسي كل شي» بتمسح كمان تسجيلات صوتك والكلمات يلي تعلّمتها منها. و«امسح كل شي عني» بتمسح كمان مجلد التجارب كلو.
-- لسا ما جرّبناه على لابتوب حقيقي: البحث الطويل على العقل الكبير و«محلي فقط» شغّال.
+- لسا ما جرّبناه على لابتوب حقيقي: السمع الجديد وإنت عم تحكيها مباشرة، وجيما وقت يتطلّع بدال كوين، والبحث الطويل على العقل الكبير و«محلي فقط» شغّال.
 
 شو الجديد بـ 0.41.4 — عقلها بيتحضّر وانت عم تكتب ⚡
 -------------------------------------------------
@@ -462,7 +471,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.41.4.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.42.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -496,7 +505,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  1. ثبّتها من Sahar-Setup-0.41.4.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  1. ثبّتها من Sahar-Setup-0.42.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   2. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   3. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   4. افتح «النماذج» وكبّس «نزّليه» (≈ 5 غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -652,12 +661,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.41.4.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.42.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.41.4-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.42.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -712,18 +721,27 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.41.4 (Windows)
+Sahar — test build 0.42.0 (Windows)
 ==================================
 
-What's new in the next version — «محلي فقط» and your privacy 🔒
+What's new in 0.42.0 — she hears you from your first word, and knows what is in front of her 🎧
 -------------------------------------------------
+- Hearing: the microphone maker's noise filter opened late and cut «سحر» off the start of your sentence. She now goes back to your first word.
+  In twenty recorded sentences she caught her name 16 times instead of 3, and woke by mistake no more than before.
+- Eyes: the program's name and its words now come from Windows beside the picture, to her local brain only, so she no longer mixes up two
+  programs that look alike. She remembers that she looked, and never looks at a private window. With Qwen as her brain, Gemma looks and Qwen comes back.
+- The timer stops only when you ask. «صباح الخير» stopped it now and then.
+- Her diary tells what happened in plain Syrian sentences instead of codes, with the hour as people say it, and never stops mid-sentence.
+- Her brain: a fair exam, she reads a result before she talks about it, starts sooner, and says so when something fails.
+- Daily use: reminders come back after sleep, «ساعة ونص» is understood, and an answer lands in the chat you asked in.
+- Your data: a damaged file is set aside, never wiped, and no picture is taken of a blocked page.
 - With «محلي فقط» on, a search you ask for is no longer refused: your asking is the permission. “دوّري” runs at once; the search words go out and her local brain answers. A long research and the research department run on her big brain when it is there with its key; if not, she tells you why. What you did not ask for (the department's exam, a request through Claude's door) stays blocked.
 - The switch “Let me open web pages” is gone: it had nothing left to do.
 - Under «محلي فقط» it now says what stops and what still goes out: a search you asked for, your city's name when you type it, the Quran when you play it, and the update check (it sends nothing about you).
 - The names of your open programs no longer go to the online brain: “what do I have open?” is answered by her local brain.
 - “What I did” now keeps everything, with no limit, locked on your PC; the page shows the last 30 days.
 - “Forget everything” now also wipes the recordings of your voice and the words she learned from them. “Erase everything about me” also wipes the whole trials folder.
-- Not tested on a real laptop yet: a long research on the big brain with «محلي فقط» on.
+- Not tried on a real laptop yet: the new hearing while you talk to her live, Gemma looking in place of Qwen, and a long research on the big brain with «محلي فقط» on.
 
 What's new in 0.41.4 — her brain gets ready while you type ⚡
 -------------------------------------------------
@@ -1181,7 +1199,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.41.4.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.42.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -1341,11 +1359,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.41.4.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.42.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.41.4-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.42.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".
