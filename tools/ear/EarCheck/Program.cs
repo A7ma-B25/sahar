@@ -25,7 +25,6 @@ static class Program
     static async Task<int> Main(string[] a)
     {
         if (a is ["record", var to, var lines, var from]) return Record(to, lines, int.Parse(from, System.Globalization.CultureInfo.InvariantCulture));
-        if (a is ["two-check"]) return TwoCheck();
         if (a.Length != 2) { Console.Error.WriteLine("usage: EarCheck <wav-folder> <sentences-file>"); return 2; }
         var sentences = File.ReadAllLines(a[1]).Where(l => l.Trim().Length > 0).ToArray();
         string? key = null;
@@ -84,7 +83,10 @@ static class Program
             File.WriteAllBytes(Path.Combine(dir, $"{i:00}.raw.wav"), Wav.Write(raw));
             Console.WriteLine("انحفظت.");
         }
-        Console.WriteLine("\nخلصنا. التسجيلات ضلّت عاللابتوب بس.");
+        Console.WriteLine("\nالجمل خلصت. آخر شي: المايك بيضل مفتوح ثانيتين لفحص صغير، ما بينحفظ منو صوت.");
+        Environment.SetEnvironmentVariable("SAHAR_MIND_HOME", dir);   // her log lines of this check stay beside the recordings
+        try { MicCheck(dir); } catch (Exception e) { Console.WriteLine($"الفحص الصغير ما زبط (الرمز 0x{e.HResult:X8})، بس تسجيلاتك محفوظة."); }
+        Console.WriteLine("خلصنا. التسجيلات ضلّت عاللابتوب بس.");
         return 0;
     }
 
@@ -96,23 +98,25 @@ static class Program
         return EnergyVad.Rms(processed.AsSpan(0, Math.Min(processed.Length, EnergyVad.Rate / 4))) > EnergyVad.MinRms ? "بلّشت قبل ما يفتح المايك. عيدها، وخود نفس بعد Enter." : null;
     }
 
-    // two-check: twice a second of the room, nothing kept: both streams open, start twice, and how loud the room is. Numbers only.
-    static int TwoCheck()
+    // At the end of his recording, by his hand: her own microphone class for two seconds. Do the untouched blocks come beside
+    // the others? Numbers only, into mic.txt; the sound is not kept.
+    static void MicCheck(string dir)
     {
-        try
+        int blocks = 0, beside = 0, first = -1;
+        double level = 0, raw = 0;
+        using var mic = new Mic();
+        mic.Heard += (s, r) =>
         {
-            var m = new TwoMics();
-            for (int take = 0; take < 2; take++)
-            {
-                m.Start(); Thread.Sleep(1200);
-                var (p, r) = m.Stop();
-                double dc = r.Average(v => (double)v), low = 0, y = 0, hum = 0;
-                foreach (var v in r) { y += 0.075 * (v - dc - y); low += (v - dc - y) * (v - dc - y); hum += y * y; }   // about 200 Hz
-                Console.WriteLine(FormattableString.Invariant($"gap={m.Gap} samples={p.Length}/{r.Length} level={EnergyVad.Rms(p):0.0}/{EnergyVad.Rms(r):0.0} raw: dc={dc:0} above200Hz={Math.Sqrt(low / r.Length):0} below={Math.Sqrt(hum / r.Length):0} breaks={m.Breaks}"));
-            }
-            return 0;
-        }
-        catch (Exception e) { Console.WriteLine(TwoMics.Why(e)); return 1; }
+            blocks++;
+            level += EnergyVad.Rms(s);
+            if (r is null) return;
+            if (first < 0) first = blocks;
+            if (r.Length == s.Length) { beside++; raw += EnergyVad.Rms(r); }
+        };
+        if (!mic.Start(null)) return;
+        Thread.Sleep(2000);
+        mic.Stop();
+        File.WriteAllText(Path.Combine(dir, "mic.txt"), FormattableString.Invariant($"blocks={blocks} beside={beside} first={first} level={level / Math.Max(1, blocks):0.0}/{raw / Math.Max(1, beside):0.0}"));
     }
 
     // The app's own VAD, fed the file the way the test hook does (1600-sample chunks, then silence); the first piece it cuts.
