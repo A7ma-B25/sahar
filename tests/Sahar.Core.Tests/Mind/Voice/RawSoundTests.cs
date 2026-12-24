@@ -212,6 +212,24 @@ public sealed class RawSoundTests
         Assert.NotNull(side.Beside(1600));
     }
 
+    /// <summary>Review of 0.42.0: a video from the laptop's own speakers was taken for his words, went before them, and reached the
+    /// understanding with his request.</summary>
+    [Fact]
+    public void Beside_WhileTheSpeakersPlay_AndHalfASecondAfter_IsNoSound()
+    {
+        var side = new RawSound();
+        side.Add(Count(0, 1600 + RawSound.Lead));
+        Assert.Null(side.Beside(1600, playing: true));
+        short[]? sound = null;
+        for (int i = 1; i <= 5; i++)
+        {
+            Assert.Null(sound);
+            side.Add(Count(i * 1600 + RawSound.Lead, 1600));
+            sound = side.Beside(1600);
+        }
+        Assert.Equal(Count(5 * 1600, 1600), sound);              // and it is still at the same moment
+    }
+
     [Fact]
     public void Beside_StartsAtTheNewestMoment_WhenRawOpenedFirst()
     {

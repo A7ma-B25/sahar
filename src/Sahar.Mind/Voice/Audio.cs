@@ -42,6 +42,7 @@ internal sealed unsafe partial class Mic : IDisposable
     private Thread? _thread;
     private volatile bool _running;
     private OnDefault<RawMic>? _raw;
+    private OnDefault<SpeakerMeter>? _speakers;
 
     /// <summary>16 kHz mono samples, on the mic's own thread, and the untouched sound of the same moment (null: there is none).</summary>
     public event Action<short[], short[]?>? Heard;
@@ -83,7 +84,9 @@ internal sealed unsafe partial class Mic : IDisposable
         // the one he chose stays; Windows' default one is followed, as waveIn follows it by itself
         var chosen = device == WAVE_MAPPER ? null : SoundDevices.OfWaveIn(device);
         _raw = new(() => chosen ?? SoundDevices.Default(SoundDevices.Capture), RawMic.Open);
+        _speakers = new(() => SoundDevices.Default(SoundDevices.Render), SpeakerMeter.Open);
         _raw.Now(Environment.TickCount64);   // it takes a moment: his first words do not wait for it
+        _speakers.Now(Environment.TickCount64);
         _thread = new Thread(Loop) { IsBackground = true, Name = "Sahar mic" };
         _thread.Start();
         if (waveInStart(_wave) != 0) { Stop(); return false; }
@@ -105,13 +108,22 @@ internal sealed unsafe partial class Mic : IDisposable
                     new ReadOnlySpan<short>((void*)_headers[b].Data, got).CopyTo(samples);
                     var raw = _raw?.Now(Environment.TickCount64);
                     if (raw?.Read() == false) { _raw?.Lost(); raw = null; }
-                    try { Heard?.Invoke(samples, raw?.Sound.Beside(got)); } catch (Exception e) { MindLog.Write($"ear: mic handler error {e.GetType().Name}"); }
+                    try { Heard?.Invoke(samples, raw?.Sound.Beside(got, Playing())); } catch (Exception e) { MindLog.Write($"ear: mic handler error {e.GetType().Name}"); }
                 }
                 _headers[b].Flags &= ~WHDR_DONE;
                 _headers[b].BytesRecorded = 0;
                 if (_running) waveInAddBuffer(_wave, &_headers[b], (uint)sizeof(WAVEHDR));
             }
         }
+    }
+
+    /// <summary>The laptop's speakers give a sound now, hers or a video's. Without a meter: no.</summary>
+    private bool Playing()
+    {
+        if (_speakers?.Now(Environment.TickCount64) is not { } meter) return false;
+        float peak = meter.Peak();
+        if (peak < 0) _speakers.Lost();
+        return peak > SpeakerMeter.Quiet;
     }
 
     public bool Running => _running;
@@ -122,7 +134,8 @@ internal sealed unsafe partial class Mic : IDisposable
         _running = false;
         _thread?.Join(1000);
         _raw?.Dispose();
-        _raw = null;
+        _speakers?.Dispose();
+        (_raw, _speakers) = (null, null);
         waveInReset(_wave);
         for (int b = 0; b < Buffers; b++) waveInUnprepareHeader(_wave, &_headers[b], (uint)sizeof(WAVEHDR));
         waveInClose(_wave);
@@ -145,7 +158,7 @@ internal static unsafe partial class SoundDevices
     [LibraryImport("ole32.dll")] private static partial int CoCreateInstance(Guid* clsid, nint outer, uint context, Guid* iid, nint* obj);
     [LibraryImport("ole32.dll")] private static partial void CoTaskMemFree(void* p);
 
-    public const int Capture = 1;   // EDataFlow
+    public const int Render = 0, Capture = 1;   // EDataFlow
     private const uint InstanceIdSize = 0x811, InstanceId = 0x812;   // DRV_QUERYFUNCTIONINSTANCEID(SIZE)
 
     public static nint Slot(nint obj, int i) => ((nint*)*(nint*)obj)[i];
@@ -264,6 +277,29 @@ internal sealed unsafe class RawMic : IDisposable
         SoundDevices.Release(ref _capture);
         SoundDevices.Release(ref _client);
     }
+}
+
+/// <summary>How loud Windows' speakers are now (IAudioMeterInformation, the bar beside their volume): a number, never a sound.</summary>
+internal sealed unsafe class SpeakerMeter : IDisposable
+{
+    /// <summary>Under it nobody hears anything (-60 dB).</summary>
+    public const float Quiet = 0.001f;
+    private nint _meter;
+
+    public static SpeakerMeter? Open(string? id)
+    {
+        nint meter = 0;
+        return SoundDevices.Activate(id, new("C02216F6-8C67-4B5B-9D00-D008E73E0064"), &meter) < 0 ? null : new SpeakerMeter { _meter = meter };
+    }
+
+    /// <summary>0 to 1; negative when the device is gone.</summary>
+    public float Peak()
+    {
+        float peak = 0;
+        return ((delegate* unmanaged[Stdcall]<nint, float*, int>)SoundDevices.Slot(_meter, 3))(_meter, &peak) < 0 ? -1 : peak;
+    }
+
+    public void Dispose() => SoundDevices.Release(ref _meter);
 }
 
 /// <summary>0.23 her voice out: a WAV played from memory (winmm PlaySound, async); <see cref="Stop"/> silences it at once.</summary>
