@@ -11,6 +11,8 @@ namespace Sahar.Core.Mind.Eyes;
 public sealed record EyesStatus(bool On, bool Ready, bool Fits, long Bytes, long Done, string? State, int Glances, int Same,
     int Deep, int Online, int LastMs, string? LastKind, bool OnlineReady)
 {
+    /// <summary>His brain has no eyes: no glances, but another model he has sits in when he asks «شو عالشاشة؟».</summary>
+    public bool SitsIn { get; init; }
     /// <summary>Test mode only: what the fake brain received (pictures, the last one's size in pixels and bytes).</summary>
     public EyesTest? Test { get; init; }
 }

@@ -329,9 +329,8 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 var look = outcomes.LastOrDefault(o => o.Tool == "screen.look" && o.Ok);
                 if (look is not null)
                 {
-                    png = Shot?.Invoke(look.Data);   // 24/12: at once, the window as the engine checked it: her eyes may take seconds to open
-                    if (await BlindAsync(ct) is { } blind) { say = EyesWords.Failed(blind); break; }
-                    if (png is null) { say = EyesWords.NoWindow; break; }
+                    (png, var no) = await PictureAsync(null, look.Data, ct);
+                    if (no is not null) { say = no; break; }
                     outputs.Add(look with { Output = look.Data ?? "" });
                 }
                 if (outputs.Count > 0)
@@ -415,9 +414,21 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     /// The Mind host sets it (the capture lives there).</summary>
     public Func<string?, byte[]?>? Shot { get; init; }
 
-    /// <summary>24/12: makes her running brain able to see before a picture goes to it (one loaded without the vision file starts again with
-    /// it); null = it sees, else the code why not (<see cref="EyesWords.Failed"/>). Not set: <see cref="Eyes"/> alone tells.</summary>
+    /// <summary>Why she cannot see at all (a code for <see cref="EyesWords.Failed"/>), when <see cref="Eyes"/> says not ready.</summary>
+    public Func<string?>? Blind { get; init; }
+
+    /// <summary>The picture is taken; the brain that reads it must see: one loaded without her eyes starts again with them, and when his has
+    /// none the one that has sits in for this turn. Null: ready; else why not, a code for <see cref="EyesWords.Failed"/>.</summary>
     public Func<CancellationToken, Task<string?>>? OpenEyes { get; init; }
+
+    /// <summary>24/12: the picture at once, of the window as the engine checked it (her eyes may take a minute to open), then a brain that
+    /// sees. <c>No</c>: her line when there is no look.</summary>
+    private async Task<(byte[]? Png, string? No)> PictureAsync(byte[]? png, string? data, CancellationToken ct)
+    {
+        if (Eyes?.Invoke().Ready != true) return (null, EyesWords.Failed(Blind?.Invoke() ?? "no-eyes"));
+        if ((png ??= Shot?.Invoke(data)) is null) return (null, EyesWords.NoWindow);
+        return OpenEyes is { } open && await open(ct) is { } why ? (null, EyesWords.Failed(why)) : (png, null);
+    }
 
     /// <summary>24/12: the quick «شو عالشاشة؟» is answered beside the turns: she remembers that she looked and what she said of it, as
     /// a local turn; the online brain is told only that she looked.</summary>
@@ -426,8 +437,6 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         Keep(EyePrompt.Ask(english: false), words, his: true);
         ToolEvents?.Add("screen.look", true, null);
     }
-
-    private async Task<string?> BlindAsync(CancellationToken ct) => OpenEyes is { } open ? await open(ct) : Eyes?.Invoke().Ready == true ? null : "no-eyes";
 
     private const string ScreenNote = "صورة شاشته هلق (مرفقة).";
 
@@ -457,9 +466,9 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         {
             string say;
             bool screen = content.Tool == "screen.look";
-            if (screen && content.Png is null) content = content with { Png = Shot?.Invoke(content.Text) };
-            if (screen && await BlindAsync(ct) is { } blind) say = EyesWords.Failed(blind);
-            else if (screen && content.Png is null) say = EyesWords.NoWindow;
+            var (png, no) = screen ? await PictureAsync(content.Png, content.Text, ct) : (null, null);
+            if (screen) content = content with { Png = png };
+            if (no is not null) say = no;
             else
             {
                 var scans = new Security.TurnScan(Seen, io.Send, id, []);   // 2هـ-1: no tools are offered in this step

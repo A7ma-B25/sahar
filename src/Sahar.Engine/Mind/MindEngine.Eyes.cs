@@ -44,6 +44,8 @@ internal sealed partial class MindEngine
         Ui.TryEnqueue(() => Safe(() => ApplyEyes(Settings())));
         Sahar.Engine.Senses.Foreground.Changed += () => Safe(FrontChanged);
         FrontChanged();
+        Menu.Escaped += () => Safe(CancelLook);
+        if (Chat is { } hub) hub.Escaped = () => Safe(CancelLook);
         _eyesTimer = Ui.CreateTimer();
         _eyesTimer.Interval = TimeSpan.FromSeconds(10);
         _eyesTimer.Tick += (_, _) => Safe(() => EyesTick(force: false));
@@ -212,6 +214,10 @@ internal sealed partial class MindEngine
                 _glanceId = null;
                 Glanced(m);
                 break;
+            case "seen" when m.Id is not null && m.Id == _deepId && m.Phase == "opening":
+                Log.Write("eyes: opening for a look");   // his brain has none: she says it takes a moment, the look goes on
+                _deepReply?.Invoke(Address.ToYou(EyesWords.Opening));
+                break;
             case "seen" when m.Id is not null && m.Id == _deepId:
                 _deepId = null;
                 _deepTimer?.Stop();
@@ -222,7 +228,7 @@ internal sealed partial class MindEngine
                 if (m.Ok == true && m.Text is { Length: > 0 } words) { Feel("task.done"); reply?.Invoke(words); }
                 else
                 {
-                    if (m.Error is "no-eyes" or "model") _eyesReady = false;
+                    if (m.Error is "no-eyes" or "eyes-coming" or "model") _eyesReady = false;
                     reply?.Invoke(Address.ToYou(EyesWords.Failed(m.Error)));
                 }
                 break;
@@ -394,10 +400,26 @@ internal sealed partial class MindEngine
     {
         if (_deepId is null) return;
         Log.Write("eyes: deep look timed out");
+        DropLook()?.Invoke(Address.ToYou(EyesWords.Failed("timeout")));
+    });
+
+    /// <summary>Esc on her card or in the chat while she looks: she stops, and his brain comes back if it had left for her eyes.</summary>
+    private void CancelLook()
+    {
+        if (_deepId is null) return;
+        Log.Write("eyes: deep look cancelled");
+        DropLook();
+    }
+
+    /// <summary>The look ends here and in the Mind; who was waiting for its words.</summary>
+    private Action<string>? DropLook()
+    {
+        SendIfRunning(new MindMsg { T = "eyes", Op = "cancel", Id = _deepId });
+        _deepTimer?.Stop();
         _deepId = null;
         WorkFace(null);
         var reply = _deepReply;
         _deepReply = null;
-        reply?.Invoke(Address.ToYou(EyesWords.Failed("timeout")));
-    });
+        return reply;
+    }
 }

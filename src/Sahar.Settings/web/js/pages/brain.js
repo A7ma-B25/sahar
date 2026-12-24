@@ -106,7 +106,7 @@ async function eyesSection({ S, tx, set, ask, render: rerender }) {
   return [
     section(tx('eyesGroup'), 'eyes-title'),
     h('p', { class: 'note', id: 'eyes-sub', text: tx('eyesSub') }),
-    group(...[on, fileRow, e && !e.fits ? note(tx('eyesNoFit')) : null, every, pauseRow].filter(Boolean)),
+    group(...[on, fileRow, e && !e.fits ? note(tx(e.sitsIn ? 'eyesSitsIn' : 'eyesNoFit')) : null, every, pauseRow].filter(Boolean)),
     group(blockRow, onlineRow, h('p', { class: 'note', id: 'eyes-never', text: tx('eyesNever') })),
   ];
 }
