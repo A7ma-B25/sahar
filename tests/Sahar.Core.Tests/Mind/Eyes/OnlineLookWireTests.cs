@@ -50,6 +50,8 @@ public sealed class OnlineLookWireTests
         var once = Body(Src("Sahar.Engine", "Glances", "UiaPage.cs"), "WordsOnce(nint hwnd");
         int rules = once.IndexOf("Rules(HasPassword(doc))", StringComparison.Ordinal), noWords = once.IndexOf("|| !words) return (why, \"\")", StringComparison.Ordinal);
         Assert.True(rules > 0 && noWords > rules && once.LastIndexOf("Walk(doc", StringComparison.Ordinal) > noWords);
+        int address = once.IndexOf("var why = Rules(false);", StringComparison.Ordinal);   // before the search of the whole page: on a heavy one the time may end in it
+        Assert.True(address > 0 && address < once.IndexOf("HasPassword(doc)", StringComparison.Ordinal));
         Assert.DoesNotContain("(null, \"\")", once);   // what was not read is told as «unsure», never as nothing to say
     }
 

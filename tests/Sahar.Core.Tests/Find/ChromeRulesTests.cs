@@ -64,11 +64,25 @@ public class ChromeRulesTests
         Assert.Equal("unsure", ChromeRules.Picture(Check(url: null), online: true));
         Assert.Equal("unsure", ChromeRules.Picture(Check(password: null), online: true));
         Assert.Equal("unsure", ChromeRules.Picture(Check(url: "about:blank"), online: true));   // a code she has words for
-        Assert.Equal("password-field", ChromeRules.Picture(Check(url: "https://accounts.example.com/signin/v2", password: true), online: true));   // the box is told before the address
+        Assert.Equal("password-field", ChromeRules.Picture(Check(password: true), online: true));
         // her local brain: as it was, the words alone stay out and the window's own rules decide
         Assert.Null(ChromeRules.Picture(Check(url: null), online: false));
         Assert.Null(ChromeRules.Picture(Check(password: true), online: false));
         Assert.Null(ChromeRules.Picture(Check(url: "about:blank"), online: false));
+    }
+
+    /// <summary>24/12: the password box was told before the address, and for her local brain a box alone keeps only the words out: a bank or
+    /// a sign-in page with a box in it and a plain title was looked at. The address speaks first, whatever is in the page.</summary>
+    [Fact] public void ABankOrASignInAddress_IsRefused_WhateverIsInThePage()
+    {
+        foreach (var online in new[] { false, true })
+            foreach (var password in new bool?[] { true, false, null })
+            {
+                Assert.Equal("bank", ChromeRules.Picture(Check(url: "https://www.alrajhibank.com.sa/personal", password: password), online));
+                Assert.Equal("bank", ChromeRules.Picture(Check(url: "https://shop.example/checkout/payment", password: password), online));
+                Assert.Equal("login", ChromeRules.Picture(Check(url: "https://accounts.example.com/signin/v2", password: password), online));
+            }
+        Assert.Equal("password-field", Check(url: null, password: true));   // no address: as it was
     }
 
     [Fact] public void ChangedWhileReading_Refuses()

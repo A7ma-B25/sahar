@@ -280,7 +280,8 @@ internal static unsafe partial class UiaPage
                 return (ChromeRules.Ok, Walk(root, shown: true, Title(hwnd)) is { Password: false } w ? w.Text : "");
             if (!PickDocument(root, out doc, new int[6]) || doc == null) return ("unsure", "");   // cold, or a tab with no web page
             var url = Address();
-            var why = Rules(HasPassword(doc));
+            var why = Rules(false);   // the address first: the search for a password box reads the whole page, and its time may end there
+            if (why == ChromeRules.Ok) why = Rules(HasPassword(doc));
             if (why != ChromeRules.Ok || !words) return (why, "");
             var (text, _, password) = Walk(doc, shown: true, Title(hwnd));
             why = Rules(password);
