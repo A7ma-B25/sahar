@@ -20,7 +20,8 @@ public sealed class RawSound
 
     public void Add(ReadOnlySpan<short> raw) => _ahead.AddRange(raw);
 
-    /// <summary>The next <paramref name="count"/> samples; null while there are not enough (the filtered ones are used).</summary>
+    /// <summary>The next <paramref name="count"/> samples; null while there are not enough, or nothing but zeros came (a microphone always
+    /// has some noise: this one's raw way is dead). Then the filtered ones are used.</summary>
     public short[]? Beside(int count)
     {
         if (!_beside || _ahead.Count > count + Most)
@@ -37,6 +38,6 @@ public sealed class RawSound
         }
         var block = _ahead.GetRange(0, count).ToArray();
         _ahead.RemoveRange(0, count);
-        return block;
+        return block.AsSpan().ContainsAnyExcept((short)0) ? block : null;
     }
 }

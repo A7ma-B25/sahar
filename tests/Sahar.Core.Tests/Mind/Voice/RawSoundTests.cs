@@ -109,6 +109,17 @@ public sealed class RawSoundTests
         Assert.Equal(Count(1600, 1600), side.Beside(1600));
     }
 
+    /// <summary>A microphone may open its raw way and give nothing but zeros: she must go on hearing the filtered sound.</summary>
+    [Fact]
+    public void Beside_ADeadRawWay_IsNoSound()
+    {
+        var side = new RawSound();
+        side.Add(new short[1600 + RawSound.Lead]);
+        Assert.Null(side.Beside(1600));
+        side.Add(Count(500, 1600));                              // it woke up: from here on it counts
+        Assert.NotNull(side.Beside(1600));
+    }
+
     [Fact]
     public void Beside_StartsAtTheNewestMoment_WhenRawOpenedFirst()
     {
