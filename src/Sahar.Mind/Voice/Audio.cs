@@ -36,13 +36,7 @@ internal sealed unsafe partial class Mic : IDisposable
     private const uint WAVE_MAPPER = 0xFFFFFFFF, CALLBACK_EVENT = 0x50000, WHDR_DONE = 1;
     private const int Buffers = 4, BufferBytes = 3200;   // 100 ms each
 
-    private nint _wave, _event;
-    private WAVEHDR* _headers;
-    private byte* _memory;
-    private Thread? _thread;
-    private volatile bool _running;
-    private OnDefault<RawMic>? _raw;
-    private OnDefault<SpeakerMeter>? _speakers;
+    private SoundLoop? _loop;
 
     /// <summary>16 kHz mono samples, on the mic's own thread, and the untouched sound of the same moment (null: there is none).</summary>
     public event Action<short[], short[]?>? Heard;
@@ -63,89 +57,80 @@ internal sealed unsafe partial class Mic : IDisposable
     /// <summary>Opens the named microphone (or Windows' default one) and starts reading; false when there is none.</summary>
     public bool Start(string? name)
     {
-        if (_running) return true;
+        if (Running) return true;
         uint device = WAVE_MAPPER;
         if (!string.IsNullOrWhiteSpace(name) && List().ToList().FindIndex(m => string.Equals(m, name, StringComparison.Ordinal)) is var i and >= 0) device = (uint)i;
         var fmt = new WAVEFORMATEX { Tag = 1, Channels = 1, Rate = 16000, BytesPerSec = 32000, Align = 2, Bits = 16, Extra = 0 };
-        _event = CreateEvent(0, 0, 0, 0);
-        nint h;
-        if (waveInOpen(&h, device, &fmt, _event, 0, CALLBACK_EVENT) != 0) { CloseHandle(_event); _event = 0; return false; }
-        _wave = h;
-        _headers = (WAVEHDR*)NativeMemory.AllocZeroed((nuint)(sizeof(WAVEHDR) * Buffers));
-        _memory = (byte*)NativeMemory.AllocZeroed((nuint)(BufferBytes * Buffers));
+        nint done = CreateEvent(0, 0, 0, 0), wave;
+        if (waveInOpen(&wave, device, &fmt, done, 0, CALLBACK_EVENT) != 0) { CloseHandle(done); return false; }
+        var headers = (WAVEHDR*)NativeMemory.AllocZeroed((nuint)(sizeof(WAVEHDR) * Buffers));
+        var memory = (byte*)NativeMemory.AllocZeroed((nuint)(BufferBytes * Buffers));
         for (int b = 0; b < Buffers; b++)
         {
-            _headers[b].Data = (nint)(_memory + b * BufferBytes);
-            _headers[b].BufferLength = BufferBytes;
-            waveInPrepareHeader(_wave, &_headers[b], (uint)sizeof(WAVEHDR));
-            waveInAddBuffer(_wave, &_headers[b], (uint)sizeof(WAVEHDR));
+            headers[b].Data = (nint)(memory + b * BufferBytes);
+            headers[b].BufferLength = BufferBytes;
+            waveInPrepareHeader(wave, &headers[b], (uint)sizeof(WAVEHDR));
+            waveInAddBuffer(wave, &headers[b], (uint)sizeof(WAVEHDR));
         }
-        _running = true;
         // the one he chose stays; Windows' default one is followed, as waveIn follows it by itself
         var chosen = device == WAVE_MAPPER ? null : SoundDevices.OfWaveIn(device);
-        _raw = new(() => chosen ?? SoundDevices.Default(SoundDevices.Capture), RawMic.Open);
-        _speakers = new(() => SoundDevices.Default(SoundDevices.Render), SpeakerMeter.Open);
-        _raw.Now(Environment.TickCount64);   // it takes a moment: his first words do not wait for it
-        _speakers.Now(Environment.TickCount64);
-        _thread = new Thread(Loop) { IsBackground = true, Name = "Sahar mic" };
-        _thread.Start();
-        if (waveInStart(_wave) != 0) { Stop(); return false; }
+        var rawMic = new OnDefault<RawMic>(() => chosen ?? SoundDevices.Default(SoundDevices.Capture), RawMic.Open);
+        var speakers = new OnDefault<SpeakerMeter>(() => SoundDevices.Default(SoundDevices.Render), SpeakerMeter.Open);
+        rawMic.Now(Environment.TickCount64);   // it takes a moment: his first words do not wait for it
+        speakers.Now(Environment.TickCount64);
+        nint h = wave;
+        _loop = new SoundLoop(me => Loop(me, h, done, headers, rawMic, speakers), () =>
+        {
+            rawMic.Dispose();
+            speakers.Dispose();
+            waveInReset(h);
+            for (int b = 0; b < Buffers; b++) waveInUnprepareHeader(h, &headers[b], (uint)sizeof(WAVEHDR));
+            waveInClose(h);
+            NativeMemory.Free(headers);
+            NativeMemory.Free(memory);
+            CloseHandle(done);
+        });
+        if (waveInStart(h) != 0) { Stop(); return false; }
         return true;
     }
 
-    private void Loop()
+    private void Loop(SoundLoop me, nint wave, nint done, WAVEHDR* headers, OnDefault<RawMic> rawMic, OnDefault<SpeakerMeter> speakers)
     {
-        while (_running)
+        while (me.On)
         {
-            WaitForSingleObject(_event, 200);
-            for (int b = 0; b < Buffers && _running; b++)
+            WaitForSingleObject(done, 200);
+            for (int b = 0; b < Buffers && me.On; b++)
             {
-                if ((_headers[b].Flags & WHDR_DONE) == 0) continue;
-                int got = (int)_headers[b].BytesRecorded / 2;
+                if ((headers[b].Flags & WHDR_DONE) == 0) continue;
+                int got = (int)headers[b].BytesRecorded / 2;
                 if (got > 0)
                 {
                     var samples = new short[got];
-                    new ReadOnlySpan<short>((void*)_headers[b].Data, got).CopyTo(samples);
-                    var raw = _raw?.Now(Environment.TickCount64);
-                    if (raw?.Read() == false) { _raw?.Lost(); raw = null; }
-                    try { Heard?.Invoke(samples, raw?.Sound.Beside(got, Playing())); } catch (Exception e) { MindLog.Write($"ear: mic handler error {e.GetType().Name}"); }
+                    new ReadOnlySpan<short>((void*)headers[b].Data, got).CopyTo(samples);
+                    var raw = rawMic.Now(Environment.TickCount64);
+                    if (raw?.Read() == false) { rawMic.Lost(); raw = null; }
+                    try { Heard?.Invoke(samples, raw?.Sound.Beside(got, Playing(speakers))); } catch (Exception e) { MindLog.Write($"ear: mic handler error {e.GetType().Name}"); }
                 }
-                _headers[b].Flags &= ~WHDR_DONE;
-                _headers[b].BytesRecorded = 0;
-                if (_running) waveInAddBuffer(_wave, &_headers[b], (uint)sizeof(WAVEHDR));
+                headers[b].Flags &= ~WHDR_DONE;
+                headers[b].BytesRecorded = 0;
+                if (me.On) waveInAddBuffer(wave, &headers[b], (uint)sizeof(WAVEHDR));
             }
         }
     }
 
     /// <summary>The laptop's speakers give a sound now, hers or a video's. Without a meter: no.</summary>
-    private bool Playing()
+    private static bool Playing(OnDefault<SpeakerMeter> speakers)
     {
-        if (_speakers?.Now(Environment.TickCount64) is not { } meter) return false;
+        if (speakers.Now(Environment.TickCount64) is not { } meter) return false;
         float peak = meter.Peak();
-        if (peak < 0) _speakers.Lost();
+        if (peak < 0) speakers.Lost();
         return peak > SpeakerMeter.Quiet;
     }
 
-    public bool Running => _running;
+    public bool Running => _loop is { On: true };
 
-    public void Stop()
-    {
-        if (_wave == 0) return;
-        _running = false;
-        _thread?.Join(1000);
-        _raw?.Dispose();
-        _speakers?.Dispose();
-        (_raw, _speakers) = (null, null);
-        waveInReset(_wave);
-        for (int b = 0; b < Buffers; b++) waveInUnprepareHeader(_wave, &_headers[b], (uint)sizeof(WAVEHDR));
-        waveInClose(_wave);
-        _wave = 0;
-        NativeMemory.Free(_headers);
-        NativeMemory.Free(_memory);
-        _headers = null;
-        _memory = null;
-        if (_event != 0) { CloseHandle(_event); _event = 0; }
-    }
+    /// <summary>May come from inside <see cref="Heard"/>: the loop then ends after it.</summary>
+    public void Stop() => _loop?.Stop();
 
     public void Dispose() => Stop();
 }
