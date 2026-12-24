@@ -165,6 +165,25 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal([null], _does.Select(d => d.What));
     }
 
+    /// <summary>Hermes falls after a page was opened: at the first call it does not answer nobody reads any more (not half a minute
+    /// later), and once it answers that the run goes on, he is back at what he was doing.</summary>
+    [Fact]
+    public async Task Doing_HermesFallsMidRun_NothingIsDoneAtOnce_ThenTheSameWordWhenItIsBack()
+    {
+        _online.Script = (_, _) => [Started("web_extract", "d1"), FakeHermes.Drop];
+        _online.StatusBehaviour = (_, n, _) => n switch
+        {
+            1 => Task.FromException<HermesRun>(new HermesException("down")),
+            2 => Task.FromResult(new HermesRun("running", null, null, [], null)),
+            _ => Task.FromResult(new HermesRun("completed", GoodReport, null, [], null)),
+        };
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal([null, "search", "read", null, "read", "check", null], _does.Select(d => d.What));
+    }
+
     [Fact]
     public async Task Doing_ANewTry_StartsFromNothing_NotFromTheLastWord()
     {

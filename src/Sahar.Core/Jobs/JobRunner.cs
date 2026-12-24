@@ -741,7 +741,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         var steps = job.Steps;
         var away = 0;
         var unreadable = 0;   // consecutive polls of «waiting for approval» whose control could not be read
-        Doing?.Invoke(job.Id, main ? "search" : "write");   // until Hermes says more: a run searches; a finish or repair run only writes
+        var doing = main ? "search" : "write";   // until Hermes says more: a run searches; a finish or repair run only writes
+        Doing?.Invoke(job.Id, doing);
         while (true)
         {
             if (Check(job, deadline, main) is { } early) return (early, job);
@@ -756,7 +757,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                 {
                     away = 0;
                     if ((result = Check(job, deadline, main)) is not null) break;
-                    if (Word(ev) is { } word) Doing?.Invoke(job.Id, word);
+                    if (Word(ev) is { } word) Doing?.Invoke(job.Id, doing = word);
                     if (ev.Type == "tool.started")
                     {
                         // C2: a start without any argument field is not «the same call» — never fed to the breaker
@@ -799,6 +800,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             catch (HermesException e) when (e.Code is "key-bad" or "missing-profile") { return (new(Kind.Denied, Code: e.Code), job); }
             catch (HermesException e) when (e.Code == "down")
             {
+                Doing?.Invoke(job.Id, null);   // Hermes fell: nothing is done until it answers again
                 if (++away > DownTicks) return (new(Kind.Interrupted), job);   // §13: away too long — a new attempt when it is back
                 await Delay(Tick, ct);
                 continue;
@@ -813,7 +815,10 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             switch (st.Status)
             {
                 case "completed": return (new(Kind.Completed, st.Output), job);
-                case "started" or "running" or "stopping" or "waiting_for_approval" or "queued" or "pending": await Delay(Tick, ct); continue;   // listen again
+                case "started" or "running" or "stopping" or "waiting_for_approval" or "queued" or "pending":
+                    Doing?.Invoke(job.Id, doing);   // it goes on where it was
+                    await Delay(Tick, ct);
+                    continue;   // listen again
                 case "unknown": return (new(Kind.Unknown, Run: st), job);   // non-terminal, and it blocks its session (I5)
                 default: return (new(Kind.Interrupted), job);
             }
