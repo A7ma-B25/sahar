@@ -396,6 +396,49 @@ public sealed class BridgeTests : IDisposable
         Assert.False(File.Exists(Path.Combine(jobs, SecretBox.KeyFile)));   // its key went first: it never opens again
     }
 
+    /// <summary>His voice: what she kept after «سحر», and the hearing check's WAVs beside her models.</summary>
+    private (Sahar.Core.Mind.Voice.VoiceStore Kept, string Check) HisVoice()
+    {
+        var kept = new Sahar.Core.Mind.Voice.VoiceStore(new SecretBox(Path.Combine(_dir, "voice"), KeyWrap.Default));
+        kept.Save([1, 2, 3], _now);
+        var words = kept.Lexicon();
+        words.LearnTranscript("كروم فوتوشوب");
+        kept.SaveLexicon(words);
+        var check = Directory.CreateDirectory(Path.Combine(_dir, DataEraser.EarCheckFolder)).FullName;
+        File.WriteAllBytes(Path.Combine(check, "01.wav"), [1, 2, 3]);
+        return (kept, check);
+    }
+
+    /// <summary>Owner 24/12/2026: «انسي كل شي» takes the recordings of his voice, wherever they are kept.</summary>
+    [Fact]
+    public async Task Forget_Bridge_ErasesHisVoiceToo()
+    {
+        var (kept, check) = HisVoice();
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(check)!, "other.txt"), "x");
+        var (ok, _) = await Ask("mind-forget");
+        Assert.True(ok);
+        Assert.Empty(kept.Recordings());
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "voice"), "rec-*"));
+        Assert.False(Directory.Exists(check));
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(check)!, "other.txt")));   // only the recordings
+        Assert.NotEmpty(kept.Lexicon().Data.Words);   // the words she learned are not a recording («امسح التسجيلات» keeps them too)
+    }
+
+    [Theory]
+    [InlineData("voice", "rec-*.enc")]
+    [InlineData("diag", "01.wav")]
+    public async Task Forget_Bridge_ARecordingInUse_IsNotSaidForgotten(string folder, string file)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        HisVoice();
+        using (File.Open(Directory.GetFiles(Path.Combine(_dir, folder), file, SearchOption.AllDirectories).Single(), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var (ok, body) = await Ask("mind-forget");
+            Assert.False(ok);
+            Assert.Equal("in-use", body.GetProperty("error").GetString());
+        }
+    }
+
     [Fact]
     public void EraseAll_ShredsTheLifeBoxesKeyFirst()
     {

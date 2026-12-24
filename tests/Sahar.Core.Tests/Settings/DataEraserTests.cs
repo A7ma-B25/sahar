@@ -126,6 +126,19 @@ public sealed class DataEraserTests : IDisposable
         Assert.False(File.Exists(Path.Combine(home, DataEraser.PendingMarker)));
     }
 
+    /// <summary>«امسح كل شي عني»: the hearing check's recordings of his voice go too; one in use goes at her next start.</summary>
+    [Fact]
+    public void Erase_TakesHisRecordingsToo()
+    {
+        var home = Directory.CreateDirectory(Path.Combine(_dir, "home")).FullName;
+        var local = Local(DataEraser.EarCheckFolder);
+        var wavs = Path.Combine(local, DataEraser.EarCheckFolder);
+        Assert.Equal([DataEraser.EarCheckFolder], DataEraser.Erase(home, [], _ => throw new IOException("in use"), local).Left);
+        Assert.True(Directory.Exists(wavs));
+        Assert.Empty(DataEraser.ResumeIfPending(home, [], localFolder: local)!.Left);
+        Assert.False(Directory.Exists(wavs));
+    }
+
     /// <summary>The next start finishes what was named, never what he made since.</summary>
     [Fact]
     public void ResumeIfPending_TouchesOnlyWhatWasLeft()

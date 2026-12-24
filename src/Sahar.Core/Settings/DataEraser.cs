@@ -22,6 +22,9 @@ public static class DataEraser
     /// <summary>0.26: her inner life's folder (the diary's own box inside it, and her own things).</summary>
     public const string LifeFolder = "life";
 
+    /// <summary>His voice read aloud for the hearing check (<c>tools/ear/record.ps1</c>), plain WAVs in <c>%LOCALAPPDATA%\Sahar</c>.</summary>
+    public static readonly string EarCheckFolder = Path.Combine("diag", "ear");
+
     /// <summary>0.28: her skills and what she studied from public sources: no forget and no erase touches them (owner 30/11).</summary>
     public const string LearnFolder = "learn";
 
@@ -53,6 +56,25 @@ public static class DataEraser
         catch (Sahar.Core.Mind.Memory.MindStoreException) { Sahar.Core.Mind.Memory.SecretBox.Shred(box.Folder, deleting); }   // busy: shred without the lock (the Mind is stopped)
     }
 
+    /// <summary>Owner 24/12/2026 «انسي كل شي»: the recordings of his voice go too: what she kept after «سحر» (sealed, in
+    /// <paramref name="voiceFolder"/>; the words she learned from them stay beside them, as with «امسح التسجيلات») and the hearing
+    /// check's in <paramref name="localFolder"/>. False: one is in use and still there.</summary>
+    public static bool ForgetRecordings(string voiceFolder, string localFolder)
+    {
+        var check = Path.Combine(localFolder, EarCheckFolder);
+        bool all = true;
+        void Go(Action delete)
+        {
+            try { delete(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { all = false; }
+        }
+        // every file of a recording, a half-written one or a side copy too
+        if (Directory.Exists(voiceFolder))
+            foreach (var f in Directory.GetFiles(voiceFolder, Sahar.Core.Mind.Voice.VoiceStore.Prefix + "*")) Go(() => File.Delete(f));
+        if (Directory.Exists(check)) Go(() => Directory.Delete(check, recursive: true));
+        return all;
+    }
+
     /// <summary>1أ: <paramref name="localFolder"/> is her second folder (<c>%LOCALAPPDATA%\Sahar</c>): only the
     /// <see cref="ActivityEntries"/> inside it go (the log stays).</summary>
     public static EraseReport Erase(string folder, IEnumerable<string> keep, Action<string>? delete = null, string? localFolder = null) =>
@@ -62,18 +84,18 @@ public static class DataEraser
     {
         var kept = new HashSet<string>(keep, StringComparer.OrdinalIgnoreCase) { PendingMarker };
         delete ??= DeleteEntry;
-        var entries = Entries(folder).Where(e => !kept.Contains(Path.GetFileName(e)))
-            .Concat(localFolder is null ? [] : ActivityEntries.Select(n => Path.Combine(localFolder, n)).Where(Path.Exists))
-            .Where(e => only is null || only.Contains(Path.GetFileName(e))).ToList();
+        var entries = Entries(folder).Select(e => (Name: Path.GetFileName(e), Path: e)).Where(e => !kept.Contains(e.Name))
+            .Concat(localFolder is null ? [] : ActivityEntries.Select(n => (Name: n, Path: Path.Combine(localFolder, n))).Where(e => Path.Exists(e.Path)))
+            .Where(e => only is null || only.Contains(e.Name)).ToList();
         var marker = Path.Combine(folder, PendingMarker);
         // Named before the first delete (the second folder too: she reaches it only at her exit): cut in the middle, her next
         // start finishes it.
         if (only is null && Directory.Exists(folder))
-            try { File.WriteAllText(marker, string.Join('\n', entries.Select(e => Path.GetFileName(e)).Union(ActivityEntries))); }
+            try { File.WriteAllText(marker, string.Join('\n', entries.Select(e => e.Name).Union(ActivityEntries))); }
             catch (Exception) { /* the marker is a courtesy */ }
         int removed = 0;
         var left = new List<string>();
-        foreach (var entry in entries)
+        foreach (var (name, entry) in entries)
         {
             try
             {
@@ -82,7 +104,7 @@ public static class DataEraser
             }
             catch (Exception)
             {
-                left.Add(Path.GetFileName(entry));   // in use: the next start finishes it
+                left.Add(name);   // in use: the next start finishes it
             }
         }
         try
@@ -163,8 +185,8 @@ public static class DataEraser
     }
 
     /// <summary>The activities' local data (0.13): screen time (usage), the shelf's saved images and list, the lyrics
-    /// cache; in <c>%LOCALAPPDATA%\Sahar</c>, next to the log, which stays.</summary>
-    public static IReadOnlyList<string> ActivityEntries { get; } = ["usage", "Shelf", "lyrics", "shelf.json", "shelf.json.bad", "shelf.json.tmp", BrowserFolder];
+    /// cache; and the hearing check's recordings of his voice; in <c>%LOCALAPPDATA%\Sahar</c>, next to the log, which stays.</summary>
+    public static IReadOnlyList<string> ActivityEntries { get; } = ["usage", "Shelf", "lyrics", "shelf.json", "shelf.json.bad", "shelf.json.tmp", BrowserFolder, EarCheckFolder];
 
     /// <summary>0.32.1: her own search window's WebView2 folder in <c>%LOCALAPPDATA%\Sahar</c> (cookies, cache). Nothing of his.</summary>
     public const string BrowserFolder = "Browser.WebView2";
