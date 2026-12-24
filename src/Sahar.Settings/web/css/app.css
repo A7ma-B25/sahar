@@ -58,8 +58,8 @@ p, .pr { text-wrap: pretty; }
 /* 0.17.1: the window's own height (680 DIP) left the sidebar 7 px too tall, so it grew a second scrollbar beside the
    page's: shorter windows get a tighter sidebar (one scroll area, the page's), the smallest one still scrolls it. */
 @media (max-height: 760px) {
-  .nav { padding-block: 16px; }
-  .brand { padding-block-end: 12px; }
+  .nav { padding-block: 6px; }   /* 2أ: «المقر» took the last of the air above and below (16 and 12 to 6 and 8): the next page needs the sidebar redesigned */
+  .brand { padding-block-end: 8px; }
   .nav-group { gap: 1px; margin-block-end: 4px; }   /* 2ب: «الصندوق» took the last 11 px: groups 6 to 4, «عن سحر» 28 to 24 */
   .nav-about { block-size: 24px; }
   .nav-item { block-size: 24px; }   /* 0.31: «استقلاليتي» — the floor; another page needs the sidebar redesigned; 0.28: «مهاراتي» one more; 0.27: «شغلي» cut «عن سحر» by 37 px at 28; 0.19: «الأدوات» made it 2 px too tall at 680; 0.21: «باب Claude» 15 px; 0.22: «قلبي» 26 px at 32; 0.26: «دفتري» 26 px at 30 */

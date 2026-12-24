@@ -11,6 +11,7 @@ export const pages = [
   { id: 'online', group: 2, icon: 'globe-simple', available: true, title: 'pageOnline', fallback: { ar: 'العقل أونلاين', en: 'Online brain' } },
   { id: 'tools', group: 2, icon: 'wrench', available: true, title: 'pageTools', fallback: { ar: 'الأدوات', en: 'Tools' } },
   { id: 'jobs', group: 2, icon: 'briefcase', available: true, title: 'pageJobs', fallback: { ar: 'شغلي', en: 'My work' } },   // 0.27 «شغلي» (Jarvis jobs and «هيرمز»)
+  { id: 'hq', group: 2, icon: 'planet', available: true, title: 'pageHq', fallback: { ar: 'المقر', en: 'Headquarters' } },   // 2أ «المقر»: the living island
   { id: 'models', group: 2, icon: 'cpu', available: true, title: 'pageModels', fallback: { ar: 'النماذج', en: 'Models' } },
   { id: 'you', group: 2, icon: 'user-circle', available: true, title: 'pageYou', fallback: { ar: 'عنك', en: 'About you' } },
   { id: 'freedom', group: 2, icon: 'toggle-right', available: true, title: 'pageFreedom', fallback: { ar: 'استقلاليتي', en: 'My freedom' } },   // 0.31
