@@ -250,6 +250,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                         if (Asked(jobId) == Kind.Stop) return await ParkAsync(job, JobState.Stopped, null);
                         if (Killed(strict: true)) return job;   // the switch is off: nothing new starts
                         if (Later(job)) return job;
+                        // 24/12: an online attempt it held is over under «محلي فقط»: settled first, then a brain here may take it.
+                        if (Holding(job) && job.Brain == JobBrain.Online && LocalOnly() == true) job = ledger.WaitsFor(jobId, job.Error, Released) ?? job;
                         facts = Holding(job) ? null : Brains();
                         if (HeldCode(job, facts) is { } held) return Hold(job, held);
                         if (Waits(job.Error) && !await ReadyAgainAsync(job.Error!, ct)) return job;   // still so: nothing written, nothing sent
@@ -340,9 +342,9 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     /// go on; else the job as parked: the switch and «محلي فقط» keep it queued, his stop stops it; any attempt it held is settled.</summary>
     private async Task<Job?> GateAsync(Job job, JobBrain? brain)
     {
-        if (Killed(strict: true)) return await MoveAsync(job, JobState.Queued, j => Settled(j, 0, job.Steps) with { Error = "killed" });
+        if (Killed(strict: true)) return await MoveAsync(job, JobState.Queued, j => Released(j) with { Error = "killed" });
         if (Asked(job.Id) == Kind.Stop) return await ParkAsync(job, JobState.Stopped, null);
-        if (Shut(job, brain)) return await MoveAsync(job, JobState.Queued, j => Settled(j, 0, job.Steps) with { Error = LocalOnlyCode });
+        if (Shut(job, brain)) return await MoveAsync(job, JobState.Queued, j => Released(j) with { Error = LocalOnlyCode });
         return null;
     }
 
@@ -352,7 +354,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     {
         if (job.RunId is { } existing) return await ContinueAsync(job, existing, ct);
 
-        if (await GateAsync(job, job.Brain) is { } gated) return gated;
+        if (await GateAsync(job, Holding(job) ? job.Brain : null) is { } gated) return gated;   // else the brain of an attempt that is over
         if (!Holding(job)) facts ??= Brains();
         if ((Holding(job) ? job.Brain : BrainChooser.Choose(facts!)) is not { } b)
         {
@@ -989,6 +991,9 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         }
         return j with { Steps = steps, Used = j.Used + Math.Clamp(steps + extraRuns + 1, 1, JobBudget.Reserve), Reserved = 0 };
     }
+
+    /// <summary>An attempt that never got a run: settled, and its brain goes with it (the next one chooses again).</summary>
+    private Job Released(Job j) => Settled(j, 0) with { Brain = null };
 
     private async Task<Job> SettleAsync(Job job) => job.Reserved > 0 ? await MoveAsync(job, JobState.Running, j => Settled(j, 0, job.Steps)) : job;
 

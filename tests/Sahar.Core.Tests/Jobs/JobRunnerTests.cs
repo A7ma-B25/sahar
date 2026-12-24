@@ -378,6 +378,53 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Single(_online.Starts);
     }
 
+    /// <summary>It held an attempt for the online brain when he turned it on (Hermes away before the run id came: waiting, or left running;
+    /// or parked right after the reservation): the attempt is settled with its brain, and her big local brain takes the search.</summary>
+    [Theory(Timeout = 30_000)]
+    [InlineData("waiting")]
+    [InlineData("running")]
+    [InlineData("parked")]
+    public async Task LocalOnly_AnOnlineAttemptHeld_GoesOnLocally(string how)
+    {
+        _bigReady = true;
+        string id;
+        if (how == "parked")
+        {
+            _onChange = j => { if (j is { State: JobState.Running, Reserved: > 0, RunId: null, Brain: JobBrain.Online }) _localOnly = true; };
+            id = (await RunNew()).Id;
+        }
+        else
+        {
+            _online.StartError = new HermesException("down");
+            id = (await RunNew()).Id;
+            Assert.Equal((JobState.Running, JobBudget.Reserve), (_ledger.Get(id)!.State, _ledger.Get(id)!.Reserved));
+            if (how == "waiting") _ledger.Move(id, JobState.Queued, j => j with { Error = "down" });
+            _localOnly = true;
+        }
+        _local.Outputs.Add(GoodReport);
+        for (var i = 0; i < 3; i++) await _runner.ResumeAsync(CancellationToken.None);
+        var after = _ledger.Get(id)!;
+        Assert.Equal((JobState.Ready, null, JobBrain.Local), (after.State, after.Error, after.Brain));
+        Assert.Equal(25 - 1, _budget.Left);                                       // settled once: 1, it may have started
+        Assert.Equal(how == "parked" ? 0 : 1, _online.Starts.Count);
+    }
+
+    /// <summary>The same with no brain here to take it: settled once, told once, and never shown as running.</summary>
+    [Fact]
+    public async Task LocalOnly_AnOnlineAttemptHeld_NoLocalBrain_WaitsSettled()
+    {
+        _online.StartError = new HermesException("down");
+        var id = (await RunNew()).Id;
+        _ledger.Move(id, JobState.Queued, j => j with { Error = "down" });
+        _localOnly = true;
+        _changes.Clear();
+        for (var i = 0; i < 3; i++) await _runner.ResumeAsync(CancellationToken.None);
+        var after = _ledger.Get(id)!;
+        Assert.Equal((JobState.Queued, "local-only", 0, null), (after.State, after.Error, after.Reserved, after.Brain));
+        Assert.Equal(25 - 1, _budget.Left);
+        Assert.Single(_changes);
+    }
+
     [Fact(Timeout = 30_000)]
     public async Task LocalOnly_MidRun_StopsSettlesAndQueues()
     {
