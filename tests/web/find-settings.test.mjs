@@ -1,4 +1,4 @@
-// 0.32.1 F2: «دوّري» in the settings — the web switch's hint, the note on where the words go, and «بحثها بالنت» in what
+// 0.32.1 F2: «دوّري» in the settings — the note on where the words go, and «بحثها بالنت» in what
 // goes online. No daily count anywhere (spec §12).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,13 +12,13 @@ const { onlineParts, netLine } = await import('../../src/Sahar.Settings/web/js/n
 const tx = (k, vars) => { let s = strings.ar[k] ?? k; for (const [a, b] of Object.entries(vars || {})) s = s.replace(`{${a}}`, b); return s; };
 
 test('find strings: exact Arabic and English twins, no count', () => {
-  assert.equal(strings.ar.onWebLocalHint, 'المواقع يلي بفتحها بتشوف عنوان جهازك. محادثاتك وملفاتك بتضل عندك. البحث بيصير بشباك صغير قدّامك.');
-  assert.equal(strings.en.onWebLocalHint, "The sites I open see your PC's address. Your chats and files stay with you. The search happens in a small window in front of you.");
+  assert.equal(strings.ar.onLocalOut, 'بيضل يطلع عالنت: بحث إنت طلبتو (كلمات البحث، وبفكّر بالجواب من جهازك)، والقرآن إذا شغّلتو، وفحص التحديث (بيسأل إذا في نسخة جديدة، وما بيبعت شي عنك). والمواقع يلي بفتحها للبحث بتشوف عنوان جهازك.');
+  assert.equal(strings.en.onLocalOut, "Still goes online: a search you asked for (its words; I think about the answer on your PC), the Quran when you play it, and the update check (it asks if there is a new version and sends nothing about you). The sites I open for a search see your PC's address.");
   assert.equal(strings.ar.onFindNote, 'لما تقلّها «دوّري»: كلمات البحث بتروح لموقع البحث، وكلام الصفحات العامة بيروح لعقل المحادثة يلي اخترتو. صفحات كرومك بتضل للعقل المحلي بس.');
   assert.equal(strings.en.onFindNote, 'When you say "دوّري": the search words go to the search site, and public page text goes to the chat brain you chose. Your Chrome pages stay with the local brain only.');
   assert.equal(strings.ar.netPartFind, 'بحثها بالنت');
   assert.equal(strings.en.netPartFind, 'Her web search');
-  for (const k of ['onWebLocalHint', 'onFindNote', 'netPartFind']) assert.doesNotMatch(strings.ar[k] + strings.en[k], /60|باليوم|a day/, k);
+  for (const k of ['onLocalOut', 'onFindNote', 'netPartFind']) assert.doesNotMatch(strings.ar[k] + strings.en[k], /60|باليوم|a day/, k);
 });
 
 test('find strings: every key has its twin', () => {
@@ -26,16 +26,15 @@ test('find strings: every key has its twin', () => {
   assert.deepEqual(keys('ar'), keys('en'));
 });
 
-test('net use: her web search is named only when her brain is on and the web is allowed', () => {
+test('net use: her web search is named only when her brain is on', () => {
   const on = { mindEnabled: true };
   assert.deepEqual(onlineParts(on), ['find']);
-  assert.deepEqual(onlineParts({ ...on, mindLocalOnly: true }), []);
-  assert.deepEqual(onlineParts({ ...on, mindLocalOnly: true, mindWebUnderLocalOnly: true }), ['web', 'find']);
+  assert.deepEqual(onlineParts({ ...on, mindLocalOnly: true }), ['asked']);
   assert.match(netLine(on, tx, 'privacySubLocal', 'privacySubNet'), /بحثها بالنت/);
-  assert.equal(netLine({ ...on, mindLocalOnly: true }, tx, 'brainOnLocal', 'brainOnNet'), 'عم فكّر من جوّا جهازك، بلا نت');
+  assert.equal(netLine({ ...on, mindLocalOnly: true }, tx, 'brainOnLocal', 'brainOnNet'), 'عم فكّر من جوّا جهازك. بطلع عالنت بس لما يلزم: البحث يلي بتطلبو مني');
   // her brain off: a find is refused (FindGateRules.Start → no-brain), so nothing of it goes online (UI settings stage, bug 21)
   assert.deepEqual(onlineParts({}), []);
-  assert.deepEqual(onlineParts({ mindEnabled: false, mindLocalOnly: true, mindWebUnderLocalOnly: true }), ['web']);
+  assert.deepEqual(onlineParts({ mindEnabled: false, mindLocalOnly: true }), []);
   assert.equal(netLine({ mindEnabled: false }, tx, 'privacySubLocal', 'privacySubNet'), 'كل شي بيضل على جهازك.');
 });
 

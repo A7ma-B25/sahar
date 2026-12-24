@@ -19,6 +19,17 @@ public sealed class SafetyWireTests
     public void Find_AsksHisSettings_BeforeEveryOnlineCall() =>
         Assert.Matches("web is null \\? null : \\(r, t\\) =>\\s*\\{\\s*if \\(" + Online + "\\) throw [^\n]*\n\\s*brain = \"online\"", Src("Sahar.Mind", "Find", "FindHost.cs"));
 
+    /// <summary>Owner 24/12/2026, what «محلي فقط» says on its page (<c>onLocalOut</c>): the weather and the lyrics stop; the Quran he plays
+    /// and the question «is there a new version?» go on.</summary>
+    [Fact]
+    public void LocalOnly_StopsAndLeaves_WhatItsPageSays()
+    {
+        Assert.Contains("() => Sahar.Core.Jobs.WebRule.NetAllowed(settings))", Src("Sahar.Engine", "App.cs"));
+        Assert.Contains("() => Sahar.Core.Jobs.WebRule.NetAllowed(_settings()))", Src("Sahar.Engine", "Activities", "MediaSource.cs"));
+        foreach (var file in new[] { "QuranTool.cs", "UpdateTool.cs", "Updater.cs" })
+            Assert.DoesNotMatch("NetAllowed|LocalOnly", Src("Sahar.Engine", "Tools", file));
+    }
+
     [Fact]
     public void SettingsApp_ErasesTheSecondFolderToo() =>
         Assert.Contains("LocalFolder = SettingsLog.Folder", Src("Sahar.Settings", "Program.cs"));

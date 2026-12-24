@@ -17,7 +17,6 @@ public static class FindWords
     public const string Nothing = "دوّرت وما لقيت شي متأكّدة منو. أقرب شي لقيتو هون:";
     public const string Blocked = "محرك البحث وقّفني. بدك ابحث بكرومك؟";
     public const string Offline = "ما في نت هلق.";
-    public const string LocalOnly = "«محلي فقط» شغّال. إذا بدك دوّر، شغّل «اسمحيلي افتح صفحات الويب» من الإعدادات.";
     public const string Busy = "لحظة، لسا عم خلّص البحث يلي قبلو.";
     public const string LateNothing = "الوقت خلص وما تأكدت من شي. هي أقرب الروابط.";
     public const string TimeUp = "الوقت خلص قبل ما لاقي شي.";
@@ -64,7 +63,6 @@ public static class FindWords
         FindCode.Blocked => Blocked,
         FindCode.Offline => Offline,
         FindCode.Busy => Busy,
-        FindCode.LocalOnly => to == Gender.Female ? "«محلي فقط» شغّال. إذا بدك دوّر، شغّلي «اسمحيلي افتح صفحات الويب» من الإعدادات." : LocalOnly,
         FindCode.NoWindow => to == Gender.Female ? "ما زبط افتح شباك البحث. جرّبي مرة تانية." : NoWindow,
         FindCode.NoChrome => NoChrome,
         FindCode.Refused => FromLink,

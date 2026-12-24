@@ -68,6 +68,17 @@ public sealed class GuardTests
         Assert.Equal(Verdict.Refuse, Guard.Check(Registry, new FixedPolicy(new(Verdict.Ask, "b-class")), Timer, In(kind: "outside")).Verdict);
     }
 
+    /// <summary>24/12: Claude's research is refused under «محلي فقط» (and when nobody said how it is); his own goes.</summary>
+    [Fact]
+    public void Research_UnderLocalOnly_HisOnly()
+    {
+        var reg = new ToolRegistry([ResearchTool.Spec]);
+        var call = Call(ResearchTool.Name, "{\"question\":\"x\"}");
+        Assert.Equal(Verdict.Refuse, Guard.Check(reg, ActAll, call, In(link: true)).Verdict);
+        Assert.Equal(Verdict.Ask, Guard.Check(reg, ActAll, call, In(link: true) with { LocalOnly = false }).Verdict);
+        Assert.Equal(Verdict.Act, Guard.Check(reg, ActAll, call, In() with { LocalOnly = true }).Verdict);
+    }
+
     [Fact]
     public void LinkTurn_HidesHisLine_TaintPassesThrough()
     {

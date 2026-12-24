@@ -764,7 +764,7 @@ internal sealed partial class MindEngine
             turn.Kind, source, tainted, link, turn.Line, ctx, _tools.HisTimerRunning,
             MusicPauseForCall: ctx.CallStarting && call.Tool == "music.control" && EngineTools.Str(call, "op") == "pause",
             GateClosedBy: () => _gate.Check(GateInputs()) is { Open: false } closed ? closed.ClosedBy ?? "" : null,
-            LinkFromHim: url => Sahar.Core.Mind.Hands.HandsRules.FromHim(url, _links.GetValueOrDefault(id) ?? [], tainted)));
+            LinkFromHim: url => Sahar.Core.Mind.Hands.HandsRules.FromHim(url, _links.GetValueOrDefault(id) ?? [], tainted)) { LocalOnly = Settings().MindLocalOnly });
         if (g.Error is { } error)
         {
             Log.Write($"mind: call refused ({g.Check})");

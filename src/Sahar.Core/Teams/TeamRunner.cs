@@ -5,7 +5,7 @@ using Sahar.Core.Mind.Runtime;
 namespace Sahar.Core.Teams;
 
 /// <summary>What <see cref="TeamRunner.Start"/> / <see cref="TeamRunner.Exam"/> did: the run (null when nothing started), a code
-/// (<c>ok</c> | <c>local-only</c> | <c>hermes-off</c> | <c>not-set-up</c> | <c>running</c> | <c>dept</c> | <c>book</c>) and how long it may take.</summary>
+/// (<c>ok</c> | <c>local-only</c> | <c>local-busy</c> | <see cref="TeamRunner.ExamLocalOnly"/> | <c>hermes-off</c> | <c>not-set-up</c> | <c>running</c> | <c>dept</c> | <c>book</c>) and how long it may take.</summary>
 public sealed record TeamStart(string? RunId, string Code, int Minutes);
 
 /// <summary>To the engine: <c>ready</c> (Text = the summary, Data = the file name) | <c>failed</c> (Code; Text = the summary when
@@ -28,8 +28,13 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
     public static readonly TimeSpan SplitLimit = TimeSpan.FromMinutes(2), ComposeLimit = TimeSpan.FromMinutes(5);
     public const int WhyMax = 300;
 
-    /// <summary>Null = the department works now; else why not: <c>local-only</c> | <c>hermes-off</c> | <c>not-set-up</c>.</summary>
+    /// <summary>Null = the department works now; else why not: <c>local-only</c> | <c>local-busy</c> (only under «محلي فقط») |
+    /// <c>hermes-off</c> | <c>not-set-up</c>.</summary>
     public Func<string?> NotWorking { get; init; } = () => null;
+    /// <summary>«محلي فقط» now. His own request is its leave (owner 24/12/2026); the exam is not one: it never runs there.</summary>
+    public Func<bool> LocalOnly { get; init; } = () => false;
+    public const string ExamLocalOnly = "exam-local-only";
+    private string? ExamNotWorking() => LocalOnly() ? ExamLocalOnly : NotWorking();
     /// <summary>«مين أول بالبحث»: her big local brain first (each part may take <see cref="JobRunner.LocalMinutes"/>).</summary>
     public Func<bool> LocalFirst { get; init; } = () => false;
     /// <summary>A log line: codes and numbers only.</summary>
@@ -63,7 +68,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
     /// <summary>Spec §4.4: the ten questions, one run each. <c>running</c> while one runs; nothing starts when not working.</summary>
     public TeamStart Exam()
     {
-        if (NotWorking() is { } why) { Log?.Invoke($"team: not working {why}"); return new(null, why, 0); }
+        if (ExamNotWorking() is { } why) { Log?.Invoke($"team: not working {why}"); return new(null, why, 0); }
         var run = NewRun(StaffRegistry.Research, TeamExam.Questions[0], 1);
         bool busy = false;
         if (!book.Change(f =>
@@ -90,7 +95,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
         try
         {
             if (Run(runId) is not { State: TeamRunState.Planning } run) return;
-            if (NotWorking() is { } why) { next = Finish(run, null, null, why, halt: true); return; }   // Task 4 ruling: no research possible
+            if ((run.Exam is null ? NotWorking() : ExamNotWorking()) is { } why) { next = Finish(run, null, null, why, halt: true); return; }   // Task 4 ruling: no research possible
             var dept = StaffRegistry.Of(run.Dept);
             var reply = await AskAsync(runId, new LlmRequest(TeamPlan.Prompt(run.Question, dept), TeamPlan.Schema, TeamPlan.Sampling, Tools: null), SplitLimit, ct);
             var (asks, code) = TeamPlan.Parse(reply, run.Question, dept, s => StaffRegistry.Working(s, new ToolsNow(Research: true, LocalBrain: true, Learning: true)));

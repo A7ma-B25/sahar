@@ -73,30 +73,26 @@ test('online page: «محلي فقط» hides the providers below; «هيرمز»
   assert.ok(byId(roots, 'hm-key-online'));
 });
 
-test('«اسمحيلي افتح صفحات الويب» shows only under «محلي فقط», off until he turns it on, and says what goes out', async () => {
-  assert.equal(byId((await draw({})).roots, 'on-web-local'), undefined);
-  const { roots, sets } = await draw({ mindLocalOnly: true });
-  const row = byId(roots, 'on-web-local');
-  assert.equal(row.attrs['aria-checked'], 'false');
-  assert.equal(row.attrs['data-key'], 'mindWebUnderLocalOnly');
-  assert.equal(text(row), 'اسمحيلي افتح صفحات الويب'
-    + 'المواقع يلي بفتحها بتشوف عنوان جهازك. محادثاتك وملفاتك بتضل عندك. البحث بيصير بشباك صغير قدّامك.');   // 0.32.1: «دوّري»
-  row.click();
-  assert.deepEqual(sets.at(-1), ['mindWebUnderLocalOnly', true]);
-  const on = byId((await draw({ mindLocalOnly: true, mindWebUnderLocalOnly: true })).roots, 'on-web-local');
-  assert.equal(on.attrs['aria-checked'], 'true');
+test('24/12: «محلي فقط» is one switch, and what still goes out is under it, on or off', async () => {
+  for (const value of [{}, { mindLocalOnly: true }]) {
+    const { roots } = await draw(value);
+    assert.equal(all([roots[3]]).filter((e) => e.attrs?.role === 'switch').length, 1);
+    assert.ok(text(roots[3]).includes(strings.ar.onLocalOut));
+  }
+  for (const [l, words] of [['ar', [/بحث إنت طلبتو/, /القرآن إذا شغّلتو/, /فحص التحديث/, /ما بيبعت شي عنك/]], ['en', [/a search you asked for/, /the Quran when you play it/, /the update check/, /nothing about you/]]])
+    for (const w of words) assert.match(strings[l].onLocalOut, w);
 });
 
 test('online page: «محلي فقط» says what it stops and promises nothing that is not so', async () => {
-  for (const value of [{}, { mindLocalOnly: true }, { mindLocalOnly: true, mindWebUnderLocalOnly: true }]) {
+  for (const value of [{}, { mindLocalOnly: true }]) {
     const page = (await draw(value)).roots.map(text).join(' ');
     assert.doesNotMatch(page, /ولا كلمة/);
-    assert.match(page, /ما بستعمل عقل أونلاين\. وبوقّف كمان هيرمز وتلغرام والصفحات يلي براقبها وروابط الدراسة\./);
+    assert.match(page, /ما بستعمل عقل أونلاين، وكلامك وأشياءك بيضلو على جهازك\. وبوقّف الطقس وكلمات الأغاني وتلغرام والصفحات يلي براقبها وروابط الدراسة\./);
   }
   assert.doesNotMatch(strings.en.onLocalOnlyHint, /not a word/i);
   assert.equal(TEST_LINES.ar['local-only'], '«محلي فقط» شغّال: ما بستعمل عقل أونلاين');
   assert.equal(TEST_LINES.en['local-only'], '«Local only» is on: I use no online brain');
-  for (const k of ['onWebLocal', 'onWebLocalHint']) assert.ok(strings.en[k], k);
+  for (const k of ['onLocalOnlyHint', 'onLocalOut']) assert.ok(strings.en[k], k);
 });
 
 test('online page: «هيرمز» is the last section on every branch — the keys are reachable before «شغلي» shows (S1)', async () => {
