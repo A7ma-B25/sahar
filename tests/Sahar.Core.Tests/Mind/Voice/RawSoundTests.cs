@@ -1,0 +1,132 @@
+using Sahar.Core.Mind.Voice;
+
+namespace Sahar.Core.Tests.Mind.Voice;
+
+/// <summary>His laptop's microphone runs the maker's noise suppression before any program hears it. It opens late after a
+/// silence and swallows the «س» of «سحر» (2026-12-24: 9 of his 20 recordings; her name heard in 6 of 10 with it, in none
+/// to one of 9 without). The filtered sound still decides when he speaks; what her ear understands is the untouched one.</summary>
+public sealed class RawSoundTests
+{
+    private static short[] Silence(double seconds) => new short[(int)(seconds * EnergyVad.Rate)];
+
+    private static short[] Tone(double seconds, double amp = 4000, double hz = 220) =>
+        [.. Enumerable.Range(0, (int)(seconds * EnergyVad.Rate)).Select(i => (short)(amp * Math.Sin(2 * Math.PI * hz * i / EnergyVad.Rate)))];
+
+    /// <summary>«سحر» with its first letter: 100 ms of high hiss, then the voice. The filter leaves silence for the hiss.</summary>
+    private static (short[] Filtered, short[] Raw) Name(double after = 1)
+    {
+        short[] s = Tone(0.1, 500, 5500), voice = Tone(0.6);
+        return ([.. Silence(0.5), .. Silence(0.1), .. voice, .. Silence(after)], [.. Tone(0.5, 40, 100), .. s, .. voice, .. Tone(after, 40, 100)]);
+    }
+
+    /// <summary>How much of the sound changes sign from sample to sample: a hiss does, a voice and a hum do not.</summary>
+    private static bool Hiss(ReadOnlySpan<short> sound)
+    {
+        for (int at = 0; at + 800 <= sound.Length; at += 400)
+        {
+            var part = sound.Slice(at, 800);
+            int turns = 0;
+            for (int i = 1; i < part.Length; i++) if ((part[i] ^ part[i - 1]) < 0) turns++;
+            if (turns > 300 && EnergyVad.Rms(part) > 200) return true;
+        }
+        return false;
+    }
+
+    private static void Hear(WakeEar ear, short[] samples, short[] raw, bool hers = false)
+    {
+        for (int at = 0; at < samples.Length; at += 1600)
+        {
+            int n = Math.Min(1600, samples.Length - at);
+            ear.Hear(samples.AsSpan(at, n), hers, raw.AsSpan(at, n));
+        }
+    }
+
+    [Fact]
+    public void TheFirstLetterTheFilterSwallowed_ReachesHerEar()
+    {
+        var (filtered, raw) = Name();
+        var ear = new WakeEar();
+        Hear(ear, filtered, raw);
+        var piece = ear.Next()!;
+        Assert.False(Hiss(piece.Samples));                       // what every program gets
+        Assert.True(Hiss(piece.Heard));                          // what her ear understands
+        Assert.Equal(piece.Samples.Length, piece.Heard.Length);
+    }
+
+    [Fact]
+    public void TheFilteredSound_StillDecidesWhenHeSpeaks()
+    {
+        var vad = new EnergyVad();                               // a loud fan the filter removes: no piece
+        Assert.Empty(vad.Feed(Silence(3), Tone(3, 3000, 120)));
+        Assert.False(vad.InSpeech);
+    }
+
+    [Fact]
+    public void HisRequestAfterHerName_IsHandedOnUntouchedToo()
+    {
+        var (filtered, raw) = Name();
+        var ear = new WakeEar();
+        Hear(ear, filtered, raw);
+        var name = ear.Next()!;
+        var (more, moreRaw) = Name();
+        Hear(ear, more, moreRaw);
+        Assert.Equal(ear.Carry(name).Length, ear.CarryRaw(name).Length);
+        Assert.False(Hiss(ear.Carry(name)));
+        Assert.True(Hiss(ear.CarryRaw(name)));
+    }
+
+    [Fact]
+    public void ABreathLongerThanThePiece_ComesUntouchedWhole()
+    {
+        var ear = new WakeEar();
+        Hear(ear, [.. Silence(0.4), .. Tone(8)], [.. Silence(0.3), .. Tone(0.1, 500, 5500), .. Tone(8)]);
+        var piece = ear.Next()!;
+        Assert.True(piece.Capped);
+        Assert.Equal(ear.Carry(piece).Length, ear.CarryRaw(piece).Length);
+        Assert.True(Hiss(ear.CarryRaw(piece)));
+    }
+
+    [Fact]
+    public void AMicrophoneWithoutARawWay_IsHeardAsBefore()
+    {
+        var vad = new EnergyVad();
+        var piece = Assert.Single(vad.Feed([.. Silence(0.5), .. Tone(0.6), .. Silence(1)]));
+        Assert.Equal(piece.Samples, piece.Heard);
+    }
+
+    // ---- the two streams side by side ----
+
+    private static short[] Count(int from, int n) => [.. Enumerable.Range(from, n).Select(i => (short)(i % 30000))];
+
+    [Fact]
+    public void Beside_GivesTheSameMoment_BlockAfterBlock()
+    {
+        var side = new RawSound();
+        Assert.Null(side.Beside(1600));                          // nothing yet: the filtered sound is used
+        side.Add(Count(0, 1600 + RawSound.Lead));
+        Assert.Equal(Count(0, 1600), side.Beside(1600));
+        side.Add(Count(1600 + RawSound.Lead, 1600));
+        Assert.Equal(Count(1600, 1600), side.Beside(1600));
+    }
+
+    [Fact]
+    public void Beside_StartsAtTheNewestMoment_WhenRawOpenedFirst()
+    {
+        var side = new RawSound();
+        side.Add(Count(0, 9000));
+        Assert.Equal(Count(9000 - 1600 - RawSound.Lead, 1600), side.Beside(1600));
+    }
+
+    [Fact]
+    public void Beside_AfterABreak_FindsItsPlaceAgain()
+    {
+        var side = new RawSound();
+        side.Add(Count(0, 1600 + RawSound.Lead));
+        side.Beside(1600);
+        Assert.Null(side.Beside(1600));                          // the raw stream stopped for a moment: the filtered sound
+        side.Add(Count(5000, 1600 + RawSound.Lead));
+        Assert.Equal(Count(5000, 1600), side.Beside(1600));
+        side.Add(Count(9000, RawSound.Most + 3200));             // the other one stopped: old sound is not handed on
+        Assert.Equal(Count(9000 + RawSound.Most + 1600 - RawSound.Lead, 1600), side.Beside(1600));
+    }
+}

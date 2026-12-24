@@ -13,7 +13,7 @@ public sealed class WakeEar
 
     private readonly EnergyVad _vad = new(TimeSpan.FromSeconds(6));
     private readonly Queue<SpeechSegment> _pieces = new();
-    private readonly List<short> _kept = [];
+    private readonly List<short> _kept = [], _keptRaw = [];
     private const int Tail = EnergyVad.Rate * 4 / 10;   // her last words are still on their way from the speaker
     private long _keptFrom, _hersUntil;
 
@@ -27,22 +27,26 @@ public sealed class WakeEar
     public double Floor => _vad.Floor;
     public double TakeLoudest() => _vad.TakeLoudest();
 
-    public void Hear(ReadOnlySpan<short> samples, bool hers)
+    /// <summary>The microphone's sound, with the untouched sound of the same moment when there is one.</summary>
+    public void Hear(ReadOnlySpan<short> samples, bool hers, ReadOnlySpan<short> raw = default)
     {
+        if (raw.Length != samples.Length) raw = samples;
         long at = _vad.Fed;
-        foreach (var piece in _vad.Feed(samples))
+        foreach (var piece in _vad.Feed(samples, raw))
         {
             _pieces.Enqueue(piece);
             while (_pieces.Count > MaxWaiting) _pieces.Dequeue();
         }
         if (hers) _hersUntil = _vad.Fed + Tail;
-        if (at < _hersUntil) { _kept.Clear(); return; }
+        if (at < _hersUntil) { Forget(); return; }
         if ((!Checking || Stale) && _pieces.Count == 0) return;
         if (_kept.Count == 0) _keptFrom = at;
         _kept.AddRange(samples);
+        _keptRaw.AddRange(raw);
         if (_kept.Count <= MaxKept) return;
         int over = _kept.Count - MaxKept;
         _kept.RemoveRange(0, over);
+        _keptRaw.RemoveRange(0, over);
         _keptFrom += over;
     }
 
@@ -56,18 +60,29 @@ public sealed class WakeEar
 
     /// <summary>What he said after <paramref name="piece"/>; a piece cut by its length limit comes along whole, since his
     /// sentence goes on.</summary>
-    public short[] Carry(SpeechSegment piece)
+    public short[] Carry(SpeechSegment piece) => After(piece, piece.Samples, _kept);
+
+    /// <summary>The untouched sound of <see cref="Carry"/>, sample beside sample.</summary>
+    public short[] CarryRaw(SpeechSegment piece) => After(piece, piece.Heard, _keptRaw);
+
+    private short[] After(SpeechSegment piece, short[] own, List<short> kept)
     {
-        int skip = (int)Math.Clamp(piece.EndAt - _keptFrom, 0, _kept.Count);
+        int skip = (int)Math.Clamp(piece.EndAt - _keptFrom, 0, kept.Count);
         bool whole = piece.Capped && _hersUntil <= piece.EndAt - piece.Samples.Length;
-        return whole ? [.. piece.Samples, .. _kept.Skip(skip)] : [.. _kept.Skip(skip)];
+        return whole ? [.. own, .. kept.Skip(skip)] : [.. kept.Skip(skip)];
+    }
+
+    private void Forget()
+    {
+        _kept.Clear();
+        _keptRaw.Clear();
     }
 
     /// <summary>The check ended.</summary>
     public void Done()
     {
         Checking = Stale = false;
-        if (_pieces.Count == 0) _kept.Clear();
+        if (_pieces.Count == 0) Forget();
     }
 
     /// <summary>Forgets all sound; a check still running ends with <see cref="Done"/>.</summary>
@@ -76,6 +91,6 @@ public sealed class WakeEar
         Stale = Checking;
         _vad.Reset();
         _pieces.Clear();
-        _kept.Clear();
+        Forget();
     }
 }

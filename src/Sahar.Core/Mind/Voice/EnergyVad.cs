@@ -2,8 +2,11 @@ namespace Sahar.Core.Mind.Voice;
 
 /// <summary>A piece of speech the VAD cut: its samples (16 kHz mono PCM16, with a short lead-in) and whether it ended
 /// by the length cap rather than by silence. <see cref="EndAt"/>: how many samples were fed when it ended.</summary>
-public sealed record SpeechSegment(short[] Samples, bool Capped, long EndAt = 0)
+public sealed record SpeechSegment(short[] Samples, bool Capped, long EndAt = 0, short[]? Raw = null)
 {
+    /// <summary>What her ear understands: the same moment as the microphone gave it, before the maker's filter (as
+    /// <see cref="Samples"/> when there is no such sound).</summary>
+    public short[] Heard => Raw ?? Samples;
     public TimeSpan Length => TimeSpan.FromSeconds(Samples.Length / (double)EnergyVad.Rate);
 }
 
@@ -12,7 +15,8 @@ public sealed record SpeechSegment(short[] Samples, bool Capped, long EndAt = 0)
 /// floor follows the room (slowly up, quickly down); a frame is voice when its RMS is well above the floor and above an
 /// absolute minimum. Speech starts after <see cref="StartFrames"/> voiced frames (a click is not speech), ends after
 /// <see cref="EndSilence"/> of quiet, and is capped at <see cref="MaxLength"/>; each segment keeps 300 ms before its
-/// start (the first syllable). Nothing here keeps audio beyond the segment it returns. Pure.
+/// start (the first syllable). It may be given the untouched sound of the same moment beside the samples: the samples
+/// decide, and the segment carries both. Nothing here keeps audio beyond the segment it returns. Pure.
 /// </summary>
 public sealed class EnergyVad
 {
@@ -26,14 +30,14 @@ public sealed class EnergyVad
 
     private readonly int _endFrames = (int)(EndSilence.TotalMilliseconds / 30);
     private readonly int _maxSamples;
-    private readonly short[] _frame = new short[Frame];
+    private readonly short[] _frame = new short[Frame], _rawFrame = new short[Frame];
     private int _fill;
     private double _floor = 200;
     private int _voiced, _quiet;
     private bool _inSpeech;
     private double _rms1, _rms2, _loudest;
-    private readonly Queue<short[]> _pre = new();
-    private readonly List<short> _speech = [];
+    private readonly Queue<(short[] Samples, short[] Raw)> _pre = new();
+    private readonly List<short> _speech = [], _rawSpeech = [];
 
     public EnergyVad(TimeSpan? maxLength = null) => _maxSamples = (int)((maxLength ?? MaxLength).TotalSeconds * Rate);
 
@@ -52,14 +56,17 @@ public sealed class EnergyVad
         return l;
     }
 
-    /// <summary>Feeds samples; returns each segment that ended inside them.</summary>
-    public IReadOnlyList<SpeechSegment> Feed(ReadOnlySpan<short> samples)
+    /// <summary>Feeds samples (and <paramref name="raw"/>, as many, when the microphone gives its untouched sound too);
+    /// returns each segment that ended inside them.</summary>
+    public IReadOnlyList<SpeechSegment> Feed(ReadOnlySpan<short> samples, ReadOnlySpan<short> raw = default)
     {
         List<SpeechSegment>? done = null;
-        foreach (var s in samples)
+        if (raw.Length != samples.Length) raw = samples;
+        for (int i = 0; i < samples.Length; i++)
         {
             Fed++;
-            _frame[_fill++] = s;
+            _rawFrame[_fill] = raw[i];
+            _frame[_fill++] = samples[i];
             if (_fill < Frame) continue;
             _fill = 0;
             if (OnFrame(_frame) is { } seg) (done ??= []).Add(seg);
@@ -78,6 +85,7 @@ public sealed class EnergyVad
     {
         _pre.Clear();
         _speech.Clear();
+        _rawSpeech.Clear();
         _inSpeech = false;
         _voiced = _quiet = _fill = 0;
         _loudest = _rms1 = _rms2 = 0;
@@ -98,7 +106,7 @@ public sealed class EnergyVad
         bool voice = rms > Math.Max(MinRms, _floor * Ratio);
         if (!voice) _floor = rms < _floor ? _floor * 0.7 + rms * 0.3 : _floor * 0.98 + rms * 0.02;   // quickly down, slowly up
         _floor = Math.Clamp(_floor, 30, 4000);
-        var copy = (short[])frame.Clone();
+        var copy = ((short[])frame.Clone(), (short[])_rawFrame.Clone());
         if (!_inSpeech)
         {
             _pre.Enqueue(copy);
@@ -107,29 +115,36 @@ public sealed class EnergyVad
             if (_voiced < StartFrames) return null;
             _inSpeech = true;
             _quiet = 0;
-            foreach (var f in _pre) _speech.AddRange(f);
+            foreach (var f in _pre) Add(f);
             _pre.Clear();
             return null;
         }
-        _speech.AddRange(copy);
+        Add(copy);
         _quiet = voice ? 0 : _quiet + 1;
         if (_speech.Count >= _maxSamples) return Close(capped: true);
         if (_quiet >= _endFrames) return Close(capped: false);
         return null;
     }
 
+    private void Add((short[] Samples, short[] Raw) frame)
+    {
+        _speech.AddRange(frame.Samples);
+        _rawSpeech.AddRange(frame.Raw);
+    }
+
     private SpeechSegment? Close(bool capped)
     {
-        var samples = _speech.ToArray();
+        short[] samples = [.. _speech], raw = [.. _rawSpeech];
         _speech.Clear();
+        _rawSpeech.Clear();
         _inSpeech = false;
         _voiced = _quiet = 0;
         if (!capped)
         {
             // the trailing silence goes (it is not his words), keeping 200 ms
             int keep = Math.Max(0, samples.Length - Math.Max(0, (_endFrames - 7) * Frame));
-            samples = samples[..keep];
+            (samples, raw) = (samples[..keep], raw[..keep]);
         }
-        return samples.Length >= MinLength.TotalSeconds * Rate ? new SpeechSegment(samples, capped, Fed) : null;
+        return samples.Length >= MinLength.TotalSeconds * Rate ? new SpeechSegment(samples, capped, Fed, raw) : null;
     }
 }
