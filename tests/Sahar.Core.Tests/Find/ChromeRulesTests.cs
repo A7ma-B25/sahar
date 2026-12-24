@@ -51,6 +51,26 @@ public class ChromeRulesTests
         Assert.Equal(ChromeRules.Ok, Check(url: "https://www.google.com/search?q=login+help"));   // his query is not the page
     }
 
+    /// <summary>24/12 «شو عالشاشة؟ أونلاين»: a bank or a sign-in page with a plain title went out as a picture: only her local brain's looks
+    /// asked for the address. Online the same check runs, and what it could not make sure of is a «no»: the picture leaves the laptop.</summary>
+    [Fact] public void ThePicture_FollowsTheAddress_AndOnlineADoubtIsANo()
+    {
+        foreach (var online in new[] { false, true })
+        {
+            Assert.Null(ChromeRules.Picture(Check(), online));
+            Assert.Equal("bank", ChromeRules.Picture(Check(url: "https://www.alrajhibank.com.sa/personal"), online));
+            Assert.Equal("login", ChromeRules.Picture(Check(url: "https://accounts.example.com/signin/v2"), online));
+        }
+        Assert.Equal("unsure", ChromeRules.Picture(Check(url: null), online: true));
+        Assert.Equal("unsure", ChromeRules.Picture(Check(password: null), online: true));
+        Assert.Equal("unsure", ChromeRules.Picture(Check(url: "about:blank"), online: true));   // a code she has words for
+        Assert.Equal("password-field", ChromeRules.Picture(Check(url: "https://accounts.example.com/signin/v2", password: true), online: true));   // the box is told before the address
+        // her local brain: as it was, the words alone stay out and the window's own rules decide
+        Assert.Null(ChromeRules.Picture(Check(url: null), online: false));
+        Assert.Null(ChromeRules.Picture(Check(password: true), online: false));
+        Assert.Null(ChromeRules.Picture(Check(url: "about:blank"), online: false));
+    }
+
     [Fact] public void ChangedWhileReading_Refuses()
     {
         Assert.False(ChromeRules.Same("https://news.example/a", "https://news.example/b"));   // another page or tab

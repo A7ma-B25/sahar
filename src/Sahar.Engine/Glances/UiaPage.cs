@@ -247,34 +247,44 @@ internal static unsafe partial class UiaPage
     /// <summary>
     /// 24/12 «شو عالشاشة؟»: the words on show in his window, for her local brain beside the picture: never its title, an edit box or
     /// what is written in one. In a browser the page alone (not his other tabs), under the page rules before and after the read;
-    /// a password box anywhere = no words. <c>Refused</c>: the page is one she never looks at (its address says bank, sign-in…): then no
-    /// picture either. Not read within <paramref name="limit"/> = "" (the picture goes alone).
+    /// a password box anywhere = no words. <c>Why</c>: what the page's rules say (<see cref="ChromeRules.Picture"/>: whether the picture
+    /// goes). Not read within <paramref name="limit"/> = «unsure» and "". Not <paramref name="words"/> (an online look): the rules alone,
+    /// no word is read, and a page still cold is asked again while the time lasts: without its address there is no look.
     /// </summary>
-    internal static (string? Refused, string Text) Words(nint hwnd, WindowFacts facts, TimeSpan limit, IReadOnlyList<string> blocked)
+    internal static (string Why, string Text) Words(nint hwnd, WindowFacts facts, TimeSpan limit, IReadOnlyList<string> blocked, bool words)
     {
         var clock = new ReadClock(limit);
-        var t = Task.Run(() => WordsOnce(hwnd, facts, clock, blocked));
-        try { return t.Wait(limit) ? t.Result : (null, ""); }
-        catch (AggregateException) { return (null, ""); }
+        var t = Task.Run(() =>
+        {
+            var r = WordsOnce(hwnd, facts, clock, blocked, words);
+            while (!words && r.Why == "unsure" && !clock.Over)
+            {
+                Thread.Sleep(150);
+                r = WordsOnce(hwnd, facts, clock, blocked, words);
+            }
+            return r;
+        });
+        try { return t.Wait(limit) ? t.Result : ("unsure", ""); }
+        catch (AggregateException) { return ("unsure", ""); }
     }
 
-    private static (string? Refused, string Text) WordsOnce(nint hwnd, WindowFacts facts, ReadClock clock, IReadOnlyList<string> blocked)
+    private static (string Why, string Text) WordsOnce(nint hwnd, WindowFacts facts, ReadClock clock, IReadOnlyList<string> blocked, bool words)
     {
-        if (IsHungAppWindow(hwnd) != 0 || !Monitor.TryEnter(Uia.Gate, Uia.Wait)) return (null, "");
+        if (IsHungAppWindow(hwnd) != 0 || !Monitor.TryEnter(Uia.Gate, Uia.Wait)) return ("unsure", "");
         void* root = null, doc = null;
         try
         {
             root = Root(hwnd, clock);
-            if (root == null) return (null, "");
+            if (root == null) return ("unsure", "");
             if (!EyeRules.IsBrowser(PrivacyLists.ExeName(facts.Exe)))
-                return Walk(root, shown: true, Title(hwnd)) is { Password: false } w ? (null, w.Text) : (null, "");
-            if (!PickDocument(root, out doc, new int[6]) || doc == null) return (null, "");   // cold, or a tab with no web page
+                return (ChromeRules.Ok, Walk(root, shown: true, Title(hwnd)) is { Password: false } w ? w.Text : "");
+            if (!PickDocument(root, out doc, new int[6]) || doc == null) return ("unsure", "");   // cold, or a tab with no web page
             var url = Address();
             var why = Rules(HasPassword(doc));
-            if (why != ChromeRules.Ok) return (Never(why), "");
+            if (why != ChromeRules.Ok || !words) return (why, "");
             var (text, _, password) = Walk(doc, shown: true, Title(hwnd));
             why = Rules(password);
-            return why != ChromeRules.Ok ? (Never(why), "") : (null, ChromeRules.Same(url, Address()) ? text : "");
+            return (why, why == ChromeRules.Ok && ChromeRules.Same(url, Address()) ? text : "");
         }
         finally
         {
@@ -285,7 +295,6 @@ internal static unsafe partial class UiaPage
 
         string? Address() => Text(doc, PValue) ?? Text(doc, PLegacyValue);
         string Rules(bool? password) => ChromeRules.Check(facts with { Title = Title(hwnd) }, password, Address(), Name(root) ?? "", blocked, incognito: false);   // the frame already spoke: facts.Frame
-        static string? Never(string why) => why is "password-field" or "unsure" or ChromeRules.NotWeb ? null : why;   // these three: no words, the picture's own rules decide
     }
 
     /// <summary>The biggest visible Document with a web address (the first of equals: an iframe comes after its page).

@@ -36,6 +36,23 @@ public sealed class OnlineLookWireTests
         Assert.Contains("wantOnline ? null : ScreenFacts.Parse(m.Data)", Src("Sahar.Mind", "Eyes", "EyesHost.cs"));
     }
 
+    /// <summary>24/12: an online look stopped before the page's address was asked for: a bank or sign-in page with a plain title went out. In
+    /// a browser both looks ask (<c>ChromeRules.Picture</c> says what it means), and online no word is read and no name is given.</summary>
+    [Fact]
+    public void AnOnlineLook_AsksForThePagesAddressToo()
+    {
+        var look = Body(Src("Sahar.Engine", "Glances", "EyeFacts.cs"), "Look(nint hwnd");
+        int page = look.IndexOf("UiaPage.Words(", StringComparison.Ordinal), rule = look.IndexOf("ChromeRules.Picture(why, online: !words) is { } refused ? new(false, refused)", StringComparison.Ordinal);
+        Assert.True(page > 0 && rule > page);
+        Assert.Contains("if (!v.Look || !words && !EyeRules.IsBrowser(PrivacyLists.ExeName(f.Exe))) return", look[..page]);   // the only way out before it
+        Assert.Single(Regex.Matches(look[..page], @"\breturn\b"));
+        Assert.Contains("if (!words) return (v, ScreenFacts.Json(hwnd, \"\", \"\"));", look[rule..]);
+        var once = Body(Src("Sahar.Engine", "Glances", "UiaPage.cs"), "WordsOnce(nint hwnd");
+        int rules = once.IndexOf("Rules(HasPassword(doc))", StringComparison.Ordinal), noWords = once.IndexOf("|| !words) return (why, \"\")", StringComparison.Ordinal);
+        Assert.True(rules > 0 && noWords > rules && once.LastIndexOf("Walk(doc", StringComparison.Ordinal) > noWords);
+        Assert.DoesNotContain("(null, \"\")", once);   // what was not read is told as «unsure», never as nothing to say
+    }
+
     /// <summary>24/12: a click on the taskbar or the desktop made it «his window», so the next «شو عالشاشة؟» saw nothing.</summary>
     [Fact]
     public void TheDesktopAndTheTaskbar_AreNeverRememberedAsHisWindow()

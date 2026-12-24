@@ -37,6 +37,17 @@ public static class ChromeRules
         _ => why,
     };
 
+    /// <summary>24/12: what <see cref="Check"/> means for the picture of the window («شو عالشاشة؟»): the reason she does not take it, or
+    /// null. A bank or sign-in address: never. What the page could not make sure of (no address read, a password box in it): for her local
+    /// brain only the words stay out and the window's own rules decide; <paramref name="online"/> = in doubt it does not leave the laptop.</summary>
+    public static string? Picture(string why, bool online) => why switch
+    {
+        Ok => null,
+        "password-field" => online ? why : null,
+        "unsure" or NotWeb => online ? "unsure" : null,
+        _ => why,
+    };
+
     /// <summary>UI find (CI 47302576213): read his page once more? Only after a read that could not be done (null: a cold
     /// Chrome still building its tree failed a call, or another read held the lock) or found no page yet (nothing), and only
     /// while a second's wait and one more read (its 2 s call limit + 1 s to connect) fit in <paramref name="limit"/>.</summary>
