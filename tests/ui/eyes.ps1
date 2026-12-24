@@ -5,7 +5,7 @@
 # its kind comes back (her heart hears «saw.new»); the schedule looks by itself; the same picture is never asked twice;
 # a bank page, a private window, his blocked app and a focused password field are never captured; a stuck screen twice
 # raises «saw.stuck»; «شو عالشاشة؟» looks deeper locally; online only with his yes («لا» sends nothing, «إي، اليوم كله»
-# covers the day); the pause; «عيوني» on «عقلي» in light and dark; no log holds a title, a note or her words about it.
+# covers the day); 24/12: the program's name and the window's words go to her local brain with the picture and never online; the pause; «عيوني» on «عقلي» in light and dark; no log holds a title, a note or her words about it.
 
 function Ey-Fake([string]$path, [string]$method = 'GET') {
     Invoke-RestMethod -Method $method -Uri "http://127.0.0.1:$($script:eyPort)$path" -NoProxy -TimeoutSec 5
@@ -94,6 +94,7 @@ function Stage-Eyes {
         Step 'eyes: the fake is up (127.0.0.1 only); a window of his is in front' {
             Wait-Until { try { Ey-Fake '/_stats' | Out-Null; $true } catch { $false } } 10000 'fake_llm.py did not start'
             Ey-Fake '/_marker?w=image_url' 'POST' | Out-Null
+            Ey-Fake '/_marker?w=tool_output' 'POST' | Out-Null   # the block that carries a program's name and words
             $script:eyPlain = Ey-Window 'Sahar CI plain'
             $script:eyWindows += $eyPlain
         }
@@ -167,6 +168,9 @@ function Stage-Eyes {
             if ($m.deep -lt 1 -or (Ey-Pictures) -le $before) { throw 'no deep picture reached her brain' }
             if ($m.test.width -gt 1280 -or $m.test.height -gt 1280) { throw "the deep picture is too big: $($m.test.width)x$($m.test.height)" }
             if ((Ey-Pictures-Online) -ne 0) { throw 'a local look went online' }
+            # 24/12: the program's name and the words of the window ('Sahar CI window') went to her local brain with it (numbers only in the log)
+            $line = @(Get-Content (Join-Path $eyHome 'mind.log') -Encoding utf8 | Where-Object { $_ -match 'eyes: deep local ok' })[-1]
+            if ($line -notmatch 'named=1 read=[1-9]') { throw "her brain got no name or no words with the picture: $line" }
             Start-Sleep -Milliseconds 600
             Ey-Her 'eyes-deep-local'
             Send '{"type":"cmd","name":"menu-close"}' | Out-Null
@@ -193,6 +197,9 @@ function Stage-Eyes {
             Ey-Chat 'شو عالشاشة؟ أونلاين'
             Wait-Until { (Ey-Pictures-Online) -eq 2 } 60000 'the second online look of the day did not go'
             if ((Kv 'debug-panel').kind -eq 'eyes-online') { throw 'she asked again the same day' }
+            $h = (Ey-Fake '/_stats').hits
+            if ($h.PSObject.Properties['tool_output'] -and [int]$h.tool_output -ne 0) { throw "a program's name or a window's words went online" }
+            if (@(Get-Content (Join-Path $eyHome 'mind.log') -Encoding utf8 | Where-Object { $_ -match 'eyes: deep online ok' -and $_ -notmatch 'named=0 read=0' }).Count) { throw 'the online look carried a name or words' }
             Send '{"type":"cmd","name":"menu-close"}' | Out-Null
         }
         Step 'eyes: «وقّف عيوني» — paused she does not look; back, she does' {
@@ -227,7 +234,7 @@ function Stage-Eyes {
             $files = (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\settings.log'), (Join-Path $eyHome 'mind.log')
             foreach ($f in $files) {
                 if (-not (Test-Path $f)) { continue }
-                $bad = @(Get-Content $f -Encoding utf8 | Where-Object { $_ -match 'Sahar CI|Banking|InPrivate|ci glance|ci stuck|جواب CI|شايفة شباك|أهلين|good-openrouter|iVBORw0|data:image' })
+                $bad = @(Get-Content $f -Encoding utf8 | Where-Object { $_ -match 'Sahar CI|Banking|InPrivate|ci glance|ci stuck|جواب CI|شايفة شباك|eyes:.*(pwsh|PowerShell)|أهلين|good-openrouter|iVBORw0|data:image' })
                 if ($bad.Count) { throw "$(Split-Path $f -Leaf) holds what it must not:`n      $($bad -join "`n      ")" }
             }
             if ((Get-Content (Join-Path $eyHome 'mind.log') -Raw) -notmatch 'eyes: glance ok kind=code') { throw 'her eyes did not log the kind of what they saw' }

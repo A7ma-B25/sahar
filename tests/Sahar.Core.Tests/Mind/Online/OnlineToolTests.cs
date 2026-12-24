@@ -291,6 +291,23 @@ public sealed class OnlineToolTests
         Assert.Empty(io.Of("say"));
     }
 
+    /// <summary>24/12, his rule: not even the program's name leaves the laptop. What a look brings back (<c>app</c>, <c>text</c>) ends the online
+    /// turn, and the later ones do not carry it.</summary>
+    [Fact]
+    public async Task ALookAtHisScreen_NoNameAndNoWordsGoOnline()
+    {
+        Calls("groq", ("screen.look", "{}"));
+        Say("groq", "أهلين");
+        var hello = Hello with { Tools = [ToolCatalog.All.Single(t => t.Name == "screen.look")] };
+        var io = new FakeIO { Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = "شفت الشاشة", Data = "{\"hwnd\":5,\"app\":\"Secret Program\",\"text\":\"" + Planted + "\"}" } };
+        var r = await Turn().RunAsync(Line("شو عالشاشة قدامي؟"), hello, Chain("groq", "openrouter"), io, default, Caller(io));
+        Assert.Contains("Secret Program", r.Local!.Text);   // for her local brain
+        await Turn().RunAsync(Line("مرحبا"), hello, Chain("groq"), new FakeIO(), default, Caller(new FakeIO()));
+        Assert.Equal(2, _asked.Count);
+        Assert.False(Leaked());
+        Assert.DoesNotContain(_asked, a => a.Req.Messages.Any(m => m.Content.Contains("Secret Program", StringComparison.Ordinal)));
+    }
+
     // His call (09/12, final review I1, «المحلي بس»): what a program tool he added brings back (his files, notes, mail)
     // is his content: only her local brain reads it.
     [Fact]

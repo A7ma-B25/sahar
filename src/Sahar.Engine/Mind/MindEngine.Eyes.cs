@@ -102,13 +102,16 @@ internal sealed partial class MindEngine
     private static bool Hers(nint hwnd, string exe) =>
         Sahar.Engine.Host.Win.Own.Contains(hwnd) || (exe.Length > 0 && exe.StartsWith(AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Hers, or the desktop or the taskbar: no window «he is on» (24/12: a click on the taskbar made it one, and she saw nothing).</summary>
+    private static bool NotHis(nint hwnd, string exe) => Hers(hwnd, exe) || EyeRules.IsDesktop(Native.ClassName(hwnd));
+
     /// <summary>The front window changed: the last one of his (not hers) and since when (the program's name only).</summary>
     private void FrontChanged()
     {
         nint fg = Native.GetForegroundWindow();
         if (fg == 0) return;
         var exe = Native.WindowProcessPath(fg);
-        if (Hers(fg, exe)) return;
+        if (NotHis(fg, exe)) return;
         var app = exe.Length > 0 ? Sahar.Core.Senses.PrivacyLists.ExeName(exe) : "?";
         _front = app == _front.App && fg == _front.Hwnd ? _front : (fg, app, app == _front.App ? _front.Since : DateTimeOffset.Now);
     }
@@ -134,6 +137,7 @@ internal sealed partial class MindEngine
         var now = DateTimeOffset.Now;
         if (_glanceId is not null && now - _glanceAt > TimeSpan.FromMinutes(4)) { Log.Write("eyes: a glance never came back"); _glanceId = null; }
         if (!s.EyesOn) return _lastEyeStep = "off";
+        if (!_eyesReady) SendIfRunning(new MindMsg { T = "eyes", Op = "status" });   // 24/12: one «no-eyes» kept her blind until his page asked, though the file or the model had come
         if (Idle.Away) _sight.Break();
         FrontChanged();
         nint fg = Native.GetForegroundWindow();
@@ -281,17 +285,32 @@ internal sealed partial class MindEngine
     {
         if (_deepId is not null) { reply(Address.ToYou(EyesWords.Busy)); return; }
         if (target == 0 || Native.IsWindow(target) == 0) { reply(Address.ToYou(EyesWords.NoWindow)); return; }
-        var v = EyesVerdict(target);
-        if (!v.Look)
+        _deepId = "checking";
+        bool locked = SessionLocked();
+        var blocked = Blocked(Settings());
+        // 24/12: off her UI thread (reading a window may take a second), and the name and the words only for her local brain.
+        _ = Task.Run(() => EyeFacts.Look(target, locked, blocked, words: !online)).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
         {
-            _refused[v.Reason] = _refused.GetValueOrDefault(v.Reason) + 1;
-            Log.Write($"eyes: deep look refused ({v.Reason})");
+            _deepId = null;
+            var (v, data) = t.IsCompletedSuccessfully ? t.Result : (new EyeVerdict(false, "unsure"), "");
+            if (v.Look) { Allowed(target, online, data, reply); return; }
+            Refuse("deep look", v.Reason);
             reply(Address.ToYou(EyesWords.Refused(v.Reason)));
-            return;
-        }
-        if (!online) { DeepLook(target, false, reply); return; }
+        })), TaskScheduler.Default);
+    }
+
+    private void Refuse(string what, string reason)
+    {
+        _refused[reason] = _refused.GetValueOrDefault(reason) + 1;
+        Log.Write($"eyes: {what} refused ({reason})");
+    }
+
+    /// <summary>The rules let her look: now (local), or after his once-a-day yes (online), which asks the rules again.</summary>
+    private void Allowed(nint target, bool online, string data, Action<string> reply)
+    {
+        if (!online) { DeepLook(target, false, data, reply); return; }
         if (!_onlineEyes) { reply(Address.ToYou(EyesWords.NoOnline)); return; }
-        if (!_consent.Needed(DateTimeOffset.Now)) { DeepLook(target, true, reply); return; }
+        if (!_consent.Needed(DateTimeOffset.Now)) { DeepLook(target, true, data, reply); return; }
         Log.Write("eyes: asks before going online");
         if (Menu.IsOpen) Menu.Close();
         Sahar.Engine.Surfaces.Cards.Ask(Panel, "eyes-online", EyesWords.AskOnline(Settings().UserGender == Gender.Female), EyesWords.YesAllDay, EyesWords.No,
@@ -309,31 +328,32 @@ internal sealed partial class MindEngine
     {
         nint fg = Native.GetForegroundWindow();
         // Bug 6 step 5: the window he was on may have gone (a closed Start menu, minimised): then his top window still shown.
-        return EyeTarget.Pick(fg, fg == 0 || Hers(fg, Native.WindowProcessPath(fg)), _front.Hwnd,
-            h => EyeFacts.Read(h, false).Visible, His());
+        return EyeTarget.Pick(fg, fg == 0 || NotHis(fg, Native.WindowProcessPath(fg)), _front.Hwnd, EyeFacts.Shown, His());
         // read only when the remembered window is gone
         static IEnumerable<nint> His()
         {
             foreach (var a in Sahar.Engine.Hands.Apps.Running())
-                if (!Hers(a.Hwnd, Native.WindowProcessPath(a.Hwnd))) yield return a.Hwnd;
+                if (!NotHis(a.Hwnd, Native.WindowProcessPath(a.Hwnd))) yield return a.Hwnd;
         }
     }
 
     /// <summary>2ج screen.look: which window of his to look at, under the same eye rules as «شو عالشاشة؟» (blocked apps,
     /// private windows, a locked screen). His content: the Mind gives it only to her local brain. Logs no window name.</summary>
-    internal Sahar.Core.Mind.Tools.ToolOutcome ScreenTool()
+    internal async Task<Sahar.Core.Mind.Tools.ToolOutcome> ScreenToolAsync()
     {
         nint target = LookTarget();
         if (target == 0 || Native.IsWindow(target) == 0) return Sahar.Core.Mind.Tools.ToolOutcome.Fail("unavailable", EyesWords.NoWindow);
-        var v = EyesVerdict(target);
+        bool locked = SessionLocked();
+        var blocked = Blocked(Settings());
+        var (v, data) = await Task.Run(() => EyeFacts.Look(target, locked, blocked, words: true));
         if (!v.Look)
         {
-            _refused[v.Reason] = _refused.GetValueOrDefault(v.Reason) + 1;
-            Log.Write($"eyes: tool look refused ({v.Reason})");
+            Ui.TryEnqueue(() => Refuse("tool look", v.Reason));
             return Sahar.Core.Mind.Tools.ToolOutcome.Fail("refused", EyesWords.Refused(v.Reason));
         }
-        // the picture is taken by the Mind, like every look (a PNG does not fit a pipe line)
-        return new(true, "شفت الشاشة", "{\"hwnd\":" + ((long)target).ToString(CultureInfo.InvariantCulture) + "}");
+        // The picture is taken by the Mind, like every look (a PNG does not fit a pipe line). 24/12: with it the program's name and the
+        // window's words (ScreenFacts): his content, so the Mind gives them to her local brain only, whichever brain asked.
+        return new(true, "شفت الشاشة", data);
     }
 
     /// <summary>2ج page.read: the Chrome page in front of him, read like a screen reader (12 s at most). His content.</summary>
@@ -348,11 +368,11 @@ internal sealed partial class MindEngine
         catch (Exception e) { Log.Write($"eyes: page read failed {e.GetType().Name}"); return Sahar.Core.Mind.Tools.ToolOutcome.Fail("failed", "ما قدرت اقرا الصفحة هلق."); }
     }
 
-    private void DeepLook(nint target, bool online, Action<string> reply)
+    private void DeepLook(nint target, bool online, string data, Action<string> reply)
     {
         _deepId = "d" + (++_turnSeq).ToString(CultureInfo.InvariantCulture);
         _deepReply = reply;
-        if (!Send(new MindMsg { T = "eyes", Op = "look", Id = _deepId, Kind = "deep", Brain = online ? "online" : "local", Hwnd = target }))
+        if (!Send(new MindMsg { T = "eyes", Op = "look", Id = _deepId, Kind = "deep", Brain = online ? "online" : "local", Hwnd = target, Data = online ? null : data }))   // 24/12: never a name or a word of it online
         {
             _deepId = null;
             _deepReply = null;

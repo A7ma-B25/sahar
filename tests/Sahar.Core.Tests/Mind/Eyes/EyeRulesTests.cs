@@ -131,6 +131,29 @@ public sealed class EyeRulesTests
         Assert.True(EyeRules.Check(Notepad(), ["whatsapp"]).Look);
     }
 
+    /// <summary>24/12, measured on Chrome 159 and Edge 159: an Incognito window's title says nothing of it; the browser's own frame does.</summary>
+    [Theory]
+    [InlineData("page - Google Chrome (Incognito)")]
+    [InlineData("page - Google Chrome (التصفح المتخفي)")]
+    [InlineData("page - Microsoft Edge (InPrivate)")]
+    public void APrivateWindow_IsToldByTheBrowsersOwnFrame(string frame) => No(Chrome("page - Google Chrome") with { Frame = frame }, "private");
+
+    [Fact]
+    public void AFrameThatSaysNothing_IsFine_OneThatCannotBeRead_IsDoubt()
+    {
+        Assert.True(EyeRules.Check(Chrome("page - Google Chrome") with { Frame = "page - Google Chrome" }, None).Look);
+        No(Chrome("page - Google Chrome") with { Frame = null }, "unsure");
+    }
+
+    [Theory]
+    [InlineData("Progman", true)]
+    [InlineData("WorkerW", true)]
+    [InlineData("Shell_TrayWnd", true)]
+    [InlineData("Shell_SecondaryTrayWnd", true)]
+    [InlineData("Chrome_WidgetWin_1", false)]
+    [InlineData("CabinetWClass", false)]
+    public void TheDesktopAndTheTaskbar_AreNoWindowOfHis(string cls, bool shell) => Assert.Equal(shell, EyeRules.IsDesktop(cls));
+
     [Fact]
     public void TheVerdict_HoldsNoTitle()
     {

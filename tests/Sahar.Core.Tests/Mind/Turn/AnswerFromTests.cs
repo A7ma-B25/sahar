@@ -68,15 +68,38 @@ public sealed class AnswerFromTests
         Assert.Equal(Sahar.Core.Mind.Eyes.EyesWords.NoWindow, io.Final.Text);
     }
 
+    /// <summary>24/12: the online brain asked for his screen: its name and words reach the local brain only, with the picture.</summary>
     [Fact]
-    public async Task Screen_WithoutEyes_SaysCannotNow_NoModel()
+    public async Task Screen_TheProgramsName_AndItsWords_GoToTheLocalBrain()
+    {
+        var llm = new FakeLlm();
+        await new TurnRunner(llm, new FakePrompts(), new FakeStore()) { Eyes = () => (true, true), Shot = _ => [4] }
+            .AnswerFromAsync(Line, Hello, new HisContent("screen.look", "{\"hwnd\":5,\"app\":\"Telegram Desktop\",\"text\":\"كلمة من الشباك\"}", [3]), new FakeIO(), default);
+        var user = llm.Requests.Single().Messages[^1];
+        Assert.Equal<byte>([3], user.Png!);   // the picture that was taken at once
+        Assert.Contains("Telegram Desktop", user.Content);
+        Assert.Contains("كلمة من الشباك", user.Content);
+        Assert.DoesNotContain("hwnd", user.Content);
+    }
+
+    [Fact]
+    public async Task Screen_NotSeen_IsNotRemembered()
+    {
+        var h = new TurnHistory(new MemBox(), () => DateTimeOffset.Now, () => 30);
+        await new TurnRunner(new FakeLlm(), new FakePrompts(), new FakeStore()) { Eyes = () => (true, true), Shot = _ => null, History = h }
+            .AnswerFromAsync(Line, Hello, new HisContent("screen.look", "{\"hwnd\":5}", null), new FakeIO(), default);
+        Assert.Empty(h.Recent());
+    }
+
+    [Fact]
+    public async Task Screen_WithoutEyes_SaysWhy_NoModel()
     {
         var llm = new FakeLlm();
         var io = new FakeIO();
         await new TurnRunner(llm, new FakePrompts(), new FakeStore()) { Eyes = () => (false, true) }
             .AnswerFromAsync(Line, Hello, new HisContent("screen.look", null, [1]), io, default);
         Assert.Empty(llm.Requests);
-        Assert.Equal(TurnRunner.CannotNow, io.Final.Text);
+        Assert.Equal(Sahar.Core.Mind.Eyes.EyesWords.NoEyes, io.Final.Text);   // 24/12: her brain is there; it is her eyes that are not
     }
 
     [Fact]

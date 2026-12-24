@@ -31,15 +31,20 @@ public static class EyesWords
         _ => NoWindow,
     };
 
+    /// <summary>24/12: her lines for a look that did not happen: never kept as her words (she went on believing she cannot see).</summary>
+    public static bool NotSeen(string line) => line is NoWindow or NoEyes or Model or Timeout or Broken or Busy;
+
+    private const string Timeout = "طوّلت وما قدرت شوف هلق.", Broken = "ما قدرت شوف الشاشة هلق.";
+
     public static string Failed(string? code) => code switch
     {
         "no-eyes" => NoEyes,
         "model" => Model,
         "online-missing" => NoOnline,
         "offline" => "النت مقطوع، ما قدرت شوف أونلاين.",
-        "timeout" => "طوّلت وما قدرت شوف هلق.",
+        "timeout" => Timeout,
         "moved" or "gone" or "hidden" or "empty" => NoWindow,
         "busy" => Busy,
-        _ => "ما قدرت شوف الشاشة هلق.",
+        _ => Broken,
     };
 }

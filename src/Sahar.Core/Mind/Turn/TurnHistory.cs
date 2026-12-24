@@ -6,7 +6,12 @@ namespace Sahar.Core.Mind.Turn;
 
 /// <summary>One kept exchange: his line, hers, which brain answered (local | online). <see cref="Did"/>: what she did in it,
 /// as the actions she wrote (a JSON array), or null.</summary>
-public sealed record HistoryTurn(DateTimeOffset At, string User, string Her, string Brain, string? Did = null);
+public sealed record HistoryTurn(DateTimeOffset At, string User, string Her, string Brain, string? Did = null)
+{
+    /// <summary>24/12: she answered from his content (his screen, his page, his clipboard…): it never goes into a turn whose answer
+    /// leaves the laptop (his line from outside).</summary>
+    public bool His { get; init; }
+}
 
 /// <summary>
 /// The last turns, kept so she remembers them after a restart (spec 0.17 §4): encrypted in her SecretBox
@@ -23,13 +28,13 @@ public sealed class TurnHistory(ISecretBox box, Func<DateTimeOffset> now, Func<i
     private static readonly JsonWriterOptions Readable = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly object _gate = new();
 
-    public void Add(string user, string her, string brain, string? did = null)
+    public void Add(string user, string her, string brain, string? did = null, bool his = false)
     {
         if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(her)) return;
         lock (_gate)
         {
             if (Load() is not { } all) return;
-            all.Add(new HistoryTurn(now(), user, her, brain, did));
+            all.Add(new HistoryTurn(now(), user, her, brain, did) { His = his });
             if (all.Count > Max) all.RemoveRange(0, all.Count - Max);
             Save(all);
         }
@@ -103,7 +108,7 @@ public sealed class TurnHistory(ISecretBox box, Func<DateTimeOffset> now, Func<i
                     string S(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
                     if (!DateTimeOffset.TryParse(S("at"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at)) continue;
                     if (S("u").Length > 0 && S("h").Length > 0) list.Add(new HistoryTurn(at, S("u"), S("h"), S("b") is "online" ? "online" : "local",
-                        e.TryGetProperty("d", out var d) && d.ValueKind == JsonValueKind.Array ? d.GetRawText() : null));
+                        e.TryGetProperty("d", out var d) && d.ValueKind == JsonValueKind.Array ? d.GetRawText() : null) { His = e.TryGetProperty("s", out var his) && his.ValueKind == JsonValueKind.True });
                 }
             }
         }
@@ -124,6 +129,7 @@ public sealed class TurnHistory(ISecretBox box, Func<DateTimeOffset> now, Func<i
                 w.WriteString("u", t.User);
                 w.WriteString("h", t.Her);
                 w.WriteString("b", t.Brain);
+                if (t.His) w.WriteBoolean("s", true);
                 if (t.Did is { } did) { w.WritePropertyName("d"); w.WriteRawValue(did); }
                 w.WriteEndObject();
             }

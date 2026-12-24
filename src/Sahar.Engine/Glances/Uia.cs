@@ -23,6 +23,8 @@ internal static unsafe partial class Uia
     private static void* _automation;
     /// <summary>One UI Automation read at a time, shared with <see cref="UiaPage"/>.</summary>
     internal static readonly object Gate = new();
+    /// <summary>24/12: a short read already under way (a glance's check) is waited for: it made «شو عالشاشة؟» say «مو متأكدة».</summary>
+    internal static readonly TimeSpan Wait = TimeSpan.FromMilliseconds(500);
 
     /// <summary>Whether the focused element is a password field (and belongs to <paramref name="pid"/> when given).</summary>
     public static bool? FocusedIsPassword(uint pid, TimeSpan limit)
@@ -34,7 +36,7 @@ internal static unsafe partial class Uia
 
     private static bool? Read(uint pid)
     {
-        if (!Monitor.TryEnter(Gate)) return null;   // one still waiting on a hung app: doubt, not a queue
+        if (!Monitor.TryEnter(Gate, Wait)) return null;   // one still waiting on a hung app: doubt, not a queue
         try
         {
             CoInitializeEx(0, COINIT_MULTITHREADED);   // a pool thread: MTA (S_FALSE when already so)

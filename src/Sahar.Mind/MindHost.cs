@@ -105,14 +105,8 @@ internal sealed class MindHost : ITurnIO
     /// <summary>2ج screen.look: the picture of the window the engine named (<c>{"hwnd":…}</c>), at the deep look's size.</summary>
     private static byte[]? ScreenShot(string? data)
     {
-        try
-        {
-            using var doc = System.Text.Json.JsonDocument.Parse(data ?? "");
-            if (!doc.RootElement.TryGetProperty("hwnd", out var h) || !h.TryGetInt64(out var hwnd)) return null;
-            return Sahar.Mind.Eyes.WindowShot.Take((nint)hwnd, Sahar.Core.Imaging.Thumb.DeepSide, front: false, out _) is { } pic
-                ? Sahar.Core.Imaging.Png.FromBgra(pic.Width, pic.Height, pic.Bgra, premultiplied: false) : null;
-        }
-        catch (System.Text.Json.JsonException) { return null; }
+        return Sahar.Core.Mind.Eyes.ScreenFacts.Parse(data) is { } f && Sahar.Mind.Eyes.WindowShot.Take((nint)f.Hwnd, Sahar.Core.Imaging.Thumb.DeepSide, front: false, out _) is { } pic
+            ? Sahar.Core.Imaging.Png.FromBgra(pic.Width, pic.Height, pic.Bgra, premultiplied: false) : null;
     }
 
     /// <summary>Review X2: one runner per session, so she remembers the last lines (a new store starts a new one).
@@ -129,6 +123,7 @@ internal sealed class MindHost : ITurnIO
         ToolEvents = _events,       // 0.20: shared with the online brain
         Eyes = EyesNow,             // 0.24: «شو بقدر هلق» says her eyes
         Shot = ScreenShot,          // 2ج: screen.look's picture is taken here, like every look
+        OpenEyes = _eyes.OpenAsync, // 24/12: and goes only to a brain that was loaded with eyes
         Seen = Seen,                // 2هـ-1: what her turns read is scanned and counted
         Tried = (used, acted) => Sahar.Core.Mind.Learn.Tries.Record(_study.Skills, used, acted),   // 0.28: what worked and what did not
     };
@@ -164,6 +159,7 @@ internal sealed class MindHost : ITurnIO
             msg = checkedSay.Msg;
         }
         if (msg.T == "ready" && msg.Ready is { } ready) _tier = ready.Tier;
+        if (msg is { T: "seen", Kind: "deep", Ok: true, Text: { Length: > 0 } saw }) Runner.Saw(saw);   // 24/12: her quick look is in her memory too
         if (msg.T == "online-back") _research?.Resume();   // 0.27 §13: research waiting for the network starts again
         var line = MindWire.Encode(msg);
         lock (_write)
@@ -405,7 +401,8 @@ internal sealed class MindHost : ITurnIO
                         {
                             // 2ج spec §5.2: his page, screen, clipboard, files or day: only her local brain reads it, with no tools.
                             if (o.Note is { } told) Send(new MindMsg { T = "say", Id = id, Text = told, Final = false, Kind = "note", Brain = "local" });
-                            if (!_runtime.Loaded)
+                            if (his.Tool == "screen.look") his = his with { Png = ScreenShot(his.Text) };   // 24/12: at once, as the engine checked it; her eyes open after
+                            else if (!_runtime.Loaded)
                             {
                                 Send(new MindMsg { T = "state", Id = id, Phase = "loading" });
                                 Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(ct) });   // not ready: she says she can't now
