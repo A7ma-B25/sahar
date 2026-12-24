@@ -270,9 +270,9 @@ internal sealed class EarHost : IAsyncDisposable
             var sw = Stopwatch.StartNew();
             if (slow) await Task.Delay(3000, _quit.Token);   // test mode: as slow as whisper on a busy laptop
             Interlocked.Increment(ref _checks);
-            var head = seg.Heard.Length > WakeWindow.TotalSeconds * EnergyVad.Rate ? seg.Heard[..(int)(WakeWindow.TotalSeconds * EnergyVad.Rate)] : seg.Heard;
+            var head = seg.Head(WakeWindow);
             string? text = null;
-            if (!force || localTest) text = await _whisper.TranscribeAsync(Wav.Write(head), "سحر", (int)WakeWindow.TotalMilliseconds, _quit.Token);
+            if (!force || localTest) text = await _whisper.TranscribeAsync(Wav.Write(head), "سحر", (int)WakeWindow.TotalMilliseconds + seg.Before * 1000 / EnergyVad.Rate, _quit.Token);
             if (localTest) _localHeard = text?.Length ?? -1;
             var hit = force ? new WakeWord.Hit(true, "") : WakeWord.Match(text);
             int waiting;

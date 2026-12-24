@@ -8,7 +8,11 @@ public sealed record SpeechSegment(short[] Samples, bool Capped, long EndAt = 0,
     /// word when the filter opened after it (as <see cref="Samples"/> when there is no such sound).</summary>
     public short[] Heard => Raw ?? Samples;
     /// <summary><see cref="Samples"/> as long as <see cref="Heard"/>, sample beside sample: the untouched sound while the filter was still shut.</summary>
-    public short[] Beside => [.. Heard.AsSpan(0, Heard.Length - Samples.Length), .. Samples];
+    public short[] Beside => [.. Heard.AsSpan(0, Before), .. Samples];
+    /// <summary>How many samples of <see cref="Heard"/> come before <see cref="Samples"/> begins.</summary>
+    public int Before => Heard.Length - Samples.Length;
+    /// <summary>The first <paramref name="window"/> of it, checked for her name, and all that came before: his voice stays inside.</summary>
+    public short[] Head(TimeSpan window) => Heard[..Math.Min(Heard.Length, Before + (int)(window.TotalSeconds * EnergyVad.Rate))];
     public TimeSpan Length => TimeSpan.FromSeconds(Samples.Length / (double)EnergyVad.Rate);
 }
 
@@ -118,17 +122,19 @@ public sealed class EnergyVad
     }
 
     /// <summary>The untouched sound from where his voice began until the segment's own start: back while it holds a voice (well above
-    /// the quiet of these seconds) with no gap of 300 ms, and a little before it.</summary>
+    /// the quiet of these seconds) with no gap of 300 ms, and a little before it. Nothing when there is no such gap in all that is kept:
+    /// that voice was there before him (a television). Only when the sound itself has just begun is its start his.</summary>
     private IEnumerable<short[]> Before()
     {
         var kept = _before.ToArray();
-        int start = Math.Max(0, kept.Length - _pre.Count), first = start;
+        int start = Math.Max(0, kept.Length - _pre.Count), first = start, quiet = 0;
         if (start == 0) return [];
         double floor = kept.Select(f => f.Rms).Order().ElementAt((int)(kept.Length * 0.15));
         double min = Math.Max(MinRawRms, floor * Ratio);
-        for (int i = start - 1, quiet = 0; i >= Math.Max(0, start - BackFrames) && quiet < GapFrames; i--)
+        for (int i = start - 1; i >= 0 && quiet < GapFrames; i--)
             (first, quiet) = kept[i].Rms > min ? (i, 0) : (first, quiet + 1);
-        return first == start ? [] : kept[Math.Max(0, first - LeadFrames)..start].Select(f => f.Raw);
+        bool his = first >= start - BackFrames && (quiet == GapFrames || kept.Length < KeptFrames);
+        return first == start || !his ? [] : kept[Math.Max(0, first - LeadFrames)..start].Select(f => f.Raw);
     }
 
     private SpeechSegment? OnFrame(short[] frame, bool untouched)

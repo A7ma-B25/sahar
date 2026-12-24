@@ -75,6 +75,38 @@ public sealed class RawSoundTests
         Assert.Equal(piece.Samples.Length, piece.Heard.Length);
     }
 
+    /// <summary>Words with 100 ms between them, as a voice in the untouched sound.</summary>
+    private static short[] Talk(int words) => [.. Enumerable.Range(0, words).SelectMany(_ => (short[])[.. Tone(0.3), .. Tone(0.1, 40, 300)])];
+
+    /// <summary>Review of 0.42.0: a television across the room. The filter keeps it out, the untouched sound has it, and two seconds of it
+    /// went before his words, so her name was past the end of what is checked.</summary>
+    [Fact]
+    public void TalkThatWasThereAllAlong_IsNotHisFirstWord()
+    {
+        var piece = Assert.Single(new EnergyVad().Feed([.. Silence(3.2), .. Tone(0.6), .. Silence(1)], [.. Talk(8), .. Tone(0.6), .. Tone(1, 40, 300)]));
+        Assert.Equal(piece.Samples.Length, piece.Heard.Length);
+    }
+
+    /// <summary>The microphone has just opened (his key) and he speaks at once: there is no silence before him to find, and he is there.</summary>
+    [Fact]
+    public void HeSpeaksAsTheMicrophoneOpens_HisFirstWordIsThere()
+    {
+        var piece = Assert.Single(new EnergyVad().Feed([.. Silence(1), .. Tone(0.6), .. Silence(1)], [.. Tone(0.2, 40, 300), .. Talk(2), .. Tone(0.6), .. Tone(1, 40, 300)]));
+        Assert.InRange((piece.Heard.Length - piece.Samples.Length) / (double)EnergyVad.Rate, 0.6, 0.8);
+    }
+
+    /// <summary>What is checked for her name is 2.5 s from where the filter opened, and all that was put before it.</summary>
+    [Fact]
+    public void TheCheckForHerName_GrowsByWhatCameBefore()
+    {
+        var ear = new WakeEar();
+        Hear(ear, [.. Silence(2), .. Tone(4), .. Silence(1)], [.. Tone(1, 40, 300), .. Tone(5), .. Tone(1, 40, 300)]);
+        var piece = ear.Next()!;
+        Assert.True(piece.Before > EnergyVad.Rate * 0.8);
+        Assert.Equal(piece.Heard[..(piece.Before + EnergyVad.Rate * 5 / 2)], piece.Head(TimeSpan.FromSeconds(2.5)));
+        Assert.Equal(piece.Heard, piece.Head(TimeSpan.FromSeconds(9)));
+    }
+
     /// <summary>A breath cut at its length limit goes on in the next piece: nothing of it is heard twice.</summary>
     [Fact]
     public void AfterACutPiece_NothingComesTwice()
