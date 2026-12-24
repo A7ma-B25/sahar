@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  busy, perSecond, spot, lit, nowKey, wordKey, frameTime, meter, ratioFor, flight, flightAt, turnTo, boatAt, spread, moveOf,
+  asked, busy, perSecond, spot, lit, nowKey, wordKey, frameTime, meter, ratioFor, flight, flightAt, turnTo, boatAt, spread, moveOf,
 } from '../../src/Sahar.Settings/web/hq/logic.js';
 
 const who = (state, doing = null) => ({ id: 2, name: 'المؤرّخ', state, doing });
@@ -30,12 +30,23 @@ test('words: one for what he does, «ناطر دورو» while he waits, none ab
   assert.equal(nowKey(undefined), 'hqSt_rest');
 });
 
-test('pace: 30 a second, 20 while her brain is on a research', () => {
-  for (const s of ['planning', 'working', 'composing']) { assert.equal(busy(run(s)), true, s); assert.equal(perSecond(run(s)), 20, s); }
-  for (const s of ['done', 'failed', 'stopped']) assert.equal(perSecond(run(s)), 30, s);
-  assert.equal(perSecond({ run: null }), 30);
-  assert.equal(busy({ mind: false, ...run('working') }), false);   // the last request stays in the news while her mind sleeps
+test('pace: 30 a second, 20 while someone really works; a request that waits (for tomorrow, for Hermes) moves nothing', () => {
+  const at = (state, ...staff) => ({ mind: true, ...run(state), staff: staff.map((s) => who(s)) });
+  assert.equal(busy(at('working', 'rest', 'work')), true);
+  assert.equal(perSecond(at('working', 'rest', 'work')), 20);
+  assert.equal(perSecond(at('working', 'wait', 'rest')), 30);      // the request is open, nobody is on it
+  assert.equal(perSecond(at('done', 'done')), 30);
+  assert.equal(perSecond({ ...at('working', 'work'), mind: false }), 30);
+  assert.equal(perSecond({ staff: [], run: null }), 30);
   assert.equal(perSecond(null), 30);
+});
+
+test('his question shows while the request is open, waiting too; not once it is over, and not while her mind sleeps', () => {
+  for (const s of ['planning', 'working', 'composing']) assert.equal(asked({ mind: true, staff: [], ...run(s) }), 'سؤال', s);
+  for (const s of ['done', 'failed', 'stopped']) assert.equal(asked({ mind: true, staff: [], ...run(s) }), null, s);
+  assert.equal(asked({ mind: false, ...run('working') }), null);   // the last request stays in the news while her mind sleeps
+  assert.equal(asked({ mind: true, run: null }), null);
+  assert.equal(asked(null), null);
 });
 
 test('frame time: a frame on time counts its own work, a late one the whole wait', () => {

@@ -1,11 +1,13 @@
 // 2أ «المقر»: the living island's rules, without drawing (tests/web/hq-logic.test.mjs): who stands where, the pace, when the live
 // picture gives up, the flights, the boat, and words that never cover each other. The scene (scene.js) draws what these say.
 
-const RUNNING = new Set(['planning', 'working', 'composing']);
+const OPEN = new Set(['planning', 'working', 'composing']);
 const DOING = new Set(['plan', 'search', 'read', 'check', 'write']);
 
-/** Her brain is on a research now. (The last request stays in the news while her mind sleeps: nobody works on it then.) */
-export const busy = (news) => !!news && news.mind !== false && RUNNING.has(news.run?.state);
+/** Someone really works now. An open request says nothing of it: it may wait for tomorrow, or for Hermes. */
+export const busy = (news) => !!news && news.mind !== false && news.staff.some(lit);
+/** His question while the request is open, else null. (The last request stays in the news while her mind sleeps.) */
+export const asked = (news) => (news && news.mind !== false && OPEN.has(news.run?.state) ? news.run.q : null);
 /** Pictures a second at most: 30, and 20 while her brain needs the computer. */
 export const perSecond = (news) => (busy(news) ? 20 : 30);
 

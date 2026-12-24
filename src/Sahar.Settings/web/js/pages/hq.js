@@ -7,7 +7,7 @@ import { startPoll, stopPoll } from '../poll.js';
 import { tell } from '../bridge.js';
 import { getLang } from '../i18n.js';
 import { shown } from '../digits.js';
-import { busy, nowKey, wordKey } from '../../hq/logic.js';
+import { asked, nowKey, wordKey } from '../../hq/logic.js';
 import '../strings/jobs.js';   // jbOpenFailed, jbActFailed: her lines when a result does not open
 import '../strings/hq.js';
 
@@ -145,8 +145,8 @@ export async function render({ tx, ask, reduced, parts = PARTS }) {
       const mode = calm || over ? 'still' : live?.alive ? 'live' : 'coming';
       root.setAttribute('data-mode', mode);
       back.hidden = mode !== 'live';
-      const question = busy(news) && news.run.q ? (getLang() === 'ar' ? shown(news.run.q) : news.run.q) : null;
-      const text = said?.text ?? (misses >= PATIENCE ? tx('hqNoNews') : !news ? '' : news.mind === false ? tx('hqAsleep') : question ?? tx('hqIdle'));
+      const q = asked(news), question = q && getLang() === 'ar' ? shown(q) : q;
+      const text = said?.text ?? (misses >= PATIENCE ? tx('hqNoNews') : !news ? '' : news.mind === false ? tx('hqAsleep') : question || tx('hqIdle'));
       if (line.textContent !== text) line.textContent = text;   // a screen reader hears it only when it changes
       for (const s of news?.staff ?? []) if (!rows.has(s.id)) row(s);
       for (const [id, does] of rows) does.textContent = news ? tx(nowKey(news.staff.find((s) => s.id === id))) : '';

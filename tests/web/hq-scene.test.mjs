@@ -194,7 +194,7 @@ test('a report he has opened: its place goes dark and says nothing, and a press 
 });
 
 test('a piece that swings goes to and fro and never past its reach', () => {
-  const o = open({ island: { ...ISLAND, turn: [{ node: 'dish_1', axis: 'y', speed: 0.06, swing: 0.5 }] } }, news({ run: RUN }));
+  const o = open({ island: { ...ISLAND, turn: [{ node: 'dish_1', axis: 'y', speed: 0.06, swing: 0.5 }] } }, news({ run: RUN }, { 1: { state: 'work' } }));
   let lo = 0, hi = 0;
   for (let i = 0; i < 200; i++) { o.s.beat(1000); const q = o.at('dish_1').quaternion, a = 2 * Math.atan2(q.y, q.w); lo = Math.min(lo, a); hi = Math.max(hi, a); }
   assert.ok(hi > 0.45 && hi <= 0.501 && lo < -0.45 && lo >= -0.501, `${lo} … ${hi}`);
@@ -205,7 +205,10 @@ test('pace: at most 30 pictures a second, 20 while her brain works, on a slow an
     const o = open({ hz });
     o.s.beat(1000); let n = o.s.drawn; o.s.beat(10000);
     assert.ok(o.s.drawn - n <= 305 && o.s.drawn - n >= 240, `${hz}: ${o.s.drawn - n} in 10 s`);
-    o.island.tell(news({ run: RUN }));
+    o.island.tell(news({ run: RUN }, { 1: { state: 'wait' } }));
+    o.s.beat(1000); n = o.s.drawn; o.s.beat(10000);
+    assert.ok(o.s.drawn - n >= 240, 'a request that only waits slows the island');
+    o.island.tell(news({ run: RUN }, { 1: { state: 'work' } }));
     o.s.beat(1000); n = o.s.drawn; o.s.beat(10000);
     assert.ok(o.s.drawn - n <= 203 && o.s.drawn - n >= 165, `${hz}: ${o.s.drawn - n} in 10 s while she works`);
   }
@@ -388,7 +391,10 @@ test('the boat passes and is gone; the telescopes turn faster while a research r
   const spin = () => { const a = heading(); o.s.beat(5000); return ((heading() - a) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2); };
   const calm = spin();
   assert.ok(calm > 0.15 && calm < 0.35, `${calm}`);
-  o.island.tell(news({ run: RUN }));
+  o.island.tell(news({ run: RUN }, { 1: { state: 'wait' } }));
+  o.s.beat(3000);
+  assert.ok(spin() < calm * 1.2, 'the telescopes hurry for a request nobody is on');
+  o.island.tell(news({ run: RUN }, { 1: { state: 'work' } }));
   o.s.beat(3000);
   assert.ok(spin() > calm * 2);
   const light = []; for (let i = 0; i < 12; i++) { o.s.beat(1000); light.push(o.at('land').material.emissiveIntensity); }
