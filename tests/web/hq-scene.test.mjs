@@ -344,10 +344,10 @@ test('the approved finish: every picture goes through it, at the real size of th
   assert.ok(did.drawn > 20);
   assert.equal(o.s.drawn, 0, 'a picture without the finish');
   o.doc.defaultView.devicePixelRatio = 1.5;
-  o.host.clientWidth = 1000; o.host.clientHeight = 600;
+  o.host.clientWidth = 800; o.host.clientHeight = 500;
   const n = did.drawn;
   o.s.sizes[0].f();
-  assert.deepEqual(did.sizes, [[680, 440], [1500, 900]]);
+  assert.deepEqual(did.sizes, [[680, 440], [1200, 750]]);
   assert.equal(did.drawn, n + 1, 'a blank picture between two sizes');
   o.island.close(); o.island.close();
   assert.equal(did.gone, 1);

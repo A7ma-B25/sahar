@@ -52,7 +52,7 @@ export function meter(seconds = 10, limit = 50) {
   };
 }
 
-const MAX_PIXELS = 2.4e6;
+const MAX_PIXELS = 1.25e6;   // measured on the quiet chip with the finish: 2 million points took 54 ms, 0.9 million 23 (95%)
 /** Device pixels a point: the screen's own up to 1.5, and never more than MAX_PIXELS in all. */
 export const ratioFor = (w, h, screen) => Math.min(screen || 1, 1.5, Math.sqrt(MAX_PIXELS / Math.max(1, w * h)));
 

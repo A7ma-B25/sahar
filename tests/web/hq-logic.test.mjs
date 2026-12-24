@@ -85,11 +85,12 @@ test('the meter: gives up when 95% is over 50 ms for ten seconds in a row; a hic
   assert.ok(hidden.frames() > 200);              // the count is of the whole visit
 });
 
-test('sharp enough and no more: 1.5 at most, and never more than 2.4 million points', () => {
+test('sharp enough and no more: 1.5 at most, and never more than 1.25 million points', () => {
   assert.equal(ratioFor(680, 440, 1), 1);
   assert.equal(ratioFor(680, 440, 1.25), 1.25);
   assert.equal(ratioFor(680, 440, 3), 1.5);
-  assert.ok(ratioFor(3000, 1600, 2) ** 2 * 3000 * 1600 <= 2.4e6 + 1);
+  for (const [w, h] of [[1180, 760], [3000, 1600]]) assert.ok(ratioFor(w, h, 2) ** 2 * w * h <= 1.25e6 + 1, `${w}x${h}`);
+  assert.ok(ratioFor(1180, 760, 2) > 1.15);       // the widest stage is still sharper than its own points
   assert.ok(Number.isFinite(ratioFor(0, 0, undefined)));
 });
 
