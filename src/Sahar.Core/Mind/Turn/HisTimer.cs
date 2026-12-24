@@ -30,22 +30,43 @@ internal static class HisTimer
         .. Pair("احذفي تذكير الموعد", "other"), .. Pair("خلص طفيه", "stop"),
     ];
 
+    /// <summary>0.42.1: «إي» says nothing alone: asked only when his line by itself is no request, with what she had just said beside it.
+    /// (Her line inside the first question took from his plain requests: 85 of 91 right instead of 89.)</summary>
+    private static readonly IReadOnlyList<ChatMessage> Beside =
+    [
+        new("system", "في مؤقت ماشي. المساعدة (هي) قالت جملة، والمستخدم (هو) جاوبها. asks = stop بس إذا هي سألتو عن المؤقت نفسو، وجوابو معناه إنو بدو ياه يوقف. " +
+            "asks = other لأي شي تاني: قال لأ أو خليه ماشي، أو هي سألتو عن شي غير المؤقت، أو ما سألتو شي، أو هو حكى بموضوع تاني."),
+        .. Pair(Both("بدك وقفلك المؤقت؟", "إي"), "stop"), .. Pair(Both("بدك احكيلك قصة؟", "إي"), "other"),
+        .. Pair(Both("المؤقت لسا ماشي، بكمّلو؟", "لا"), "stop"), .. Pair(Both("بدك وقفلك المؤقت؟", "لا، خليه"), "other"),
+        .. Pair(Both("تكرم، بلّش المؤقت", "تسلمي"), "other"),
+    ];
+
     private static ChatMessage[] Pair(string line, string asks) => [new("user", line), new("assistant", Answer(asks))];
+
+    private static string Both(string her, string his) => $"هي: {her}\nهو: {his}";
 
     private static string Answer(string asks) => "{\"asks\":\"" + asks + "\"}";
 
-    /// <summary>Did he ask, in this line, for his timer to stop? When her brain cannot say, he is obeyed: a stop is nearly always
-    /// his own request.</summary>
-    public static async Task<bool> Asked(ILlm llm, string line, CancellationToken ct)
+    /// <summary>Of a long answer only the end is read: her question is there.</summary>
+    private const int HerMax = 220;
+
+    /// <summary>Did he ask for his timer to stop: in this line, or by agreeing to what she said right before it (<paramref name="her"/>)?
+    /// When her brain cannot say at all, he is obeyed: a stop is nearly always his own request.</summary>
+    public static async Task<bool> Asked(ILlm llm, string line, string? her, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(Limit);
+        async Task<bool> Stop(IReadOnlyList<ChatMessage> question, string text) =>
+            !(await llm.CompleteAsync(new LlmRequest([.. question, new("user", PromptBuilder.Quote(text))], Schema, new Sampling(0, 1, 1, 16)), null, limit.Token))
+                .Text.Contains("\"other\"", StringComparison.Ordinal);
+        bool unsaid = true;   // his line alone is not read yet
         try
         {
-            var r = await llm.CompleteAsync(new LlmRequest([.. Question, new("user", PromptBuilder.Quote(line))], Schema, new Sampling(0, 1, 1, 16)), null, limit.Token);
-            return !r.Text.Contains("\"other\"", StringComparison.Ordinal);
+            if (await Stop(Question, line)) return true;
+            unsaid = false;
+            return her is not null && await Stop(Beside, Both(her.Length <= HerMax ? her : her[^(char.IsLowSurrogate(her[^HerMax]) ? HerMax - 1 : HerMax)..], line));
         }
-        catch (MindRuntimeException) { return true; }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return true; }
+        catch (MindRuntimeException) { return unsaid; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return unsaid; }
     }
 }

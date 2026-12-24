@@ -74,6 +74,13 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         }
         return _history;
     }
+
+    /// <summary>0.42.1: her line of the turn right before this one, long or short; null when there is none, or it must not leave the
+    /// laptop (never an older one in its place).</summary>
+    private string? JustSaid(bool outside) => History is { } h
+        ? h.Recent() is [.., var last] && !(outside && last.His) ? last.Her : null
+        : _history is [.., var kept] ? kept.Her : null;
+
     /// <summary>After a distress reply: a day without proposals (spec §7.4); the engine's hello says Learn = false
     /// for the rest of that day after a restart.</summary>
     private DateTimeOffset? _distressAt;
@@ -176,7 +183,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             }
             // 0.42.1: not in a skill he taught her: its steps are his request, and his line («جو الراحة») only names it.
             async Task<CallOutcome> Stop(ToolCall call) =>
-                await HisTimer.Asked(llm, line, ct) && caller.Start(call) is { } go ? await go : HisTimer.NotAsked;
+                await HisTimer.Asked(llm, line, JustSaid(outside), ct) && caller.Start(call) is { } go ? await go : HisTimer.NotAsked;
 
             // 0.27 live bugs 1 and 3: plain research and a time/prayer question need no model at all.
             if (chat && source != "draft" && DirectCalls.Is(line, registry.Announced))

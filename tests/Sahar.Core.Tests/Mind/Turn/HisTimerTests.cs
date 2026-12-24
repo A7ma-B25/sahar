@@ -4,6 +4,7 @@ using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Tools;
 using Sahar.Core.Mind.Turn;
 using Sahar.Core.Settings;
+using Sahar.Core.Tests.Mind.Online;
 using static Sahar.Core.Tests.Mind.Turn.TurnRunnerTests;
 
 namespace Sahar.Core.Tests.Mind.Turn;
@@ -159,5 +160,81 @@ public sealed class HisTimerTests
         _llm.Reply(Decision(say: "وقفت المؤقت، والجو 17"));
         await Run("كيف الجو؟");
         Assert.Equal("17 درجة وغيوم", _io.Final.Text);
+    }
+
+    /// <summary>She said <paramref name="her"/>, then he says <paramref name="line"/> and her brain stops the timer.</summary>
+    private async Task Answers(string her, string line, bool outside = false, bool his = false)
+    {
+        var history = new TurnHistory(new MemBox(), () => DateTimeOffset.Now, () => 30);
+        history.Add("سؤال قديم", "بدك شي تاني؟", "local");
+        history.Add("كم باقي للمؤقت؟", her, "online", his: his);
+        await new TurnRunner(_llm, new FakePrompts(), new FakeStore()) { History = history }
+            .RunAsync(new MindMsg { T = "turn", Id = "t", Source = "chat", Text = line, Outside = outside ? true : null }, Hello, _io, default);
+    }
+
+    /// <summary>0.42.1: she asked «بدك وقفلك المؤقت؟», he said «إي»: alone it asks for nothing, beside her question it does.</summary>
+    [Theory]
+    [InlineData("stop", 1)]
+    [InlineData("other", 0)]   // «إي» to something else of hers
+    public async Task HeAnswersHerQuestion_SheReadsItBesideIt(string asks, int stops)
+    {
+        SheStopsIt("تكرم");
+        _llm.Reply("""{"asks":"other"}""");
+        _llm.Reply("{\"asks\":\"" + asks + "\"}");
+        await Answers("باقي دقيقتين. بدك وقفلك المؤقت؟", "إي");
+        Assert.Equal(stops, _io.Of("call").Count());
+        Assert.Equal("إي", _llm.Requests[1].Messages[^1].Content);   // first his line alone, as before
+        Assert.Equal("هي: باقي دقيقتين. بدك وقفلك المؤقت؟\nهو: إي", _llm.Requests[2].Messages[^1].Content);
+    }
+
+    /// <summary>A plain request needs nothing of hers beside it: her line only confused the small brain there.</summary>
+    [Fact]
+    public async Task HeAskedPlainly_HerLineIsNotRead()
+    {
+        SheStopsIt("تكرم");
+        _llm.Reply("""{"asks":"stop"}""");
+        await Answers("الحمدلله منيحة، كيف كان يومك؟", "بلا المؤقت");
+        Assert.Single(_io.Of("call"));
+        Assert.Equal(2, _llm.Requests.Count);
+    }
+
+    /// <summary>His line alone was no request and the second question got no answer: nothing says he asked, the timer runs.</summary>
+    [Fact]
+    public async Task NoAnswerBesideHerLine_TheTimerRuns()
+    {
+        SheStopsIt("بالعافية");
+        _llm.Reply("""{"asks":"other"}""");
+        _llm.Throw("load-failed");
+        await Answers("كيف يومك؟", "رايح اعمل قهوة");
+        Assert.Empty(_io.Of("call"));
+        Assert.Equal("بالعافية", _io.Final.Text);
+    }
+
+    /// <summary>What she said of his content is not read in his line from outside, and no older line of hers in its place.</summary>
+    [Fact]
+    public async Task HerLineOfHisContent_IsNotReadFromOutside()
+    {
+        SheStopsIt("تمام");
+        _llm.Reply("""{"asks":"other"}""");
+        await Answers("عندك زعفران. بدك وقف المؤقت؟", "إي", outside: true, his: true);
+        Assert.Equal(2, _llm.Requests.Count);
+        Assert.Empty(_io.Of("call"));
+    }
+
+    /// <summary>A long answer is cut from its start, never inside a face: her question is at its end.</summary>
+    [Theory]
+    [InlineData("كلام ")]
+    [InlineData("😀")]
+    public async Task ALongLineOfHers_IsReadFromItsEnd(string much)
+    {
+        SheStopsIt("تكرم");
+        _llm.Reply("""{"asks":"other"}""");
+        _llm.Reply("""{"asks":"stop"}""");
+        await Answers(string.Concat(Enumerable.Repeat(much, 200)) + "بدك وقفلك المؤقت؟", "إي");
+        Assert.Single(_io.Of("call"));
+        var asked = _llm.Requests[2].Messages[^1].Content;
+        Assert.EndsWith("بدك وقفلك المؤقت؟\nهو: إي", asked);
+        Assert.True(asked.Length < 260);
+        Assert.False(char.IsLowSurrogate(asked["هي: ".Length]));
     }
 }
