@@ -154,5 +154,30 @@ public sealed class AnswerFromTests
         Assert.Contains(llm.Requests[^1].Messages, m => m.Content.Contains("عندك زعفران"));
     }
 
+    /// <summary>0.42.1: an answer from a file of his that she studied is kept with the file's name: his content too. Something she studied
+    /// from the web is not.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhatSheStudied_OfHisOwnFile_NeverGoesIntoHisLineFromOutside(bool his)
+    {
+        var history = new TurnHistory(new MemBox(), () => DateTimeOffset.Now, () => 30);
+        var llm = new FakeLlm();
+        var source = Sahar.Core.Mind.Learn.Source.New(Sahar.Core.Mind.Learn.SourceKind.Text, "دفتر زعفران", "x", his, DateTimeOffset.Now);
+        var runner = new TurnRunner(llm, new FakePrompts(), new FakeStore())
+        {
+            History = history,
+            Library = new Sahar.Core.Mind.Learn.LibraryContext([new Sahar.Core.Mind.Learn.Found(source, 0, "السعر تلاتين", "صفحة 1", 0.6)], null),
+        };
+        llm.Reply(Decision(say: "تلاتين"));
+        await runner.RunAsync(Ask("قديش السعر؟"), Hello, new FakeIO(), default);
+        var kept = Assert.Single(history.Recent());
+        Assert.Contains("زعفران", kept.Her);
+        Assert.Equal(his, kept.His);
+        llm.Reply(Decision(say: "أهلين"));
+        await runner.RunAsync(Ask("كيفك؟") with { Outside = true }, Hello, new FakeIO(), default);
+        Assert.Equal(!his, llm.Requests[^1].Messages.Any(m => m.Content.Contains("زعفران")));
+    }
+
     private static MindMsg Ask(string line) => new() { T = "turn", Id = "h1", Source = "chat", Text = line };
 }

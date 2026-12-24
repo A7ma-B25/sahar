@@ -410,7 +410,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             }
             if (chat && source != "draft" && !link && !Fallback(final))
             {
-                Keep(line, keepInstead ?? final, TurnHistory.Did(calls, lib.Any), his: outcomes.Any(o => o.Ok && (Untrusted(o) || registry.Announced.Any(t => t.Name == o.Tool && t.HisContent))));
+                Keep(line, keepInstead ?? final, TurnHistory.Did(calls, lib.Any), his: lib.His || outcomes.Any(o => o.Ok && (Untrusted(o) || registry.Announced.Any(t => t.Name == o.Tool && t.HisContent))));
                 if (outcomes.Any(o => o.Tool == "screen.look" && o.Ok)) ToolEvents?.Add("screen.look", true, null);
             }
             io.Send(new MindMsg { T = "say", Id = id, Text = final, Mood = mood, Final = true, Risk = risk });
