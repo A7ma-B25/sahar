@@ -54,6 +54,11 @@ public class LifeWordsTests
     [InlineData("23:58", "تنعش بالليل", "11:58 PM")]
     [InlineData("00:36", "تنعش ونص وخمسة بالليل", "12:36 AM")]
     [InlineData("11:46", "تنعش إلا ربع الصبح", "11:46 AM")]
+    [InlineData("11:58", "تنعش الضهر", "11:58 AM")]   // 0.42.1: the part of the day is that of the hour she says
+    [InlineData("11:59", "تنعش الضهر", "11:59 AM")]
+    [InlineData("03:59", "أربعة الصبح", "3:59 AM")]
+    [InlineData("14:58", "تلاتة العصر", "2:58 PM")]
+    [InlineData("23:59", "تنعش بالليل", "11:59 PM")]
     public void At_AsPeopleSayTheHour(string time, string arabic, string english)
     {
         var t = TimeOnly.Parse(time, System.Globalization.CultureInfo.InvariantCulture);
