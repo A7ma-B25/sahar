@@ -75,17 +75,44 @@ public sealed class HisTimerTests
         Assert.Single(_llm.Requests);
     }
 
-    /// <summary>0.42.1: the steps of a skill he taught her are his own request: «جو الراحة» stops the timer without the question.</summary>
+    /// <summary>A line that runs a skill he taught her.</summary>
+    private Task RunSkill(string line, params string[] steps) =>
+        new TurnRunner(_llm, new FakePrompts(), new FakeStore()) { Skill = Sahar.Core.Mind.Learn.Skill.Start("جو الراحة", "", Sahar.Core.Mind.Learn.SkillOrigin.Taught, steps, [], false) }
+            .RunAsync(new MindMsg { T = "turn", Id = "t", Source = "chat", Text = line }, Hello, _io, default);
+
+    /// <summary>0.42.1: the steps of a skill he taught her are his own words: the question is about them, his line («جو الراحة») only names it.</summary>
     [Fact]
-    public async Task ASkillHeTaught_StopsItWithoutTheQuestion()
+    public async Task ASkillHeTaught_ThatStopsIt_StopsIt()
+    {
+        SheStopsIt("تكرم");
+        _llm.Reply("""{"asks":"stop"}""");
+        await RunSkill("جو الراحة", "وقفي المؤقت", "شغلي موسيقى هادية");
+        Assert.Equal("timer.cancel", Assert.Single(_io.Of("call")).Tool);
+        Assert.Equal("وقفي المؤقت، شغلي موسيقى هادية", _llm.Requests[1].Messages[^1].Content);
+        Assert.Equal(2, _llm.Requests.Count);
+    }
+
+    /// <summary>A skill with no such step: her brain added the stop itself, and his timer runs.</summary>
+    [Fact]
+    public async Task ASkillHeTaught_WithNoStop_LeavesItRunning()
+    {
+        _llm.Reply(Decision(StopAndPlay, say: "يلا"));
+        _llm.Reply("""{"asks":"other"}""");
+        _llm.Reply("""{"asks":"other"}""");
+        await RunSkill("جو الراحة", "شغلي موسيقى هادية");
+        Assert.Equal("music.control", Assert.Single(_io.Of("call")).Tool);
+    }
+
+    /// <summary>…unless his line itself asks for it beside the skill.</summary>
+    [Fact]
+    public async Task ASkillWithNoStop_AndHeAsksInHisLine_ItStops()
     {
         SheStopsIt("تكرم");
         _llm.Reply("""{"asks":"other"}""");
-        var skill = Sahar.Core.Mind.Learn.Skill.Start("جو الراحة", "", Sahar.Core.Mind.Learn.SkillOrigin.Taught, ["وقفي المؤقت"], [], false);
-        await new TurnRunner(_llm, new FakePrompts(), new FakeStore()) { Skill = skill }
-            .RunAsync(new MindMsg { T = "turn", Id = "t", Source = "chat", Text = "جو الراحة" }, Hello, _io, default);
-        Assert.Equal("timer.cancel", Assert.Single(_io.Of("call")).Tool);
-        Assert.Single(_llm.Requests);
+        _llm.Reply("""{"asks":"stop"}""");
+        await RunSkill("جو الراحة وبلا المؤقت", "شغلي موسيقى هادية");
+        Assert.Single(_io.Of("call"));
+        Assert.Equal("جو الراحة وبلا المؤقت", _llm.Requests[2].Messages[^1].Content);
     }
 
     /// <summary>0.42.1: her local brain does one thing at a time: asked while it was still writing her answer, the question waited in

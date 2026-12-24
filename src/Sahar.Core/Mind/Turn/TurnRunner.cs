@@ -181,10 +181,11 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 if (call.Tool == MediaTools.Image.Name && MediaTools.IsSelfPortrait(line)) call = MediaTools.WithHerLook(call);
                 return AskedFirst(call.Tool) ? Stop(call) : caller.Start(call);
             }
-            bool AskedFirst(string tool) => tool == HisTimer.Tool && chat && !link && skill is null && !HisTimer.Plain(line);
-            // 0.42.1: not in a skill he taught her: its steps are his request, and his line («جو الراحة») only names it.
+            bool AskedFirst(string tool) => tool == HisTimer.Tool && chat && !link && !HisTimer.Plain(line);
+            // 0.42.1: the steps of a skill he taught her are his words too, and his line («جو الراحة») only names them: they are read first.
             async Task<CallOutcome> Stop(ToolCall call) =>
-                await HisTimer.Asked(llm, line, JustSaid(outside), ct) && caller.Start(call) is { } go ? await go : HisTimer.NotAsked;
+                (skill is not null && await HisTimer.Asked(llm, string.Join("، ", skill.Steps), null, ct) || await HisTimer.Asked(llm, line, JustSaid(outside), ct))
+                && caller.Start(call) is { } go ? await go : HisTimer.NotAsked;
 
             // 0.27 live bugs 1 and 3: plain research and a time/prayer question need no model at all.
             if (chat && source != "draft" && DirectCalls.Is(line, registry.Announced))
