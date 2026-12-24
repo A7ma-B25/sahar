@@ -4,9 +4,9 @@ namespace Sahar.Core.Find;
 
 /// <summary>
 /// 0.32.1 his Chrome (spec §6): whether she may read the page in front of him. <see cref="EyeRules"/> on the window and on
-/// the page's title, then: a password box anywhere in the page, a private window (told by the browser's own controls: the
-/// title may say nothing), a page that is not http(s) (chrome:, file:, view-source:), and bank, payment or sign-in words in
-/// the site's host and path. Null = it could not tell = refuse. The engine asks before the read and again after it, and
+/// the page's title, then: bank, payment or sign-in words in the site's host and path (24/12: first, whatever is in the page), a
+/// password box anywhere in the page, a private window (told by the browser's own controls: the title may say nothing), and a page
+/// that is not http(s) (chrome:, file:, view-source:). Null = it could not tell = refuse. The engine asks before the read and again after it, and
 /// <see cref="Same"/> must hold between the two. Pure; returns a fixed code, never a title or a link.
 /// </summary>
 public static class ChromeRules
@@ -18,13 +18,13 @@ public static class ChromeRules
         string Rule(WindowFacts f) => EyeRules.Check(f, blocked).Reason;
         var why = Rule(w);
         if (why == Ok && !string.IsNullOrWhiteSpace(title)) why = Rule(w with { Title = title });
+        if (why == Ok && Web(url) is { } u)
+            why = u.Host.Contains("bank", StringComparison.OrdinalIgnoreCase) ? "bank"   // alrajhibank.com: one word for EyeRules
+                : Rule(w with { Title = u.Host + " " + Uri.UnescapeDataString(u.AbsolutePath) });   // not the query: that is what he searched for
         if (why != Ok) return why;
         if (anyPasswordField != false) return anyPasswordField == true ? "password-field" : "unsure";
         if (incognito != false) return incognito == true ? "private" : "unsure";
-        if (url is null) return "unsure";
-        if (Web(url) is not { } u) return NotWeb;
-        if (u.Host.Contains("bank", StringComparison.OrdinalIgnoreCase)) return "bank";   // alrajhibank.com: one word for EyeRules
-        return Rule(w with { Title = u.Host + " " + Uri.UnescapeDataString(u.AbsolutePath) });   // not the query: that is what he searched for
+        return url is null ? "unsure" : Web(url) is null ? NotWeb : Ok;
     }
 
     /// <summary>The find code for a refusal of <see cref="Check"/> (or <see cref="Changed"/>): a password, payment or sign-in
@@ -34,6 +34,17 @@ public static class ChromeRules
     {
         "password-field" or "password-manager" or "bank" or "login" or "private" => FindCode.Private,
         "blocked" => FindCode.ChromeBlocked,
+        _ => why,
+    };
+
+    /// <summary>24/12: what <see cref="Check"/> means for the picture of the window: the reason she does not take it, or null. A bank or
+    /// sign-in address: never. What the page could not make sure of (no address read, a password box in it): when he asked and it stays on
+    /// the laptop, only the words stay out and the window's own rules decide; online, or on her own, in doubt she does not look.</summary>
+    public static string? Picture(string why, EyeLook look) => why switch
+    {
+        Ok => null,
+        "password-field" or "unsure" or NotWeb when look == EyeLook.Asked => null,
+        NotWeb => "unsure",
         _ => why,
     };
 

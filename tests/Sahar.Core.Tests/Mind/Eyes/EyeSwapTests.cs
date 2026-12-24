@@ -40,7 +40,7 @@ public sealed class EyeSwapTests
         /// <summary>Whoever warms gets the one who sits (a line of his in the middle too).</summary>
         public string Warm() { lock (Gate) { Loaded ??= Sits ?? Qwen; return Loaded; } }
 
-        private Task BackAsync() { Warm(); Home.TrySetResult(); return Task.CompletedTask; }
+        private Task BackAsync(bool load) { if (load) Warm(); Home.TrySetResult(); return Task.CompletedTask; }
 
         public void Begin(string who) { lock (Gate) Working.Add(who); }
         public void End(string who) { lock (Gate) Working.Remove(who); }
@@ -160,6 +160,49 @@ public sealed class EyeSwapTests
         d.End("c9");
         await d.Home.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
         Assert.Equal(Qwen, d.Loaded);
+    }
+
+    /// <summary>He hides her while she looks: her memory goes at once, and his brain takes its place back without loading. His first line
+    /// loads it, as always; hidden and shown again before the look ends, it loads by itself; and the next look starts afresh.</summary>
+    [Fact]
+    public async Task HiddenWhileSheLooks_HisBrainIsNotLoadedAgain()
+    {
+        var d = new Desk();
+        d.Begin(Look);
+        Assert.Null(await d.Swap.OpenAsync(Gemma, Look, Ct));
+        d.Warm();
+        d.Swap.Asleep = true;
+        lock (d.Gate) d.Loaded = null;   // the unload
+        d.End(Look);
+        await d.Home.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.Equal(["sit gemma", "sit his"], d.Log());
+        Assert.Null(d.Loaded);
+        Assert.Equal(Qwen, d.Warm());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnUnloadFromBeforeTheLook_OrTakenBack_HisBrainComesBack(bool before)
+    {
+        var d = new Desk();
+        d.Swap.Asleep = before;
+        d.Begin(Look);
+        Assert.Null(await d.Swap.OpenAsync(Gemma, Look, Ct));
+        if (!before) { d.Swap.Asleep = true; d.Swap.Asleep = false; }
+        d.End(Look);
+        await d.Home.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.Equal(Qwen, d.Loaded);
+    }
+
+    /// <summary>The Mind has no unit tests of its own: its wiring is read. The engine's «unload» is remembered, a «warm» takes it back.</summary>
+    [Fact]
+    public void TheEnginesUnload_IsRemembered()
+    {
+        var host = File.ReadAllText(Path.Combine(Sahar.Core.Tests.Review.AuditFixTests.RootFolder(), "src", "Sahar.Mind", "MindHost.cs"));
+        Assert.Contains("case \"unload\": _swap.Asleep = true; _ = Unload(); break;", host);
+        Assert.Contains("if (_swap.Active) { _swap.Asleep = false; return; }", host);
+        Assert.Contains("load => { SwitchIfFree(); return load ? Warm() : Task.CompletedTask; }", host);
     }
 
     // ---- her words ----

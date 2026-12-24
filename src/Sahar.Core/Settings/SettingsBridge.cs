@@ -25,7 +25,7 @@ public interface IEngineLink
     Task<(bool Ok, string? Reason)> TryShortcutAsync(string value);
     Task<CityResult> FindCityAsync(string text);
     Task<bool> ClearClipboardAsync();
-    /// <summary>She erases her data and quits, and is started again; null when she could not be asked.</summary>
+    /// <summary>She erases her data and quits, and is started again; null when she could not be asked, or did not quit in time.</summary>
     Task<EraseOutcome?> EraseAllAsync();
     /// <summary>0.14 SEAM: any other engine pipe command (the Mind pages' mind-* commands); its reply as key=value
     /// data, or null when she is not running.</summary>

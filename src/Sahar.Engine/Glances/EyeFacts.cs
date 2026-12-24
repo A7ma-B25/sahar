@@ -1,4 +1,6 @@
+using Sahar.Core.Find;
 using Sahar.Core.Mind.Eyes;
+using Sahar.Core.Senses;
 using Sahar.Engine.Host;
 
 namespace Sahar.Engine.Glances;
@@ -13,20 +15,27 @@ namespace Sahar.Engine.Glances;
 internal static unsafe class EyeFacts
 {
     private const uint DWMWA_CLOAKED = 14;
-    private static readonly TimeSpan UiaLimit = TimeSpan.FromMilliseconds(1500), WordsLimit = TimeSpan.FromMilliseconds(1200);
+    private static readonly TimeSpan UiaLimit = TimeSpan.FromMilliseconds(1500), WordsLimit = TimeSpan.FromMilliseconds(1200),
+        AddressLimit = TimeSpan.FromSeconds(3);   // an online look waits for the page's address: without it there is none
+    private static readonly LastPage Page = new();
 
     /// <summary>
-    /// 24/12: one look he asked for, off her UI thread: the rules, then (<paramref name="words"/>: for her local brain only) the program's
-    /// name and the words Windows reads off the window, then the rules again (he may have moved on while it was read). Data =
-    /// <see cref="ScreenFacts.Json"/>, or only the window when no words are wanted.
+    /// 24/12: «may she look at this window now?», the one question before every picture of his screen (EyeDoorTests: there is no way
+    /// around it); off her UI thread. The window's rules, then in a browser its page's (the address: a bank or a sign-in page is never looked
+    /// at), then the window's again (he may have moved on while it was read). Only a look he asked for, for her local brain, also gets the
+    /// program's name and the words Windows reads off the window. Data = <see cref="ScreenFacts.Json"/>.
     /// </summary>
-    public static (EyeVerdict Verdict, string Data) Look(nint hwnd, bool locked, IReadOnlyList<string> blocked, bool words)
+    public static (EyeVerdict Verdict, string Data) Look(nint hwnd, bool locked, IReadOnlyList<string> blocked, EyeLook look)
     {
         var f = Read(hwnd, locked);
         var v = EyeRules.Check(f, blocked);
-        if (!v.Look || !words) return (v, ScreenFacts.Json(hwnd, "", ""));
-        var (refused, text) = UiaPage.Words(hwnd, f, WordsLimit, blocked);
-        v = refused is null ? EyeRules.Check(Read(hwnd, locked), blocked) : new(false, refused);
+        if (!v.Look || look != EyeLook.Asked && !EyeRules.IsBrowser(PrivacyLists.ExeName(f.Exe))) return (v, ScreenFacts.Json(hwnd, "", ""));
+        var known = look == EyeLook.Glance ? Page.Same(hwnd, f.Title, DateTimeOffset.Now) : null;   // told a moment ago: the page is not walked again
+        var (why, text) = known is not null ? (known, "") : UiaPage.Words(hwnd, f, look == EyeLook.Online ? AddressLimit : WordsLimit, blocked, look);
+        var after = known is not null ? f : Read(hwnd, locked);
+        if (look == EyeLook.Glance && known is null && after.Title == f.Title) Page.Saw(hwnd, f.Title, why, DateTimeOffset.Now);
+        v = ChromeRules.Picture(why, look) is { } refused ? new(false, refused) : EyeRules.Check(after, blocked);
+        if (look != EyeLook.Asked) return (v, ScreenFacts.Json(hwnd, "", ""));
         return (v, v.Look ? ScreenFacts.Json(hwnd, ScreenFacts.AppName(f.Exe, Sahar.Engine.Hands.Apps.Describe(f.Exe)), text) : "");
     }
 

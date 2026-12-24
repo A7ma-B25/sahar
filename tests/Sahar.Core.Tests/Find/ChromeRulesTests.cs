@@ -51,6 +51,44 @@ public class ChromeRulesTests
         Assert.Equal(ChromeRules.Ok, Check(url: "https://www.google.com/search?q=login+help"));   // his query is not the page
     }
 
+    /// <summary>24/12 «شو عالشاشة؟ أونلاين» and her own glances: a bank or a sign-in page with a plain title was looked at: only a look he
+    /// asked of her local brain asked for the address. All three ask now; what could not be made sure of is a «no» online (it leaves the
+    /// laptop) and for a glance (nobody asked for it).</summary>
+    [Fact] public void ThePicture_FollowsTheAddress_AndADoubtIsANoUnlessHeAskedLocally()
+    {
+        foreach (var look in Enum.GetValues<EyeLook>())
+        {
+            Assert.Null(ChromeRules.Picture(Check(), look));
+            Assert.Equal("bank", ChromeRules.Picture(Check(url: "https://www.alrajhibank.com.sa/personal"), look));
+            Assert.Equal("login", ChromeRules.Picture(Check(url: "https://accounts.example.com/signin/v2"), look));
+        }
+        foreach (var look in new[] { EyeLook.Glance, EyeLook.Online })
+        {
+            Assert.Equal("unsure", ChromeRules.Picture(Check(url: null), look));
+            Assert.Equal("unsure", ChromeRules.Picture(Check(password: null), look));
+            Assert.Equal("unsure", ChromeRules.Picture(Check(url: "about:blank"), look));   // a code she has words for
+            Assert.Equal("password-field", ChromeRules.Picture(Check(password: true), look));
+        }
+        // he asked, and it stays here: as it was, the words alone stay out and the window's own rules decide
+        Assert.Null(ChromeRules.Picture(Check(url: null), EyeLook.Asked));
+        Assert.Null(ChromeRules.Picture(Check(password: true), EyeLook.Asked));
+        Assert.Null(ChromeRules.Picture(Check(url: "about:blank"), EyeLook.Asked));
+    }
+
+    /// <summary>24/12: the password box was told before the address, and for her local brain a box alone keeps only the words out: a bank or
+    /// a sign-in page with a box in it and a plain title was looked at. The address speaks first, whatever is in the page.</summary>
+    [Fact] public void ABankOrASignInAddress_IsRefused_WhateverIsInThePage()
+    {
+        foreach (var look in Enum.GetValues<EyeLook>())
+            foreach (var password in new bool?[] { true, false, null })
+            {
+                Assert.Equal("bank", ChromeRules.Picture(Check(url: "https://www.alrajhibank.com.sa/personal", password: password), look));
+                Assert.Equal("bank", ChromeRules.Picture(Check(url: "https://shop.example/checkout/payment", password: password), look));
+                Assert.Equal("login", ChromeRules.Picture(Check(url: "https://accounts.example.com/signin/v2", password: password), look));
+            }
+        Assert.Equal("password-field", Check(url: null, password: true));   // no address: as it was
+    }
+
     [Fact] public void ChangedWhileReading_Refuses()
     {
         Assert.False(ChromeRules.Same("https://news.example/a", "https://news.example/b"));   // another page or tab
