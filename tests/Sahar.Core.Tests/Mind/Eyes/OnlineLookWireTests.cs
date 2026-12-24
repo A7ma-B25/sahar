@@ -17,4 +17,19 @@ public sealed class OnlineLookWireTests
         int rules = look.IndexOf("EyesVerdict(target)", StringComparison.Ordinal), picture = look.IndexOf("DeepLook(", StringComparison.Ordinal);
         Assert.True(rules >= 0 && picture > rules);
     }
+
+    /// <summary>Esc while she looks: the Mind is told (his brain comes back), not only the screen. Closing the chat by its button, or a
+    /// click away from her card, is no «stop».</summary>
+    [Fact]
+    public void Esc_StopsTheLook_InTheMindToo()
+    {
+        string Src(params string[] path) => File.ReadAllText(Path.Combine([Sahar.Core.Tests.Review.AuditFixTests.RootFolder(), "src", .. path]));
+        var eyes = Src("Sahar.Engine", "Mind", "MindEngine.Eyes.cs");
+        Assert.Contains("Menu.Escaped += () => Safe(CancelLook);", eyes);
+        Assert.Contains("hub.Escaped = () => Safe(CancelLook);", eyes);
+        Assert.Contains("SendIfRunning(new MindMsg { T = \"eyes\", Op = \"cancel\", Id = _deepId });", eyes);
+        Assert.Contains("case \"cancel\": CancelLook(m.Id); break;", Src("Sahar.Mind", "Eyes", "EyesHost.cs"));
+        Assert.Contains("emit('close', 'esc')", Src("Sahar.Settings", "web", "surfaces", "chat.js"));
+        Assert.Contains("if (e.Value == \"esc\") Escaped?.Invoke();", Src("Sahar.Engine", "Surfaces", "ChatHub.cs"));
+    }
 }

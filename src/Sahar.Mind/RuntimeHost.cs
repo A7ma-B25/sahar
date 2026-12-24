@@ -33,6 +33,8 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Lock _loadingGate = new();
     private Task<RuntimeReady>? _loading;
+    private CancellationTokenSource _cut = new();   // the load that runs now, cut only by SitAsync
+    private string? _sits;
 
     public bool Loaded => _server is { HasExited: false } && _ready is not null;
     public ILlm Llm => _client ?? throw new MindRuntimeException("model-missing");
@@ -62,6 +64,8 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
     public bool SteppedIn { get; private set; }
     /// <summary>1ب: the measure loads exactly his choice.</summary>
     public bool Exact { get; set; }
+    /// <summary>His brain has no eyes: another model sits in its place for one look (<see cref="Sahar.Core.Mind.Eyes.EyeSwap"/>).</summary>
+    public bool StandingIn => Volatile.Read(ref _sits) is not null;
     private int _tellSmall;
     /// <summary>True once per such load: she tells him.</summary>
     public bool TellSmall() => SteppedIn && Interlocked.Exchange(ref _tellSmall, 0) == 1;
@@ -81,8 +85,24 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
 
     private async Task<RuntimeReady> LoadAsync()
     {
-        try { return await LoadCoreAsync(CancellationToken.None); }
+        CancellationToken cut;
+        lock (_loadingGate) cut = _cut.Token;
+        try { return await LoadCoreAsync(cut); }
         finally { lock (_loadingGate) _loading = null; }
+    }
+
+    /// <summary>This model loads next, with her eyes (null: his choice again). What runs or loads now ends first — a load that only gets
+    /// her ready is not waited for — so two are never in his memory. The host asks only when nobody needs what goes.</summary>
+    public async Task SitAsync(string? modelId)
+    {
+        CancellationTokenSource old;
+        Task? loading;
+        lock (_loadingGate) (_sits, old, _cut, loading) = (modelId, _cut, new CancellationTokenSource(), _loading);
+        old.Cancel();
+        if (loading is not null) await loading.ContinueWith(static _ => { }, TaskScheduler.Default);
+        await _gate.WaitAsync();
+        try { if (!Loaded || _seat?.ModelId != (modelId ?? registry.Active?.Id) || (modelId is not null && !Vision)) Kill(); }
+        finally { _gate.Release(); }
     }
 
     private async Task<RuntimeReady> LoadCoreAsync(CancellationToken ct)
@@ -91,7 +111,8 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
         try
         {
             if (Loaded) return _ready!;
-            var model = (Model is { } pick ? pick() : registry.Active) ?? throw new MindRuntimeException("model-missing");
+            var sits = Volatile.Read(ref _sits);
+            var model = (Model is { } pick ? pick() : sits is not null ? registry.Find(sits) : registry.Active) ?? throw new MindRuntimeException("model-missing");
             if (model.LocalPath is not { } path || !File.Exists(path)) throw new MindRuntimeException("model-missing");
             var s = settings();
             var probe = Probe.Read();
@@ -100,7 +121,8 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
             if (Tiers.TooBig(probe, bytes)) { MindLog.Write("runtime: model too big for this RAM"); FallBack(model); throw new MindRuntimeException("too-big"); }
             // 1ب: his RAM may be full now: a smaller model he has answers for this load; his choice stays, and the next load looks again.
             SteppedIn = false;
-            if (Model is null && !Exact)
+            if (sits is not null) SteppedIn = sits != registry.Active?.Id;   // the one with eyes and no other (his own, when it was only loaded without them)
+            else if (Model is null && !Exact)
             {
                 var now = Tiers.ForNow(model, registry.List(), m => m.LocalPath is { } p && File.Exists(p)
                     && Tiers.FitsNow(Tiers.ForModel(Tiers.Plan(probe, s.MindUseGpu, s.MindBackend), probe, m.Bytes), probe, m.Bytes));

@@ -48,6 +48,8 @@ internal sealed class MindHost : ITurnIO
     /// <summary>1ب: his hello with the running model's mark, read at each use: the bench or another model may change it.</summary>
     private MindMsg Hello => _hello.ForModel(Running?.Ability, _runtime is ScriptRuntime);
     private int _busy;   // a bench running: never unloaded under it
+    private int _warming;   // the part of _busy that only gets her ready: her eyes may cut it short
+    private readonly Sahar.Core.Mind.Eyes.EyeSwap _swap;   // her eyes sit in when his brain has none
     private readonly OnlineHost _online;
     private readonly Sahar.Core.Mind.Tools.ToolEvents _events = new();
     private readonly Tools.McpHost _tools;
@@ -86,13 +88,45 @@ internal sealed class MindHost : ITurnIO
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
         _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => TurnBusy, () => _hello, testMode);
         if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
+        _eyes.Swap = _swap = new(Holds, id => _runtime is RuntimeHost r ? r.SitAsync(id) : Task.CompletedTask, () => { SwitchIfFree(); return Warm(); }, _quit.Token);
         _study = new Learn.StudyHost(Send, () => new LazyLlm(_runtime), Life, _eyes.ReadAsync, testMode) { PageSeen = PageSeen };   // 2هـ-1
         _teach = new Sahar.Core.Mind.Learn.Teach(_study.Skills, () => DateTimeOffset.Now, MindLog.Write);
         _meaning = new(_study.Embed.Chat, _study.Embed.Study);   // his line under 4 s (a cold start: words this time); his items filled by the waiting one
         _research.ExamMeaning = () => _study.Embed.Ready ? new MemoryMeaning(_study.Embed.Study) : null;   // the exam waits for the model
     }
 
-    private (bool Ready, bool On) EyesNow() => (_eyes.ProjectorReady && _eyes.Fits, _eyes.On);
+    /// <summary>Ready: a look he asks for works (his brain sees, or another sits in); On: her own glances run.</summary>
+    private (bool Ready, bool On) EyesNow() => (_eyes.Blind is null, _eyes.On && _eyes.Fits);
+
+    /// <summary>Why her brain may not be moved out for a look now (a code for EyesWords.Failed), or null: a look, his lines, a study, a
+    /// search, an exam. Getting her ready is no reason: he types, it loads, then he asks about his screen.</summary>
+    private string? Holds(string? asker)
+    {
+        if (asker != Eyes.EyesHost.Asker && _eyes.Looking) return "busy";
+        if (_research.Holds is { } research) return research;
+        if (Volatile.Read(ref _benching) == 1 || Volatile.Read(ref _busy) > Volatile.Read(ref _warming)) return "busy-exam";
+        return _tasks.Running(TaskRunner.Turn).Concat(_tasks.Running(TaskRunner.Dig)).FirstOrDefault(t => t.Id != asker)?.Role switch
+        {
+            null => null,
+            TaskRole.Study => "busy-learn",
+            TaskRole.Life => "busy-diary",
+            _ => "busy-turn",
+        };
+    }
+
+    private string? _windowTurn;   // the last turn from the chat window
+
+    /// <summary>A turn of his looks (the tool): the brain that sees, for this turn; its own work does not count against it.</summary>
+    private Task<string?> OpenEyesAsync(CancellationToken ct)
+    {
+        var id = _tasks.Running(TaskRunner.Turn).FirstOrDefault()?.Id ?? "";
+        return _eyes.OpenAsync(id, () =>
+        {
+            Send(new MindMsg { T = "state", Id = id, Phase = "loading" });
+            // Only the chat window shows a note beside an answer (elsewhere a «say» is her last line).
+            if (id == _windowTurn) Send(new MindMsg { T = "say", Id = id, Text = Sahar.Core.Mind.Eyes.EyesWords.Opening, Final = false, Kind = "note", Brain = "local" });
+        }, ct);
+    }
 
     private static SaharSettings Settings()
     {
@@ -129,6 +163,8 @@ internal sealed class MindHost : ITurnIO
         ToolEvents = _events,       // 0.20: shared with the online brain
         Eyes = EyesNow,             // 0.24: «شو بقدر هلق» says her eyes
         Shot = ScreenShot,          // 2ج: screen.look's picture is taken here, like every look
+        Blind = () => _eyes.Blind,
+        OpenEyes = OpenEyesAsync,
         Seen = Seen,                // 2هـ-1: what her turns read is scanned and counted
         Tried = (used, acted) => Sahar.Core.Mind.Learn.Tries.Record(_study.Skills, used, acted),   // 0.28: what worked and what did not
     };
@@ -329,6 +365,7 @@ internal sealed class MindHost : ITurnIO
         // 0.18: plus the model's load deadline (a cold big brain may take minutes to load inside the turn).
         var timeout = source == "reflect" || dig ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(3) + EvalBudget().GetValueOrDefault() + ServerArgs.LoadDeadline(_registry.Active?.Bytes ?? 0) + Primer.Longest;   // 1ب: her instructions are read inside it too
         bool outside = turn.Outside == true;
+        if (turn.Window == true) _windowTurn = id;
         var started = _tasks.Start(dig ? TaskRunner.Dig : TaskRunner.Turn, dig ? TaskRole.Dig : TaskRole.Chat, TaskBrain.Local, async ct =>
         {
             var sw = Stopwatch.StartNew();
@@ -337,6 +374,7 @@ internal sealed class MindHost : ITurnIO
             void Cut() { if (ct.IsCancellationRequested && CutCode() == "timeout") ct.ThrowIfCancellationRequested(); }   // 1ب: the runner ends quietly when cut
             try
             {
+                await _swap.PassAsync(ct);   // her brain is changing places for a look: this line waits, it is never lost
                 // 0.32.1: a find is never a plain model turn (FindHost: her window, the pages, one answer, the card).
                 if (turn.Op == "find") { await _find.RunAsync(turn with { Id = id }, Hello, ct); return; }
                 // 0.27: plain research and a time/prayer question need no model: no «no pictures» line («…كاميرا للصور»), no load.
@@ -405,7 +443,7 @@ internal sealed class MindHost : ITurnIO
                         {
                             // 2ج spec §5.2: his page, screen, clipboard, files or day: only her local brain reads it, with no tools.
                             if (o.Note is { } told) Send(new MindMsg { T = "say", Id = id, Text = told, Final = false, Kind = "note", Brain = "local" });
-                            if (!_runtime.Loaded)
+                            if (!_runtime.Loaded && !(his.Tool == "screen.look" && _eyes.SitsIn))   // his screen: the one that sees loads, not his
                             {
                                 Send(new MindMsg { T = "state", Id = id, Phase = "loading" });
                                 Send(new MindMsg { T = "ready", Ready = await _runtime.WarmAsync(ct) });   // not ready: she says she can't now
@@ -534,6 +572,7 @@ internal sealed class MindHost : ITurnIO
             var sw = Stopwatch.StartNew();
             try
             {
+                await _swap.PassAsync(ct);
                 Send(req.Op == "study" ? await _study.StudyAsync(req with { Id = id }, WarmAsync, ct) : await LifeRunner().RunAsync(req with { Id = id }, ct));
             }
             catch (OperationCanceledException) { Send(new MindMsg { T = "life-done", Id = id, Op = req.Op, Ok = false, Error = "cancelled" }); }
@@ -568,7 +607,7 @@ internal sealed class MindHost : ITurnIO
     /// <summary>1ب: nor under an exam: its other rows would run on the new model and be written on the old one.</summary>
     private void SwitchIfFree(string? except = null)
     {
-        if (TurnsIdle(except) && Volatile.Read(ref _benching) == 0 && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }
+        if (TurnsIdle(except) && Volatile.Read(ref _benching) == 0 && !_swap.Active && Interlocked.Exchange(ref _switchAfterTurn, 0) == 1) { _runner = null; _ = Unload(); }
     }
     private readonly SemaphoreSlim _onlineOps = new(1, 1);
 
@@ -604,6 +643,8 @@ internal sealed class MindHost : ITurnIO
 
     private async Task Warm()
     {
+        if (_swap.Active) return;   // her eyes are open for a look: his brain comes back by itself after it
+        Interlocked.Increment(ref _warming);
         Interlocked.Increment(ref _busy);   // 1ب: never put to sleep while she gets ready
         _lastUse = DateTimeOffset.UtcNow;
         try
@@ -619,7 +660,7 @@ internal sealed class MindHost : ITurnIO
         catch (MindRuntimeException e) { Send(new MindMsg { T = "error", Error = e.Code }); }
         catch (OperationCanceledException) { }
         catch (Exception e) { MindLog.Write($"runtime: warm failed ({e.GetType().Name})"); Send(new MindMsg { T = "error", Error = "load-failed" }); }
-        finally { Interlocked.Decrement(ref _busy); _lastUse = DateTimeOffset.UtcNow; }
+        finally { Interlocked.Decrement(ref _busy); Interlocked.Decrement(ref _warming); _lastUse = DateTimeOffset.UtcNow; }
     }
 
     /// <summary>1ب: one word after her instructions, one token back: the server keeps what it read for his real question.</summary>
@@ -774,7 +815,7 @@ internal sealed class MindHost : ITurnIO
         if (_registry.Active is not { } model && _runtime is not ScriptRuntime) { Send(new MindMsg { T = "error", Error = "model-missing" }); return; }
         var id = _registry.Active?.Id ?? "script";
         // Audit 2026-12-12: one measure at a time, never under a turn (a second one disposed the server the first was loading).
-        if (!TurnsIdle() || Interlocked.CompareExchange(ref _benching, 1, 0) != 0) { MindLog.Write("bench: busy"); Send(new MindMsg { T = "error", Error = "busy" }); return; }
+        if (!TurnsIdle() || _swap.Active || Interlocked.CompareExchange(ref _benching, 1, 0) != 0) { MindLog.Write("bench: busy"); Send(new MindMsg { T = "error", Error = "busy" }); return; }
         Interlocked.Increment(ref _busy);
         try
         {
@@ -813,7 +854,7 @@ internal sealed class MindHost : ITurnIO
         {
             try { await Task.Delay(TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("SAHAR_MIND_FAST_IDLE") == "1" ? 2 : 15), _quit.Token); }
             catch (OperationCanceledException) { return; }
-            if (!TurnsIdle() || _download.Busy || Volatile.Read(ref _busy) > 0 || _research.Busy) continue;   // 0.27: never unloaded or gone under a job
+            if (!TurnsIdle() || _download.Busy || Volatile.Read(ref _busy) > 0 || _research.Busy || _swap.Active) continue;   // 0.27: never unloaded or gone under a job
             var s = Settings();
             // 1ب: longer on the charger; the small one standing in leaves after 5 minutes, so the big one comes back.
             int minutes = IdlePolicy.Minutes(s.MindUnloadMinutes, Native.OnBattery(), Native.FreeRamMB());

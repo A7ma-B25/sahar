@@ -324,8 +324,9 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 byte[]? png = null;
                 if (outcomes.LastOrDefault(o => o.Tool == "screen.look" && o.Ok) is { } look)
                 {
-                    if (Eyes?.Invoke().Ready != true) { say = Sahar.Core.Mind.Eyes.EyesWords.NoEyes; break; }
+                    if (Eyes?.Invoke().Ready != true) { say = Sahar.Core.Mind.Eyes.EyesWords.Failed(Blind?.Invoke() ?? "no-eyes"); break; }
                     if ((png = Shot?.Invoke(look.Data)) is null) { say = Sahar.Core.Mind.Eyes.EyesWords.NoWindow; break; }
+                    if (OpenEyes is { } open && await open(ct) is { } why) { say = Sahar.Core.Mind.Eyes.EyesWords.Failed(why); break; }
                     outputs.Add(look with { Output = ScreenNote });
                 }
                 if (outputs.Count > 0)
@@ -334,7 +335,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     var noTools = MindParts.ToolRegistry([]).DecisionSchema();
                     messages.Add(new ChatMessage("assistant", reply.Text));
                     messages.Add(new ChatMessage("user", string.Join("\n", outputs.Select(o => o.Tool == "screen.look" ? ToolOutput.Block(o.Tool, o.Output!) : scans.Block(o.Tool, o.Output!))) + "\n" + ReadOutputLine) { Png = png });
-                    var leftRead = budget - clock.Elapsed;
+                    var leftRead = png is null ? budget - clock.Elapsed : budget;   // a picture may be read by another brain (OpenEyes), from its start
                     if (leftRead > TimeSpan.Zero)
                     {
                         using var readLimit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -403,6 +404,13 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     /// The Mind host sets it (the capture lives there).</summary>
     public Func<string?, byte[]?>? Shot { get; init; }
 
+    /// <summary>Why she cannot see at all (a code for <see cref="Sahar.Core.Mind.Eyes.EyesWords.Failed"/>), when <see cref="Eyes"/> says not ready.</summary>
+    public Func<string?>? Blind { get; init; }
+
+    /// <summary>The picture is taken; the brain that reads it must see: one loaded without her eyes starts again with them, and when his has
+    /// none the one that has sits in for this turn. Null: ready; else why not, a code for <see cref="Sahar.Core.Mind.Eyes.EyesWords.Failed"/>.</summary>
+    public Func<CancellationToken, Task<string?>>? OpenEyes { get; init; }
+
     private const string ScreenNote = "صورة شاشته هلق (مرفقة).";
 
     /// <summary>2ج spec §5.2: his content, and her local brain cannot read it now.</summary>
@@ -424,6 +432,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             if (screen && content.Png is null && Eyes?.Invoke().Ready == true) content = content with { Text = null, Png = Shot?.Invoke(content.Text) };
             if (screen && Eyes?.Invoke().Ready != true) say = CannotNow;
             else if (screen && content.Png is null) say = Sahar.Core.Mind.Eyes.EyesWords.NoWindow;
+            else if (screen && OpenEyes is { } open && await open(ct) is { } why) say = Sahar.Core.Mind.Eyes.EyesWords.Failed(why);
             else
             {
                 var block = screen ? ToolOutput.Block(content.Tool, ScreenNote)

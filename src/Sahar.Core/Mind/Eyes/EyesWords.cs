@@ -11,6 +11,10 @@ public static class EyesWords
     public const string Busy = "لحظة، عم طلّع…";
     public const string NoEyes = "لازم تشغّل «عيوني» من الإعدادات أول (بنزّل ملف الرؤية مرة وحدة).";
     public const string Model = "عقلي هلق ما عندو عيون: بس Gemma 4 E4B بيشوف.";
+    /// <summary>Her eyes are on, but their file is not here in full yet.</summary>
+    public const string Coming = "عيوني شغّالة، بس ملف الرؤية لسا ما وصل كلو. بس يخلص بشوف.";
+    /// <summary>His brain has no eyes: Gemma loads for this look.</summary>
+    public const string Opening = "عم افتح عيوني أول، بدها شوي… 👀";
     public const string NoOnline = "ما عندي عيون أونلاين هلق (بدها موديل رؤية ومفتاح OpenRouter بالإعدادات).";
     public const string Declined = "ما وافقت، تمام. ما بعتت شي.";
     public const string FromLink = "«شو عالشاشة؟» بس لصاحبي، ومن عنده.";
@@ -34,7 +38,15 @@ public static class EyesWords
     public static string Failed(string? code) => code switch
     {
         "no-eyes" => NoEyes,
+        "eyes-coming" => Coming,
         "model" => Model,
+        // his brain has to leave for a moment for her eyes, and it works now: why, and when
+        "busy-turn" => "عم جاوبك على يلي قبل، وعيوني بدها توقّف عقلي شوي. بس خلّص جرّب كمان مرة.",
+        "busy-research" => "قسم البحث عم يشتغل بعقلي هلق، وعيوني بدها توقّفو. بس يخلص جرّب كمان مرة.",
+        "busy-exam" => "عقلي عم ينفحص هلق، وعيوني بدها توقّفو. بس يخلص الفحص جرّب كمان مرة.",
+        "busy-learn" => "عم ادرس هلق، وعيوني بدها توقّف عقلي. جرّب بعد شوي.",
+        "busy-diary" => "عم اكتب دفتري هلق، وعيوني بدها توقّف عقلي. جرّب بعد شوي.",
+        "load-failed" or "oom" => "ما قدرت افتح عيوني هلق.",
         "online-missing" => NoOnline,
         "offline" => "النت مقطوع، ما قدرت شوف أونلاين.",
         "timeout" => "طوّلت وما قدرت شوف هلق.",

@@ -115,7 +115,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     e.preventDefault();
     if (st.menu || st.rename) { st.menu = null; st.rename = null; st.confirmDelete = null; render(); return; }
-    emit('close');
+    emit('close', 'esc');   // Esc also stops a look at his screen
   }
 });
 document.addEventListener('mousedown', (e) => { if (st.menu && !e.target.closest('.ctx')) { st.menu = null; st.confirmDelete = null; render(); } });
