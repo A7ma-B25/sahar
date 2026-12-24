@@ -41,11 +41,15 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
     public Action<string>? Log { get; init; }
     /// <summary>A run opened (true) or ended (false): <see cref="JobsPending.Seen(string, bool)"/>, so she resumes it at boot.</summary>
     public Action<string, bool>? Pending { get; init; }
+    /// <summary>«المقر», the live island: a run moved, or the leader began or ended his own work on one.</summary>
+    public Action? Moved { get; init; }
+    /// <summary>«المقر»: what the leader really does on this run this moment: <c>plan</c> | <c>write</c>; null: nothing.</summary>
+    public string? Leading(string runId) { lock (_gate) return _busy.GetValueOrDefault(runId); }
     /// <summary>The leader's time limits; tests replace it.</summary>
     public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
 
     private readonly object _gate = new();
-    private readonly HashSet<string> _busy = new(StringComparer.Ordinal);   // runs being planned or composed in this process
+    private readonly Dictionary<string, string> _busy = new(StringComparer.Ordinal);   // runs being planned or composed in this process, and which
     // ponytail: never pruned (a dozen ids a run, one process lifetime); prune on run end if the Mind ever stays up for weeks
     private readonly Dictionary<string, IReadOnlyList<string>> _parts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CancellationTokenSource> _asking = new(StringComparer.Ordinal);   // F2: the leader's call now, per run
@@ -90,7 +94,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
     /// answers anything else, gives one ask to the leader himself (<see cref="TeamPlan.Parse"/>).</summary>
     public async Task PlanAsync(string runId, CancellationToken ct)
     {
-        if (!Claim(runId)) return;
+        if (!Claim(runId, "plan")) return;
         TeamRun? planned = null, next = null;
         try
         {
@@ -157,7 +161,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
     /// <see cref="TeamCompose.Fallback"/> when he cannot). A run stopped while the leader wrote writes nothing.</summary>
     public async Task ComposeAsync(string runId, CancellationToken ct)
     {
-        if (!Claim(runId)) return;
+        if (!Claim(runId, "write")) return;
         TeamRun? next;
         try { next = await ComposedAsync(runId, ct); }
         finally { Unclaim(runId); }
@@ -210,7 +214,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
                 if (f.Runs.FirstOrDefault(r => r.Id == h.Id) is not { } r || !Open(r)) return f;
                 late = [.. r.Parts.Select(p => p.JobId).Except(h.Parts)];   // started after the read above
                 exam = f.Exam?.RunId == r.Id;
-                return Replace(f, r with { State = TeamRunState.Stopped }) with
+                return Replace(f, r with { State = TeamRunState.Stopped, Ended = now() }) with
                 {
                     Outcomes = [.. f.Outcomes, new TeamOutcome(now(), false, "stopped")],
                     Exam = exam ? null : f.Exam,
@@ -281,7 +285,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
             {
                 if (f.Runs.FirstOrDefault(x => x.Id == run.Id) is not { } r || !Open(r)) return f;   // a stop came first
                 ended = true;
-                var g = Replace(f, r with { State = ok ? TeamRunState.Done : TeamRunState.Failed, File = file, Code = ok ? null : code }) with
+                var g = Replace(f, r with { State = ok ? TeamRunState.Done : TeamRunState.Failed, File = file, Code = ok ? null : code, Ended = now() }) with
                 {
                     Outcomes = [.. f.Outcomes, new TeamOutcome(now(), ok, ok ? null : code)],
                 };
@@ -379,6 +383,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
     {
         TeamRun? moved = null;
         var ok = book.Change(f => f.Runs.FirstOrDefault(r => r.Id == id) is { } r && change(r) is { } n ? Replace(f, moved = n) : f);
+        Moved?.Invoke();
         return ok ? moved : null;
     }
 
@@ -395,7 +400,16 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
         return null;
     }
 
-    private bool Claim(string id) { lock (_gate) return _busy.Add(id); }
+    private bool Claim(string id, string doing)
+    {
+        lock (_gate) if (!_busy.TryAdd(id, doing)) return false;
+        Moved?.Invoke();
+        return true;
+    }
 
-    private void Unclaim(string id) { lock (_gate) _busy.Remove(id); }
+    private void Unclaim(string id)
+    {
+        lock (_gate) _busy.Remove(id);
+        Moved?.Invoke();
+    }
 }

@@ -282,6 +282,7 @@ internal sealed partial class MindEngine
             case "job": JobSeen(m); break;           // 0.27 Jarvis: a research job changed (MindEngine.Jobs.cs)
             case "job-result": JobEnded(m); break;   // 0.27: a job ended (ready → the card)
             case "team": TeamSeen(m); break;         // 2د: the research department (MindEngine.Team.cs)
+            case "hq": _hq.Seen(m.Data); break;      // «المقر»: what the department does now (MindEngine.Jobs.cs)
             case "hermes-status": _hermes = m.Data; break;   // 0.27 Task 19: the «هيرمز» page's facts (codes and numbers)
             case "bench-result" when m.Bench is { } b:
                 Log.Write(FormattableString.Invariant($"mind: bench tps={b.TokPerSec:0.#} tools={b.ToolPass}/{b.ToolTotal} inject={b.InjectPass}/{b.InjectTotal}"));
