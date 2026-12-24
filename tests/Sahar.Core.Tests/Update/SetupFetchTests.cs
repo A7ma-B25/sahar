@@ -69,6 +69,21 @@ public sealed class SetupFetchTests : IDisposable
         Assert.Equal(_body, File.ReadAllBytes(Part));
     }
 
+    /// <summary>1ج #41: a full disk is not «مشكلة نت»: it is told at once, as itself, and the part stays.</summary>
+    [Theory]
+    [InlineData(UpdateFailures.DiskFull)]
+    [InlineData(UpdateFailures.HandleDiskFull)]
+    public async Task AFullDisk_IsNotTheNetwork(int hresult)
+    {
+        var hub = new Hub(_body);
+        int waits = 0;
+        var fetch = new SetupFetch(hub, (_, _) => true) { Wait = (_, _) => { waits++; return Task.CompletedTask; } };
+        var e = await Assert.ThrowsAsync<IOException>(() => fetch.RunAsync(Url, Part, (done, _) => { if (done > 0) throw new IOException("full", hresult); }, default));
+        Assert.Equal(UpdateFailure.DiskFull, UpdateFailures.Classify(e.GetType().Name, e.HResult));
+        Assert.Equal((1, 0), (hub.Requests, waits));
+        Assert.True(File.Exists(Part));
+    }
+
     [Fact]
     public async Task ServerBusy_IsRetried_NotFound_IsNot()
     {

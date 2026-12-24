@@ -63,6 +63,7 @@ public static partial class MindBridges
             if (ctx.Engine.Running) await ctx.Engine.CommandAsync("mind-quit", null);
             await MemoryBridge.WaitMindGone(TimeSpan.FromSeconds(10));
             var code = await Task.Run(() => BigFolder.Move(target, MindPaths.Models, MindPaths.Ear, MindPaths.Pointer));
+            if (ctx.Engine.Running) await ctx.Engine.CommandAsync("mind-back", null);   // 1ج: «يا سحر» listens again
             return code == "ok" ? new MindBridgeReply(true, w => Models(w)) : MindBridgeReply.Fail(code);
         };
         t["mind-pick"] = async _ =>

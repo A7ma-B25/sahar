@@ -25,8 +25,9 @@ input::placeholder { color: var(--text-3); opacity: 1; }
 h1, h2 { text-wrap: balance; }
 p, .pr { text-wrap: pretty; }
 .hv:hover { background: var(--hover); }
-.pri:hover { background: var(--pri-hover); }
-.dng:hover { background: var(--dng-hover); }
+.pri:hover:not(:disabled) { background: var(--pri-hover); }
+.dng:hover:not(:disabled) { background: var(--dng-hover); }
+.pri:disabled, .ghost:disabled, .dng:disabled { opacity: .5; cursor: default; transform: none; }
 [hidden] { display: none !important; }
 
 /* Scrollbars in the page's colours. */

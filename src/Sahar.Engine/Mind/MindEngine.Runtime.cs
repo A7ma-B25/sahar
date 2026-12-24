@@ -61,10 +61,19 @@ internal sealed partial class MindEngine
             return new PipeReply(true, "ok=true");
         });
         // 0.34.1: her big files are moving; her brain quits (nothing else stops) and starts again on her next line.
-        Pipe.Register("mind-quit", _ =>
+        Pipe.Register("mind-quit", r =>
         {
+            _quitAsked = true;
+            lock (_mindGate) _hold.Take(DateTimeOffset.Now, (int)r.ClientPid, TimeSpan.FromMinutes(45));   // the page waits as long
             bool sent = SendIfRunning(new MindMsg { T = "quit" });
             Log.Write($"mind: quit for a move ({(sent ? "was running" : "not running")})");
+            return new PipeReply(true, "ok=true");
+        });
+        // 1ج: the move is over: «يا سحر» listens again (off: nothing starts).
+        Pipe.Register("mind-back", _ =>
+        {
+            HoldOver();
+            if (Settings().VoiceWake) ApplyVoice(Settings());
             return new PipeReply(true, "ok=true");
         });
         Pipe.Register("mind-reload", _ => { EnsureAndSend(new MindMsg { T = "store-changed" }); return new PipeReply(true, "ok=true"); });
@@ -145,6 +154,7 @@ internal sealed partial class MindEngine
         var line = MindWire.Encode(msg);
         lock (_mindGate)
         {
+            if (_hold.On(DateTimeOffset.Now, Alive)) { Log.Write("mind: held (her files are moving or going)"); return false; }
             if (_outbox is null || _mindProc is not { HasExited: false }) StartMind();
             return _outbox?.Writer.TryWrite(line) == true;
         }
@@ -155,6 +165,7 @@ internal sealed partial class MindEngine
         _outbox?.Writer.TryComplete();
         _outbox = null;
         MindStarted();
+        _quitAsked = false;
         var name = "sahar-mind-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
         var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 1 << 16, 1 << 16);
         var psi = new ProcessStartInfo(MindExe) { UseShellExecute = false, CreateNoWindow = true };
@@ -174,6 +185,7 @@ internal sealed partial class MindEngine
         // none for a model the bench marked chat-only (its commands stay with the parser).
         outbox.Writer.TryWrite(MindWire.Encode(Hello(toolCalls: Script is not null || ActiveModel()?.Ability != ModelAbility.ChatOnly)));
         if (Settings().EyesOn) outbox.Writer.TryWrite(MindWire.Encode(new MindMsg { T = "eyes", Op = "on" }));   // 0.24: a new Mind knows her eyes are on
+        if (Settings().VoiceWake) outbox.Writer.TryWrite(MindWire.Encode(new MindMsg { T = "ear", Op = "on" }));   // 1ج: and that «يا سحر» is on
         _ = Task.Run(async () =>
         {
             try
@@ -207,8 +219,40 @@ internal sealed partial class MindEngine
                 if (ReferenceEquals(_outbox, outbox)) { _outbox = null; }
             }
             try { pipe.Dispose(); } catch (Exception) { }
-            Ui.TryEnqueue(() => { _phase = "none"; ThinkingFace(false); Log.Write("mind: gone"); Safe(TurnsGone); });   // 0.17: her focus face never outlives the Mind
+            Ui.TryEnqueue(() => { _phase = "none"; ThinkingFace(false); Log.Write("mind: gone"); Safe(TurnsGone); Safe(EarBack); });   // 0.17: her focus face never outlives the Mind
         });
+    }
+
+    private bool _quitAsked;   // 1ج: she was told to quit (a move, a forget): not a fall
+    private readonly MindRevive _revive = new();
+    private readonly MindHold _hold = new();   // under _mindGate
+
+    /// <summary>1ج: the move or the forget is over. An old brain that closes only now counts as a fall: «يا سحر» comes back.</summary>
+    private void HoldOver()
+    {
+        lock (_mindGate) _hold.Release();
+        _quitAsked = false;
+    }
+
+    private static bool Alive(int pid)
+    {
+        if (pid == 0) return true;
+        try { using var p = Process.GetProcessById(pid); return !p.HasExited; }
+        catch (ArgumentException) { return false; }
+        catch (Exception) { return true; }   // there, but not ours to read
+    }
+
+    /// <summary>1ج: her brain's process fell by itself while «يا سحر» is on: it starts again in a moment, a few times at most.</summary>
+    private void EarBack()
+    {
+        if (_quitAsked || !Settings().VoiceWake) return;
+        lock (_mindGate) if (_outbox is not null) return;   // a new one is already up
+        if (_revive.Next(DateTimeOffset.Now) is not { } wait) { Log.Write("mind: fell again, left off"); return; }
+        Ui.Once(wait, () => Safe(() =>
+        {
+            lock (_mindGate) if (_outbox is not null) return;
+            if (!_quitAsked && Settings().VoiceWake) ApplyVoice(Settings());
+        }));
     }
 
     private void OnRuntimeMessage(MindMsg m)

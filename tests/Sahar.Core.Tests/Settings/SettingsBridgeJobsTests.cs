@@ -287,6 +287,18 @@ public sealed class SettingsBridgeJobsTests : IDisposable
         Assert.Equal("0a1b2c3d4e5f", args["job"]);
     }
 
+    /// <summary>1ج #46: «وقّف» that did not reach her brain is not «ok».</summary>
+    [Theory]
+    [InlineData("jobs.stop")]
+    [InlineData("jobs.finish")]
+    public async Task JobOps_NotTaken_SaysSo(string type)
+    {
+        _engine.Replies["jobs-op"] = new() { ["ok"] = "false" };
+        var r = await Ask($$"""{"id":1,"type":"{{type}}","job":"0a1b2c3d4e5f"}""");
+        Assert.False(r.GetProperty("ok").GetBoolean());
+        Assert.Equal("failed", r.GetProperty("error").GetString());
+    }
+
     [Fact]
     public async Task JobsExam_AsksTheEngine()
     {

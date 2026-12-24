@@ -126,7 +126,7 @@ export async function render({ tx, ask, render: rerender }) {
       ghost(tx('addPick'), () => add('mind-pick'), { id: 'add-pick' })));
 
   // ---- 0.34.1 where her big files live (his «إي», 09/12) ----
-  const bigField = input({ id: 'big-path', placeholder: 'D:\Sahar', label: tx('bigLabel') });
+  const bigField = input({ id: 'big-path', placeholder: 'D:\\Sahar', label: tx('bigLabel') });
   bigField.dir = 'ltr';
   bigField.value = st.bigFolder ?? '';
   const bigReason = h('p', { class: 'mr-reason', id: 'big-reason', 'aria-live': 'polite' });
@@ -159,7 +159,7 @@ export async function render({ tx, ask, render: rerender }) {
         m.origin === 'Local' ? chip(tx('chipFromFile')) : m.origin === 'HuggingFace' ? chip(tx('chipFromHf')) : null];
       const buttons = [];
       if (m.installed && !active) buttons.push(ghost(tx('mineUse'), async () => { await ask('mind-model', { op: 'use', model: m.id }); await refresh(); }, { id: `use-${m.id}` }));
-      if (m.installed) buttons.push(ghost(tx('mineBench'), async () => { benching = m.id; drawMine(); await ask('mind-bench'); }, { id: `bench-${m.id}` }));
+      if (m.installed && active) buttons.push(ghost(tx('mineBench'), async () => { benching = m.id; drawMine(); await ask('mind-bench'); }, { id: `bench-${m.id}` }));
       if (!m.installed) buttons.push(ghost(tx('mineGet'), () => download('start', m.id), { id: `get-${m.id}` }));
       if (m.origin !== 'Recommended' || m.installed) {
         const del = ghost(tx('mineRemove'), async () => { await ask('mind-model', { op: 'remove', model: m.id }); await refresh(); }, { id: `remove-${m.id}` });

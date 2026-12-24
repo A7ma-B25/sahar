@@ -132,6 +132,7 @@ internal sealed partial class MindEngine
             chatHub.Typed = () => Safe(() => { if (Ready() && ChatGoesLocal()) WarmUp(); });
             chatHub.SetBrain = v => { Save(x => x with { MindChatBrain = v }); Ui.TryEnqueue(() => Safe(chatHub.Refresh)); };
             // Review I1: a new or deleted conversation: the online brain's pairs go (same box, the Mind reads it fresh).
+            chatHub.Deleted = conv => Safe(() => ChatDeleted(conv));
             chatHub.Cleared = () => Safe(() =>
             {
                 new Sahar.Core.Mind.Turn.TurnHistory(_box, () => DateTimeOffset.Now, () => Settings().MindEpisodeDays).Clear("online");
@@ -156,6 +157,9 @@ internal sealed partial class MindEngine
         if (TestMode) RegisterTestCommands();
         Log.Write($"mind: {_registry.Announced.Count} tools");
     }
+
+    /// <summary>1ج: a reminder's clock stops while the laptop sleeps: they are set again from the time now (App: wake, unlock).</summary>
+    public void CheckReminders() => Safe(_tools.ArmSaved);
 
     /// <summary>The first line to the Mind (spec §3.2): the tools this engine has now. 0.41.4: for a local model that
     /// cannot call tools, LocalTalkOnly (its commands stay with the chat parser) while the online brain keeps them.</summary>
@@ -201,15 +205,16 @@ internal sealed partial class MindEngine
             try { return TakeWindowChat(c, text); }
             finally { _linkNext = false; }
         }
+        if (!_linkNext && _brainOnce is null) Chat?.DropSuggest();   // 1ج: his new line, not the one she asked about
         // 0.17 spec §9: with the chip on «محلي», a writing line gets one suggestion per conversation (never a silent switch).
         var s = Settings();
         if (!_linkNext && _brainOnce is null && c.Kind == ChatKind.Unknown && s.MindChatBrain == "local" && OnlineChain.Usable(s) && Intents.Writing(text)
-            && !Intents.Action(text) && IsDraftAsk?.Invoke(text) != true && Chat is { } ch && ch.SuggestOnce()
+            && !Intents.Action(text) && IsDraftAsk?.Invoke(text) != true && Chat is { } ch && ch.Here is { } asked && ch.SuggestOnce()
             && ch.Ask(Address.For(Address.You, SuggestLine), yes => Ui.TryEnqueue(() => Safe(() =>
             {
                 Log.Write($"mind: online suggested ({(yes ? "yes" : "no")})");
                 _brainOnce = yes ? "online" : "local";
-                try { TakeWindowChat(c, text); }
+                try { ch.In(asked, () => TakeWindowChat(c, text)); }   // where he wrote it, wherever he is by now
                 finally { _brainOnce = null; }
             })), Sahar.Core.Chat.ChatAsks.Suggest, "إي، أونلاين", "لا، محلي", TimeSpan.FromMinutes(2)))
             return true;
@@ -218,11 +223,36 @@ internal sealed partial class MindEngine
         finally { _fromWindowNext = false; }
         if (_answeredNow) { _answeredNow = false; return true; }   // review I4a: already answered, no turn to wait for
         _windowTurn = _chatTurn;
+        if (_windowTurn is { } w) TurnIn(w);
         Chat?.Thinking(true);
         return true;
     }
 
     private bool _fromWindowNext;
+
+    /// <summary>1ج: the conversation each window turn was asked in: her answer goes there, wherever he is by then.</summary>
+    private readonly Dictionary<string, string> _turnConv = [];
+
+    /// <summary>1ج: he deleted the conversation: what she was still working on for it ends, and nothing of it lands elsewhere.</summary>
+    private void ChatDeleted(string conv)
+    {
+        foreach (var id in _turnConv.Where(t => t.Value == conv).Select(t => t.Key).ToList())
+        {
+            SendMind(new MindMsg { T = "cancel", Id = id });
+            if (_dig?.Id == id) _dig = null;
+            _turns.Remove(id);
+            if (id == _chatTurn) { EndWork(); ThinkingFace(false); _chatTurn = null; }
+            Forget(id);
+            EndWindowTurn(id);
+            LinkGone(id);
+            Log.Write("mind: turn ended (its conversation was deleted)");
+        }
+    }
+
+    private void TurnIn(string id)
+    {
+        if (Chat?.Here is { } conv) _turnConv[id] = conv;
+    }
 
     // ---- 0.21 review I4, I1, M3: Claude's turns ----
 
@@ -264,6 +294,7 @@ internal sealed partial class MindEngine
         if (id == LinkTurnId && _linkEnd is null) _linkEnd = (LinkWords.Busy, "replaced");
         _linkTurns.Remove(id);
         _linkTool.Remove(id);
+        _turnConv.Remove(id);
     }
     /// <summary>His answer to the suggestion, for the one line it was about.</summary>
     private string? _brainOnce;
@@ -333,6 +364,7 @@ internal sealed partial class MindEngine
     private bool OnChat(ChatCommand c, string text)
     {
         bool link = _linkNext || (_fromWindowNext && Chat?.InLink == true);
+        if (!link && _brainOnce is null) Chat?.DropSuggest();   // 1ج: spoken or on her card too
         if (ChromeOfferTaken(text, link)) return true;   // review I4a: his «إي» to «بدك ابحث بكرومك؟»
         // 0.22 heart: he talked to her (or Claude did, in «تجربة Claude 🔗»); another assistant's name is playful jealousy.
         // The line itself never reaches her heart or the log: only these event names.
@@ -470,8 +502,10 @@ internal sealed partial class MindEngine
 
     private void OnMind(MindMsg m)
     {
-        // 0.21 review I4: a link turn's words land in «تجربة Claude 🔗», whatever conversation his window shows now.
-        if (m.Id is { } lid && _linkTurns.Contains(lid) && Chat is { } hub) hub.ForLink(() => OnMindNow(m));
+        // 0.21 review I4: a link turn's words land in «تجربة Claude 🔗», and 1ج: his own in the conversation he asked in,
+        // whatever his window shows now.
+        var conv = m.Id is not { } id ? null : _linkTurns.Contains(id) ? Sahar.Core.Chat.ChatStore.LinkId : _turnConv.GetValueOrDefault(id);
+        if (conv is not null && Chat is { } hub) hub.In(conv, () => OnMindNow(m));
         else OnMindNow(m);
     }
 
@@ -561,9 +595,12 @@ internal sealed partial class MindEngine
                 if (m.Error != "timeout") { _turns.Remove(m.Id); Forget(m.Id); LinkGone(m.Id); }
                 break;
             case "draft" when m.Id is not null && m.Id == _chatTurn:   // stream B shows it («بصوتك» + copy)
+                EndWork();   // 1ج: the draft ends its turn like any answer
                 _turns.Remove(m.Id);
                 _chatTurn = null;
                 if (m.Id == _windowTurn) _windowTurn = null;   // the draft card ends «عم تكتب…» itself
+                Forget(m.Id);
+                LinkGone(m.Id);
                 Menu.MindThinking(false);
                 break;
             case "propose":
@@ -678,6 +715,7 @@ internal sealed partial class MindEngine
         _tainted.Remove(id);
         _flagged.Remove(id);
         _links.Remove(id);
+        _turnConv.Remove(id);
         FindGone(id);   // 0.32.1
         TurnGone(id);   // 2ب: its asks are dropped (moments) or go to the box (waits)
         if (id == _chatTurn || _chatTurn is null) _bubble = null;

@@ -133,6 +133,23 @@ public sealed class MemoryTidyTests : IDisposable
         Assert.Equal(MemoryTidy.MaxBrainAsks, brain.Asks);
     }
 
+    /// <summary>1ج #40: each week goes on from where the last one stopped, so every pair gets its turn.</summary>
+    [Fact]
+    public async Task Tidy_ManyPairs_TheNextWeeksTakeTheRest()
+    {
+        var s = Store();
+        for (int i = 0; i < 12; i++) P(s, "بيحب القهوة رقم " + new string((char)('ب' + i), 3));   // 66 pairs
+        var seen = new HashSet<string>();
+        for (int week = 0; week < 3; week++)
+        {
+            var brain = new Fake(_ => "none");
+            await MemoryTidy.FindAsync(s, brain, () => _now.AddDays(7 * week), CancellationToken.None);
+            Assert.Equal(MemoryTidy.MaxBrainAsks, brain.Asks);
+            seen.UnionWith(brain.Seen.Select(r => r.Messages[^1].Content));
+        }
+        Assert.Equal(66, seen.Count);
+    }
+
     [Fact]
     public async Task Tidy_AtMostFive()
     {

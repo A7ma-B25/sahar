@@ -247,6 +247,7 @@ internal sealed partial class MindEngine
         {
             _approvals.Settle(a.Id, ApprovalState.Refused, "guard");
             Log.Write("approval: refused guard");
+            SayLate(ToolTemplates.LateRefused);
             return;
         }
         if (_tools.Get(call.Tool) is not { } tool)

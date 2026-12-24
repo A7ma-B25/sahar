@@ -60,7 +60,8 @@ public static class FindAsk
     private static readonly HashSet<string> PageGap = Asked.Set("في مكتوب هون");
 
     /// <summary>Bug 14: «شو هالصفحة؟» — a short line (≤ 8 words) with a whole page word and an ask word; «شو» counts only right
-    /// before the page word (في/مكتوب/هون may sit between), so «شو رأيك بالصفحة» is chat. The fixed list stays as extra positives.</summary>
+    /// before the page word (في/مكتوب/هون may sit between), so «شو رأيك بالصفحة» is chat, and 1ج: only when nothing is said about the
+    /// page after it («شو الموقع الرسمي لـ…» asks for a site, not for the page before him). The fixed list stays as extra positives.</summary>
     public static bool IsPageAsk(string line)
     {
         var f = (line ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => ArabicFold.Fold(w.Trim(Marks))).Where(w => w.Length > 0).ToArray();
@@ -70,7 +71,7 @@ public static class FindAsk
             if (f[i] != "شو") return false;
             int j = i + 1;
             while (j < f.Length && PageGap.Contains(f[j])) j++;
-            return j < f.Length && PageWords.Contains(f[j]);
+            return j < f.Length && PageWords.Contains(f[j]) && f[(j + 1)..Back(f, j + 1)].All(w => PageGap.Contains(w) || Her.Contains(w));
         }
         return f.Any(PageAskWords.Contains) || Enumerable.Range(0, f.Length).Any(What);
     }

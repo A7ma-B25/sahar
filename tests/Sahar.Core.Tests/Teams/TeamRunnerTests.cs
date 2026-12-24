@@ -341,6 +341,54 @@ public sealed class TeamRunnerTests : IDisposable
         Assert.Equal(new TeamEvent("stopped", run), Assert.Single(_told));
     }
 
+    /// <summary>1ج #39: the report was written but the book could not be: he is told all the same.</summary>
+    [Fact]
+    public async Task Ready_BookCannotWrite_HeIsStillTold()
+    {
+        var box = new FlakyBox(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()));
+        _compose = _ => { box.FailWrites = true; return Task.FromResult(GoodCompose); };
+        var (r, run, parts) = await PlannedAsync(Runner(book: new TeamBook(box, () => Now)));
+        foreach (var p in parts) Ready(p);
+        await SettleAsync(r, parts);
+        var told = Assert.Single(_told);
+        Assert.Equal(("ready", run), (told.Op, told.RunId));
+        Assert.NotNull(told.Data);
+    }
+
+    /// <summary>1ج #39: the book locked just as the parts came back: the report is written all the same, once; and once the book
+    /// writes again it keeps that report, not a second one.</summary>
+    [Fact]
+    public async Task Compose_BookCannotWrite_HeStillGetsTheReport_Once()
+    {
+        var box = new FlakyBox(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()));
+        var (r, run, parts) = await PlannedAsync(Runner(book: new TeamBook(box, () => Now)));
+        box.FailWrites = true;
+        foreach (var p in parts) Ready(p);
+        await SettleAsync(r, parts);   // every part's move tries again: he hears it once
+        await SettleAsync(r, parts);
+        var told = Assert.Single(_told);
+        Assert.Equal(("ready", run), (told.Op, told.RunId));
+        Assert.NotNull(told.Data);
+        box.FailWrites = false;
+        await SettleAsync(r, parts);
+        Assert.Equal((TeamRunState.Done, told.Data), (Run(run).State, Run(run).File));
+        Assert.Single(_told);
+        Assert.Single(Files());
+        Assert.Equal(1, _composeCalls);
+    }
+
+    [Fact]
+    public async Task Plan_BookCannotWrite_IsTold_AndItsPartsStop()
+    {
+        var box = new FlakyBox(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()));
+        _split = () => { box.FailWrites = true; return Split(2, 3); };
+        var r = Runner(book: new TeamBook(box, () => Now));
+        var run = r.Start(StaffRegistry.Research, Question).RunId!;
+        await r.PlanAsync(run, default);
+        Assert.Equal(_started.Count, _stopped.Count);
+        Assert.Equal(new TeamEvent("failed", run, Code: "book"), Assert.Single(_told));
+    }
+
     [Fact]
     public async Task Stop_DuringCompose_NoFileNoReady()
     {
@@ -460,6 +508,19 @@ public sealed class TeamRunnerTests : IDisposable
         Assert.Equal(Enumerable.Range(1, 10).Select(k => (int?)k), book.Runs.Select(x => x.Exam));
         Assert.Equal(new TeamEvent("exam-done", book.Runs[^1].Id, Text: "q8:shape q9:shape q10:q10-source", Data: "7"), Assert.Single(_told));   // ruling P12: no card
         Assert.Equal(10, Files().Length);   // written like any report
+    }
+
+    /// <summary>Every section of one question failed: the exam goes on to the next question by itself.</summary>
+    [Fact]
+    public async Task Exam_AQuestionWithNoSections_GoesOn()
+    {
+        _autoSettle = id => { if (_started.Count <= 2) Set(id, JobState.Failed, "attempts"); else Ready(id); };
+        var r = Runner();
+        await r.PlanAsync(r.Exam().RunId!, CancellationToken.None);
+        var book = Book().Read()!;
+        Assert.Null(book.Exam);
+        Assert.Equal(10, book.Runs.Count);
+        Assert.NotNull(book.Score);
     }
 
     [Fact]
@@ -669,6 +730,7 @@ public sealed class TeamRunnerTests : IDisposable
     [InlineData("hermes-off", ToolTemplates.DeptHermesOff)]
     [InlineData("not-set-up", ToolTemplates.DeptHermesOff)]
     [InlineData("file", ToolTemplates.TeamFileFailed)]
+    [InlineData("book", ToolTemplates.TeamBookFailed)]
     [InlineData("all-failed", ToolTemplates.TeamFailed)]
     [InlineData("queue", ToolTemplates.TeamFailed)]
     [InlineData(null, ToolTemplates.TeamFailed)]

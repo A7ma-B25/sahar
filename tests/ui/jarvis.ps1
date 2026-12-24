@@ -735,7 +735,7 @@ function Stage-Jarvis {
                 if ((Jv-Count (Jv-MindLog) '(exam: start|tool: exam)') -ne $exams) { throw 'an exam started with her mind off' }
                 Stop-SettingsApp
             }
-            finally { Dp-Setting 'mindEnabled' $true; Jv-Scenario 'ok' }
+            finally { Dp-Setting 'mindEnabled' $true; Send '{"type":"cmd","name":"mind-back"}' | Out-Null; Jv-Scenario 'ok' }   # 1ج: mind-quit holds her brain until mind-back
         }
         # 2هـ-1 Task 9: exam Q3's text. R2: no scripted tool in this stage returns outside text and no «security: flagged» line exists (the
         # scan writes numbers to her tally, never a line), so the text comes the one fake-free way she has — a line of an imported chat

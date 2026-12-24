@@ -124,7 +124,12 @@ public static class ChatCommands
             var note = AfterWords(text!, skip + 1);
             return new(ChatKind.Note, Text: note.Length == 0 ? null : note);
         }
-        if (HushWords.Contains(first)) return new(ChatKind.Hush, HushFor: HushDuration(rest));
+        if (HushWords.Contains(first))
+        {
+            var span = HushDuration(rest);
+            // 1ج: a time she could not read is asked about (her brain), never a silence without an end
+            return span is null && TimerInput.SaysTime(rest) ? new(ChatKind.Unknown) : new(ChatKind.Hush, HushFor: span);
+        }
         if (SleepWords.Contains(first)) return new(ChatKind.Sleep);
         if (PlayWords.Contains(first))
             return GameNamed(rest) is { } g ? new(ChatKind.Game, Game: g) : new(ChatKind.Play);
@@ -169,11 +174,9 @@ public static class ChatCommands
 
     private static TimeSpan? HushDuration(string rest) => rest switch
     {
-        "" => null,
-        "نص ساعة" or "نص ساعه" or "half an hour" or "half hour" => TimeSpan.FromMinutes(30),
-        "ساعة" or "ساعه" or "hour" or "an hour" or "1 hour" => TimeSpan.FromHours(1),
-        "ساعتين" or "2 hours" => TimeSpan.FromHours(2),
-        _ => TimerInput.ParseMinutes(rest) is { } m ? TimeSpan.FromMinutes(m) : null,
+        "half an hour" or "half hour" => TimeSpan.FromMinutes(30),
+        "an hour" => TimeSpan.FromHours(1),
+        _ => TimerInput.ParseDuration(rest),
     };
 
     private static GameKind? GameNamed(string rest) => rest switch

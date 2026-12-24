@@ -39,7 +39,8 @@ public sealed class SetupFetch(HttpMessageHandler handler, Func<string, int, boo
             {
                 if (await TryAsync(url, part, before, progress, ct) is { } done) return done;
             }
-            catch (Exception e) when (!ct.IsCancellationRequested && e is IOException or HttpRequestException or OperationCanceledException or BusyException)
+            catch (Exception e) when (!ct.IsCancellationRequested && e.HResult is not (UpdateFailures.DiskFull or UpdateFailures.HandleDiskFull)   // 1ج: a full disk is itself, not the network
+                && e is IOException or HttpRequestException or OperationCanceledException or BusyException)
             {
                 long now = File.Exists(part) ? new FileInfo(part).Length : 0;
                 dry = now > before ? 0 : dry + 1;

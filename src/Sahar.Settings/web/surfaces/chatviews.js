@@ -74,10 +74,12 @@ function findCard(x, emit) {
 
 // 2د the department's report card: its summary lines are plain text (never markdown, never a link); «افتح التقرير» and «في غلط»
 // name the card only — the engine knows the file and the run. After «في غلط» his «شو الغلط؟» (≤300) goes with «ابعت».
+// 1ج: what he is typing in «شو الغلط؟», by report: any line of hers redraws the whole chat.
+const whys = new Map();
+
 function teamCard(x, emit) {
   const t = x.team, L = t.labels;
   const go = (action, arg) => () => emit('team', `${x.id}:${action}:${arg}`);
-  let why = '';
   return h('div', { cls: 'toolcard research team', 'data-msg': x.id, role: 'group', 'aria-label': L.label },
     h('span', { cls: 'lab' }, icon('search', 14), L.label),
     h('p', { cls: 'rhead' }, x.text),
@@ -87,8 +89,8 @@ function teamCard(x, emit) {
       t.wrong ? null : h('button', { cls: 'sec', 'data-id': `wrong-${x.id}`, on: { click: go('wrong', '-') } }, L.wrong)),
     t.wrong ? h('span', { cls: 'receipt' }, h('span', { style: 'display:flex' }, icon('check', 15)), L.noted) : null,
     t.wrong && !t.whySent ? h('div', { cls: 'row2' },
-      h('input', { 'data-id': `why-${x.id}`, placeholder: L.why, 'aria-label': L.why, maxlength: t.whyMax || 300, on: { input: (e) => { why = e.target.value; } } }),
-      h('button', { cls: 'pri', 'data-id': `send-${x.id}`, on: { click: () => { if (why.trim()) emit('team', `${x.id}:why:${why.slice(0, t.whyMax || 300)}`); } } }, L.send)) : null,
+      h('input', { 'data-id': `why-${x.id}`, placeholder: L.why, 'aria-label': L.why, maxlength: t.whyMax || 300, value: whys.get(t.run) ?? '', on: { input: (e) => { whys.set(t.run, e.target.value); } } }),
+      h('button', { cls: 'pri', 'data-id': `send-${x.id}`, on: { click: () => { const why = whys.get(t.run) ?? ''; if (!why.trim()) return; whys.delete(t.run); emit('team', `${x.id}:why:${why.slice(0, t.whyMax || 300)}`); } } }, L.send)) : null,
     t.whySent ? h('span', { cls: 'rbadge ok' }, icon('check', 14), L.sent) : null);
 }
 

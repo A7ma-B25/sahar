@@ -251,6 +251,18 @@ public sealed class SettingsBridgeTests : IDisposable
         Assert.InRange(next.GetProperty("seconds").GetInt32(), 1, 4 * 3600);
     }
 
+    /// <summary>1ج #42: the night the clock changes, a prayer after the change shows at its own hour.</summary>
+    [Fact]
+    public async Task PrayerToday_AcrossAClockChange()
+    {
+        SettingsStore.Save(PathOf, new SaharSettings { PrayerLatitude = 52.52, PrayerLongitude = 13.4, PrayerCity = "Berlin" });
+        _now = new(2026, 10, 25, 1, 0, 0, TimeSpan.FromHours(2));   // at 03:00 it becomes 02:00
+        var bridge = new SettingsBridge(PathOf, _engine, _locator, () => _now, _dir) { Zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin") };
+        var r = JsonDocument.Parse(await bridge.HandleAsync("""{"id":14,"type":"prayer-today"}""")).RootElement;
+        var dhuhr = r.GetProperty("times").EnumerateArray().Single(t => t.GetProperty("prayer").GetString() == "dhuhr");
+        Assert.StartsWith("11:", dhuhr.GetProperty("at").GetString());
+    }
+
     [Fact]
     public async Task PrayerToday_WithoutACity_IsNotOk() =>
         Assert.False((await Ask("""{"id":15,"type":"prayer-today"}""")).GetProperty("ok").GetBoolean());

@@ -2637,8 +2637,10 @@ function Stage-Life {
         Send '{"type":"cmd","name":"motion","args":{"kind":"Hover"}}' | Out-Null
         Wait-State { param($st) $st.expression -eq 'music' } 4000 'music face' | Out-Null
         $small = @{}
-        $end = (Get-Date).AddSeconds(25)   # a Breathe keeps her busy 8 s; two in a row happen
-        while ((Get-Date) -lt $end) {
+        # 25 s with no big move, and up to 70 s for the face moment: a Breathe (one turn in five) keeps her busy 8 s,
+        # and three in a row filled the old 25 s (2026-12-23)
+        $end = (Get-Date).AddSeconds(25); $last = (Get-Date).AddSeconds(70)
+        while ((Get-Date) -lt $end -or (-not $small.ContainsKey('Moment') -and (Get-Date) -lt $last)) {
             Start-Sleep -Milliseconds 400
             $m = (State).motion
             if ($m -notin 'Hover', 'Breathe') { throw "big move '$m' while a browser plays in front" }
