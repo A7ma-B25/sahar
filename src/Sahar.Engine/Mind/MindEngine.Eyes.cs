@@ -291,13 +291,16 @@ internal sealed partial class MindEngine
     {
         if (_deepId is not null) { reply(Address.ToYou(EyesWords.Busy)); return; }
         if (target == 0 || Native.IsWindow(target) == 0) { reply(Address.ToYou(EyesWords.NoWindow)); return; }
-        _deepId = "checking";
+        var id = _deepId = "k" + (++_turnSeq).ToString(CultureInfo.InvariantCulture);   // its own: Esc ends this check, and the next one is another
+        _deepReply = reply;   // her Mind goes meanwhile: he is told
         bool locked = SessionLocked();
         var blocked = Blocked(Settings());
         // 24/12: off her UI thread (reading a window may take a second), and the name and the words only for her local brain.
         _ = Task.Run(() => EyeFacts.Look(target, locked, blocked, words: !online)).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
         {
+            if (_deepId != id) return;   // Esc meanwhile
             _deepId = null;
+            _deepReply = null;
             var (v, data) = t.IsCompletedSuccessfully ? t.Result : (new EyeVerdict(false, "unsure"), "");
             if (v.Look) { Allowed(target, online, data, reply); return; }
             Refuse("deep look", v.Reason);

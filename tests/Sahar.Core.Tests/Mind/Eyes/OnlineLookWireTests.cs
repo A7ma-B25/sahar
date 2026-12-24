@@ -66,6 +66,16 @@ public sealed class OnlineLookWireTests
         Assert.Contains("OpenEyes = OpenEyesAsync", Src("Sahar.Mind", "MindHost.cs"));
     }
 
+    /// <summary>Esc in the first seconds, while the rules are still read: every check has its own id, and what comes back for one that was
+    /// stopped (or for one before this) does nothing: no picture, no words, and the look he asked for since keeps its place.</summary>
+    [Fact]
+    public void Esc_WhileTheRulesAreRead_StopsThatLook()
+    {
+        var look = Body(Src("Sahar.Engine", "Mind", "MindEngine.Eyes.cs"), "private void LookAt(");
+        Assert.Matches(@"var id = _deepId = ""\w+"" \+ \(\+\+_turnSeq\)", look);
+        Assert.Matches(@"ContinueWith\(t => Ui\.TryEnqueue\(\(\) => Safe\(\(\) =>\s*\{\s*if \(_deepId != id\) return;[^\n]*\n\s*_deepId = null;", look);
+    }
+
     /// <summary>Esc while she looks: the Mind is told (his brain comes back), not only the screen. Closing the chat by its button, or a
     /// click away from her card, is no «stop».</summary>
     [Fact]
