@@ -22,8 +22,11 @@ public static class DataEraser
     /// <summary>0.26: her inner life's folder (the diary's own box inside it, and her own things).</summary>
     public const string LifeFolder = "life";
 
-    /// <summary>His voice read aloud for the hearing check (<c>tools/ear/record.ps1</c>), plain WAVs in <c>%LOCALAPPDATA%\Sahar</c>.</summary>
-    public static readonly string EarCheckFolder = Path.Combine("diag", "ear");
+    /// <summary>The trials on his laptop, in <c>%LOCALAPPDATA%\Sahar</c>.</summary>
+    public const string DiagFolder = "diag";
+
+    /// <summary>His voice read aloud for the hearing check (<c>tools/ear/record.ps1</c>), plain WAVs.</summary>
+    public static readonly string EarCheckFolder = Path.Combine(DiagFolder, "ear");
 
     /// <summary>0.28: her skills and what she studied from public sources: no forget and no erase touches them (owner 30/11).</summary>
     public const string LearnFolder = "learn";
@@ -56,23 +59,18 @@ public static class DataEraser
         catch (Sahar.Core.Mind.Memory.MindStoreException) { Sahar.Core.Mind.Memory.SecretBox.Shred(box.Folder, deleting); }   // busy: shred without the lock (the Mind is stopped)
     }
 
-    /// <summary>Owner 24/12/2026 «انسي كل شي»: the recordings of his voice go too: what she kept after «سحر» (sealed, in
-    /// <paramref name="voiceFolder"/>; the words she learned from them stay beside them, as with «امسح التسجيلات») and the hearing
-    /// check's in <paramref name="localFolder"/>. False: one is in use and still there.</summary>
-    public static bool ForgetRecordings(string voiceFolder, string localFolder)
+    /// <summary>Owner 24/12/2026 «انسي كل شي»: his voice goes too: what she kept after «سحر» with the words she learned from it (their box in
+    /// <paramref name="voiceFolder"/>, key first), and the hearing checks' recordings (every <c>diag\ear…</c> in
+    /// <paramref name="localFolder"/>). False: something of it is in use and still there.</summary>
+    public static bool ForgetVoice(string voiceFolder, string localFolder, Sahar.Core.Mind.Memory.IKeyWrap wrap)
     {
-        var check = Path.Combine(localFolder, EarCheckFolder);
-        bool all = true;
-        void Go(Action delete)
-        {
-            try { delete(); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { all = false; }
-        }
-        // every file of a recording, a half-written one or a side copy too
-        if (Directory.Exists(voiceFolder))
-            foreach (var f in Directory.GetFiles(voiceFolder, Sahar.Core.Mind.Voice.VoiceStore.Prefix + "*")) Go(() => File.Delete(f));
-        if (Directory.Exists(check)) Go(() => Directory.Delete(check, recursive: true));
-        return all;
+        Shred(new Sahar.Core.Mind.Memory.SecretBox(voiceFolder, wrap), null);
+        var diag = Path.Combine(localFolder, DiagFolder);
+        string[] Checks() => Directory.Exists(diag) ? Directory.GetDirectories(diag, "ear*") : [];
+        foreach (var check in Checks())
+            try { Directory.Delete(check, recursive: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return !Directory.Exists(voiceFolder) && Checks().Length == 0;
     }
 
     /// <summary>1أ: <paramref name="localFolder"/> is her second folder (<c>%LOCALAPPDATA%\Sahar</c>): only the

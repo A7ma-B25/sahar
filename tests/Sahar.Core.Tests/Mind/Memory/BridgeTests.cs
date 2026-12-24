@@ -406,27 +406,31 @@ public sealed class BridgeTests : IDisposable
         kept.SaveLexicon(words);
         var check = Directory.CreateDirectory(Path.Combine(_dir, DataEraser.EarCheckFolder)).FullName;
         File.WriteAllBytes(Path.Combine(check, "01.wav"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(check + "2").FullName, "far.wav"), [1, 2, 3]);   // record-two.ps1's
         return (kept, check);
     }
 
-    /// <summary>Owner 24/12/2026: «انسي كل شي» takes the recordings of his voice, wherever they are kept.</summary>
+    /// <summary>Owner 24/12/2026: «انسي كل شي» takes the recordings of his voice, wherever they are kept, and the words she learned from
+    /// them: their key first, like the rest of what is about him.</summary>
     [Fact]
     public async Task Forget_Bridge_ErasesHisVoiceToo()
     {
-        var (kept, check) = HisVoice();
+        var (_, check) = HisVoice();
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(check)!, "other.txt"), "x");
         var (ok, _) = await Ask("mind-forget");
         Assert.True(ok);
-        Assert.Empty(kept.Recordings());
-        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "voice"), "rec-*"));
-        Assert.False(Directory.Exists(check));
-        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(check)!, "other.txt")));   // only the recordings
-        Assert.NotEmpty(kept.Lexicon().Data.Words);   // the words she learned are not a recording («امسح التسجيلات» keeps them too)
+        Assert.False(Directory.Exists(Path.Combine(_dir, "voice")));
+        Assert.Equal(["other.txt"], Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(check)!).Select(Path.GetFileName));   // every ear… folder, and only the recordings
+        var anew = new Sahar.Core.Mind.Voice.VoiceStore(new SecretBox(Path.Combine(_dir, "voice"), KeyWrap.Default));   // her next start
+        Assert.Empty(anew.Lexicon().Data.Words);
+        anew.Save([1], _now);
+        Assert.Single(anew.Recordings());
     }
 
     [Theory]
     [InlineData("voice", "rec-*.enc")]
     [InlineData("diag", "01.wav")]
+    [InlineData("diag", "far.wav")]
     public async Task Forget_Bridge_ARecordingInUse_IsNotSaidForgotten(string folder, string file)
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -437,6 +441,7 @@ public sealed class BridgeTests : IDisposable
             Assert.False(ok);
             Assert.Equal("in-use", body.GetProperty("error").GetString());
         }
+        Assert.False(File.Exists(Path.Combine(_dir, "voice", SecretBox.KeyFile)));   // what is left of the sealed ones never opens again
     }
 
     [Fact]
