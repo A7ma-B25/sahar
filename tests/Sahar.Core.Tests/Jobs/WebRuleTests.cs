@@ -3,7 +3,7 @@ using Sahar.Core.Settings;
 
 namespace Sahar.Core.Tests.Jobs;
 
-/// <summary>0.32.0 (spec §8.3): «محلي فقط» and «اسمحيلي افتح صفحات الويب», read for the jobs.</summary>
+/// <summary>0.32.0 (spec §8.3): «محلي فقط», read for the jobs and for her own senses.</summary>
 public sealed class WebRuleTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("sahar-webrule-").FullName;
@@ -14,27 +14,17 @@ public sealed class WebRuleTests : IDisposable
     }
 
     [Fact]
-    public void Rule()
-    {
-        Assert.True(WebRule.Ok(new()));
-        Assert.False(WebRule.Ok(new() { MindLocalOnly = true }));
-        Assert.True(WebRule.Ok(new() { MindLocalOnly = true, MindWebUnderLocalOnly = true }));
-    }
-
-    [Fact]
-    public void NetAllowed_LocalOnly_False() => Assert.False(WebRule.NetAllowed(new() { MindLocalOnly = true, MindWebUnderLocalOnly = true }));
+    public void NetAllowed_LocalOnly_False() => Assert.False(WebRule.NetAllowed(new() { MindLocalOnly = true }));
 
     [Fact]
     public void NetAllowed_Online_True() => Assert.True(WebRule.NetAllowed(new()));
 
     [Fact]
-    public void Unreadable_MeansNoWeb()
+    public void Unreadable_IsNotKnown()
     {
         var path = Path.Combine(_dir, "settings.json");
-        Assert.True(WebRule.OkNow(path));             // missing = a fresh install
-        Assert.False(WebRule.LocalOnlyNow(path));
+        Assert.False(WebRule.LocalOnlyNow(path));     // missing = a fresh install
         File.WriteAllText(path, "{ broken");
-        Assert.False(WebRule.OkNow(path));
         Assert.Null(WebRule.LocalOnlyNow(path));
     }
 
@@ -43,10 +33,8 @@ public sealed class WebRuleTests : IDisposable
     {
         var path = Path.Combine(_dir, "settings.json");
         File.WriteAllText(path, "{\"mindLocalOnly\": true}");
-        Assert.False(WebRule.OkNow(path));
         Assert.True(WebRule.LocalOnlyNow(path));
-        File.WriteAllText(path, "{\"mindLocalOnly\": true, \"mindWebUnderLocalOnly\": true}");
-        Assert.True(WebRule.OkNow(path));
-        Assert.True(WebRule.LocalOnlyNow(path));
+        File.WriteAllText(path, "{\"mindLocalOnly\": false, \"mindWebUnderLocalOnly\": true}");   // the switch of 0.32 in an old file: read past
+        Assert.False(WebRule.LocalOnlyNow(path));
     }
 }

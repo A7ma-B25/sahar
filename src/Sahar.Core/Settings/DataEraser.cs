@@ -22,6 +22,10 @@ public static class DataEraser
     /// <summary>0.26: her inner life's folder (the diary's own box inside it, and her own things).</summary>
     public const string LifeFolder = "life";
 
+    /// <summary>The trials on his laptop, in <c>%LOCALAPPDATA%\Sahar</c>: his voice, his screen, a trial diary of his days. «امسح كل شي عني»
+    /// takes all of it (24/12/2026); «انسي كل شي» only his voice (<see cref="ForgetVoice"/>).</summary>
+    public const string DiagFolder = "diag";
+
     /// <summary>0.28: her skills and what she studied from public sources: no forget and no erase touches them (owner 30/11).</summary>
     public const string LearnFolder = "learn";
 
@@ -51,6 +55,20 @@ public static class DataEraser
         if (deleting is not null) box.Deleting += deleting;
         try { box.ForgetAll(); }
         catch (Sahar.Core.Mind.Memory.MindStoreException) { Sahar.Core.Mind.Memory.SecretBox.Shred(box.Folder, deleting); }   // busy: shred without the lock (the Mind is stopped)
+    }
+
+    /// <summary>Owner 24/12/2026 «انسي كل شي»: his voice goes too: what she kept after «سحر» with the words she learned from it (their box in
+    /// <paramref name="voiceFolder"/>, key first), and the hearing checks' recordings (<c>tools/ear</c>, every <c>diag\ear…</c> in
+    /// <paramref name="localFolder"/>). False: something of it is in use and still there.</summary>
+    public static bool ForgetVoice(string voiceFolder, string localFolder, Sahar.Core.Mind.Memory.IKeyWrap wrap)
+    {
+        Shred(new Sahar.Core.Mind.Memory.SecretBox(voiceFolder, wrap), null);
+        var diag = Path.Combine(localFolder, DiagFolder);
+        string[] Checks() => Directory.Exists(diag) ? Directory.GetDirectories(diag, "ear*") : [];
+        foreach (var check in Checks())
+            try { Directory.Delete(check, recursive: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return !Directory.Exists(voiceFolder) && Checks().Length == 0;
     }
 
     /// <summary>1أ: <paramref name="localFolder"/> is her second folder (<c>%LOCALAPPDATA%\Sahar</c>): only the
@@ -163,8 +181,8 @@ public static class DataEraser
     }
 
     /// <summary>The activities' local data (0.13): screen time (usage), the shelf's saved images and list, the lyrics
-    /// cache; in <c>%LOCALAPPDATA%\Sahar</c>, next to the log, which stays.</summary>
-    public static IReadOnlyList<string> ActivityEntries { get; } = ["usage", "Shelf", "lyrics", "shelf.json", "shelf.json.bad", "shelf.json.tmp", BrowserFolder];
+    /// cache; and the trials folder; in <c>%LOCALAPPDATA%\Sahar</c>, next to the log, which stays.</summary>
+    public static IReadOnlyList<string> ActivityEntries { get; } = ["usage", "Shelf", "lyrics", "shelf.json", "shelf.json.bad", "shelf.json.tmp", BrowserFolder, DiagFolder];
 
     /// <summary>0.32.1: her own search window's WebView2 folder in <c>%LOCALAPPDATA%\Sahar</c> (cookies, cache). Nothing of his.</summary>
     public const string BrowserFolder = "Browser.WebView2";

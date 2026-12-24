@@ -23,7 +23,7 @@ public sealed class KeptAsideTests : IDisposable
     /// <summary>One more line for each store that reads its file, changes it and writes it back.</summary>
     private static readonly Dictionary<string, Action<ISecretBox>> Writers = new()
     {
-        [ActionLog.File] = b => new ActionLog(b, _ => null, () => Now).Append("timer.start", "x", ActSource.User, null, ActionOutcome.Done, null),
+        [ActionLog.FileOf(Now)] = b => new ActionLog(b, _ => null, () => Now).Append("timer.start", "x", ActSource.User, null, ActionOutcome.Done, null),
         [OnlineKeys.File] = b => new OnlineKeys(b).Set("groq", "gsk_test"),
         [WatchBook.File] = b => new WatchBook(b, () => Now).Add("https://a.test/x", "صفحة"),
         [TurnHistory.File] = b => new TurnHistory(b, () => Now, () => 30).Add("سؤال", "جواب", "local"),

@@ -78,6 +78,18 @@ public static partial class LifeWords
             ? f switch { Feeling.Missing => TimeMissing, Feeling.Boredom => TimeBored, Feeling.Sleepy => TimeSleepy, _ => TimePassed }
             : Events.GetValueOrDefault(id, Other), who, english);
 
+    private static readonly string[] Hours = ["تنعش", "وحدة", "تنتين", "تلاتة", "أربعة", "خمسة", "ستة", "سبعة", "تمانية", "تسعة", "عشرة", "حدعش"];
+    private static readonly string[] Minutes = ["", " وخمسة", " وعشرة", " وربع", " وتلت", " ونص إلا خمسة", " ونص", " ونص وخمسة", " إلا تلت", " إلا ربع", " إلا عشرة", " إلا خمسة"];
+
+    /// <summary>24/12: the hour as people say it, to five minutes («وحدة وخمسة الضهر»): her brain read 13:05 as five past three.</summary>
+    public static string At(TimeOnly t, bool english)
+    {
+        if (english) return t.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+        int five = (t.Hour * 60 + t.Minute + 2) / 5;   // fives since midnight, to the nearest
+        int hour = five / 12, m = five % 12;
+        return Hours[(m > 7 ? hour + 1 : hour) % 12] + Minutes[m] + t.Hour switch { < 4 => " بالليل", < 12 => " الصبح", < 15 => " الضهر", < 17 => " العصر", < 20 => " المسا", _ => " بالليل" };
+    }
+
     /// <summary>What a tool of hers did, as a short sentence (two tools may share one: her page counts them together).</summary>
     public static string Did(string tool, MindAddress who, bool english) => Say(tool switch
     {

@@ -82,6 +82,8 @@ public sealed class ResearchChatTests
     {
         yield return ToolTemplates.ResearchStarted(5);
         yield return ToolTemplates.ResearchStarted(20);
+        yield return ToolTemplates.ResearchStartedLocal;
+        yield return ToolTemplates.ResearchLocalOnly;
         yield return ToolTemplates.ResearchLocal;
         yield return ToolTemplates.ResearchLocalPlain;
         yield return ToolTemplates.ResearchLocalBusy;

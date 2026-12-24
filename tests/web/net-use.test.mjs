@@ -14,18 +14,17 @@ const tx = (k, vars) => { let s = strings.ar[k] ?? k; for (const [a, b] of Objec
 test('bug 21: nothing online — the old honest lines', () => {
   assert.deepEqual(onlineParts({}), []);   // 0.32.1: «دوّري» goes out only with her brain on (FindGateRules.Start)
   assert.deepEqual(onlineParts({ mindEnabled: true }), ['find']);   // … and the web not off
-  assert.deepEqual(onlineParts({ mindLocalOnly: true, mindOnlineKeys: ['groq', 'openrouter'], mindOnlineConsent: true, eyesOnlineModel: 'x' }), []);
+  assert.deepEqual(onlineParts({ mindLocalOnly: true, mindOnlineKeys: ['groq', 'openrouter'], mindOnlineConsent: true, eyesOnlineModel: 'x' }), []);   // her brain off: nobody searches
   assert.equal(netLine({ mindLocalOnly: true }, tx, 'brainOnLocal', 'brainOnNet'), 'عم فكّر من جوّا جهازك، بلا نت');
   assert.equal(netLine({ mindLocalOnly: true, mindOnlineKeys: ['groq'] }, tx, 'privacySubLocal', 'privacySubNet'), 'كل شي بيضل على جهازك.');
 });
 
-test('0.32: «محلي فقط» with web pages allowed names the pages, and only them', () => {
-  const v = { mindEnabled: true, mindLocalOnly: true, mindWebUnderLocalOnly: true, mindOnlineKeys: ['groq'], mindOnlineConsent: true };
-  assert.deepEqual(onlineParts(v, { pages: ['jobs'] }), ['web', 'find']);
-  assert.equal(netLine(v, tx, 'privacySubLocal', 'privacySubNet'), 'كل شي بيضل على جهازك، إلا يلي بطلبه أونلاين لما يلزم: صفحات الويب يلي بفتحها، بحثها بالنت.');
+test('24/12: under «محلي فقط» only a search he asks for goes out, and the line says so', () => {
+  const v = { mindEnabled: true, mindLocalOnly: true, mindOnlineKeys: ['groq'], mindOnlineConsent: true, hermesEnabled: true };
+  assert.deepEqual(onlineParts(v, { pages: ['jobs'], hermes: true }), ['asked']);
+  assert.equal(netLine(v, tx, 'privacySubLocal', 'privacySubNet'), 'كل شي بيضل على جهازك، إلا يلي بطلبه أونلاين لما يلزم: البحث يلي بتطلبو مني.');
   assert.doesNotMatch(netLine(v, tx, 'brainOnLocal', 'brainOnNet'), /بلا نت/);
-  assert.deepEqual(onlineParts({ mindEnabled: true, mindWebUnderLocalOnly: true }), ['find']);   // without «محلي فقط» it means nothing
-  assert.ok(strings.en.netPartWeb);
+  assert.ok(strings.en.netPartAsked);
 });
 
 test('bug 21: an online brain, Groq, online vision — named, never «بلا نت»', () => {

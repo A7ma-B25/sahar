@@ -396,6 +396,54 @@ public sealed class BridgeTests : IDisposable
         Assert.False(File.Exists(Path.Combine(jobs, SecretBox.KeyFile)));   // its key went first: it never opens again
     }
 
+    /// <summary>His voice: what she kept after «سحر», and the hearing check's WAVs beside her models.</summary>
+    private (Sahar.Core.Mind.Voice.VoiceStore Kept, string Check) HisVoice()
+    {
+        var kept = new Sahar.Core.Mind.Voice.VoiceStore(new SecretBox(Path.Combine(_dir, "voice"), KeyWrap.Default));
+        kept.Save([1, 2, 3], _now);
+        var words = kept.Lexicon();
+        words.LearnTranscript("كروم فوتوشوب");
+        kept.SaveLexicon(words);
+        var check = Directory.CreateDirectory(Path.Combine(_dir, DataEraser.DiagFolder, "ear")).FullName;
+        File.WriteAllBytes(Path.Combine(check, "01.wav"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(check + "2").FullName, "far.wav"), [1, 2, 3]);   // record-two.ps1's
+        return (kept, check);
+    }
+
+    /// <summary>Owner 24/12/2026: «انسي كل شي» takes the recordings of his voice, wherever they are kept, and the words she learned from
+    /// them: their key first, like the rest of what is about him.</summary>
+    [Fact]
+    public async Task Forget_Bridge_ErasesHisVoiceToo()
+    {
+        var (_, check) = HisVoice();
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(check)!, "other.txt"), "x");
+        var (ok, _) = await Ask("mind-forget");
+        Assert.True(ok);
+        Assert.False(Directory.Exists(Path.Combine(_dir, "voice")));
+        Assert.Equal(["other.txt"], Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(check)!).Select(Path.GetFileName));   // every ear… folder, and only the recordings
+        var anew = new Sahar.Core.Mind.Voice.VoiceStore(new SecretBox(Path.Combine(_dir, "voice"), KeyWrap.Default));   // her next start
+        Assert.Empty(anew.Lexicon().Data.Words);
+        anew.Save([1], _now);
+        Assert.Single(anew.Recordings());
+    }
+
+    [Theory]
+    [InlineData("voice", "rec-*.enc")]
+    [InlineData("diag", "01.wav")]
+    [InlineData("diag", "far.wav")]
+    public async Task Forget_Bridge_ARecordingInUse_IsNotSaidForgotten(string folder, string file)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        HisVoice();
+        using (File.Open(Directory.GetFiles(Path.Combine(_dir, folder), file, SearchOption.AllDirectories).Single(), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var (ok, body) = await Ask("mind-forget");
+            Assert.False(ok);
+            Assert.Equal("in-use", body.GetProperty("error").GetString());
+        }
+        Assert.False(File.Exists(Path.Combine(_dir, "voice", SecretBox.KeyFile)));   // what is left of the sealed ones never opens again
+    }
+
     [Fact]
     public void EraseAll_ShredsTheLifeBoxesKeyFirst()
     {

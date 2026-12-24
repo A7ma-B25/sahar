@@ -55,7 +55,7 @@ public sealed class HeartEngine
     public IReadOnlyList<HeartMark> Day => _day.Marks;
 
     /// <summary>0.26: a feeling first reached 0.7 since it was last below 0.5 (her short diary notes start here).</summary>
-    public event Action<Feeling, float>? Notable;
+    public event Action<Feeling, float, string>? Notable;
 
     internal HeartDay DayBook => _day;
 

@@ -5,7 +5,7 @@ namespace Sahar.Core.Tests.Mind.Tools;
 /// <summary>2ج spec §6ب.3: the tools whose output is his (it never goes to an online brain).</summary>
 public sealed class HisContentTests
 {
-    public static readonly string[] His = ["page.read", "screen.look", "clipboard.read", "file.find", "file.open", "day.summary", "watch.list"];
+    public static readonly string[] His = ["page.read", "screen.look", "clipboard.read", "file.find", "file.open", "day.summary", "watch.list", "app.list"];
 
     [Fact]
     public void Marked_ExactlyThese() =>

@@ -66,9 +66,10 @@ public static class LinkTurns
     public static bool MayDraft(bool link, bool draftAsk) => !link && draftAsk;
 
     /// <summary>Her decision for a call in a link turn: his MCP servers never; anything she would just do, she asks him on
-    /// screen first (his own grants are his, not Claude's).</summary>
-    public static Verdict Decide(Verdict v, bool link, ToolSource source) =>
-        !link ? v : source == ToolSource.Mcp ? Verdict.Refuse : v == Verdict.Act ? Verdict.Ask : v;
+    /// screen first (his own grants are his, not Claude's). 24/12: under «محلي فقط» only his own words are the leave for a research, never
+    /// Claude's.</summary>
+    public static Verdict Decide(Verdict v, bool link, ToolSource source, bool localOnly = false) =>
+        !link ? v : source == ToolSource.Mcp || source == ToolSource.Hermes && localOnly ? Verdict.Refuse : v == Verdict.Act ? Verdict.Ask : v;
 
     /// <summary>She talks to Claude, not to him (no name of his, no gendered address).</summary>
     public static MindAddress Address(MindAddress? his, bool link) =>

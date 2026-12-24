@@ -132,12 +132,9 @@ public sealed record SaharSettings
     public int MindLifeMinutes { get; set; } = 20;
     /// <summary>0.15 «اسمح بتصويرها»: her windows show in screen recordings and screenshots (off: Windows leaves them out).</summary>
     public bool AllowCapture { get; set; }
-    /// <summary>0.17 «محلي فقط»: no online brain, no key test, no quota read; 0.32: no Hermes, Telegram, watched page or study link either. Web
-    /// pages may still be opened with <see cref="MindWebUnderLocalOnly"/>.</summary>
+    /// <summary>0.17 «محلي فقط»: no online brain, no key test, no quota read; 0.32: no Telegram, watched page or study link either. A search
+    /// he asks for himself still goes out, thought about on this laptop (owner 24/12/2026).</summary>
     public bool MindLocalOnly { get; set; }
-    /// <summary>0.32 «اسمحيلي افتح صفحات الويب» under «محلي فقط»: her own local research may open public pages. Off again every
-    /// time «محلي فقط» changes (<see cref="SettingsPatch"/>).</summary>
-    public bool MindWebUnderLocalOnly { get; set; }
     /// <summary>0.17: he read what goes online (and that free models may keep it) and said «موافق», once.</summary>
     public bool MindOnlineConsent { get; set; }
     /// <summary>0.17: the online providers in the order they are tried; her local brain is always last.</summary>

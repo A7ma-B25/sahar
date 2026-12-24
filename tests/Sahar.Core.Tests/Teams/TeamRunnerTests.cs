@@ -46,12 +46,13 @@ public sealed class TeamRunnerTests : IDisposable
     private TeamBook Book() => new(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()), () => Now);
 
     private TeamRunner Runner(Func<CancellationToken, Task<ILlm?>>? leader = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
-        string? notWorking = null, bool localFirst = false, TeamBook? book = null) =>
+        string? notWorking = null, bool localFirst = false, TeamBook? book = null, Func<bool>? localOnly = null) =>
         new(book ?? Book(), StartJob, StopJob, id => _jobs.GetValueOrDefault(id), leader ?? (_ => Task.FromResult<ILlm?>(new Leader(this))), WriteReport,
             e => { lock (_told) _told.Add(e); }, () => Now)
         {
             NotWorking = () => notWorking,
             LocalFirst = () => localFirst,
+            LocalOnly = localOnly ?? (() => false),
             Log = l => { lock (_logs) _logs.Add(l); },
             Delay = delay ?? ((_, ct) => Task.Delay(Timeout.Infinite, ct)),
         };
@@ -547,6 +548,41 @@ public sealed class TeamRunnerTests : IDisposable
         Assert.Single(Book().Read()!.Runs);
     }
 
+    /// <summary>Owner 24/12/2026: under «محلي فقط» his request is its own leave; the exam is not one.</summary>
+    [Fact]
+    public async Task LocalOnly_HisRequestStarts_TheExamDoesNot()
+    {
+        var r = Runner(localOnly: () => true);
+        Assert.Equal(new TeamStart(null, TeamRunner.ExamLocalOnly, 0), r.Exam());
+        Assert.Null(Book().Read()!.Exam);
+        var (_, run, parts) = await PlannedAsync(r);
+        Assert.Equal(TeamRunState.Working, Book().Read()!.Runs.Single(x => x.Id == run).State);
+        Assert.NotEmpty(parts);
+    }
+
+    /// <summary>Turned on in the middle of the exam: the next question does not start, and he hears why.</summary>
+    [Fact]
+    public async Task LocalOnly_MidExam_TheExamEnds()
+    {
+        bool local = false;
+        _autoSettle = id => { Ready(id); local = _started.Count >= 4; };
+        var r = Runner(localOnly: () => local);
+        await r.PlanAsync(r.Exam().RunId!, CancellationToken.None);
+        Assert.Null(Book().Read()!.Exam);
+        Assert.Null(Book().Read()!.Score);
+        Assert.Equal(TeamRunner.ExamLocalOnly, Assert.Single(_told).Code);
+    }
+
+    /// <summary>The Mind hands the department «محلي فقط» as it is now, and the runner whose ask a job is.</summary>
+    [Fact]
+    public void MindWiring_LocalOnly()
+    {
+        var host = Src("src", "Sahar.Mind", "Hermes", "ResearchHost.cs");
+        Assert.Contains("LocalOnly = () => _settings().MindLocalOnly,", host);
+        Assert.Contains("His = His,", host);
+        Assert.Contains("{ LocalOnly = Settings().MindLocalOnly }", Src("src", "Sahar.Engine", "Mind", "MindEngine.Chat.cs"));
+    }
+
     [Fact]
     public async Task Exam_RunStopped_ExamEndsWithoutScore()
     {
@@ -619,7 +655,8 @@ public sealed class TeamRunnerTests : IDisposable
     public void Lines_AreSyrian_SpanReadsRight()
     {
         foreach (var line in new[] { ToolTemplates.DeptStarted(ToolTemplates.Span(40)), ToolTemplates.DeptStarted(ToolTemplates.Span(160)),
-                     ToolTemplates.DeptLocalOnly, ToolTemplates.DeptHermesOff, ToolTemplates.ExamStarted, ToolTemplates.ExamBusy })
+                     ToolTemplates.DeptLocalOnly, ToolTemplates.DeptLocalBusy, ToolTemplates.ExamLocalOnly, ToolTemplates.ResearchStartedLocal,
+                     ToolTemplates.ResearchLocalOnly, ToolTemplates.DeptHermesOff, ToolTemplates.ExamStarted, ToolTemplates.ExamBusy })
             Assert.True(DialectScore.Pass(line), line);
         Assert.Equal("بعتت طلبك لقسم البحث، رح ياخد لحد 40 دقيقة، وبخبرك لما يخلص.", ToolTemplates.DeptStarted(ToolTemplates.Span(40)));
         Assert.Equal(["40 دقيقة", "ساعة", "ساعتين", "3 ساعات"], new[] { 40, 60, 120, 160 }.Select(ToolTemplates.Span));
@@ -727,6 +764,8 @@ public sealed class TeamRunnerTests : IDisposable
     /// <summary>Final fix wave F5: each failure code says its own reason.</summary>
     [Theory]
     [InlineData("local-only", ToolTemplates.DeptLocalOnly)]
+    [InlineData("local-busy", ToolTemplates.DeptLocalBusy)]
+    [InlineData(TeamRunner.ExamLocalOnly, ToolTemplates.ExamLocalOnly)]
     [InlineData("hermes-off", ToolTemplates.DeptHermesOff)]
     [InlineData("not-set-up", ToolTemplates.DeptHermesOff)]
     [InlineData("file", ToolTemplates.TeamFileFailed)]

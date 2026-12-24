@@ -288,7 +288,7 @@ public sealed class OnlineTurn(Func<ProviderProfile, string, ILlm> client, IProm
                         his = new HisContent(spec.Name, o.Output ?? o.Data ?? o.Summary, null) { Did = TurnHistory.Did(did, lib.Any) };   // the screen: the host takes the picture
                         break;   // the rest of this round does not run: the local brain answers his line from this
                     }
-                    content = o.Ok ? o.Output ?? o.Data ?? o.Summary : NotDone + " " + o.Summary;
+                    content = OnlinePolicy.HandLine(did[^1].Call, o.Ok ? o.Output ?? o.Data ?? o.Summary : NotDone + " " + o.Summary);
                     real = o.Ok;
                 }
                 exchange.Add(new ChatMessage("tool", real ? scans.Block(tc.Name, content) : Tools.ToolOutput.Block(tc.Name, content)) { ToolCallId = tc.Id });

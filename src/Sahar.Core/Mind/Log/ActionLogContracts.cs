@@ -9,11 +9,12 @@ public enum ActionOutcome { Done, Asked, AskedYes, AskedNo, Refused, Failed, Und
 public sealed record ActionEntry(string Id, DateTimeOffset At, string Tool, string Summary, ActSource Source, string? Why,
     ActionOutcome Outcome, string? UndoToken = null, int Feedback = 0);
 
-/// <summary>The action log (stream C), stored through <see cref="Memory.ISecretBox"/>, kept 30 days.</summary>
+/// <summary>The action log (stream C), stored through <see cref="Memory.ISecretBox"/>, nothing dropped (owner 24/12/2026).</summary>
 public interface IActionLog
 {
     ActionEntry Append(string tool, string summary, ActSource source, string? why, ActionOutcome outcome, string? undoToken);
     IReadOnlyList<ActionEntry> Day(DateOnly day);
+    /// <summary>What is shown and learned from: the last 30 days, newest first. An older day is still there (<see cref="Day"/>).</summary>
     IReadOnlyList<ActionEntry> All();
     /// <summary>Runs the inverse through the tool; false when it no longer applies.</summary>
     bool Undo(string id);

@@ -249,6 +249,7 @@ public sealed class OpenAiClient : ILlm, IDisposable
             w.WriteNumber("temperature", s.Temperature);
             w.WriteNumber("top_p", s.TopP);
             if (_p.LlamaFields) w.WriteNumber("top_k", s.TopK);
+            if (_p.LlamaFields && s.ToTheLimit) w.WriteBoolean("ignore_eos", true);
             w.WriteNumber("max_tokens", s.MaxTokens);
             w.WriteBoolean("stream", true);
             if (_p.LlamaFields)

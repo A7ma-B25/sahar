@@ -85,7 +85,7 @@ internal sealed partial class MindEngine
     }
 
     /// <summary>0.32.1 A5 (spec §12.4): a name not in her hidden list. One search in her window, 6 s in all; a sure hit opens
-    /// at its front page. Not sure, no web, no window, blocked, offline or late: the search page opens in his browser.</summary>
+    /// at its front page. Not sure, no window, blocked, offline or late: the search page opens in his browser.</summary>
     private void FindSite(OpenTarget t, Action<string> say, Stopwatch clock)
     {
         void Search(string code)
@@ -93,7 +93,7 @@ internal sealed partial class MindEngine
             Log.Write($"open: unknown {code} ({clock.ElapsedMilliseconds}ms)");
             Open(t, new OpenPick.Url(HandsRules.SearchUrl(t.Text), t.Text), null, say, clock, Address.ToYou(OpenWords.OpenedSearch));
         }
-        if (FindWindow is not { } w || !Sahar.Core.Jobs.WebRule.Ok(Settings())) { Search(FindWindow is null ? "no-window" : "local-only"); return; }
+        if (FindWindow is not { } w) { Search("no-window"); return; }
         if (_searches.Take() != FindCode.Ok) { Search(FindCode.Busy); return; }
         say(Address.ToYou(OpenWords.Looking));
         var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));

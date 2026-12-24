@@ -1,4 +1,6 @@
 using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Runtime;
 using Sahar.Core.Mind.Turn;
@@ -11,7 +13,7 @@ namespace Sahar.Core.Mind.Online;
 /// no sensitive words and no distress cue; of the moment only the time and the weekday. Never: style samples, app names
 /// or titles, music titles, Claude Code activity, weather or city, battery, prayer, the action log.
 /// </summary>
-public static class OnlinePolicy
+public static partial class OnlinePolicy
 {
     /// <summary>0.26.1 (task 9): how long a provider rests after an error, by its reason: <c>blocked</c> (403, no VPN) 24 h;
     /// <c>quota</c> (429) until the next 00:00 UTC (OpenRouter's day); <c>server</c> 45 s. <c>key-bad</c> has no timed rest
@@ -36,6 +38,18 @@ public static class OnlinePolicy
 
     public static string Moment(Situation? s) =>
         s is null ? "" : $"الوقت {s.LocalTime}، {s.Weekday}";
+
+    /// <summary>Owner 24/12/2026: no name of a program of his goes out. A hand's line (<paramref name="text"/>) holds the real name of
+    /// what it found («صغّرت ⁨Google Chrome⁩»); the online brain gets it back with the word of its own call, which is his.</summary>
+    public static string HandLine(Tools.ToolCall call, string text)
+    {
+        var arg = call.Tool is "app.open" or Tools.FindTools.Open ? "name" : "app";
+        return call.Args.TryGetProperty(arg, out var v) && v.ValueKind == JsonValueKind.String
+            ? IsoName().Replace(text, _ => Tools.ToolTemplates.Iso(v.GetString()!)) : text;
+    }
+
+    /// <summary><see cref="Tools.ToolTemplates.Iso"/>: every name in her lines stands between these two.</summary>
+    [GeneratedRegex("\u2068[^\u2069]*\u2069")] private static partial Regex IsoName();
 
     /// <summary>His confirmed, non-sensitive profile and memories for this line, as quoted data, within a budget.</summary>
     public static string Personal(IMindStore store, string line, int maxTokens)

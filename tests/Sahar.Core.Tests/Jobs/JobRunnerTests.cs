@@ -31,7 +31,7 @@ public sealed class JobRunnerTests : IDisposable
     private Func<string>? _wake;          // null = she cannot start Hermes (the runner is told "down")
     private bool _slowNet;
     private bool? _localOnly = false;   // null = the settings cannot be read
-    private bool _webOk = true;
+    private bool _his = true;           // false = the exam: he did not ask for this one
     private int _probes;
     private Func<BrainInputs>? _brains;   // null = Facts below
     private Func<CancellationToken, Task>? _gate;   // holds every page until it lets go
@@ -70,13 +70,13 @@ public sealed class JobRunnerTests : IDisposable
             Wake = _ => Task.FromResult(_wake?.Invoke() ?? "down"),
             NetworkOk = _ => { _probes++; return Task.FromResult(!_slowNet); },
             LocalOnly = () => _localOnly,
-            WebOk = () => _webOk,
+            His = _ => _his,
             Brains = () => _brains?.Invoke() ?? Facts,
             ReleaseBigModel = () => { lock (_changes) _releasedAt.Add(_changes[^1].State); return Task.CompletedTask; },
         };
     }
 
-    private BrainInputs Facts => new(_localOnly != false, false, true, true, true, _budget.Left, _budget.QuotaHitToday, _bigReady, true, false);
+    private BrainInputs Facts => new(_localOnly != false, true, true, true, _budget.Left, _budget.QuotaHitToday, _bigReady, true, false);
 
     public void Dispose()
     {
@@ -318,7 +318,65 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(JobState.Ready, _ledger.Get(id)!.State);
     }
 
-    // ---- 0.32 item 5, decision 3: «محلي فقط» stops research ----
+    // ---- 0.32 item 5, decision 3: «محلي فقط» stops research; owner 24/12/2026: not one he asked for that her big local brain can do ----
+
+    [Fact]
+    public async Task LocalOnly_HisAsk_RunsOnTheBigLocalBrain()
+    {
+        _localOnly = true;
+        _bigReady = true;
+        _local.Outputs.Add(GoodReport);
+        var job = await RunNew();
+        Assert.Equal((JobState.Ready, JobBrain.Local), (job.State, job.Brain!.Value));
+        Assert.True(job.Verified!.Options[0].Confirmed);                          // the pages it names are opened too
+        Assert.Empty(_online.Starts);
+        Assert.Equal(25, _budget.Left);
+        Assert.False(job.QuotaOut);                                               // no «خلصت حصة اليوم»: it is not why
+    }
+
+    [Fact]
+    public async Task LocalOnly_NotHis_NothingGoesOut()
+    {
+        (_his, _localOnly, _bigReady) = (false, true, true);
+        var id = _runner.Start("q", 10);
+        for (var i = 0; i < 3; i++) await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal((JobState.Queued, "local-only"), (_ledger.Get(id)!.State, _ledger.Get(id)!.Error));
+        Assert.Equal((0, 0, 0), (_online.HealthCalls, _local.HealthCalls, _probes));
+        Assert.Empty(_local.Starts);
+    }
+
+    /// <summary>Turned on under a run on her local brain: his goes on, the exam's stops.</summary>
+    [Theory(Timeout = 30_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LocalOnly_MidRun_OnHerLocalBrain(bool his)
+    {
+        (_his, _bigReady) = (his, true);
+        _budget.MarkQuotaHit();                                                   // so the local brain took it
+        _local.Outputs.Add(GoodReport);
+        _local.Script = (_, _) => [Started("web_search", "d1"), FakeHermes.HookEv, Completed("web_search"), Done];
+        _local.Hook = () => _localOnly = true;
+        var job = await RunNew();
+        Assert.Equal(his ? (JobState.Ready, null) : (JobState.Queued, "local-only"), (job.State, job.Error));
+        Assert.Equal(his ? [] : ["r1"], _local.Stopped);
+    }
+
+    /// <summary>His search was on the online brain when he turned it on: that run stops, and her big local brain takes it.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task LocalOnly_MidRun_OnlineRun_GoesOnLocally()
+    {
+        _bigReady = true;
+        _online.Script = (_, _) => [Started("web_search", "d1"), FakeHermes.HookEv, FakeHermes.Hang];
+        _online.Hook = () => _localOnly = true;
+        var job = await RunNew();
+        Assert.Equal((JobState.Queued, "local-only"), (job.State, job.Error));
+        Assert.Equal(["r1"], _online.Stopped);
+        _local.Outputs.Add(GoodReport);
+        await _runner.ResumeAsync(CancellationToken.None);
+        var after = _ledger.Get(job.Id)!;
+        Assert.Equal((JobState.Ready, JobBrain.Local), (after.State, after.Brain!.Value));
+        Assert.Single(_online.Starts);
+    }
 
     [Fact(Timeout = 30_000)]
     public async Task LocalOnly_MidRun_StopsSettlesAndQueues()
@@ -498,17 +556,21 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal((JobState.Stopped, (string?)null), (job.State, job.Error));
     }
 
-    [Fact]
-    public async Task NoWeb_Verify_OpensNoPage()
+    /// <summary>Turned on once the run is over, before its pages are checked: his are opened, the exam's are not.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LocalOnly_Verify_OpensHisPagesOnly(bool his)
     {
+        _his = his;
         _online.Outputs.Add(GoodReport);
-        _webOk = false;
+        _onChange = j => { if (j.State == JobState.Verifying) _localOnly = true; };
         int asked = 0;
         _gate = _ => { asked++; return Task.CompletedTask; };
         var job = await RunNew();
         Assert.Equal(JobState.Ready, job.State);
-        Assert.Equal(0, asked);
-        Assert.All(job.Verified!.Options, o => Assert.Equal([SourceCheck.Unreachable], o.Checks));
+        Assert.Equal(his, asked > 0);
+        if (!his) Assert.All(job.Verified!.Options, o => Assert.Equal([SourceCheck.Unreachable], o.Checks));
     }
 
     [Fact]
@@ -518,16 +580,16 @@ public sealed class JobRunnerTests : IDisposable
         _online.Outputs.Add(GoodReport);
         var job = await RunNew();
         _now += TimeSpan.FromMinutes(15);
-        _webOk = false;
+        _localOnly = null;                                                        // the settings cannot be read: no page is opened
         int asked = 0;
         _gate = _ => { asked++; return Task.CompletedTask; };
         Assert.Empty(await _runner.RecheckAsync(CancellationToken.None));
         Assert.Equal((0, 0), (_ledger.Get(job.Id)!.Rechecks, asked));
-        _webOk = true;
-        _gate = _ => { asked++; _webOk = false; return Task.CompletedTask; };     // turned off in the middle of it
+        _localOnly = false;
+        _gate = _ => { asked++; _localOnly = null; return Task.CompletedTask; };  // in the middle of it
         Assert.Empty(await _runner.RecheckAsync(CancellationToken.None));
         Assert.Equal(0, _ledger.Get(job.Id)!.Rechecks);
-        _webOk = true;
+        _localOnly = false;
         _gate = null;
         await _runner.RecheckAsync(CancellationToken.None);
         Assert.Equal(1, _ledger.Get(job.Id)!.Rechecks);
@@ -748,10 +810,10 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(1, _online.HealthCalls);
     }
 
-    /// <summary>Review I4: a runner without «محلي فقط», the web rule or the facts does not compile (no permissive default to forget).</summary>
+    /// <summary>Review I4: a runner without «محلي فقط», whose ask it is or the facts does not compile (no permissive default to forget).</summary>
     [Theory]
     [InlineData(nameof(JobRunner.LocalOnly))]
-    [InlineData(nameof(JobRunner.WebOk))]
+    [InlineData(nameof(JobRunner.His))]
     [InlineData(nameof(JobRunner.Brains))]
     public void LocalOnlyWiring_IsRequired(string member) =>
         Assert.True(typeof(JobRunner).GetProperty(member)!.IsDefined(typeof(RequiredMemberAttribute), false));

@@ -142,13 +142,12 @@ internal sealed partial class MindEngine
     }
 
     /// <summary>A feeling first reached 0.7: a short note, when it is worth one and she may think now.</summary>
-    private void OnNotable(Feeling f, float value) => Ui.TryEnqueue(() => Safe(() =>
+    private void OnNotable(Feeling f, float value, string ev) => Ui.TryEnqueue(() => Safe(() =>
     {
         if (Settings().MindLifeMinutes == 0 || !MindReady() || _lifeId is not null) return;
         var m = LifeNow();
         var family = Feelings.FamilyWires[(int)Feelings.Of(f).Family];
         if (!LifeSchedule.NoteWorthy(m, family, value) || !LifeSchedule.MayRun(m) || BudgetSpent(m.Now)) return;
-        var ev = Heart?.Reasons is { Count: > 0 } r ? r[^1].Event : HeartDay.TimeEvent;
         var day = LifeSchedule.Today(m.Now);
         var data = "{\"day\":\"" + day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "\",\"note\":{\"f\":\"" + Feelings.Of(f).Wire
             + "\",\"ev\":" + JsonSerializer.Serialize(ev, LifeEngineJson.Default.String) + "}}";

@@ -66,7 +66,7 @@ internal sealed class FindHost(Func<SaharSettings> settings, ITurnIO io, IMindRu
                 return Stream(web, r, t);
             },
             () => runtime.Loaded, () => FindCode.Ok,   // the engine keeps the 2 s gap (it serves each search)
-            () => WebRule.Ok(settings()), tier() is null or Tier.Light ? 4096 : 8192, TimeProvider.System,
+            tier() is null or Tier.Light ? 4096 : 8192, TimeProvider.System,
             async t => { while (othersBusy()) await Task.Delay(250, t); });
 
         bool answered = false;

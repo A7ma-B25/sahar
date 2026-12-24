@@ -95,7 +95,7 @@ internal sealed class ResearchHost : IDisposable
             Checks = _checks,
             Wake = WakeAsync,
             LocalOnly = () => WebRule.LocalOnlyNow(SettingsStore.DefaultPath),
-            WebOk = () => WebRule.OkNow(SettingsStore.DefaultPath),
+            His = His,
             Brains = Brains,
             NetworkOk = test is null ? NetworkOkAsync : null,   // the UI tests' names are not on the network
         };
@@ -106,7 +106,8 @@ internal sealed class ResearchHost : IDisposable
             id => _runner.Stop(id), Get, LeaderAsync, WriteReport, TeamTold, () => DateTimeOffset.UtcNow)
         {
             NotWorking = NotWorking,
-            LocalFirst = () => _settings().ResearchLocalFirst,
+            LocalOnly = () => _settings().MindLocalOnly,
+            LocalFirst = () => _settings() is { ResearchLocalFirst: true } or { MindLocalOnly: true },
             Log = MindLog.Write,
             // ruling P6: a run counts in the marker, so she resumes it at boot; final fix wave F1: and it is one «شغلي» row while open
             Pending = (run, open) => { _pending.Seen(run, open); _send(TeamRow.Msg(run, open && IsExam(run), open)); },
@@ -216,13 +217,18 @@ internal sealed class ResearchHost : IDisposable
         }
     }
 
+    /// <summary>Every search is his own ask (the chat, his voice, «شغلي», the department) but the exam's questions, which «محلي فقط» stops.
+    /// A book that cannot be read: not his.</summary>
+    private bool His(Job j) => j.Type != JobRunner.TeamType
+        || _book.Read() is { } f && !f.Runs.Any(r => r.Exam is not null && r.Parts.Any(p => p.JobId == j.Id));
+
     /// <summary>0.32: which brain may research now. A key box that is busy is not «no key»: it throws, and the job stays as it is.</summary>
     private BrainInputs Brains()
     {
         var box = MindParts.SecretBox(MindPaths.Personal);
         bool HasKey(JobBrain b) => box.TryRead(HermesProfiles.KeyName(b), out var data) ? data is { Length: > 0 } : throw new IOException("key-busy");
         var big = Big();
-        return new(WebRule.LocalOnlyNow(SettingsStore.DefaultPath) != false, WebRule.OkNow(SettingsStore.DefaultPath), HasKey(JobBrain.Online),
+        return new(WebRule.LocalOnlyNow(SettingsStore.DefaultPath) != false, HasKey(JobBrain.Online),
             HasKey(JobBrain.Local), HermesUp: true, _budget.Left, _budget.QuotaHitToday, big.Present, big.Room, InsideReady: false, LocalFirst: _settings().ResearchLocalFirst);
     }
 
@@ -698,10 +704,10 @@ internal sealed class ResearchHost : IDisposable
     private string? NotWorking()
     {
         var s = _settings();
-        if (s.MindLocalOnly) return JobRunner.LocalOnlyCode;
         if (!s.HermesEnabled || Killed()) return "hermes-off";
-        try { return HermesProfiles.SetUp(MindParts.SecretBox(MindPaths.Personal)) ? null : "not-set-up"; }
+        try { if (!HermesProfiles.SetUp(MindParts.SecretBox(MindPaths.Personal))) return "not-set-up"; }
         catch (Exception) { return "not-set-up"; }
+        return s.MindLocalOnly ? QuotaShort : null;   // his request is its own leave, when her big brain can do it here
     }
 
     private async Task TeamAsync(Func<CancellationToken, Task> work)
@@ -873,7 +879,8 @@ internal sealed class ResearchHost : IDisposable
         }
     }
 
-    /// <summary>0.32 review I5: with «محلي فقط» on, a Hermes she started (it reads Telegram) goes at once, not at the next waiting round.</summary>
+    /// <summary>0.32 review I5: with «محلي فقط» on, a Hermes she started (it reads Telegram) goes at once, not at the next waiting round;
+    /// under a search he asked for, once that is done.</summary>
     private void StopIdle(bool busy, bool off = false, bool unused = false)
     {
         if (_gateway.StopIdle(busy, off || WebRule.LocalOnlyNow(SettingsStore.DefaultPath) == true, unused)) MindLog.Write("jobs: hermes stopped (hers, idle)");

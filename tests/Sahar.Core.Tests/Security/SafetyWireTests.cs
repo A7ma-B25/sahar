@@ -19,6 +19,30 @@ public sealed class SafetyWireTests
     public void Find_AsksHisSettings_BeforeEveryOnlineCall() =>
         Assert.Matches("web is null \\? null : \\(r, t\\) =>\\s*\\{\\s*if \\(" + Online + "\\) throw [^\n]*\n\\s*brain = \"online\"", Src("Sahar.Mind", "Find", "FindHost.cs"));
 
+    /// <summary>Owner 24/12/2026, what «محلي فقط» says on its page (<c>onLocalOut</c>): the weather and the lyrics stop; the Quran he plays
+    /// and the question «is there a new version?» go on.</summary>
+    [Fact]
+    public void LocalOnly_StopsAndLeaves_WhatItsPageSays()
+    {
+        Assert.Contains("() => Sahar.Core.Jobs.WebRule.NetAllowed(settings))", Src("Sahar.Engine", "App.cs"));
+        Assert.Contains("() => Sahar.Core.Jobs.WebRule.NetAllowed(_settings()))", Src("Sahar.Engine", "Activities", "MediaSource.cs"));
+        foreach (var file in new[] { "QuranTool.cs", "UpdateTool.cs", "Updater.cs" })
+            Assert.DoesNotMatch("NetAllowed|LocalOnly", Src("Sahar.Engine", "Tools", file));
+    }
+
+    /// <summary>24/12: his city is looked up because he typed its name, «محلي فقط» or not, and only that name goes; the weather itself still
+    /// stops.</summary>
+    [Fact]
+    public void LocalOnly_HisCity_IsLookedUp_TheWeatherIsNot()
+    {
+        var weather = Src("Sahar.Engine", "Senses", "Weather.cs");
+        int find = weather.IndexOf("FindAsync(string city)", StringComparison.Ordinal), use = weather.IndexOf("public void Use(", StringComparison.Ordinal),
+            check = weather.IndexOf("public async Task CheckAsync()", StringComparison.Ordinal);
+        Assert.DoesNotContain("_netAllowed", weather[find..use]);
+        Assert.Contains("search?count=1&language=ar&name=\" + Uri.EscapeDataString(city.Trim())", weather[find..use]);
+        Assert.Contains("!_netAllowed()", weather[check..]);
+    }
+
     [Fact]
     public void SettingsApp_ErasesTheSecondFolderToo() =>
         Assert.Contains("LocalFolder = SettingsLog.Folder", Src("Sahar.Settings", "Program.cs"));
