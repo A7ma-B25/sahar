@@ -25,6 +25,9 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
     private readonly string _learn = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(personal))!, DataEraser.LearnFolder);
     /// <summary>0.32: her research beside it (%AppData%\Sahar\jobs).</summary>
     private readonly string _jobs = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(personal))!, DataEraser.JobsFolder);
+    /// <summary>The kept recordings of his voice and the words learned from them beside it, and her second folder (%LOCALAPPDATA%\Sahar), where the hearing check's are.</summary>
+    private readonly string _voice = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(personal))!, "voice");
+    private readonly string _local = Path.GetDirectoryName(Path.GetFullPath(runtime))!;
     private readonly string _life = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(personal))!, DataEraser.LifeFolder);
 
     public void Register(Dictionary<string, MindBridges.Handler> t)
@@ -399,7 +402,7 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
 
     /// <summary>«انسي كل شي» (spec §7.8): the key first, then the mind folder; settings and notes stay, and the
     /// downloaded model too unless he asks (it holds nothing about him). 0.26 (owner 30/11): the diary goes too and starts
-    /// a new first page; 0.32: the research goes too; what she acquired herself stays (<see cref="DataEraser.ForgetAll"/>). She is told, so she stops
+    /// a new first page; 0.32: the research goes too, and (24/12/2026) his voice with the words learned from it; what she acquired herself stays (<see cref="DataEraser.ForgetAll"/>). She is told, so she stops
     /// the Mind and says so.</summary>
     private async Task<MindBridgeReply> Forget(JsonElement r)
     {
@@ -408,14 +411,14 @@ public sealed class MemoryBridge(string personal, string models, string runtime,
         await ctx.Engine.CommandAsync("mind-stop", null);
         await (waitMindGone ?? WaitMindGone)(TimeSpan.FromSeconds(5));
         DataEraser.ForgetAll(personal, _life, ctx.Now(), Settings().Language == UiLanguage.English, KeyWrap.Default, learnFolder: _learn, jobsFolder: _jobs);
-        bool jobsGone = Gone(_jobs);
+        bool jobsGone = Gone(_jobs), voiceGone = DataEraser.ForgetVoice(_voice, _local, KeyWrap.Default);
         bool model = r.ValueKind == JsonValueKind.Object && r.TryGetProperty("model", out var m) && m.ValueKind == JsonValueKind.True;
         if (model)
             foreach (var folder in new[] { models, runtime })
                 try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         var said = await ctx.Engine.CommandAsync("mind-forgot", null);
-        bool gone = Gone(personal) && jobsGone;
+        bool gone = Gone(personal) && jobsGone && voiceGone;
         return new MindBridgeReply(gone, w =>
         {
             w.WriteBoolean("told", said is not null);

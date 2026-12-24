@@ -6,8 +6,8 @@ using Sahar.Core.Mind.Autonomy;
 namespace Sahar.Core.Mind.Log;
 
 /// <summary>
-/// «شو عملت اليوم» for the settings page (mockup 40-today): the lines of a day (today, yesterday) or of the 30 days
-/// kept, newest first, each with whether its undo still means something, and the chips' counts. The engine answers
+/// «شو عملت اليوم» for the settings page (mockup 40-today): the lines of a day (today, yesterday) or of the last
+/// 30 days, newest first, each with whether its undo still means something, and the chips' counts. The engine answers
 /// the page with this (it knows what can still be undone); the settings app reads the box itself when she is off.
 /// </summary>
 public static class ActionLogView

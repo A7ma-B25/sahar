@@ -49,7 +49,7 @@ public static class HandsCatalog
     public static IReadOnlyList<ToolSpec> All { get; } =
     [
         // ---- Read ----
-        new("app.list", "شو البرامج المفتوحة هلق (أسماء البرامج بس)", [], ActionClass.Read, ReadOnly: true),
+        new("app.list", "شو البرامج المفتوحة هلق (أسماء البرامج بس)", [], ActionClass.Read, ReadOnly: true, HisContent: true),   // 24/12: no name of a program of his goes online
         new("file.find", "دوري على ملف بالاسم بسطح المكتب والمستندات والتنزيلات والصور (أسماء ومجلدات بس، أول 10)",
             [Str("name", NameMax)], ActionClass.Read, ReadOnly: true, HisContent: true),
         new("clipboard.read", "شو منسوخ هلق عنده", [], ActionClass.Read, ReadOnly: true, HisContent: true),

@@ -1,5 +1,5 @@
 // «شو عملت اليوم» (0.14 stream C, mockup PSettingsToday): every action she ran, asked about or refused — today,
-// yesterday or the 30 days she keeps — with «رجّعيها» while the undo still applies, and «منيح» / «مش منيح».
+// yesterday or the last 30 days (she keeps the rest too) — with «رجّعيها» while the undo still applies, and «منيح» / «مش منيح».
 // The lines come from her (mind-log); when she is off the settings app reads the encrypted log itself.
 import { h, title, sub, group, segmented, ghost, newId } from '../controls.js';
 import { chip, chips, item, meta, hand, HAND } from '../mind-ui.js';

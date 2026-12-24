@@ -556,7 +556,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         get
         {
             var s = settings();
-            return research is not null && ResearchTool.Offered(s.MindLocalOnly, s.HermesEnabled, HermesSetUp());
+            return research is not null && ResearchTool.Offered(s.MindLocalOnly && researchShort?.Invoke() == Sahar.Core.Jobs.JobRunner.LocalOnlyCode, s.HermesEnabled, HermesSetUp());
         }
     }
 
@@ -571,7 +571,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
     /// switch off (or unreadable: a safety control fails closed) sends nothing and says so. Logs the job id only.</summary>
     private MindToolResult Research(ToolCall call)
     {
-        if (research is null || settings().MindLocalOnly || !HermesSetUp()) return new(false, "none", ToolTemplates.ToolChanged, Error: "changed");
+        if (research is null || !HermesSetUp()) return new(false, "none", ToolTemplates.ToolChanged, Error: "changed");
         if (Sahar.Core.Jobs.KillSwitch.Off(SettingsStore.DefaultPath))
         {
             MindLog.Write("tool: research off");
@@ -582,10 +582,10 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         int minutes = call.Args.ValueKind == JsonValueKind.Object && call.Args.TryGetProperty("minutes", out var m) && m.ValueKind == JsonValueKind.Number && m.TryGetInt32(out var n)
             ? Math.Clamp(n, ResearchTool.MinMinutes, ResearchTool.MaxMinutes) : Sahar.Core.Jobs.JobRunner.DefaultMinutes;
         var why = researchShort?.Invoke();
-        if (why == Sahar.Core.Jobs.BrainChooser.NoBrain)
+        if (why is Sahar.Core.Jobs.BrainChooser.NoBrain or Sahar.Core.Jobs.JobRunner.LocalOnlyCode)
         {
-            MindLog.Write("tool: research no-brain");
-            return new(false, "none", ToolTemplates.ResearchNoBrain, Error: why);   // nothing queued: the line says what is missing
+            MindLog.Write($"tool: research {why}");
+            return new(false, "none", why == Sahar.Core.Jobs.BrainChooser.NoBrain ? ToolTemplates.ResearchNoBrain : ToolTemplates.DeptLocalOnly, Error: why);   // nothing queued: the line says what is missing
         }
         if (research(question, minutes) is not { } id)
         {
@@ -593,7 +593,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             return new(false, "none", ToolTemplates.ToolFailed, Error: "busy");
         }
         MindLog.Write($"tool: research queued {id}");
-        return new(true, "none", why is not null ? ToolTemplates.ResearchQueued : ToolTemplates.ResearchStarted(minutes));
+        return new(true, "none", why is not null ? ToolTemplates.ResearchQueued : settings().MindLocalOnly ? ToolTemplates.ResearchStartedLocal : ToolTemplates.ResearchStarted(minutes));
     }
 
     /// <summary>2د spec §4.3 steps 1–2: hands his request to the department and answers at once — how long it may take, or why it
@@ -621,12 +621,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         };
     }
 
-    private static MindToolResult DeptRefused(string code) => new(false, "none", code switch
-    {
-        Sahar.Core.Jobs.JobRunner.LocalOnlyCode => ToolTemplates.DeptLocalOnly,
-        "hermes-off" or "not-set-up" => ToolTemplates.DeptHermesOff,
-        _ => ToolTemplates.ToolFailed,
-    }, Error: code);
+    private static MindToolResult DeptRefused(string code) => new(false, "none", ToolTemplates.DeptWhy(code) ?? ToolTemplates.ToolFailed, Error: code);
 
     /// <summary>0.20: a real run tells the same as a check: terms, a bad key or no network hide the tool and plan a check.</summary>
     private MindToolResult Learn(string kind, MindToolResult r)

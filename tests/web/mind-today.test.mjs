@@ -47,5 +47,5 @@ test('today: every page word has its English mirror', () => {
     assert.ok(k in strings.en, k);
     if (Array.isArray(strings.ar[k])) assert.equal(strings.ar[k].length, strings.en[k].length, k);
   }
-  assert.equal(strings.ar.todayNote, 'بحفظ هالسجل 30 يوم، مقفول على جهازك. «منيح» و«مش منيح» بيعلّموني شو بتحب.');
+  assert.equal(strings.ar.todayNote, 'بخلّي السجل كلو عندي، مقفول على جهازك، وهون بتشوف آخر 30 يوم. «منيح» و«مش منيح» بيعلّموني شو بتحب.');
 });

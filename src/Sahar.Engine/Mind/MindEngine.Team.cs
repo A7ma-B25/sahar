@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
-using Sahar.Core.Jobs;
 using Sahar.Core.Mind.Memory;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Tools;
@@ -41,9 +40,7 @@ internal sealed partial class MindEngine
                 {
                     "ok" => ToolTemplates.ExamStarted,
                     "running" => ToolTemplates.ExamBusy,
-                    JobRunner.LocalOnlyCode => ToolTemplates.DeptLocalOnly,
-                    "hermes-off" or "not-set-up" => ToolTemplates.DeptHermesOff,
-                    _ => ToolTemplates.ToolFailed,
+                    _ => ToolTemplates.DeptWhy(m.Error) ?? ToolTemplates.ToolFailed,
                 });
                 break;
             case "sec-exam":   // 2هـ-1 Task 6: the security department's exam — started, or why not (a code)

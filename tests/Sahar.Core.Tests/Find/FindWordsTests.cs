@@ -105,7 +105,6 @@ public class FindWordsTests
     {
         // «افتح» in these lines is hers («ما زبط افتح…», the setting's own name): it never turns into «افتحي»
         Assert.Equal("ما زبط افتح شباك البحث. جرّبي مرة تانية.", FindWords.For(FindCode.NoWindow, Gender.Female));
-        Assert.Equal("«محلي فقط» شغّال. إذا بدك دوّر، شغّلي «اسمحيلي افتح صفحات الويب» من الإعدادات.", FindWords.For(FindCode.LocalOnly, Gender.Female));
         Assert.Equal(FindWords.NoWindow, FindWords.For(FindCode.NoWindow, Gender.Male));
     }
 }

@@ -75,6 +75,10 @@ public sealed class LinkReviewTests
         Assert.Equal(Verdict.Refuse, LinkTurns.Decide(Verdict.Act, link: true, ToolSource.Mcp));
         Assert.Equal(Verdict.Refuse, LinkTurns.Decide(Verdict.Ask, link: true, ToolSource.Mcp));
         Assert.Equal(Verdict.Act, LinkTurns.Decide(Verdict.Act, link: false, ToolSource.Mcp));
+        // 24/12: under «محلي فقط» his own words are the leave for a research, never Claude's
+        Assert.Equal(Verdict.Refuse, LinkTurns.Decide(Verdict.Act, link: true, ToolSource.Hermes, localOnly: true));
+        Assert.Equal(Verdict.Ask, LinkTurns.Decide(Verdict.Act, link: true, ToolSource.Hermes, localOnly: false));
+        Assert.Equal(Verdict.Act, LinkTurns.Decide(Verdict.Act, link: false, ToolSource.Hermes, localOnly: true));
     }
 
     [Fact]

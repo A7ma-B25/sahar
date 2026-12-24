@@ -1,7 +1,5 @@
 using Sahar.Core.Chat;
-using Sahar.Core.Jobs;
 using Sahar.Core.Open;
-using Sahar.Core.Settings;
 
 namespace Sahar.Core.Find;
 
@@ -11,12 +9,12 @@ public sealed record FindUse(FindRequest R, int Searches = 0, int Renders = 0, i
 /// <summary>0.32.1 E1, E2: where his line goes, who may start a find, and what the Mind may ask the window for. Pure.</summary>
 public static class FindGateRules
 {
-    /// <summary>ok, or why not. Order: Claude's door → «محلي فقط» (not for the page in front of him: nothing is opened or
-    /// sent) → the window → her brain → the 2 s gap, taken last so a refused start never uses it.</summary>
-    public static string Start(SaharSettings s, FindKind kind, bool link, bool mindReady, bool windowReady, Func<string> take)
+    /// <summary>ok, or why not. Order: Claude's door → the window → her brain → the 2 s gap, taken last so a refused start never uses
+    /// it. Owner 24/12/2026: «محلي فقط» is not asked: a find is always his own line, and that is the leave (only the online brain
+    /// stays out of it, <c>BrainRouter</c>).</summary>
+    public static string Start(FindKind kind, bool link, bool mindReady, bool windowReady, Func<string> take)
     {
         if (link) return FindCode.Refused;
-        if (kind != FindKind.ThisPage && !WebRule.Ok(s)) return FindCode.LocalOnly;
         if (!windowReady) return FindCode.NoWindow;
         if (!mindReady) return FindCode.NoBrain;
         return kind == FindKind.ThisPage ? FindCode.Ok : take();

@@ -1,6 +1,5 @@
 using System.Globalization;
 using Sahar.Core.Find;
-using Sahar.Core.Jobs;
 using Sahar.Core.Mind.Autonomy;
 using Sahar.Core.Mind.Hands;
 using Sahar.Core.Mind.Protocol;
@@ -87,7 +86,7 @@ internal sealed partial class MindEngine
     private string FindStart(FindRequest r, bool window, bool voice, bool link)
     {
         var s = Settings();
-        var code = FindGateRules.Start(s, r.Kind, link, MindReady(), FindWindow is not null, _searches.Take);
+        var code = FindGateRules.Start(r.Kind, link, MindReady(), FindWindow is not null, _searches.Take);
         Log.Write(FindGateRules.StartLine(code, KindName(r.Kind)));
         if (code != FindCode.Ok) return code;
         // Review I6: «ادخلي أعمق» digs beside his chat. Any new find replaces a dig still running (only the last find's card shows).
@@ -121,7 +120,7 @@ internal sealed partial class MindEngine
         return code;
     }
 
-    /// <summary>«وقّفي», his next line, the window's stop, a game or full screen, camera or mic, lock, «محلي فقط», a forget:
+    /// <summary>«وقّفي», his next line, the window's stop, a game or full screen, camera or mic, lock, a forget:
     /// the Mind cancels (its «cancelled» ends the turn as any chat turn), the window stops within 2 s.</summary>
     internal void FindStop(string why)
     {
@@ -230,7 +229,7 @@ internal sealed partial class MindEngine
     private static (bool, string, string, string?) Hits(Task<SearchReply> t) =>
         t.IsCompletedSuccessfully ? (t.Result.Code == FindCode.Ok, t.Result.Code, "", FindGateRules.HitsJson(t.Result)) : (false, FindCode.Offline, "", null);
 
-    /// <summary>While a find runs: stop it for a game or full screen, camera or mic, the lock, or the web turned off.</summary>
+    /// <summary>While a find runs: stop it for a game or full screen, camera or mic, or the lock.</summary>
     private void WatchFind()
     {
         if (_findWatch is null)
@@ -240,11 +239,9 @@ internal sealed partial class MindEngine
             _findWatch.Tick += (_, _) => Safe(() =>
             {
                 if (_finds.Count == 0) { _findWatch.Stop(); return; }
-                bool web = _finds.Values.All(f => f.Use.R.Kind == FindKind.ThisPage) || WebRule.Ok(Settings());
                 if (Director.Where != Sahar.Core.Brain.FullscreenWhere.None) FindStop("fullscreen");
                 else if (CameraMic.InUse) FindStop("camera");
                 else if (SessionLocked()) FindStop("lock");
-                else if (!web) FindStop("local-only");
             });
         }
         _findWatch.Start();
@@ -272,7 +269,7 @@ internal sealed partial class MindEngine
         if (EngineTools.Str(call, "question") is not { Length: > 0 and <= HandsCatalog.QueryMax } question) { Reply(id, n, false, "invalid", ToolTemplates.Failed); return; }
         bool chrome = call.Args.TryGetProperty("chrome", out var c) && c.ValueKind == System.Text.Json.JsonValueKind.True;
         var code = FindNow(new FindRequest(chrome ? FindKind.Chrome : FindKind.Hers, question), FromWindow(id), kind == "voice", link: false);
-        // 2ج: the fast path's own line («محلي فقط» names «اسمحيلي افتح صفحات الويب»); a failed call's reply is her final line.
+        // 2ج: the fast path's own line; a failed call's reply is her final line.
         if (code != FindCode.Ok) Reply(id, n, false, code, FindWords.For(code));
     }
 
