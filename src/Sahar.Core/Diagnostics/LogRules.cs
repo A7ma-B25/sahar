@@ -43,7 +43,17 @@ public static partial class LogRules
     public static string Describe(Exception e) => e.StackTrace is { Length: > 0 } st ? $"{Kind(e)}{Environment.NewLine}{st}" : Kind(e);
 
     /// <summary>0.14.1: the settings page's calls worth a log line (its kind only); routine reads and polls are not.</summary>
-    public static bool PageCallLogged(string? type) => type is not ("get" or "prayer-today" or "mind-status" or "mind-online-status" or "mind-tools-status" or "link-status" or "jobs.list" or "hermes.status");
+    public static bool PageCallLogged(string? type) => type is not ("get" or "prayer-today" or "mind-status" or "mind-online-status" or "mind-tools-status" or "link-status" or "jobs.list" or "hermes.status" or "hq");
+
+    /// <summary>2أ «المقر»: how one visit's island drew, for settings.log: pictures, the 95th percentile, pieces, triangles, and how it ended.
+    /// Whole numbers and one of three fixed words, or null: nothing else a page could put in the message gets through.</summary>
+    public static string? HqLine(System.Text.Json.JsonElement m)
+    {
+        int? N(string key) => m.TryGetProperty(key, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number && v.TryGetInt32(out int n) && n >= 0 ? n : null;
+        var end = m.TryGetProperty("end", out var e) && e.ValueKind == System.Text.Json.JsonValueKind.String ? e.GetString() : null;
+        if (N("frames") is not { } frames || N("p95") is not { } p95 || N("calls") is not { } calls || N("triangles") is not { } triangles) return null;
+        return end is "left" or "slow" or "lost" ? $"hq: pictures={frames} p95={p95} ms pieces={calls} triangles={triangles} end={end}" : null;
+    }
 
     /// <summary>What kind of waiting this is: "next turn at 12:00:01" and "next turn at 12:07:40" are one kind.</summary>
     public static string WaitKind(string reason) => reason.StartsWith("next turn at ", StringComparison.Ordinal) ? "next turn" : reason;

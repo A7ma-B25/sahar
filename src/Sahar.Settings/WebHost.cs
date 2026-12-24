@@ -177,6 +177,11 @@ internal sealed class WebHost(HostWindow window, Options options, SettingsBridge
                 PageReady?.Invoke();
                 return;
             }
+            if (type == "hq-frames")   // 2أ «المقر»: how the island drew (numbers and one fixed word)
+            {
+                if (Sahar.Core.Diagnostics.LogRules.HqLine(doc.RootElement) is { } line) SettingsLog.Write(line);
+                return;
+            }
             if (type == "theme")
             {
                 Dark = doc.RootElement.TryGetProperty("dark", out var d) && d.GetBoolean();

@@ -44,6 +44,7 @@ public sealed class PageCallLogTests
     [InlineData("prayer-today", false)]
     [InlineData("mind-status", false)]
     [InlineData("jobs.list", false)]
+    [InlineData("hq", false)]   // 2أ «المقر»: every 1.5 s while it shows
     [InlineData("hermes.status", false)]
     [InlineData("mind-online-status", false)]   // 0.27 live bug 7: 40 lines a minute
     [InlineData("mind-tools-status", false)]
