@@ -19,6 +19,23 @@ public class ScriptLinesTests
         Assert.Equal("C2", s.Next(null));   // the last line answers again, as before
     }
 
+    /// <summary>25/12: the short question about his line (WhichTool), asked with its real schema, never takes a chat line.</summary>
+    [Fact]
+    public async Task TheQuestionAboutHisLine_IsPlainTalk_UnlessTheScriptKnowsIt()
+    {
+        var s = new ScriptLines(["#which البطارية|{\"k\":\"ask-computer\",\"t\":\"system.battery\"}", "C1", "C2"]);
+        var brain = new Scripted(s);
+        Assert.Null(await Sahar.Core.Mind.Turn.WhichTool.Asked(brain, "كيفك", Sahar.Core.Mind.Tools.ToolCatalog.All, default));
+        Assert.Equal("system.battery", (await Sahar.Core.Mind.Turn.WhichTool.Asked(brain, "قديش البطارية؟", Sahar.Core.Mind.Tools.ToolCatalog.All, default))?.Name);
+        Assert.Equal("C1", s.Next("{\"type\":\"object\"}"));
+    }
+
+    private sealed class Scripted(ScriptLines lines) : ILlm
+    {
+        public Task<LlmReply> CompleteAsync(LlmRequest r, Action<string>? partial, CancellationToken ct) =>
+            Task.FromResult(new LlmReply(lines.Next(r.JsonSchema, r.Messages[^1].Content)!, 1, 1, default, default));
+    }
+
     [Fact]
     public void Untagged_StaysInOrder_ForEveryAsk()
     {

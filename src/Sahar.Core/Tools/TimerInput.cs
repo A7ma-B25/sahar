@@ -94,6 +94,53 @@ public static class TimerInput
         return span >= TimeSpan.FromSeconds(1) && span <= MaxDuration ? span : null;
     }
 
+    /// <summary>25/12: the one length he surely named in <paramref name="line"/> («مؤقت تلت ساعة للأكل»), worked out exactly.
+    /// <paramref name="fromNow"/>: only one counted from now («ذكريني بعد تلت ساعة»), never how long a thing takes («اعمل رياضة نص ساعة»).
+    /// Null when in doubt: none, a second time or number beside it, a decimal or a range («1.5 ساعة», «4-5 دقايق»), one that has passed or
+    /// counts from something else («من ساعتين», «قبل المغرب بربع ساعة»), and a unit alone («ساعة» is a watch too).</summary>
+    public static TimeSpan? LengthIn(string line, bool fromNow)
+    {
+        var w = Tokens(string.Concat(line.Select(c => char.IsPunctuation(c) ? " . " : c.ToString())));
+        if (w.Contains("قبل")) return null;
+        for (int len = w.Count; len > 0; len--)
+            for (int at = 0; at + len <= w.Count; at++)
+            {
+                var said = w.GetRange(at, len);
+                bool pair = Units.TryGetValue(said[0], out var one) && one.Count == 2;   // «ساعتين»
+                if (len == 1 && !pair || !said.Exists(Units.ContainsKey)) continue;
+                if (len > 1 && Number(said[^1]) is not null && said[^2] != "و") continue;   // «ساعة خمس مرات»
+                if (ParseDuration(string.Join(' ', said)) is not { } t) continue;
+                // The longest one decides: when it is not sure, no shorter piece of it is.
+                var before = at > 0 ? w[at - 1] : "";
+                var rest = string.Join(' ', w.Where((_, i) => i < at || i >= at + len));
+                bool sure = fromNow ? before is "بعد" or "كمان" or "in" or "after"
+                    : Ordered(w, at, len) && !Tokens(rest).Exists(x => Number(x) is not null);
+                return sure && !SaysTime(string.Concat(rest.Where(c => !char.IsAsciiDigit(c)))) ? t : null;
+            }
+        return null;
+    }
+
+    /// <summary>The words that ask for a length of time right before it, folded.</summary>
+    private static readonly HashSet<string> Asks =
+    [
+        "موقت", "الموقت", "تايمر", "التايمر", "عداد", "العداد", "timer", "عدي", "عديلي", "احسبي", "احسبيلي", "ركز", "ركزني", "حطي", "حطيلي", "شغلي", "شغليلي",
+        "اسكتي", "سكتي", "هدوء", "اختفي", "نامي", "ارتاحي", "لمده", "خلي", "خليه",
+    ];
+    private static readonly HashSet<string> Past = ["من", "صرلي", "صارلي", "صار", "الي", "كل", "اخر", "و", "الا"];
+
+    /// <summary>The length at <paramref name="at"/> is what he asks for, not one he only speaks of («خلصت ساعتين دراسة، حطي مؤقت»): it is the whole line, or
+    /// stands before «مؤقت», or at most three words after a word that asks for it, in the same phrase.</summary>
+    private static bool Ordered(List<string> w, int at, int len)
+    {
+        if (at == 0) return len == w.Count || w[len] is "موقت" or "تايمر" or "عداد";
+        for (int i = at - 1; i >= Math.Max(0, at - 3); i--)
+        {
+            if (Asks.Contains(w[i])) return true;
+            if (w[i] == "." || Past.Contains(w[i]) || Number(w[i]) is not null) return false;
+        }
+        return false;
+    }
+
     /// <summary>1ج: a time is named in <paramref name="text"/>, understood or not. A number in words alone is not one («يا ست الكل»).</summary>
     public static bool SaysTime(string text) => Tokens(text).Any(t => Units.ContainsKey(t) || Parts.ContainsKey(t) || t.EndsWith("ساعه", StringComparison.Ordinal) || char.IsAsciiDigit(t[0]));
 

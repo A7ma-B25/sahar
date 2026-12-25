@@ -16,6 +16,9 @@ public sealed class TurnRunnerTests
     {
         public readonly Queue<Func<LlmRequest, Action<string>?, CancellationToken, Task<string>>> Script = new();
         public readonly List<LlmRequest> Requests = [];
+        /// <summary>25/12: the short question after a step with no tool (WhichTool) stands apart from the turn's own requests: by default plain talk.</summary>
+        public Func<string> Which = () => """{"k":"talk","t":"none"}""";
+        public int WhichAsked;
         public void Reply(string json) => Script.Enqueue((_, partial, _) =>
         {
             // streamed in small pieces, as llama-server does
@@ -27,6 +30,7 @@ public sealed class TurnRunnerTests
 
         public async Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
         {
+            if (request.Messages[0].Content.StartsWith("He said a line", StringComparison.Ordinal)) { WhichAsked++; return new LlmReply(Which(), 1, 1, TimeSpan.Zero, TimeSpan.Zero); }
             Requests.Add(request);
             var next = Script.Count > 0 ? Script.Dequeue() : (_, _, _) => Task.FromResult(Decision(say: "خلص"));
             var text = await next(request, partial, ct);
@@ -166,8 +170,8 @@ public sealed class TurnRunnerTests
         _llm.Reply(Decision("""[{"tool":"settings.set","args":{"key":"weatherEnabled","value":true},"why":"طلب"}]""", say: "شغّلت الطقس ☀️"));
         await Run(Chat("شغلي الطقس"));
         Assert.Equal(ToolTemplates.AskedNo, _io.Final.Text);
-        // no action but a claim of one: the honest line
-        _llm.Reply(Decision(say: "تمام، حفظت الملاحظة"));
+        // no action but a claim of one, twice (25/12: SecondTry): the honest line
+        for (int i = 0; i < 2; i++) _llm.Reply(Decision(say: "تمام، حفظت الملاحظة"));
         await Run(Chat("احفظي هالشي", "t2"));
         Assert.Equal(ToolTemplates.NothingDone, _io.Final.Text);
     }
@@ -175,16 +179,16 @@ public sealed class TurnRunnerTests
     [Fact]
     public async Task Turn_UnknownTool_NeverRuns()
     {
-        _llm.Reply(Decision("""[{"tool":"files.delete","args":{},"why":"x"}]""", say: "مسحتو"));
+        for (int i = 0; i < 2; i++) _llm.Reply(Decision("""[{"tool":"files.delete","args":{},"why":"x"}]""", say: "مسحتو"));   // 25/12: and not at the second try
         await Run(Chat("امسحي الملف"));
         Assert.Empty(_io.Of("call"));
         Assert.Equal(ToolTemplates.BadOutput, _io.Final.Text);
         // announced list without notes: note.save is not callable either
-        _llm.Reply(Decision("""[{"tool":"note.save","args":{"text":"x"},"why":"x"}]"""));
+        for (int i = 0; i < 2; i++) _llm.Reply(Decision("""[{"tool":"note.save","args":{"text":"x"},"why":"x"}]"""));
         await Runner().RunAsync(Chat("x", "t2"), Hello([ToolCatalog.Get("timer.start")!]), _io, default);
         Assert.Empty(_io.Of("call"));
         // bad args never run
-        _llm.Reply(Decision("""[{"tool":"timer.start","args":{"minutes":9000},"why":"x"}]"""));
+        for (int i = 0; i < 2; i++) _llm.Reply(Decision("""[{"tool":"timer.start","args":{"minutes":9000},"why":"x"}]"""));
         await Run(Chat("x", "t3"));
         Assert.Empty(_io.Of("call"));
         Assert.Equal(ToolTemplates.BadOutput, _io.Final.Text);

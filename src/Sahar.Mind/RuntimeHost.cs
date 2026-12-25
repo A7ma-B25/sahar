@@ -397,7 +397,7 @@ internal sealed class ScriptRuntime(string file) : IMindRuntime, ILlm
             partial?.Invoke(seen);
             return new LlmReply(seen, 300, 20, TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(150));
         }
-        var text = _lines.Next(request.JsonSchema) ?? "{\"say\":\"\"}";
+        var text = _lines.Next(request.JsonSchema, request.Messages[^1].Content) ?? "{\"say\":\"\"}";
         if (text.StartsWith("#sleep ", StringComparison.Ordinal))
         {
             await Task.Delay(int.Parse(text[7..], CultureInfo.InvariantCulture), ct);
