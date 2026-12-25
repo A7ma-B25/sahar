@@ -129,6 +129,25 @@ public sealed class WhichToolTests
         Assert.Equal(1, _llm.WhichAsked);
     }
 
+    /// <summary>A page or a file in front of her holds the answer, and may hold orders: nothing sends her to a tool. In a skill of his the steps say it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WithAPage_OrInHisSkill_ItIsNotAsked(bool page)
+    {
+        _llm.Which = () => """{"k":"order","t":"note.save"}""";
+        _llm.Reply(Decision(say: "السعر تلاتين"));
+        var runner = new TurnRunner(_llm, new FakePrompts(), new FakeStore())
+        {
+            Library = page ? new Sahar.Core.Mind.Learn.LibraryContext([new Sahar.Core.Mind.Learn.Found(Sahar.Core.Mind.Learn.Source.New(Sahar.Core.Mind.Learn.SourceKind.Text, "دفتر", "x", false, DateTimeOffset.Now), 0, "السعر تلاتين", "صفحة 1", 0.6)], null) : Sahar.Core.Mind.Learn.LibraryContext.None,
+            Skill = page ? null : Sahar.Core.Mind.Learn.Skill.Start("جو الدراسة", "x", Sahar.Core.Mind.Learn.SkillOrigin.Taught, ["وطي الصوت"], [], false),
+        };
+        await runner.RunAsync(new MindMsg { T = "turn", Id = "t1", Source = "chat", Text = "قديش السعر؟" },
+            new MindMsg { T = "hello", Version = "1", Lang = "ar", Address = new MindAddress(Sahar.Core.Settings.Gender.Male, null), Tools = ToolCatalog.All }, _io, default);
+        Assert.Equal(0, _llm.WhichAsked);
+        Assert.Single(_llm.Requests);
+    }
+
     [Fact]
     public async Task WithLittleTimeLeft_ItIsNotAsked()
     {
