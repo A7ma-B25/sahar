@@ -30,7 +30,7 @@ internal static unsafe class EyeFacts
         var f = Read(hwnd, locked);
         var v = EyeRules.Check(f, blocked);
         if (!v.Look || look != EyeLook.Asked && !EyeRules.IsBrowser(PrivacyLists.ExeName(f.Exe))) return (v, ScreenFacts.Json(hwnd, "", ""));
-        var known = look == EyeLook.Glance ? Page.Same(hwnd, f.Title, DateTimeOffset.Now) : null;   // told a moment ago: the page is not walked again
+        var known = look == EyeLook.Glance ? Page.Same(hwnd, f.Title, DateTimeOffset.Now) : null;   // refused a moment ago: the page is not walked again
         var (why, text) = known is not null ? (known, "") : UiaPage.Words(hwnd, f, look == EyeLook.Online ? AddressLimit : WordsLimit, blocked, look);
         var after = known is not null ? f : Read(hwnd, locked);
         if (look == EyeLook.Glance && known is null && after.Title == f.Title) Page.Saw(hwnd, f.Title, why, DateTimeOffset.Now);

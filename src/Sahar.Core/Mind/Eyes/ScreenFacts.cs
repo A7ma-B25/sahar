@@ -71,10 +71,10 @@ public sealed record ScreenFacts(long Hwnd, string App, string Text)
 }
 
 /// <summary>
-/// 24/12: her own glances come every minute or two: the same window under the same title is not asked for its page again within
-/// <see cref="Keep"/>. A title is never kept: only its hash. A doubt is not kept either: that page is asked again. Memory only.
+/// 24/12: her own glances come every minute or two: a page she may not look at (the same window under the same title) is not asked again
+/// within <see cref="Keep"/>. 25/12: a yes is never kept (one title may cover a shop and its payment page), nor a doubt: that page is asked
+/// again. A title is never kept: only its hash. Memory only.
 /// </summary>
-// ponytail: a site with one title for all its pages is asked again only after Keep; follow the page's address if that ever matters.
 public sealed class LastPage
 {
     public static readonly TimeSpan Keep = TimeSpan.FromMinutes(5);
@@ -82,13 +82,13 @@ public sealed class LastPage
     private sealed record Told(long Hwnd, int Title, DateTimeOffset At, string Why);
     private volatile Told? _last;
 
-    /// <summary>What its page's rules said (<see cref="ChromeRules.Check"/>), or null: ask.</summary>
+    /// <summary>Why its page's rules said no (<see cref="ChromeRules.Check"/>), or null: ask.</summary>
     public string? Same(long hwnd, string? title, DateTimeOffset now) =>
         _last is { } l && l.Hwnd == hwnd && l.Title == Key(title) && now >= l.At && now - l.At < Keep ? l.Why : null;
 
     public void Saw(long hwnd, string? title, string why, DateTimeOffset now)
     {
-        if (why != "unsure") _last = new(hwnd, Key(title), now, why);
+        if (why is not (ChromeRules.Ok or "unsure")) _last = new(hwnd, Key(title), now, why);
     }
 
     private static int Key(string? title) => (title ?? "").GetHashCode(StringComparison.Ordinal);
