@@ -155,7 +155,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             var outcomes = new List<CallOutcome>();
             var blocks = new Dictionary<CallOutcome, string>();   // what someone else wrote, scanned and marked
             int steps = 0, promptTokens = 0, outTokens = 0;
-            bool invalid = false, thoughtOnce = false, notStopped = false;
+            bool invalid = false, thoughtOnce = false, notStopped = false, again = false;
             string say = "";
             var calls = new List<(ToolCall Call, CallOutcome Outcome)>();   // 24/12: for her history
             string? keepInstead = null;   // 0.19 review: after a tool's words were read, her history keeps only her template line
@@ -226,6 +226,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 steps = step;
                 var left = budget - clock.Elapsed;
                 if (answering && left <= TimeSpan.Zero) { say = ""; break; }
+                if (left <= TimeSpan.Zero && again && outcomes.Count == 0) break;   // no time for the second try: the first one's line
                 if (left <= TimeSpan.Zero) { TimedOut(io, id); Report(); return; }
                 // 0.15.0: the first action goes out the moment the model has written the actions (the schema puts them
                 // first), so a game, a move or a timer starts while she is still writing her words. The others follow one
@@ -269,6 +270,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                     {
                         if (answering) { Dropped?.Invoke("read-answer timeout"); say = ""; break; }
+                        if (again && outcomes.Count == 0 && early is null && held is null) { Dropped?.Invoke("second-try timeout"); break; }
                         // Her action already went out: say what really happened instead of «عم فكّر كتير».
                         if (Sent() is { } sent)
                         {
@@ -283,6 +285,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     {
                         Dropped?.Invoke(e.Detail is { } detail ? e.Code + " " + detail : e.Code);
                         if (answering) { say = ""; break; }
+                        if (again && outcomes.Count == 0 && early is null && held is null) break;
                         // Review I1: her action already ran — say what happened (an error now would hide it).
                         if (Sent() is { } ran)
                         {
@@ -306,6 +309,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 {
                     Dropped?.Invoke("unparsable");
                     if (answering) { say = ""; break; }
+                    if (again && outcomes.Count == 0 && early is null && held is null) break;
                     invalid = true;
                     // Review I1: cut off (max_tokens) after her action went out: it is awaited, her line says what ran.
                     if (Sent() is { } ran)
@@ -319,6 +323,18 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 say = d.Say;
                 mood = d.Mood;
                 risk = d.Risk;
+                // 25/12: nothing ran and it was meant to: she is told why and decides once more (after a look-up her words are about what she read).
+                if (chat && source != "draft" && !again && !answering && outcomes.Count == 0
+                    && SecondTry.Reason([.. d.Actions.Take(MaxActions).Select(a => new ToolCall(a.Tool, a.Args, a.Why))], d.Say, registry, lib.Any) is { } wrong)
+                {
+                    Dropped?.Invoke("second-try");
+                    again = true;
+                    invalid = d.Actions.Count > 0;   // when the second try never comes, what this one would have said
+                    messages.Add(new ChatMessage("assistant", reply.Text));
+                    messages.Add(new ChatMessage("user", wrong));
+                    continue;
+                }
+                if (again && outcomes.Count == 0) invalid = false;
                 // 1أ: after a page, his screen or his clipboard was read, the words may be someone else's: nothing is kept from them.
                 if (chat && learn && source != "draft" && !outcomes.Any(Untrusted)) Remember(io, id, d.Remember);
                 if (answering) break;

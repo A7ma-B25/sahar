@@ -95,7 +95,7 @@ public static class PromptBuilder
     private static string Example(string actions, string say, string? mood) =>
         "{\"actions\":" + actions + ",\"next\":\"done\",\"say\":\"" + say + "\",\"mood\":" + (mood is null ? "null" : "\"" + mood + "\"") + ",\"remember\":[]}";
 
-    private static string Arg(ArgSpec a)
+    internal static string Arg(ArgSpec a)
     {
         var s = a.Name + (a.Required ? "" : "?");
         return a.Type switch

@@ -35,7 +35,7 @@ public sealed class DropKindsTests
     [Fact]
     public async Task AnInvalidCall_IsNamed()
     {
-        _llm.Reply(Decision("""[{"tool":"files.delete","args":{}}]""", say: "مسحتهن"));
+        for (int i = 0; i < 2; i++) _llm.Reply(Decision("""[{"tool":"files.delete","args":{}}]""", say: "مسحتهن"));   // 25/12: named when the second try is wrong too
         await Runner().RunAsync(Chat("امسحي"), Hello(), _io, default);
         Assert.Contains("invalid-call", _drops);
     }
