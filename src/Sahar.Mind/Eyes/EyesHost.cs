@@ -250,6 +250,9 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
     private static readonly TimeSpan SitInLimit = TimeSpan.FromSeconds(220);
     private readonly OpenLooks _open = new();
 
+    /// <summary>He hid her: every look ends, a glance too (it would load her brain again right after it went).</summary>
+    public void StopAll() => _open.CancelAll();
+
     public EyeSwap? Swap { get; set; }
     /// <summary>A look or a page is being read (or waits for its brain).</summary>
     public bool Looking => _one.CurrentCount == 0;

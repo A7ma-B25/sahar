@@ -163,7 +163,7 @@ public sealed class EyeSwapTests
     }
 
     /// <summary>He hides her while she looks: her memory goes at once, and his brain takes its place back without loading. His first line
-    /// loads it, as always; hidden and shown again before the look ends, it loads by itself; and the next look starts afresh.</summary>
+    /// loads it, as always; hidden and shown again before the look ends, it loads by itself.</summary>
     [Fact]
     public async Task HiddenWhileSheLooks_HisBrainIsNotLoadedAgain()
     {
@@ -180,19 +180,32 @@ public sealed class EyeSwapTests
         Assert.Equal(Qwen, d.Warm());
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AnUnloadFromBeforeTheLook_OrTakenBack_HisBrainComesBack(bool before)
+    [Fact]
+    public async Task HiddenAndTakenBack_HisBrainComesBack()
     {
         var d = new Desk();
-        d.Swap.Asleep = before;
         d.Begin(Look);
         Assert.Null(await d.Swap.OpenAsync(Gemma, Look, Ct));
-        if (!before) { d.Swap.Asleep = true; d.Swap.Asleep = false; }
+        d.Swap.Asleep = true;
+        d.Swap.Asleep = false;
         d.End(Look);
         await d.Home.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
         Assert.Equal(Qwen, d.Loaded);
+    }
+
+    /// <summary>25/12: she is hidden, and a look begins after that (one already on its way, or one he asks for all the same): it is no word
+    /// that he wants her brain back in memory. Only a «warm» is.</summary>
+    [Fact]
+    public async Task ALookThatBeganAfterHeHidHer_DoesNotLoadHisBrain()
+    {
+        var d = new Desk();
+        d.Swap.Asleep = true;
+        d.Begin(Look);
+        Assert.Null(await d.Swap.OpenAsync(Gemma, Look, Ct));
+        d.End(Look);
+        await d.Home.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.Equal(["sit gemma", "sit his"], d.Log());
+        Assert.Null(d.Loaded);
     }
 
     /// <summary>The Mind has no unit tests of its own: its wiring is read. The engine's «unload» is remembered, a «warm» takes it back.</summary>
@@ -200,9 +213,21 @@ public sealed class EyeSwapTests
     public void TheEnginesUnload_IsRemembered()
     {
         var host = File.ReadAllText(Path.Combine(Sahar.Core.Tests.Review.AuditFixTests.RootFolder(), "src", "Sahar.Mind", "MindHost.cs"));
-        Assert.Contains("case \"unload\": _swap.Asleep = true; _ = Unload(); break;", host);
-        Assert.Contains("if (_swap.Active) { _swap.Asleep = false; return; }", host);
+        // 25/12: first the looks end (a glance under way loaded her brain again right after), and only a «warm» wakes it
+        Assert.Contains("case \"unload\": _swap.Asleep = true; _eyes.StopAll(); _ = Unload(); break;", host);
+        Assert.Matches(@"private async Task Warm\(\)\s*\{\s*_swap\.Asleep = false;[^\n]*\n\s*if \(_swap\.Active\) return;", host);
         Assert.Contains("load => { SwitchIfFree(); return load ? Warm() : Task.CompletedTask; }", host);
+    }
+
+    /// <summary>25/12: «خبّيني»: the look he asked for ends (while its window is still checked too), and no glance begins: one asked for
+    /// between the check and the hiding is not sent. The engine has no unit tests: its wiring is read.</summary>
+    [Fact]
+    public void Hidden_HerEyesRest()
+    {
+        var eyes = File.ReadAllText(Path.Combine(Sahar.Core.Tests.Review.AuditFixTests.RootFolder(), "src", "Sahar.Engine", "Mind", "MindEngine.Eyes.cs")).ReplaceLineEndings("\n");
+        Assert.Contains("Director.AskedHiddenChanged += asked => Safe(() => { if (asked) CancelLook(); });", eyes);
+        Assert.Matches(@"private string EyesTick\(bool force\)\s*\{\s*if \(Director\.AskedHidden\) return _lastEyeStep = ""hidden"";", eyes);
+        Assert.Matches(@"private string Glance\([^)]*\)\s*\{\s*if \(Director\.AskedHidden\) return _lastEyeStep = ""hidden"";", eyes);
     }
 
     // ---- her words ----

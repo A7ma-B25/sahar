@@ -21,7 +21,8 @@ public sealed class EyeSwap(Func<string?, string?> busy, Func<string?, Task> sit
     /// <summary>From the moment his brain leaves until it may load again.</summary>
     public bool Active => _sits is not null;
 
-    /// <summary>He hid her (the engine's «unload») during this look: his brain takes its place back, but his first line loads it.</summary>
+    /// <summary>He hid her (the engine's «unload»), during this look or before it: his brain takes its place back, but his first line loads
+    /// it. Only a «warm» takes it back: a look is no word that he wants her brain in memory.</summary>
     public bool Asleep { get => _asleep; set => _asleep = value; }
 
     /// <summary>His line, before it looks for a brain: waits while they change places. It must already count as busy: then either the
@@ -41,7 +42,6 @@ public sealed class EyeSwap(Func<string?, string?> busy, Func<string?, Task> sit
         {
             if (_sits == model) return null;
             if (busy(asker) is { } why) return why;
-            _asleep = false;   // an unload from before this look is over
             _sits = model;
             _ = Task.Run(ReturnAsync, CancellationToken.None);   // first: however the look ends, his brain comes back
             await sit(model);

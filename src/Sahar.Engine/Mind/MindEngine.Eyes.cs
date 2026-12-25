@@ -47,6 +47,7 @@ internal sealed partial class MindEngine
         FrontChanged();
         Menu.Escaped += () => Safe(CancelLook);
         if (Chat is { } hub) hub.Escaped = () => Safe(CancelLook);
+        Director.AskedHiddenChanged += asked => Safe(() => { if (asked) CancelLook(); });   // «خبّيني»: her eyes rest too
         _eyesTimer = Ui.CreateTimer();
         _eyesTimer.Interval = TimeSpan.FromSeconds(10);
         _eyesTimer.Tick += (_, _) => Safe(() => EyesTick(force: false));
@@ -136,6 +137,7 @@ internal sealed partial class MindEngine
     /// skipped — her eyes on and the rules still apply.) Returns the step's reason or the rules' verdict.</summary>
     private string EyesTick(bool force)
     {
+        if (Director.AskedHidden) return _lastEyeStep = "hidden";
         var s = Settings();
         var now = DateTimeOffset.Now;
         if (_glanceId is not null && now - _glanceAt > TimeSpan.FromMinutes(4)) { Log.Write("eyes: a glance never came back"); _glanceId = null; }
@@ -182,6 +184,7 @@ internal sealed partial class MindEngine
     /// asked to look at it.</summary>
     private string Glance(nint fg, string app, DateTimeOffset now, EyeVerdict v)
     {
+        if (Director.AskedHidden) return _lastEyeStep = "hidden";   // he hid her while the window was checked
         if (!v.Look)
         {
             _eyeSchedule.Refused(now, app);
