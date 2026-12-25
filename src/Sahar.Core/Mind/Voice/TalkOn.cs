@@ -28,8 +28,9 @@ public sealed class TalkOn
 
     public bool MayFollow(bool on, bool quiet) => on && !quiet && !_over && _times < Most;
 
-    public static WakeNext After(WakeWord.Hit hit, bool capped) =>
-        capped ? WakeNext.Listen : hit.Rest.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length switch { 0 => WakeNext.Listen, 1 => WakeNext.Short, _ => WakeNext.SameBreath };
+    /// <summary><paramref name="played"/>: the speakers played into the piece, so the words after her name may be a video's: never the whole of it yet.</summary>
+    public static WakeNext After(WakeWord.Hit hit, bool capped, bool played = false) =>
+        capped ? WakeNext.Listen : hit.Rest.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length switch { 0 => WakeNext.Listen, 1 => WakeNext.Short, _ => played ? WakeNext.Short : WakeNext.SameBreath };
 
     // whole lines whisper is known to write when nobody spoke (they come from video subtitles)
     private static readonly string[][] Ghosts = Phrases("شكرا للمشاهده", "شكرا لمشاهدتكم", "شكرا على المشاهده", "شكرا على مشاهدتكم", "اشتركوا في القناه", "اشتركوا بالقناه",

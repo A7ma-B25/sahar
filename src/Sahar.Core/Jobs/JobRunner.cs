@@ -83,6 +83,10 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     /// is busy): the job then stays as it is.</summary>
     public required Func<BrainInputs> Brains { get; init; }
 
+    /// <summary>«المقر», the live island: what is really being done on a job this moment — <c>search</c> | <c>read</c> | <c>write</c> (Hermes'
+    /// own events) | <c>check</c> (its pages, here) — and null once nothing is. The word only, never what is looked for or read.</summary>
+    public Action<string, string?>? Doing { get; init; }
+
     /// <summary>Codes a queued job waits with: tried again quietly (nothing written, nothing sent) until the reason is gone.</summary>
     public static bool Waits(string? code) => code is "down" or "no-hermes" or "not-started" or SlowNet || Held(code);
     /// <summary>0.32: waits only this job has (no brain may take it): the jobs behind it run, and Hermes is not even asked for its health.</summary>
@@ -247,9 +251,12 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                 switch (job.State)
                 {
                     case JobState.Queued:
+                        Doing?.Invoke(jobId, null);   // a new try: the last one's word is over
                         if (Asked(jobId) == Kind.Stop) return await ParkAsync(job, JobState.Stopped, null);
                         if (Killed(strict: true)) return job;   // the switch is off: nothing new starts
                         if (Later(job)) return job;
+                        // 24/12: an online attempt it held is over under «محلي فقط»: settled first, then a brain here may take it.
+                        if (Holding(job) && job.Brain == JobBrain.Online && LocalOnly() == true) job = ledger.WaitsFor(jobId, job.Error, Released) ?? job;
                         facts = Holding(job) ? null : Brains();
                         if (HeldCode(job, facts) is { } held) return Hold(job, held);
                         if (Waits(job.Error) && !await ReadyAgainAsync(job.Error!, ct)) return job;   // still so: nothing written, nothing sent
@@ -278,6 +285,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                 _active = null;
                 if (_ask?.Id == jobId) { left = _ask.Value.Ask; _ask = null; }
             }
+            Doing?.Invoke(jobId, null);
             if (left == Kind.Stop) Stop(jobId);   // asked while no run was being watched (the check, Hermes down): stopped now
         }
     }
@@ -340,9 +348,9 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     /// go on; else the job as parked: the switch and «محلي فقط» keep it queued, his stop stops it; any attempt it held is settled.</summary>
     private async Task<Job?> GateAsync(Job job, JobBrain? brain)
     {
-        if (Killed(strict: true)) return await MoveAsync(job, JobState.Queued, j => Settled(j, 0, job.Steps) with { Error = "killed" });
+        if (Killed(strict: true)) return await MoveAsync(job, JobState.Queued, j => Released(j) with { Error = "killed" });
         if (Asked(job.Id) == Kind.Stop) return await ParkAsync(job, JobState.Stopped, null);
-        if (Shut(job, brain)) return await MoveAsync(job, JobState.Queued, j => Settled(j, 0, job.Steps) with { Error = LocalOnlyCode });
+        if (Shut(job, brain)) return await MoveAsync(job, JobState.Queued, j => Released(j) with { Error = LocalOnlyCode });
         return null;
     }
 
@@ -352,7 +360,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     {
         if (job.RunId is { } existing) return await ContinueAsync(job, existing, ct);
 
-        if (await GateAsync(job, job.Brain) is { } gated) return gated;
+        if (await GateAsync(job, Holding(job) ? job.Brain : null) is { } gated) return gated;   // else the brain of an attempt that is over
         if (!Holding(job)) facts ??= Brains();
         if ((Holding(job) ? job.Brain : BrainChooser.Choose(facts!)) is not { } b)
         {
@@ -515,6 +523,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         {
             await ReleaseBigAsync();   // the run is settled: checking pages needs no brain
             own.Token.ThrowIfCancellationRequested();
+            Doing?.Invoke(job.Id, "check");
             return await CheckPagesAsync(job, own.Token);
         }
         catch (OperationCanceledException) when (own.IsCancellationRequested && !ct.IsCancellationRequested)
@@ -734,6 +743,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         var steps = job.Steps;
         var away = 0;
         var unreadable = 0;   // consecutive polls of «waiting for approval» whose control could not be read
+        var doing = main ? "search" : "write";   // until Hermes says more: a run searches; a finish or repair run only writes
+        Doing?.Invoke(job.Id, doing);
         while (true)
         {
             if (Check(job, deadline, main) is { } early) return (early, job);
@@ -748,6 +759,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                 {
                     away = 0;
                     if ((result = Check(job, deadline, main)) is not null) break;
+                    if (Word(ev) is { } word) Doing?.Invoke(job.Id, doing = word);
                     if (ev.Type == "tool.started")
                     {
                         // C2: a start without any argument field is not «the same call» — never fed to the breaker
@@ -790,6 +802,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             catch (HermesException e) when (e.Code is "key-bad" or "missing-profile") { return (new(Kind.Denied, Code: e.Code), job); }
             catch (HermesException e) when (e.Code == "down")
             {
+                Doing?.Invoke(job.Id, null);   // Hermes fell: nothing is done until it answers again
                 if (++away > DownTicks) return (new(Kind.Interrupted), job);   // §13: away too long — a new attempt when it is back
                 await Delay(Tick, ct);
                 continue;
@@ -804,12 +817,24 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             switch (st.Status)
             {
                 case "completed": return (new(Kind.Completed, st.Output), job);
-                case "started" or "running" or "stopping" or "waiting_for_approval" or "queued" or "pending": await Delay(Tick, ct); continue;   // listen again
+                case "started" or "running" or "stopping" or "waiting_for_approval" or "queued" or "pending":
+                    Doing?.Invoke(job.Id, doing);   // it goes on where it was
+                    await Delay(Tick, ct);
+                    continue;   // listen again
                 case "unknown": return (new(Kind.Unknown, Run: st), job);   // non-terminal, and it blocks its session (I5)
                 default: return (new(Kind.Interrupted), job);
             }
         }
     }
+
+    /// <summary>What an event says he does now; null: nothing new (its two tools are all a profile may have, <see cref="ToolsetInvariant"/>).</summary>
+    private static string? Word(HermesEvent ev) => ev switch
+    {
+        { Type: "tool.started", Tool: "web_search" } => "search",
+        { Type: "tool.started", Tool: "web_extract" } => "read",
+        { Type: "message.delta" } => "write",
+        _ => null,
+    };
 
     /// <summary>The 1 s tick: the switch, his stop and the time, always. Every <see cref="StatusEvery"/> ticks a status call starts
     /// in the background (its own short timeout) and its answer is looked at on a later tick — the tick never waits for it.</summary>
@@ -989,6 +1014,10 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         }
         return j with { Steps = steps, Used = j.Used + Math.Clamp(steps + extraRuns + 1, 1, JobBudget.Reserve), Reserved = 0 };
     }
+
+    /// <summary>An attempt that never got a run: settled, and its brain goes with it (the next one chooses again). 25/12: one it held may have
+    /// started all the same, and its key would bring that run back: the next one has its own (not one of the 3 tries).</summary>
+    private Job Released(Job j) => Settled(j, 0) with { Brain = null, Attempt = j.Attempt + (j.Reserved > 0 ? 1 : 0), QuotaRetries = j.QuotaRetries + (j.Reserved > 0 ? 1 : 0) };
 
     private async Task<Job> SettleAsync(Job job) => job.Reserved > 0 ? await MoveAsync(job, JobState.Running, j => Settled(j, 0, job.Steps)) : job;
 

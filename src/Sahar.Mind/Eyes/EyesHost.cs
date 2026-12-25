@@ -74,8 +74,11 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
                 SendStatus();
                 break;
             case "status": SendStatus(); break;
-            case "look": _ = Task.Run(() => LookAsync(m)); break;
-            case "cancel": CancelLook(m.Id); break;
+            case "look":
+                var open = _open.Begin(m.Id, _quit.Token);   // before it runs: an Esc right after it, or while it waits its turn, finds it
+                _ = Task.Run(() => LookAsync(m, open));
+                break;
+            case "cancel": _open.Cancel(m.Id); break;
             case "script" when testMode && runtime is ScriptRuntime fake && m.Data is { Length: > 0 and < 512 } glance: fake.Glance = glance; break;
         }
     }
@@ -127,19 +130,22 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
             Text = deep ? words : g?.Note, Brain = brain,
         });
 
-    private async Task LookAsync(MindMsg m)
+    /// <summary>One look. 25/12: the picture is taken at once, as the engine checked the window, and only then does a look he asked for wait
+    /// its turn; <paramref name="cts"/> (Esc, «خبّيني») ends the wait too. The picture goes however it ends.</summary>
+    private async Task LookAsync(MindMsg m, CancellationTokenSource cts)
     {
         bool deep = m.Kind == "deep", wantOnline = deep && m.Brain == "online";
         string brain = wantOnline ? "online" : "local", what = deep ? "deep" : "glance";
-        if (!deep && busy()) { Seen(m.Id, deep, brain, "busy"); return; }
-        if (!await _one.WaitAsync(deep ? TimeSpan.FromSeconds(30) : TimeSpan.Zero)) { Seen(m.Id, deep, brain, "busy"); return; }
         var sw = Stopwatch.StartNew();
         byte[]? png = null;
         ThumbImage? shot = null;
+        bool mine = false;   // her eyes are on this one
         try
         {
+            if (!deep && (busy() || !(mine = _one.Wait(0)))) { Seen(m.Id, deep, brain, "busy"); return; }
             if (!wantOnline && !Fits && !(deep && Sitter is not null)) { MindLog.Write($"eyes: {what} skipped (model)"); Seen(m.Id, deep, brain, "model"); return; }
             if (!wantOnline && !ProjectorReady) { MindLog.Write($"eyes: {what} skipped (no-eyes)"); Seen(m.Id, deep, brain, deep && Blind is { } blind ? blind : "no-eyes"); return; }
+            cts.Token.ThrowIfCancellationRequested();   // Esc came first: no picture at all
             shot = WindowShot.Take((nint)(m.Hwnd ?? 0), deep ? Thumb.DeepSide : Thumb.GlanceSide, front: !deep, out var miss);
             if (shot is not { } pic) { MindLog.Write($"eyes: {what} skipped ({miss.ToString().ToLowerInvariant()})"); Seen(m.Id, deep, brain, miss.ToString().ToLowerInvariant()); return; }
             var hash = deep ? 0 : Thumb.Hash(pic.Bgra, pic.Width, pic.Height);
@@ -159,8 +165,7 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
             bool english = h.Lang == "en", her = h.Address?.Gender == Gender.Female;
             var facts = wantOnline ? null : ScreenFacts.Parse(m.Data);   // 24/12: the name and the words: her local brain only
             var request = deep ? EyePrompt.Deep(png, english, her, facts) : EyePrompt.Glance(png);
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(_quit.Token);
-            if (deep) lock (_cancelGate) _looking = (m.Id, cts);
+            if (deep && !(mine = await _one.WaitAsync(TimeSpan.FromSeconds(30), cts.Token))) { Seen(m.Id, deep, brain, "busy"); return; }
             LlmReply reply;
             if (wantOnline)
             {
@@ -210,11 +215,10 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
         { MindLog.Write($"eyes: {what} {brain} failed ({e.GetType().Name})"); Seen(m.Id, deep, brain, "failed"); }
         finally
         {
-            _wantDeep = false;
-            lock (_cancelGate) _looking = default;
+            _open.End(cts);
             if (png is not null) Array.Clear(png);   // the picture goes with the look
             if (shot is { } s0) Array.Clear(s0.Bgra);
-            _one.Release();
+            if (mine) { _wantDeep = false; _one.Release(); }
             SendStatus();
         }
     }
@@ -244,8 +248,10 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
     public const string Asker = "look";
     /// <summary>Less than the engine's own 4 minutes: she always gets the real reason.</summary>
     private static readonly TimeSpan SitInLimit = TimeSpan.FromSeconds(220);
-    private readonly Lock _cancelGate = new();
-    private (string? Id, CancellationTokenSource? Cts) _looking;
+    private readonly OpenLooks _open = new();
+
+    /// <summary>He hid her: every look ends, a glance too (it would load her brain again right after it went).</summary>
+    public void StopAll() => _open.CancelAll();
 
     public EyeSwap? Swap { get; set; }
     /// <summary>A look or a page is being read (or waits for its brain).</summary>
@@ -273,14 +279,6 @@ internal sealed class EyesHost(Func<SaharSettings> settings, Action<MindMsg> sen
             catch (MindRuntimeException e) { MindLog.Write($"eyes: not opened ({e.Code})"); return e.Code; }
         }
         return rh.Vision ? null : "load-failed";
-    }
-
-    /// <summary>Esc: the look ends now (its brain goes, his comes back by itself).</summary>
-    private void CancelLook(string? id)
-    {
-        lock (_cancelGate)
-            if (id is not null && _looking is { Cts: { } cts } now && now.Id == id)
-                try { cts.Cancel(); } catch (ObjectDisposedException) { }   // it just ended
     }
 
     /// <summary>0.28: a picture or a scanned page he gave her to study, read by her local brain (inside the study's own turn);

@@ -225,6 +225,14 @@ public sealed class ChatStore(ISecretBox box, Func<DateTimeOffset> now, Func<int
     public IReadOnlyList<ChatEntry> Load(string id) =>
         Live().FirstOrDefault(c => c.Id == id)?.Messages ?? (IReadOnlyList<ChatEntry>)[];
 
+    /// <summary>The latest conversation shown that has such a line, or null: one look, nothing copied (the island asks every 1.5 s).</summary>
+    public string? Find(Func<ChatEntry, bool> line)
+    {
+        var cut = Cut;
+        bool Shown(ChatEntry m) => m.At >= cut;
+        return All().Values.Where(c => c.StruckAt is null && c.Messages.Any(m => Shown(m) && line(m))).MaxBy(c => c.Messages.FindLast(Shown)!.At)?.Id;
+    }
+
     /// <summary>Adds a line; a null, unknown or struck id starts a conversation (its id is returned).</summary>
     public string Append(string? id, ChatEntry m)
     {

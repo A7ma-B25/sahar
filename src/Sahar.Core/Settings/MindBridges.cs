@@ -38,6 +38,7 @@ public static partial class MindBridges
         AddJobs(t, ctx);   // 0.27 «شغلي» and «هيرمز»
         AddLearn(t, ctx);   // 0.28 «مهاراتي»
         AddApprovals(t, ctx);   // 2ب «الصندوق»
+        AddHq(t, ctx);   // «المقر»
         return t;
     }
 
@@ -53,4 +54,5 @@ public static partial class MindBridges
     static partial void AddJobs(Dictionary<string, Handler> t, MindBridgeContext ctx);
     static partial void AddLearn(Dictionary<string, Handler> t, MindBridgeContext ctx);
     static partial void AddApprovals(Dictionary<string, Handler> t, MindBridgeContext ctx);
+    static partial void AddHq(Dictionary<string, Handler> t, MindBridgeContext ctx);
 }

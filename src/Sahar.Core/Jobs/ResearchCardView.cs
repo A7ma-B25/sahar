@@ -37,8 +37,8 @@ public sealed record ResearchCardData(string JobId, VerifiedReport? Report, stri
 
     /// <summary>Task 19 («افتح النتيجة»): the conversation holding this job's result card, or null.</summary>
     public static string? ConversationOf(Sahar.Core.Chat.ChatStore store, string jobId) =>
-        store.List().FirstOrDefault(c => store.Load(c.Id).Any(m => m.Kind == Sahar.Core.Chat.ChatLine.Research
-            && JobWire.CardFrom(m.Data) is { Ask: null } d && d.JobId == jobId && (d.Report is not null || d.Raw is not null)))?.Id;
+        store.Find(m => m.Kind == Sahar.Core.Chat.ChatLine.Research && m.Data?.Contains(jobId, StringComparison.Ordinal) == true   // only this one's card is read
+            && JobWire.CardFrom(m.Data) is { Ask: null } d && d.JobId == jobId && (d.Report is not null || d.Raw is not null));
 }
 
 /// <summary>

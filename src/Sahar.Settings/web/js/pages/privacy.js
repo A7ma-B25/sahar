@@ -61,6 +61,7 @@ export function render({ S, tx, set, ask, reload }) {
     run: async () => {
       const model = !!document.getElementById('erase-model')?.checked;
       await ask('mind-forget', { model });
+      localStorage.clear();   // 2أ: what the pages kept (the number of the last report he opened)
       const wasRunning = !!S.caps.engine;
       const r = await ask('erase');
       if (!r.ok) return tx('engineOff');
@@ -126,6 +127,7 @@ export function render({ S, tx, set, ask, reload }) {
     const yes = dng(tx('youForgetBtn'), async () => {
       yes.disabled = true;
       const res = await ask('mind-forget', {});
+      localStorage.clear();
       kept.status.forget = res.ok ? tx('youForgetDone') : tx('youForgetFailed');
       if (res.ok) forgotten();
       forgetAsk();

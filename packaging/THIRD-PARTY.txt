@@ -30,6 +30,20 @@ Sahar ships, unchanged, the llama.cpp server for running her brain on your PC:
 files. Downloaded inside Sahar on first use, each checked by its SHA-256: the search model Qwen3-Embedding 0.6B (Alibaba, Apache-2.0)
 and yt-dlp (The Unlicense, https://github.com/yt-dlp/yt-dlp), only to read a YouTube video's subtitles.
 
+«المقر»: Sahar also ships three.js 0.187.0 (mrdoob/three.js), which draws her headquarters — in Sahar.Settings\web\vendor\three
+  MIT License, Copyright (c) 2010-2026 three.js authors (the same terms as above; its LICENSE is beside it)
+  https://github.com/mrdoob/three.js
+  From the official npm package three-0.187.0.tgz, SHA-256 ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728.
+  three.core.js and three.module.js are unchanged; in the other four only the import lines are, to reach the file beside them.
+  SHA-256 of each file (LF line ends):
+    three.core.js 613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578
+    three.module.js 104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341
+    GLTFLoader.js 7bbda9f3af9b5acbd89a33cfc0aeb020f34d2d31a72829c79c0b354f9502c8e5
+    BufferGeometryUtils.js 319782169ed48af21fcaa251d839ecb8e58f14174aacbf68b74a437f3d6a3a98
+    SkeletonUtils.js eedd768765d6553f8082953ab3882e2c86dacc2eb7d180a312d1d52e86bb35c5
+    OrbitControls.js a747d56dd959510407777f1800792b2b52c0a435980fd6e40caf303d8a674b9e
+    LICENSE 8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc
+
 The models are not in this zip: you download the one you choose from Hugging Face inside Sahar, each checked by its
 SHA-256. The recommended ones are Apache-2.0: Gemma 4 E4B / E2B (Google; GGUF by unsloth) and Jais 3 (Inception/MBZUAI;
 GGUF by IFM). 0.24 «عيوني»: Gemma 4 E4B's vision projector mmproj-F16.gguf (Apache-2.0; Google, GGUF by unsloth, the

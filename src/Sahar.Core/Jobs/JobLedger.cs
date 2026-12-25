@@ -67,12 +67,13 @@ public sealed class JobLedger(ISecretBox box, Func<DateTimeOffset> now)
     }
 
     /// <summary>0.32: why a queued job waits. No state change; null when it is no longer queued.</summary>
-    public Job? WaitsFor(string id, string code)
+    /// <param name="change">what else goes with it (an attempt it held, settled).</param>
+    public Job? WaitsFor(string id, string? code, Func<Job, Job>? change = null)
     {
         lock (_gate)
         {
             if (Load(id) is not { State: JobState.Queued } job) return null;
-            var next = job with { Error = code };
+            var next = (change?.Invoke(job) ?? job) with { Error = code };
             Save(next);
             return next;
         }

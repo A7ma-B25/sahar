@@ -198,7 +198,7 @@ internal sealed class EarHost : IAsyncDisposable
         Phase(EarPhase.Listening, why);
     }
 
-    private void OnAudio(short[] samples, short[]? raw = null)
+    private void OnAudio(short[] samples, short[]? raw = null, bool played = false)
     {
         lock (_gate)
         {
@@ -208,7 +208,7 @@ internal sealed class EarHost : IAsyncDisposable
             switch (_phase)
             {
                 case EarPhase.Waiting:
-                    _waiting.Hear(samples, hers: _voice.Speaking, raw);
+                    _waiting.Hear(samples, hers: _voice.Speaking, raw, played);
                     _quietSamples += samples.Length;
                     CheckNext();
                     // a voice too quiet to be cut as speech leaves this trace (numbers only, at most once a minute)
@@ -222,7 +222,7 @@ internal sealed class EarHost : IAsyncDisposable
                     if (_follow && _voice.Speaking) { Back(); break; }   // a reminder of hers started: she does not answer herself
                     if (_deaf > 0) { _deaf -= samples.Length; break; }   // the end of her own voice in the room
                     _listenSamples += samples.Length;
-                    if (HearHim(samples, raw)) break;
+                    if (HearHim(samples, played ? null : raw)) break;   // a video from the speakers is not his request
                     if (_said.Count > 0 && !_listenVad.InSpeech && _listenSamples >= _hold) { Understand(); break; }   // what followed was too short to be words
                     if (!_listenVad.InSpeech && _said.Count == 0 && _listenSamples > _listenFor.TotalSeconds * EnergyVad.Rate)
                     {
@@ -246,7 +246,7 @@ internal sealed class EarHost : IAsyncDisposable
 
     private void Understand(SpeechSegment? last = null)
     {
-        short[] all = [.. _said.SelectMany(s => s.Heard), .. last?.Heard ?? []];
+        short[] all = [.. _said.SelectMany(s => s.Said), .. last?.Said ?? []];
         _said.Clear();
         Phase(EarPhase.Understanding);
         bool follow = _follow;
@@ -270,9 +270,9 @@ internal sealed class EarHost : IAsyncDisposable
             var sw = Stopwatch.StartNew();
             if (slow) await Task.Delay(3000, _quit.Token);   // test mode: as slow as whisper on a busy laptop
             Interlocked.Increment(ref _checks);
-            var head = seg.Heard.Length > WakeWindow.TotalSeconds * EnergyVad.Rate ? seg.Heard[..(int)(WakeWindow.TotalSeconds * EnergyVad.Rate)] : seg.Heard;
+            var head = seg.Head(WakeWindow);
             string? text = null;
-            if (!force || localTest) text = await _whisper.TranscribeAsync(Wav.Write(head), "سحر", (int)WakeWindow.TotalMilliseconds, _quit.Token);
+            if (!force || localTest) text = await _whisper.TranscribeAsync(Wav.Write(head), "سحر", (int)WakeWindow.TotalMilliseconds + seg.Before * 1000 / EnergyVad.Rate, _quit.Token);
             if (localTest) _localHeard = text?.Length ?? -1;
             var hit = force ? new WakeWord.Hit(true, "") : WakeWord.Match(text);
             int waiting;
@@ -286,22 +286,22 @@ internal sealed class EarHost : IAsyncDisposable
             lock (_gate)
             {
                 if ((_phase != EarPhase.Waiting && !Following) || _waiting.Stale) return;
-                var next = TalkOn.After(hit, seg.Capped);
+                var next = TalkOn.After(hit, seg.Capped, seg.Played);
                 if (next == WakeNext.SameBreath)
                 {
                     Phase(EarPhase.Understanding, "same-breath");
-                    _ = Task.Run(() => UnderstandAsync(seg.Heard, follow: false));
+                    _ = Task.Run(() => UnderstandAsync(seg.Said, follow: false));
                 }
                 else
                 {
                     // what came after his call: kept while it was checked, then what her open ear already has
                     SpeechSegment[] open = !Following ? [] : _listenVad.Flush() is { } going ? [.. _said, going] : [.. _said];
-                    short[] carry = [.. _waiting.Carry(seg), .. open.SelectMany(s => s.Samples)], carryRaw = [.. _waiting.CarryRaw(seg), .. open.SelectMany(s => s.Heard)];
+                    short[] carry = [.. _waiting.Carry(seg), .. open.SelectMany(s => s.Beside)], carryRaw = [.. _waiting.CarryRaw(seg), .. open.SelectMany(s => s.Said)];
                     _waiting.Reset();
                     Listen("wake");
                     if (next == WakeNext.Short)
                     {
-                        // «سحر وقفي»: one word may be all of it; a moment for more, then it goes as it is
+                        // «سحر وقفي», or a video spoke after her name: that may be all of it; a moment for more, then it goes as it is
                         _said.Add(seg);
                         _hold = (long)(TalkOn.Breath.TotalSeconds * EnergyVad.Rate);
                     }

@@ -51,6 +51,18 @@ test('forget: the old words stay, and one plain line says the diary goes too', a
   assert.match(all, /وتسجيلات صوتك والكلمات يلي تعلّمتها منها/);
 });
 
+// 2أ «المقر»: the page keeps the number of the last report he opened; both ways to forget take whatever the pages kept.
+for (const id of ['forget', 'erase']) test(`${id}: nothing the pages kept on the disk stays, even when a file was busy`, async () => {
+  let left = 1;
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { clear: () => { left = 0; } } });
+  const roots = [page.render({ S: { value: {}, caps: {} }, tx: (k) => strings.ar[k] ?? k, set: async () => ({ ok: true }), ask: async () => ({ ok: false }), reload: () => {} })].flat().filter(Boolean);
+  byId(roots, `${id}-ask`).fire('click');
+  assert.equal(left, 1, 'before he said yes');
+  byId(roots, `${id}-yes`).fire('click');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(left, 0);
+});
+
 const you = await import('../../src/Sahar.Settings/web/js/pages/you.js');
 
 test('forget: it is not on «عنك» any more', async () => {

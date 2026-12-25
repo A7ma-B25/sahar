@@ -33,6 +33,7 @@ internal sealed partial class MindEngine
     private string? _glanceId, _deepId;
     private DateTimeOffset _glanceAt;
     private Action<string>? _deepReply;
+    private Action<string>? _deepSeen;   // where what she saw goes when it is not where her other lines go (his voice)
     private bool _eyesReady = true, _onlineEyes;
     private string _eyesStatus = "null", _lastEyeStep = "none";
     private int _glancesSent, _seenBack, _sightLines;
@@ -46,6 +47,7 @@ internal sealed partial class MindEngine
         FrontChanged();
         Menu.Escaped += () => Safe(CancelLook);
         if (Chat is { } hub) hub.Escaped = () => Safe(CancelLook);
+        Director.AskedHiddenChanged += asked => Safe(() => { if (asked) CancelLook(); });   // «خبّيني»: her eyes rest too
         _eyesTimer = Ui.CreateTimer();
         _eyesTimer.Interval = TimeSpan.FromSeconds(10);
         _eyesTimer.Tick += (_, _) => Safe(() => EyesTick(force: false));
@@ -120,7 +122,7 @@ internal sealed partial class MindEngine
 
     private IReadOnlyList<string> Blocked(SaharSettings s) => [.. s.EyesBlockedApps, .. s.BlockedApps];
 
-    private EyeVerdict EyesVerdict(nint hwnd) => EyeRules.Check(EyeFacts.Read(hwnd, SessionLocked()), Blocked(Settings()));
+    private EyeVerdict EyesVerdict(nint hwnd) => EyeFacts.Look(hwnd, SessionLocked(), Blocked(Settings()), EyeLook.Glance).Verdict;
 
     private static unsafe bool BatterySaver(out bool onBattery)
     {
@@ -135,6 +137,7 @@ internal sealed partial class MindEngine
     /// skipped — her eyes on and the rules still apply.) Returns the step's reason or the rules' verdict.</summary>
     private string EyesTick(bool force)
     {
+        if (Director.AskedHidden) return _lastEyeStep = "hidden";
         var s = Settings();
         var now = DateTimeOffset.Now;
         if (_glanceId is not null && now - _glanceAt > TimeSpan.FromMinutes(4)) { Log.Write("eyes: a glance never came back"); _glanceId = null; }
@@ -162,11 +165,12 @@ internal sealed partial class MindEngine
         var app = _front.App;
         if (force) return Glance(fg, app, now, EyesVerdict(fg));
         if (_checking) return _lastEyeStep = "checking";
-        // The facts (UI Automation may take a moment on a busy app) are read off her UI thread.
+        // The facts (UI Automation may take a moment on a busy app) are read off her UI thread. 24/12: a browser's page is asked for its
+        // address too, as for a look he asked for: a bank page with a plain title was glanced at.
         _checking = true;
         var blocked = Blocked(s);
         bool locked = SessionLocked();
-        _ = Task.Run(() => EyeRules.Check(EyeFacts.Read(fg, locked), blocked)).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
+        _ = Task.Run(() => EyeFacts.Look(fg, locked, blocked, EyeLook.Glance).Verdict).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
         {
             _checking = false;
             Glance(fg, app, now, t.IsCompletedSuccessfully ? t.Result : new EyeVerdict(false, "unsure"));
@@ -180,6 +184,7 @@ internal sealed partial class MindEngine
     /// asked to look at it.</summary>
     private string Glance(nint fg, string app, DateTimeOffset now, EyeVerdict v)
     {
+        if (Director.AskedHidden) return _lastEyeStep = "hidden";   // he hid her while the window was checked
         if (!v.Look)
         {
             _eyeSchedule.Refused(now, app);
@@ -225,7 +230,7 @@ internal sealed partial class MindEngine
                 var reply = _deepReply;
                 _deepReply = null;
                 Log.Write(m.Ok == true ? $"eyes: deep look answered ({m.Brain ?? "local"})" : $"eyes: deep look failed ({m.Error ?? "?"})");
-                if (m.Ok == true && m.Text is { Length: > 0 } words) { Feel("task.done"); reply?.Invoke(words); }
+                if (m.Ok == true && m.Text is { Length: > 0 } words) { Feel("task.done"); (_deepSeen ?? reply)?.Invoke(words); }
                 else
                 {
                     if (m.Error is "no-eyes" or "eyes-coming" or "model") _eyesReady = false;
@@ -283,7 +288,11 @@ internal sealed partial class MindEngine
     /// <summary>«شو عالشاشة؟»: a deeper look at the window he is on (or was on before her chat took the front), the rules
     /// first; online only when <paramref name="online"/> (his words in that line), after his once-a-day yes.
     /// <paramref name="reply"/> gets her words (the look's description, or why not).</summary>
-    public void ScreenLook(bool online, Action<string> reply) => LookAt(LookTarget(), online, reply);
+    public void ScreenLook(bool online, Action<string> reply, Action<string>? seen = null)
+    {
+        if (_deepId is null) _deepSeen = seen;   // she is busy with an earlier look: its words still go where he asked it
+        LookAt(LookTarget(), online, reply);
+    }
 
     /// <summary>1أ: every rule, for this window, right before the picture is taken: run again after his «إي», since the same
     /// window may show something else by then (a blocked page, a private tab).</summary>
@@ -291,13 +300,16 @@ internal sealed partial class MindEngine
     {
         if (_deepId is not null) { reply(Address.ToYou(EyesWords.Busy)); return; }
         if (target == 0 || Native.IsWindow(target) == 0) { reply(Address.ToYou(EyesWords.NoWindow)); return; }
-        _deepId = "checking";
+        var id = _deepId = "k" + (++_turnSeq).ToString(CultureInfo.InvariantCulture);   // its own: Esc ends this check, and the next one is another
+        _deepReply = reply;   // her Mind goes meanwhile: he is told
         bool locked = SessionLocked();
         var blocked = Blocked(Settings());
         // 24/12: off her UI thread (reading a window may take a second), and the name and the words only for her local brain.
-        _ = Task.Run(() => EyeFacts.Look(target, locked, blocked, words: !online)).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
+        _ = Task.Run(() => EyeFacts.Look(target, locked, blocked, online ? EyeLook.Online : EyeLook.Asked)).ContinueWith(t => Ui.TryEnqueue(() => Safe(() =>
         {
+            if (_deepId != id) return;   // Esc meanwhile
             _deepId = null;
+            _deepReply = null;
             var (v, data) = t.IsCompletedSuccessfully ? t.Result : (new EyeVerdict(false, "unsure"), "");
             if (v.Look) { Allowed(target, online, data, reply); return; }
             Refuse("deep look", v.Reason);
@@ -351,7 +363,7 @@ internal sealed partial class MindEngine
         if (target == 0 || Native.IsWindow(target) == 0) return Sahar.Core.Mind.Tools.ToolOutcome.Fail("unavailable", EyesWords.NoWindow);
         bool locked = SessionLocked();
         var blocked = Blocked(Settings());
-        var (v, data) = await Task.Run(() => EyeFacts.Look(target, locked, blocked, words: true));
+        var (v, data) = await Task.Run(() => EyeFacts.Look(target, locked, blocked, EyeLook.Asked));
         if (!v.Look)
         {
             Ui.TryEnqueue(() => Refuse("tool look", v.Reason));

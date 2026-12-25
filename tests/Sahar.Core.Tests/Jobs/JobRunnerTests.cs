@@ -42,6 +42,7 @@ public sealed class JobRunnerTests : IDisposable
     private int _bigLoadCalls;
     private readonly List<Job> _changes = [];
     private readonly List<string> _log = [];
+    private readonly List<(string Id, string? What)> _does = [];   // what the island hears of it
     private readonly CountingBox _box;
     private Action<Job>? _onChange;
     private Action<string>? _onLog;
@@ -73,6 +74,7 @@ public sealed class JobRunnerTests : IDisposable
             His = _ => _his,
             Brains = () => _brains?.Invoke() ?? Facts,
             ReleaseBigModel = () => { lock (_changes) _releasedAt.Add(_changes[^1].State); return Task.CompletedTask; },
+            Doing = (id, what) => { lock (_does) if (_does.Count == 0 || _does[^1] != (id, what)) _does.Add((id, what)); },
         };
     }
 
@@ -122,6 +124,77 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Contains(_changes, c => c.State == JobState.Running);
         Assert.Contains(_changes, c => c.State == JobState.Verifying);
         Assert.Equal(JobState.Ready, _changes[^1].State);
+    }
+
+    // ---- «المقر», the live island: what is really being done this moment ----
+
+    [Fact]
+    public async Task Doing_FollowsHermesOwnEvents_ThenThePages_ThenNothing()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [Started("web_search", "d1"), Completed("web_search"), Started("web_extract", "d2"), Completed("web_extract"),
+            new("message.delta", null, null), new("message.delta", null, null), Done];
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal([null, "search", "read", "write", "check", null], _does.Select(d => d.What));
+        Assert.All(_does, d => Assert.Equal(job.Id, d.Id));
+    }
+
+    [Fact]
+    public async Task Doing_ARepairRun_OnlyWrites()
+    {
+        _online.Outputs.AddRange(["not a report", GoodReport]);
+        _online.Script = (run, _) => run == "r1" ? [Started("web_search", "d1"), Completed("web_search"), Done] : [Done];
+
+        await RunNew();
+
+        Assert.Equal([null, "search", "write", "check", null], _does.Select(d => d.What));
+    }
+
+    /// <summary>Hermes went away before the run began: the ledger keeps the job running (the same key finds it later), and nobody works on it.</summary>
+    [Fact]
+    public async Task Doing_HermesAway_TheJobStaysRunning_ButNothingIsDone()
+    {
+        _online.StartError = new HermesException("down");
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Running, job.State);
+        Assert.Equal([null], _does.Select(d => d.What));
+    }
+
+    /// <summary>Hermes falls after a page was opened: at the first call it does not answer nobody reads any more (not half a minute
+    /// later), and once it answers that the run goes on, he is back at what he was doing.</summary>
+    [Fact]
+    public async Task Doing_HermesFallsMidRun_NothingIsDoneAtOnce_ThenTheSameWordWhenItIsBack()
+    {
+        _online.Script = (_, _) => [Started("web_extract", "d1"), FakeHermes.Drop];
+        _online.StatusBehaviour = (_, n, _) => n switch
+        {
+            1 => Task.FromException<HermesRun>(new HermesException("down")),
+            2 => Task.FromResult(new HermesRun("running", null, null, [], null)),
+            _ => Task.FromResult(new HermesRun("completed", GoodReport, null, [], null)),
+        };
+
+        var job = await RunNew();
+
+        Assert.Equal(JobState.Ready, job.State);
+        Assert.Equal([null, "search", "read", null, "read", "check", null], _does.Select(d => d.What));
+    }
+
+    [Fact]
+    public async Task Doing_ANewTry_StartsFromNothing_NotFromTheLastWord()
+    {
+        _online.Outputs.AddRange(["", GoodReport]);
+        _online.Script = (run, _) => run == "r1" ? [Started("web_extract", "d1")] : [Started("web_search", "d2"), Completed("web_search"), Done];
+        _online.StatusOf = run => run == "r1" ? new HermesRun("interrupted", null, null, [], null) : null;
+
+        var job = await RunNew();
+
+        Assert.Equal((JobState.Ready, 2), (job.State, job.Attempt));
+        Assert.Equal([null, "search", "read", null, "search", "check", null], _does.Select(d => d.What));
     }
 
     [Fact]
@@ -376,6 +449,76 @@ public sealed class JobRunnerTests : IDisposable
         var after = _ledger.Get(job.Id)!;
         Assert.Equal((JobState.Ready, JobBrain.Local), (after.State, after.Brain!.Value));
         Assert.Single(_online.Starts);
+    }
+
+    /// <summary>It held an attempt for the online brain when he turned it on (Hermes away before the run id came: waiting, or left running;
+    /// or parked right after the reservation): the attempt is settled with its brain, and her big local brain takes the search.</summary>
+    [Theory(Timeout = 30_000)]
+    [InlineData("waiting")]
+    [InlineData("running")]
+    [InlineData("parked")]
+    public async Task LocalOnly_AnOnlineAttemptHeld_GoesOnLocally(string how)
+    {
+        _bigReady = true;
+        string id;
+        if (how == "parked")
+        {
+            _onChange = j => { if (j is { State: JobState.Running, Reserved: > 0, RunId: null, Brain: JobBrain.Online }) _localOnly = true; };
+            id = (await RunNew()).Id;
+        }
+        else
+        {
+            _online.StartError = new HermesException("down");
+            id = (await RunNew()).Id;
+            Assert.Equal((JobState.Running, JobBudget.Reserve), (_ledger.Get(id)!.State, _ledger.Get(id)!.Reserved));
+            if (how == "waiting") _ledger.Move(id, JobState.Queued, j => j with { Error = "down" });
+            _localOnly = true;
+        }
+        _local.Outputs.Add(GoodReport);
+        for (var i = 0; i < 3; i++) await _runner.ResumeAsync(CancellationToken.None);
+        var after = _ledger.Get(id)!;
+        Assert.Equal((JobState.Ready, null, JobBrain.Local), (after.State, after.Error, after.Brain));
+        Assert.Equal(25 - 1, _budget.Left);                                       // settled once: 1, it may have started
+        Assert.Equal(how == "parked" ? 0 : 1, _online.Starts.Count);
+    }
+
+    /// <summary>25/12: the attempt given back may have started (its answer was lost): with the same key Hermes gave the old run back for the
+    /// next try. A new key, and it is not one of the three tries.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task LocalOnly_AnOnlineAttemptGivenBack_TheNextTryHasItsOwnKey()
+    {
+        _online.StartError = new HermesException("down");
+        var id = (await RunNew()).Id;
+        var first = _ledger.Get(id)!;
+        Assert.Equal(JobBudget.Reserve, first.Reserved);
+        _localOnly = true;
+        for (var i = 0; i < 2; i++) await _runner.ResumeAsync(CancellationToken.None);
+        var back = _ledger.Get(id)!;
+        Assert.Equal((JobState.Queued, 0), (back.State, back.Reserved));
+        Assert.NotEqual(first.IdempotencyKey, back.IdempotencyKey);
+        Assert.Equal(first.Attempt - first.QuotaRetries, back.Attempt - back.QuotaRetries);
+        _localOnly = false;
+        _online.StartError = null;
+        _online.Outputs.AddRange([GoodReport, GoodReport]);                        // one a start, the lost one counted
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal((JobState.Ready, JobBrain.Online), (_ledger.Get(id)!.State, _ledger.Get(id)!.Brain));
+        Assert.NotEqual(_online.Starts[0].Key, _online.Starts[^1].Key);
+    }
+
+    /// <summary>The same with no brain here to take it: settled once, told once, and never shown as running.</summary>
+    [Fact]
+    public async Task LocalOnly_AnOnlineAttemptHeld_NoLocalBrain_WaitsSettled()
+    {
+        _online.StartError = new HermesException("down");
+        var id = (await RunNew()).Id;
+        _ledger.Move(id, JobState.Queued, j => j with { Error = "down" });
+        _localOnly = true;
+        _changes.Clear();
+        for (var i = 0; i < 3; i++) await _runner.ResumeAsync(CancellationToken.None);
+        var after = _ledger.Get(id)!;
+        Assert.Equal((JobState.Queued, "local-only", 0, null), (after.State, after.Error, after.Reserved, after.Brain));
+        Assert.Equal(25 - 1, _budget.Left);
+        Assert.Single(_changes);
     }
 
     [Fact(Timeout = 30_000)]

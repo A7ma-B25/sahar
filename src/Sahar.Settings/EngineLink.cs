@@ -43,8 +43,8 @@ internal sealed class EngineLink(bool testMode) : IEngineLink
 
     public async Task<bool> ClearClipboardAsync() => (await Call("clipboard-clear", null))?.GetValueOrDefault("ok") == "true";
 
-    /// <summary>She empties her data folder (what is in use stays, named in her answer, and goes at her next start) and
-    /// quits; once she is gone she is started again — never while the old one still runs (a second start would only
+    /// <summary>She empties her data folder and quits; once she is gone what she left is erased here (what is in use stays, is named, and
+    /// goes at her next start) and she is started again — never while the old one still runs (a second start would only
     /// meet her single-instance lock), and once more if her pipe does not come (review fix m1).</summary>
     public async Task<EraseOutcome?> EraseAllAsync()
     {
@@ -53,7 +53,6 @@ internal sealed class EngineLink(bool testMode) : IEngineLink
         if (r is null && engines.Length == 0) return null;
         // 1أ: no answer in time does not mean she stopped: she erases on and quits at the end. Two at once would each find the other's
         // files «in use», so she is waited for, and what she left is erased here once she is gone.
-        IReadOnlyList<string> left = (Text(r?.GetValueOrDefault("left64")) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var deadline = DateTime.UtcNow.AddSeconds(r is null ? 60 : 15);
         bool gone = true;
         foreach (var p in engines)
@@ -67,16 +66,13 @@ internal sealed class EngineLink(bool testMode) : IEngineLink
             catch (OperationCanceledException) { gone = false; }
             catch (Exception) { /* not ours, or gone already */ }
         }
-        if (r is null)
-        {
-            if (!gone) return null;
-            left = DataEraser.Erase(CleanStart.RoamingFolder, [CleanStart.MarkerName], localFolder: SettingsLog.Folder).Left;
-        }
         if (!gone)
         {
             SettingsLog.Write("erase: she did not quit in time; not started again");
-            return new EraseOutcome(left, Restarted: false);
+            return null;   // the bridge erases what it can and names the rest
         }
+        // 24/12: whatever she answered: she reaches the second folder (the trials with his voice) only after her answer.
+        var left = DataEraser.Erase(CleanStart.RoamingFolder, [CleanStart.MarkerName], localFolder: SettingsLog.Folder).Left;
         bool back = false;
         for (int attempt = 1; attempt <= 2 && !back; attempt++)
         {

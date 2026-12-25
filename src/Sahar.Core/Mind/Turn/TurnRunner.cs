@@ -74,6 +74,13 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         }
         return _history;
     }
+
+    /// <summary>0.42.1: her line of the turn right before this one, long or short; null when there is none, or it must not leave the
+    /// laptop (never an older one in its place).</summary>
+    private string? JustSaid(bool outside) => History is { } h
+        ? h.Recent() is [.., var last] && !(outside && last.His) ? last.Her : null
+        : _history is [.., var kept] ? kept.Her : null;
+
     /// <summary>After a distress reply: a day without proposals (spec §7.4); the engine's hello says Learn = false
     /// for the rest of that day after a restart.</summary>
     private DateTimeOffset? _distressAt;
@@ -148,7 +155,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             var outcomes = new List<CallOutcome>();
             var blocks = new Dictionary<CallOutcome, string>();   // what someone else wrote, scanned and marked
             int steps = 0, promptTokens = 0, outTokens = 0;
-            bool invalid = false, thoughtOnce = false;
+            bool invalid = false, thoughtOnce = false, notStopped = false;
             string say = "";
             var calls = new List<(ToolCall Call, CallOutcome Outcome)>();   // 24/12: for her history
             string? keepInstead = null;   // 0.19 review: after a tool's words were read, her history keeps only her template line
@@ -172,10 +179,21 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 var call = new ToolCall(action.Tool, action.Args, action.Why);
                 // 0.20: «ارسميلي شكلك» draws her real look, never the model's guess.
                 if (call.Tool == MediaTools.Image.Name && MediaTools.IsSelfPortrait(line)) call = MediaTools.WithHerLook(call);
-                return call.Tool == HisTimer.Tool && chat && !link ? Stop(call) : caller.Start(call);
+                return AskedFirst(call.Tool) ? Stop(call) : call.Tool == "screen.look" && caller.Start(call) is { } named ? Shoot(named) : caller.Start(call);
             }
+            // 25/12: the picture of his screen the moment the engine checked and named the window: the rest of her step may wait for his «إي».
+            byte[]? shown = null;
+            async Task<CallOutcome> Shoot(Task<CallOutcome> named)
+            {
+                var o = await named;
+                if (o.Ok) shown = Picture(o.Data);
+                return o;
+            }
+            bool AskedFirst(string tool) => tool == HisTimer.Tool && chat && !link && !HisTimer.Plain(line);
+            // 0.42.1: the steps of a skill he taught her are his words too, and his line («جو الراحة») only names them: they are read first.
             async Task<CallOutcome> Stop(ToolCall call) =>
-                await HisTimer.Asked(llm, line, ct) && caller.Start(call) is { } go ? await go : HisTimer.NotAsked;
+                (skill is not null && await HisTimer.InSteps(llm, skill.Steps, ct) || await HisTimer.Asked(llm, line, JustSaid(outside), ct))
+                && caller.Start(call) is { } go ? await go : HisTimer.NotAsked;
 
             // 0.27 live bugs 1 and 3: plain research and a time/prayer question need no model at all.
             if (chat && source != "draft" && DirectCalls.Is(line, registry.Announced))
@@ -216,15 +234,20 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 ToolCall? earlyCall = null;
                 bool earlySent = false;
                 int earlyCount = 0;
+                // 0.42.1: a stop of his timer waits for the end of her answer: her brain does one thing at a time, so the question about it
+                // (HisTimer) would wait behind her own words until its limit passed. When the answer never ends, it goes out then.
+                Decision.Act? held = null;
+                Task<CallOutcome>? Sent() => early ?? (held is { } stop ? Start(stop) : null);
                 bool EarlyOk() => earlyCount == 1 && early is { IsCompletedSuccessfully: true, Result: { Ok: true, Read: false } };
                 SayStream NewStream() => new(Partial, acts =>
                 {
                     if (answering || Decision.ParseActions(acts) is not [var first, ..] parsed) return;
+                    earlyCall = new ToolCall(first.Tool, first.Args, first.Why);
+                    if (AskedFirst(first.Tool)) { held = first; return; }
                     earlyCount = parsed.Count;
                     earlySent = true;
-                    earlyCall = new ToolCall(first.Tool, first.Args, first.Why);
                     early = Start(first);
-                }, EarlyOk);
+                }, EarlyOk, words => notStopped ? HisTimer.Speaks(words) : Claims(words));
                 var stream = NewStream();
                 LlmReply reply;
                 using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -247,7 +270,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     {
                         if (answering) { Dropped?.Invoke("read-answer timeout"); say = ""; break; }
                         // Her action already went out: say what really happened instead of «عم فكّر كتير».
-                        if (early is { } sent)
+                        if (Sent() is { } sent)
                         {
                             outcomes.Add(await sent);
                             io.Send(new MindMsg { T = "say", Id = id, Text = Final("", outcomes, false), Final = true });
@@ -261,7 +284,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                         Dropped?.Invoke(e.Detail is { } detail ? e.Code + " " + detail : e.Code);
                         if (answering) { say = ""; break; }
                         // Review I1: her action already ran — say what happened (an error now would hide it).
-                        if (early is { } ran)
+                        if (Sent() is { } ran)
                         {
                             outcomes.Add(await ran);
                             io.Send(new MindMsg { T = "say", Id = id, Text = Final("", outcomes, false), Final = true });
@@ -285,7 +308,12 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     if (answering) { say = ""; break; }
                     invalid = true;
                     // Review I1: cut off (max_tokens) after her action went out: it is awaited, her line says what ran.
-                    if (early is { } ran) { outcomes.Add(await ran); calls.Add((earlyCall!, outcomes[^1])); }
+                    if (Sent() is { } ran)
+                    {
+                        var o = await ran;
+                        if (o == HisTimer.NotAsked) notStopped = true;
+                        else { outcomes.Add(o); calls.Add((earlyCall!, o)); }
+                    }
                     break;
                 }
                 say = d.Say;
@@ -310,7 +338,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                         var task = i == 0 && earlySent ? early : Start(acts[i]);
                         if (task is null) { if (!invalid) Dropped?.Invoke("invalid-call"); invalid = true; continue; }
                         var o = await task;
-                        if (o == HisTimer.NotAsked) { Dropped?.Invoke("timer-not-asked"); continue; }
+                        if (o == HisTimer.NotAsked) { Dropped?.Invoke("timer-not-asked"); notStopped = true; continue; }
                         outcomes.Add(o);
                         calls.Add((new ToolCall(acts[i].Tool, acts[i].Args, acts[i].Why), o));
                         reads |= o.Read && o.Ok;
@@ -329,7 +357,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 var look = outcomes.LastOrDefault(o => o.Tool == "screen.look" && o.Ok);
                 if (look is not null)
                 {
-                    (png, var no) = await PictureAsync(null, look.Data, ct);
+                    (png, var no) = await PictureAsync(shown, ct);
                     if (no is not null) { say = no; break; }
                     outputs.Add(look with { Output = look.Data ?? "" });
                 }
@@ -340,7 +368,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                     if (!outputs.All(o => o.Tool == "screen.look") || read.Contains(Security.Inbound.Warning, StringComparison.Ordinal)) keepInstead = ToolTemplates.Join(outputs.Select(o => o.Summary));
                     var noTools = MindParts.ToolRegistry([]).DecisionSchema();
                     messages.Add(new ChatMessage("assistant", reply.Text));
-                    messages.Add(new ChatMessage("user", read + "\n" + (png is null ? ReadOutputLine : ScreenLine(look?.Data))) { Png = png });
+                    messages.Add(new ChatMessage("user", read + "\n" + (notStopped ? HisTimer.Told + "\n" : "") + (png is null ? ReadOutputLine : ScreenLine(look?.Data))) { Png = png });
                     var leftRead = png is null ? budget - clock.Elapsed : PictureBudget;
                     if (leftRead > TimeSpan.Zero)
                     {
@@ -378,12 +406,21 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 var data = blocks.Values.ToList();
                 if (results.Length > 0 || data.Count == 0) data.Add(PromptBuilder.Data("نتايج الأدوات", results.Length > 0 ? results : "ما في"));
                 messages.Add(new ChatMessage("assistant", reply.Text));
+                if (notStopped) data.Add(HisTimer.Told);
                 if (answering) data.Add(ReadOutputLine);
                 messages.Add(new ChatMessage("user", string.Join('\n', data)));
                 if (!reads && results.Length == 0) break;
             }
 
             if (answering && say.Trim().Length == 0) say = Found();
+            // 0.42.1: she wrote her words before the stop was turned down («وقفت المؤقت وشغلت الموسيقى»): what really happened instead.
+            if (notStopped)
+            {
+                var kept = HisTimer.Without(say);
+                if (kept.Trim().Length == 0) kept = Found();
+                else if (kept != say) kept = ToolTemplates.Join([.. outcomes.Where(o => !o.Read).Select(o => o.Summary), kept]);
+                say = kept.Length > 0 ? kept : ToolTemplates.TimerRuns;
+            }
             var final = Final(say, outcomes, invalid);
             if (final == ToolTemplates.NothingDone) Dropped?.Invoke("claims-undone");
             if (chat && final.Trim().Length == 0) { Dropped?.Invoke("empty-say"); final = ToolTemplates.BadOutput; }   // he asked: never silence
@@ -396,7 +433,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             }
             if (chat && source != "draft" && !link && !Fallback(final))
             {
-                Keep(line, keepInstead ?? final, TurnHistory.Did(calls, lib.Any), his: outcomes.Any(Untrusted));
+                Keep(line, keepInstead ?? final, TurnHistory.Did(calls, lib.Any), his: lib.His || outcomes.Any(o => o.Ok && (Untrusted(o) || registry.Announced.Any(t => t.Name == o.Tool && t.HisContent))));
                 if (outcomes.Any(o => o.Tool == "screen.look" && o.Ok)) ToolEvents?.Add("screen.look", true, null);
             }
             io.Send(new MindMsg { T = "say", Id = id, Text = final, Mood = mood, Final = true, Risk = risk });
@@ -421,12 +458,15 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     /// none the one that has sits in for this turn. Null: ready; else why not, a code for <see cref="EyesWords.Failed"/>.</summary>
     public Func<CancellationToken, Task<string?>>? OpenEyes { get; init; }
 
-    /// <summary>24/12: the picture at once, of the window as the engine checked it (her eyes may take a minute to open), then a brain that
-    /// sees. <c>No</c>: her line when there is no look.</summary>
-    private async Task<(byte[]? Png, string? No)> PictureAsync(byte[]? png, string? data, CancellationToken ct)
+    /// <summary>The picture, now, of the window the engine named; null when she cannot see at all or it is gone.</summary>
+    private byte[]? Picture(string? data) => Eyes?.Invoke().Ready == true ? Shot?.Invoke(data) : null;
+
+    /// <summary>24/12: the picture was taken at once, of the window as the engine checked it (her eyes may take a minute to open); now a brain
+    /// that sees. <c>No</c>: her line when there is no look.</summary>
+    private async Task<(byte[]? Png, string? No)> PictureAsync(byte[]? png, CancellationToken ct)
     {
         if (Eyes?.Invoke().Ready != true) return (null, EyesWords.Failed(Blind?.Invoke() ?? "no-eyes"));
-        if ((png ??= Shot?.Invoke(data)) is null) return (null, EyesWords.NoWindow);
+        if (png is null) return (null, EyesWords.NoWindow);
         return OpenEyes is { } open && await open(ct) is { } why ? (null, EyesWords.Failed(why)) : (png, null);
     }
 
@@ -466,7 +506,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         {
             string say;
             bool screen = content.Tool == "screen.look";
-            var (png, no) = screen ? await PictureAsync(content.Png, content.Text, ct) : (null, null);
+            var (png, no) = screen ? await PictureAsync(content.Png ?? Picture(content.Text), ct) : (null, null);
             if (screen) content = content with { Png = png };
             if (no is not null) say = no;
             else
@@ -553,7 +593,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     };
 
     /// <summary>Her fixed lines for a failed turn: never kept as "her" history (they taught the model to repeat them).</summary>
-    private static bool Fallback(string line) => line is ToolTemplates.BadOutput or ToolTemplates.NothingDone or ToolTemplates.Timeout || EyesWords.NotSeen(line);
+    private static bool Fallback(string line) => line is ToolTemplates.BadOutput or ToolTemplates.NothingDone or ToolTemplates.Timeout or ToolTemplates.TimerRuns || EyesWords.NotSeen(line);
 
     private void Keep(string line, string her, string? did = null, bool his = false)
     {
@@ -663,8 +703,9 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     /// <summary>Streams her words while the model writes them, word by word (0.15.0; it was whole sentences). The
     /// schema puts the actions first: once their array is written it is handed on (<paramref name="actions"/>) so they
     /// run at once. A word that claims an action is streamed only when every action already came back done
-    /// (<paramref name="claimsOk"/>); otherwise the stream stops there and her checked final line follows.</summary>
-    private sealed class SayStream(Action<string> send, Action<string> actions, Func<bool> claimsOk)
+    /// (<paramref name="claimsOk"/>); otherwise the stream stops there and her checked final line follows.
+    /// <paramref name="claims"/>: do these words claim one?</summary>
+    private sealed class SayStream(Action<string> send, Action<string> actions, Func<bool> claimsOk, Func<string, bool> claims)
     {
         private readonly StringBuilder _raw = new();
         private string _sent = "";
@@ -697,7 +738,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             // 0.23 bug 19: with an action in this step, no word shows before it really ran (never «تكرم، رح أرسملك…» while
             // his yes is still open): held, and sent with a later chunk once it ran; else her final line says it.
             if (_acts && !claimsOk()) return;
-            if (!_acts && Claims(part)) { _stopped = true; return; }
+            if (!_acts && claims(part)) { _stopped = true; return; }
             _sent = part;
             send(part);
             if (closed) _stopped = true;

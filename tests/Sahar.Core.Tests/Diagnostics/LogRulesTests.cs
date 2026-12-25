@@ -39,4 +39,21 @@ public class LogRulesTests
         Assert.False(once.First("settings-not-saved"));
         Assert.True(once.First("other"));
     }
+
+    /// <summary>2أ «المقر»: how the island drew goes to settings.log as whole numbers and one fixed word; whatever else a page could
+    /// put in the message never does.</summary>
+    [Fact]
+    public void HqLine_WholeNumbersAndAFixedWord_OrNothing()
+    {
+        static string? Line(string json) => LogRules.HqLine(System.Text.Json.JsonDocument.Parse(json).RootElement);
+        Assert.Equal("hq: pictures=900 p95=7 ms pieces=80 triangles=390000 end=left",
+            Line("""{"type":"hq-frames","frames":900,"p95":7,"calls":80,"triangles":390000,"end":"left","q":"سؤالو"}"""));
+        Assert.EndsWith("end=slow", Line("""{"frames":1,"p95":70,"calls":1,"triangles":1,"end":"slow"}"""));
+        Assert.EndsWith("end=lost", Line("""{"frames":1,"p95":70,"calls":1,"triangles":1,"end":"lost"}"""));
+        Assert.Null(Line("""{"frames":900,"p95":7,"calls":80,"triangles":390000,"end":"شو ما كان"}"""));
+        Assert.Null(Line("""{"frames":900,"p95":7,"calls":80,"triangles":390000}"""));
+        Assert.Null(Line("""{"frames":"سؤالو","p95":7,"calls":80,"triangles":1,"end":"left"}"""));
+        Assert.Null(Line("""{"frames":-1,"p95":7,"calls":80,"triangles":1,"end":"left"}"""));
+        Assert.Null(Line("""{"p95":7,"calls":80,"triangles":1,"end":"left"}"""));
+    }
 }

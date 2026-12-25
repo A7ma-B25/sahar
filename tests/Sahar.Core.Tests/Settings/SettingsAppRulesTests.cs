@@ -19,6 +19,8 @@ public class SettingsAppRulesTests
         }
         Assert.DoesNotContain("--disable-renderer-backgrounding", SettingsAppPolicy.BrowserArguments(false));
         Assert.Contains("--disable-renderer-backgrounding", SettingsAppPolicy.BrowserArguments(true));
+        Assert.DoesNotContain("swiftshader", SettingsAppPolicy.BrowserArguments(false));   // 2أ: 3D by software only where no graphics chip can be (CI)
+        Assert.Contains("--enable-unsafe-swiftshader", SettingsAppPolicy.BrowserArguments(true));
         foreach (var test in new[] { false, true })   // Chromium keeps only the last --disable-features
             Assert.Single(SettingsAppPolicy.BrowserArguments(test).Split(' '), a => a.StartsWith("--disable-features=", StringComparison.Ordinal));
     }

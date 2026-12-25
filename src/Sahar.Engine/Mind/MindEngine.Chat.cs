@@ -6,6 +6,7 @@ using Sahar.Core.Chat;
 using Sahar.Core.Link;
 using Sahar.Core.Menu;
 using Sahar.Core.Mind;
+using Sahar.Core.Mind.Eyes;
 using Sahar.Core.Mind.Approvals;
 using Sahar.Core.Mind.Autonomy;
 using Sahar.Core.Mind.Initiative;
@@ -684,6 +685,13 @@ internal sealed partial class MindEngine
         }
         Menu.MindThinking(false);
         if (text.Length == 0) { Forget(id); Log.Write("mind: said dropped (empty)"); return; }
+        if (id == _written && Chat is { } written)   // not said aloud: her bubble would lose it in seconds
+        {
+            var kept = To(id, ChatWords(m.Text ?? ""));
+            Forget(id);
+            written.Said(kept, brain: "local");
+            return;
+        }
         // 0.15.0: the card closed meanwhile (a game or a move closes it): a long reply becomes the short line of what ran.
         var line = ReplyRoute.Final(text, ran is null ? null : Words(ran), Menu.IsOpen);
         var place = ReplyRoute.Where(Menu.IsOpen, MenuCard.FitsHeader(line));
@@ -855,6 +863,7 @@ internal sealed partial class MindEngine
             var o = t.IsCompletedSuccessfully ? t.Result : ToolOutcome.Fail("failed", ToolTemplates.Failed);
             if (id == _chatTurn && _work.Ran(o.Ok, tool.Spec.ReadOnly) is { } back && _workShown) WorkFace(back);
             if (o.Ok && Sahar.Core.Mind.Hands.HandsCatalog.ReadsUntrusted(call.Tool)) _tainted.Add(id);   // his files' names, his clipboard: untrusted
+            if (o.Ok && id == _voiceTurn && EyesWords.StaysWritten(call.Tool)) _written = id;
             Log.Write($"mind: ran {LogName(call.Tool)} {(o.Ok ? "ok" : o.Error ?? "failed")}");
             if (!tool.Spec.ReadOnly && !link)
                 Append(call.Tool, call, source, why, o.Ok ? done : ActionOutcome.Failed, o.UndoToken,

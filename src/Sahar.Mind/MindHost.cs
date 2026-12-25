@@ -88,7 +88,7 @@ internal sealed class MindHost : ITurnIO
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
         _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => TurnBusy, () => _hello, testMode);
         if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
-        _eyes.Swap = _swap = new(Holds, id => _runtime is RuntimeHost r ? r.SitAsync(id) : Task.CompletedTask, () => { SwitchIfFree(); return Warm(); }, _quit.Token);
+        _eyes.Swap = _swap = new(Holds, id => _runtime is RuntimeHost r ? r.SitAsync(id) : Task.CompletedTask, load => { SwitchIfFree(); return load ? Warm() : Task.CompletedTask; }, _quit.Token);
         _study = new Learn.StudyHost(Send, () => new LazyLlm(_runtime), Life, _eyes.ReadAsync, testMode) { PageSeen = PageSeen };   // 2هـ-1
         _teach = new Sahar.Core.Mind.Learn.Teach(_study.Skills, () => DateTimeOffset.Now, MindLog.Write);
         _meaning = new(_study.Embed.Chat, _study.Embed.Study);   // his line under 4 s (a cold start: words this time); his items filled by the waiting one
@@ -283,7 +283,7 @@ internal sealed class MindHost : ITurnIO
                 break;
             case "cancel" when CancelTurn(m.Id): break;
             case "warm": _ = Warm(); break;
-            case "unload": _ = Unload(); break;
+            case "unload": _swap.Asleep = true; _eyes.StopAll(); _ = Unload(); break;   // under a look too: it ends, and his brain is not loaded again after it
             case "quit": _quit.Cancel(); break;
             case "store-changed": _meaning.Clear(); _store = null; _runner = null; _events.Clear(); _online.Reset(); _online.SendStatus(); _ = _tools.ResetAsync().ContinueWith(_ => { _tools.Recheck(); _tools.SendStatus(); }, TaskScheduler.Default); break;   // 0.17: a forget takes the keys too: the chip hides
             case "download": Download(m); break;
@@ -350,6 +350,7 @@ internal sealed class MindHost : ITurnIO
     {
         var id = turn.Id ?? Guid.NewGuid().ToString("n");
         string source = turn.Source ?? "chat";
+        if (source is "chat" or "voice" && turn.Outside != true) _swap.Asleep = false;   // he talks to her: he is back (by voice nothing else says so)
         // 0.21 review I2: a line of «تجربة Claude 🔗» is never a draft (a draft is his style, his samples, his name).
         if (source == "draft" && !Sahar.Core.Link.LinkTurns.MayDraft(turn.Link == true, draftAsk: true)) source = "chat";
         bool dig = turn is { Op: "find", Kind: "deeper" };   // review I6: beside his chat, in its own slot (FindGateRules.Beside)
@@ -639,6 +640,7 @@ internal sealed class MindHost : ITurnIO
 
     private async Task Warm()
     {
+        _swap.Asleep = false;   // he is back
         if (_swap.Active) return;   // her eyes are open for a look: his brain comes back by itself after it
         Interlocked.Increment(ref _warming);
         Interlocked.Increment(ref _busy);   // 1ب: never put to sleep while she gets ready

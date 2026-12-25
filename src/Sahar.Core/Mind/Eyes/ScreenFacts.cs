@@ -71,6 +71,30 @@ public sealed record ScreenFacts(long Hwnd, string App, string Text)
 }
 
 /// <summary>
+/// 24/12: her own glances come every minute or two: a page she may not look at (the same window under the same title) is not asked again
+/// within <see cref="Keep"/>. 25/12: a yes is never kept (one title may cover a shop and its payment page), nor a doubt: that page is asked
+/// again. A title is never kept: only its hash. Memory only.
+/// </summary>
+public sealed class LastPage
+{
+    public static readonly TimeSpan Keep = TimeSpan.FromMinutes(5);
+
+    private sealed record Told(long Hwnd, int Title, DateTimeOffset At, string Why);
+    private volatile Told? _last;
+
+    /// <summary>Why its page's rules said no (<see cref="ChromeRules.Check"/>), or null: ask.</summary>
+    public string? Same(long hwnd, string? title, DateTimeOffset now) =>
+        _last is { } l && l.Hwnd == hwnd && l.Title == Key(title) && now >= l.At && now - l.At < Keep ? l.Why : null;
+
+    public void Saw(long hwnd, string? title, string why, DateTimeOffset now)
+    {
+        if (why is not (ChromeRules.Ok or "unsure")) _last = new(hwnd, Key(title), now, why);
+    }
+
+    private static int Key(string? title) => (title ?? "").GetHashCode(StringComparison.Ordinal);
+}
+
+/// <summary>
 /// The last glance that came back, with the picture and the window it was about: the same picture of the same window is not
 /// asked twice. All three are set together, once the answer is here — a failed look leaves nothing to match (24/12: its
 /// picture stayed beside the glance before it, and the next look got another window's answer). Memory only.

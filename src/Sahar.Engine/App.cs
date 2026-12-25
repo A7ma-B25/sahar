@@ -770,7 +770,12 @@ internal sealed unsafe class App
                     // 0.24 «شو عالشاشة؟»: his own request only — never Claude's (a picture of his screen never goes to the link).
                     if (link) { chat.Said(Sahar.Core.Mind.Eyes.EyesWords.FromLink); return; }
                     if (mind is null) { ui.TryEnqueue(() => Safe(() => Seen(Address.ToYou(Sahar.Core.Mind.Eyes.EyesWords.NoEyes)))); break; }
-                    mind.ScreenLook(c.Online, words => ui.TryEnqueue(() => Safe(() => Seen(words))));
+                    mind.ScreenLook(c.Online, words => ui.TryEnqueue(() => Safe(() => Seen(words))),
+                        !voice ? null : words => ui.TryEnqueue(() => Safe(() =>
+                        {
+                            chat.Said(words);   // written, never said aloud: her voice is made online
+                            mind.SpeakLine(Sahar.Core.Mind.Eyes.EyesWords.Written);
+                        })));
                     break;
                 case Sahar.Core.Chat.ChatKind.Sleep: Away(() => { sleepTimer.Stop(); sleepTimer.Start(); }); return;
                 case Sahar.Core.Chat.ChatKind.Play when !window: menu.Press("play"); break;

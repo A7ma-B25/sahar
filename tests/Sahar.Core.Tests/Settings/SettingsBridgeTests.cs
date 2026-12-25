@@ -76,7 +76,7 @@ public sealed class SettingsBridgeTests : IDisposable
         var caps = r.GetProperty("caps");
         Assert.True(caps.GetProperty("engine").GetBoolean());
         Assert.False(caps.GetProperty("broken").GetBoolean());
-        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "freedom", "today", "approvals", "prayer", "listen", "activities", "general", "privacy", "claude", "about"],
+        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "hq", "models", "you", "freedom", "today", "approvals", "prayer", "listen", "activities", "general", "privacy", "claude", "about"],
             caps.GetProperty("pages").EnumerateArray().Select(p => p.GetString()!));
         Assert.Equal(6, caps.GetProperty("reciters").GetArrayLength());
         Assert.Equal("ar.alafasy", caps.GetProperty("reciters")[0].GetProperty("id").GetString());
@@ -99,7 +99,7 @@ public sealed class SettingsBridgeTests : IDisposable
         _hermesSetUp = setUp;
         var caps = (await Ask("""{"id":1,"type":"get"}""")).GetProperty("caps");
         var pages = caps.GetProperty("pages").EnumerateArray().Select(p => p.GetString()!).ToList();
-        Assert.Equal(22, pages.Count);   // 2ب: «الصندوق»
+        Assert.Equal(23, pages.Count);   // 2ب: «الصندوق»; 2أ: «المقر»
         Assert.Equal(pages.IndexOf("tools") + 1, pages.IndexOf("jobs"));
         Assert.Contains("online", pages);
         Assert.Equal(setUp, caps.GetProperty("hermes").GetBoolean());
@@ -395,7 +395,7 @@ public sealed class SettingsBridgeTests : IDisposable
 
     [Fact]
     public void Pages_ActivitiesAfterListening() =>
-        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "freedom", "today", "approvals", "prayer", "listen", "activities", "general", "privacy", "claude", "about"], SettingsBridge.Pages);   // 0.14: her brain's four after the menu; 0.16: «شخصية سحر» after «عقلي»
+        Assert.Equal(["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "hq", "models", "you", "freedom", "today", "approvals", "prayer", "listen", "activities", "general", "privacy", "claude", "about"], SettingsBridge.Pages);   // 0.14: her brain's four after the menu; 0.16: «شخصية سحر» after «عقلي»
 
     [Fact]
     public async Task Claude_LinkStatusUnlink()
@@ -487,6 +487,27 @@ public sealed class SettingsBridgeTests : IDisposable
             var bridge = new SettingsBridge(PathOf, _engine, _locator, () => _now, _dir) { LocalFolder = local };
             Assert.Contains("\"left\":[]", await bridge.HandleAsync("""{"id":31,"type":"erase"}"""));
             Assert.Empty(Directory.EnumerateFileSystemEntries(local));
+        }
+        finally { Directory.Delete(local, recursive: true); }
+    }
+
+    /// <summary>She is there but did not quit in time (null): both folders are erased here, and what is open in the second one is named.</summary>
+    [Fact]
+    public async Task Erase_SheDidNotQuit_NamesWhatIsOpenInTheLocalFolder()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // only Windows keeps an open file from being deleted
+        _engine.Erase = null!;
+        var local = Directory.CreateDirectory(Path.Combine(_dir, "..", Path.GetFileName(_dir) + "-local")).FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(local, "diag", "ear"));
+            using (File.Create(Path.Combine(local, "diag", "ear", "1.wav")))
+            {
+                var bridge = new SettingsBridge(PathOf, _engine, _locator, () => _now, _dir) { LocalFolder = local };
+                var said = await bridge.HandleAsync("""{"id":33,"type":"erase"}""");
+                Assert.Contains("\"left\":[\"diag\"]", said);
+                Assert.Contains("\"restarted\":false", said);
+            }
         }
         finally { Directory.Delete(local, recursive: true); }
     }

@@ -25,7 +25,7 @@ public interface IEngineLink
     Task<(bool Ok, string? Reason)> TryShortcutAsync(string value);
     Task<CityResult> FindCityAsync(string text);
     Task<bool> ClearClipboardAsync();
-    /// <summary>She erases her data and quits, and is started again; null when she could not be asked.</summary>
+    /// <summary>She erases her data and quits, and is started again; null when she could not be asked, or did not quit in time.</summary>
     Task<EraseOutcome?> EraseAllAsync();
     /// <summary>0.14 SEAM: any other engine pipe command (the Mind pages' mind-* commands); its reply as key=value
     /// data, or null when she is not running.</summary>
@@ -60,7 +60,7 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
 
     /// <summary>Every page that can show (plan Ruling 1: الأصوات and Claude Code stay hidden until they work). «شغلي» always shows
     /// (2هـ-1: the security department and the meeting need no Hermes); its research parts follow <c>caps.hermes</c>.</summary>
-    public static IReadOnlyList<string> Pages { get; } = ["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "models", "you", "freedom", "today", "approvals", "prayer", "listen", "activities", "general", "privacy", "claude", "about"];
+    public static IReadOnlyList<string> Pages { get; } = ["sahar", "menu", "brain", "persona", "heart", "journal", "skills", "online", "tools", "jobs", "hq", "models", "you", "freedom", "today", "approvals", "prayer", "listen", "activities", "general", "privacy", "claude", "about"];
 
     /// <summary>Final fix wave S1: whether Hermes is set up — a profile key in her mind's box, read from its file names alone (the
     /// rule that gates research.start, <see cref="Sahar.Core.Jobs.Hermes.HermesProfiles.KeyPresence"/>). A seam for the tests.</summary>

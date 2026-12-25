@@ -88,7 +88,7 @@ public sealed class Brain1bWireTests
         Assert.Contains("await _swap.PassAsync(ct);", Part(mind, "private void StartLife(MindMsg req)", "private const int LocalLineMax"));
         // her «opening» line goes to the chat window only: elsewhere the engine takes a «say» for her last line
         Assert.Contains("if (id == _windowTurn) Send(new MindMsg { T = \"say\"", Part(mind, "private Task<string?> OpenEyesAsync(", "private static SaharSettings Settings()"));
-        Assert.StartsWith("private async Task Warm()\n    {\n        if (_swap.Active) return;", Part(mind, "private async Task Warm()", "private async Task ReadPrefixAsync"));
+        Assert.StartsWith("private async Task Warm()\n    {\n        _swap.Asleep = false;   // he is back\n        if (_swap.Active) return;", Part(mind, "private async Task Warm()", "private async Task ReadPrefixAsync"));
     }
 
     /// <summary>The one that sits in is loaded with eyes and never swapped for another; what ran before it is gone first.</summary>
@@ -103,8 +103,9 @@ public sealed class Brain1bWireTests
         var eyes = Src("Sahar.Mind", "Eyes", "EyesHost.cs");
         Assert.Contains("runtime is RuntimeHost { StandingIn: true }) && !testMode && Ready(ProjectorPath", eyes);
         // the picture first, then the change of brains
-        var look = Part(eyes, "private async Task LookAsync(MindMsg m)", "public const string Asker");
-        Assert.True(look.IndexOf("WindowShot.Take(", StringComparison.Ordinal) is var shot and > 0 && shot < look.IndexOf("await OpenAsync(Asker", StringComparison.Ordinal));
+        var look = Part(eyes, "private async Task LookAsync(MindMsg m, ", "public const string Asker");
+        Assert.True(look.IndexOf("WindowShot.Take(", StringComparison.Ordinal) is var shot and > 0 && shot < look.IndexOf("_one.WaitAsync(", StringComparison.Ordinal)
+            && look.IndexOf("_one.WaitAsync(", StringComparison.Ordinal) < look.IndexOf("await OpenAsync(Asker", StringComparison.Ordinal));
     }
 
     [Fact]
