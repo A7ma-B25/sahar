@@ -103,6 +103,15 @@ public class ChromeRulesTests
         Assert.Equal(ChromeRules.Ok, Shown());
     }
 
+    /// <summary>25/12: a program with a password box he is not in went online: only the focused one was asked about outside a browser.</summary>
+    [Fact] public void APasswordBox_InAnyProgram_StaysOffTheNet()
+    {
+        Assert.Null(ChromeRules.Picture(ChromeRules.Box(false), EyeLook.Online));
+        Assert.Equal("password-field", ChromeRules.Picture(ChromeRules.Box(true), EyeLook.Online));
+        Assert.Equal("unsure", ChromeRules.Picture(ChromeRules.Box(null), EyeLook.Online));
+        Assert.Null(ChromeRules.Picture(ChromeRules.Box(true), EyeLook.Asked));   // he asked, and it stays here: as it was
+    }
+
     [Fact] public void ChangedWhileReading_Refuses()
     {
         Assert.False(ChromeRules.Same("https://news.example/a", "https://news.example/b"));   // another page or tab

@@ -62,7 +62,8 @@ public sealed class OnlineLookWireTests
         var look = Body(Src("Sahar.Engine", "Glances", "EyeFacts.cs"), "Look(nint hwnd");
         int page = look.IndexOf("UiaPage.Words(", StringComparison.Ordinal), rule = look.IndexOf("ChromeRules.Picture(why, look) is { } refused ? new(false, refused)", StringComparison.Ordinal);
         Assert.True(page > 0 && rule > page);
-        Assert.Contains("if (!v.Look || look != EyeLook.Asked && !EyeRules.IsBrowser(PrivacyLists.ExeName(f.Exe))) return", look[..page]);
+        // 25/12: online any program is asked for a password box, not only a browser; a glance outside a browser stops at the window's rules
+        Assert.Contains("if (!v.Look || look == EyeLook.Glance && !EyeRules.IsBrowser(PrivacyLists.ExeName(f.Exe))) return", look[..page]);
         Assert.Equal(1, Regex.Count(look[..rule], @"\breturn\b"));   // the only way out before the page's rules
         Assert.Contains("look == EyeLook.Glance ? Page.Same(", look[..page]);   // what was told before counts for a glance alone
         Assert.Contains("after.Title == f.Title) Page.Saw(", look);   // and is kept only for the title it was read under
@@ -70,13 +71,14 @@ public sealed class OnlineLookWireTests
         var words = Src("Sahar.Engine", "Glances", "UiaPage.cs");
         Assert.Contains("bool words = look == EyeLook.Asked;", Body(words, "Words(nint hwnd"));
         var once = Body(words, "WordsOnce(nint hwnd");
-        int rules = once.IndexOf("Rules(HasPassword(doc))", StringComparison.Ordinal), noWords = once.IndexOf("|| !words) return (why, \"\")", StringComparison.Ordinal);
+        Assert.Contains("if (!words) return (ChromeRules.Box(HasPassword(root)), \"\");", once);
+        int rules = once.IndexOf("Rules(HasPassword(words ? doc : root))", StringComparison.Ordinal), noWords = once.IndexOf("|| !words) return (why, \"\")", StringComparison.Ordinal);
         Assert.True(rules > 0 && noWords > rules && once.LastIndexOf("Walk(doc", StringComparison.Ordinal) > noWords);
         int split = once.IndexOf("ChromeRules.Shown(facts, pages, blocked)", StringComparison.Ordinal);   // 25/12: both halves of a split window are in the picture
         Assert.True(split > 0 && split < once.IndexOf("Rules(false)", StringComparison.Ordinal));
         Assert.Contains("if (off == 0 && web) pages?.Add((address!, area));", Body(words, "PickDocument(void* root"));
         int address = once.IndexOf("why = Rules(false);", StringComparison.Ordinal);   // before the search of the whole page: on a heavy one the time may end in it
-        Assert.True(address > 0 && address < once.IndexOf("HasPassword(doc)", StringComparison.Ordinal));
+        Assert.True(address > 0 && address < once.IndexOf("HasPassword(words ? doc : root)", StringComparison.Ordinal));
         Assert.DoesNotContain("(null, \"\")", once);   // what was not read is told as «unsure», never as nothing to say
     }
 

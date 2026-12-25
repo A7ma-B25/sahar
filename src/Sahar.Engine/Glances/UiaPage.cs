@@ -278,13 +278,16 @@ internal static unsafe partial class UiaPage
             root = Root(hwnd, clock);
             if (root == null) return ("unsure", "");
             if (!EyeRules.IsBrowser(PrivacyLists.ExeName(facts.Exe)))
+            {
+                if (!words) return (ChromeRules.Box(HasPassword(root)), "");   // online: no picture of a box he only is not in
                 return (ChromeRules.Ok, Walk(root, shown: true, Title(hwnd)) is { Password: false } w ? w.Text : "");
+            }
             var pages = new List<(string Url, long Area)>();
             if (!PickDocument(root, out doc, new int[6], pages) || doc == null) return ("unsure", "");   // cold, or a tab with no web page
             var url = Address();
             var why = ChromeRules.Shown(facts, pages, blocked);   // both halves of a split window: the picture takes the whole of it
             if (why == ChromeRules.Ok) why = Rules(false);   // the address first: the search for a password box reads the whole page, and its time may end there
-            if (why == ChromeRules.Ok) why = Rules(HasPassword(doc));
+            if (why == ChromeRules.Ok) why = Rules(HasPassword(words ? doc : root));   // no words wanted: a box in the other half of a split window counts too
             if (why != ChromeRules.Ok || !words) return (why, "");
             var (text, _, password) = Walk(doc, shown: true, Title(hwnd));
             why = Rules(password);
