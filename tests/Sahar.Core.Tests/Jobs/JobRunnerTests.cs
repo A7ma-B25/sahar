@@ -2068,7 +2068,8 @@ public sealed class JobRunnerTests : IDisposable
         int now = 0, most = 0;
         _online.Wait = async ct => { most = Math.Max(most, Interlocked.Increment(ref now)); await Task.Delay(20, ct); Interlocked.Decrement(ref now); };
         string[] ids = [.. Enumerable.Range(1, 3).Select(i => _runner.Start("q" + i, 10))];
-        foreach (var id in ids) RunsAlone(id);
+        RunsAlone(ids[0]);                                                        // the first runs, and the other two may not join it
+        RunsAlone(ids[2]);                                                        // the last may not join the second
         await _runner.ResumeAsync(CancellationToken.None).WaitAsync(Soon);
         Assert.Equal(1, most);
         Assert.All(ids, id => Assert.Equal(JobState.Ready, _ledger.Get(id)!.State));
