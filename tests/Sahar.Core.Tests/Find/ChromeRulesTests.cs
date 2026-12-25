@@ -89,6 +89,15 @@ public class ChromeRulesTests
         Assert.Equal("password-field", Check(url: null, password: true));   // no address: as it was
     }
 
+    /// <summary>25/12: a password box in the other half counts, one in a tab behind (Firefox) or a small frame does not.</summary>
+    [Fact] public void OnlyTwoPagesSideBySide_AreASplitWindow()
+    {
+        Assert.True(ChromeRules.Split([("https://a.example/", 1000), ("https://b.example/", 900)]));
+        Assert.False(ChromeRules.Split([("https://a.example/", 1000), ("https://frame.example/", 200), ("https://behind.example/", 0)]));
+        Assert.False(ChromeRules.Split([("https://a.example/", 1000)]));
+        Assert.False(ChromeRules.Split([]));
+    }
+
     /// <summary>25/12: Chrome and Edge show two pages side by side: only the bigger one's address was asked for, and the picture took both.</summary>
     [Fact] public void ASplitWindow_IsRefusedForEitherHalf()
     {

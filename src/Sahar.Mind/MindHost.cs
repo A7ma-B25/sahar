@@ -350,6 +350,7 @@ internal sealed class MindHost : ITurnIO
     {
         var id = turn.Id ?? Guid.NewGuid().ToString("n");
         string source = turn.Source ?? "chat";
+        if (source is "chat" or "voice" && turn.Outside != true) _swap.Asleep = false;   // he talks to her: he is back (by voice nothing else says so)
         // 0.21 review I2: a line of «تجربة Claude 🔗» is never a draft (a draft is his style, his samples, his name).
         if (source == "draft" && !Sahar.Core.Link.LinkTurns.MayDraft(turn.Link == true, draftAsk: true)) source = "chat";
         bool dig = turn is { Op: "find", Kind: "deeper" };   // review I6: beside his chat, in its own slot (FindGateRules.Beside)

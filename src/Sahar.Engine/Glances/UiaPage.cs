@@ -287,7 +287,7 @@ internal static unsafe partial class UiaPage
             var url = Address();
             var why = ChromeRules.Shown(facts, pages, blocked);   // both halves of a split window: the picture takes the whole of it
             if (why == ChromeRules.Ok) why = Rules(false);   // the address first: the search for a password box reads the whole page, and its time may end there
-            if (why == ChromeRules.Ok) why = Rules(HasPassword(words ? doc : root));   // no words wanted: a box in the other half of a split window counts too
+            if (why == ChromeRules.Ok) why = Rules(HasPassword(!words && ChromeRules.Split(pages) ? root : doc));   // no words wanted: a box in the other half of a split window counts too
             if (why != ChromeRules.Ok || !words) return (why, "");
             var (text, _, password) = Walk(doc, shown: true, Title(hwnd));
             why = Rules(password);

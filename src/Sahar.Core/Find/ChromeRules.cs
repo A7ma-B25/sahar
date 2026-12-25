@@ -46,9 +46,15 @@ public static class ChromeRules
     {
         long biggest = pages.Count == 0 ? 0 : pages.Max(p => p.Area);
         foreach (var (url, area) in pages)
-            if (area > 0 && area * 4 >= biggest && Check(w, false, url, "", blocked, false) is var why && why != Ok) return why;
+            if (OnShow(area, biggest) && Check(w, false, url, "", blocked, false) is var why && why != Ok) return why;
         return Ok;
     }
+
+    private static bool OnShow(long area, long biggest) => area > 0 && area * 4 >= biggest;
+
+    /// <summary>25/12: two pages side by side. Only then is the whole window searched for a password box: Firefox keeps the tabs behind in
+    /// the same tree, and a box in one of them refused the plain page in front.</summary>
+    public static bool Split(IReadOnlyList<(string Url, long Area)> pages) => pages.Count > 1 && pages.Max(p => p.Area) is var biggest && pages.Count(p => OnShow(p.Area, biggest)) > 1;
 
     /// <summary>24/12: what <see cref="Check"/> means for the picture of the window: the reason she does not take it, or null. A bank or
     /// sign-in address: never. What the page could not make sure of (no address read, a password box in it): when he asked and it stays on

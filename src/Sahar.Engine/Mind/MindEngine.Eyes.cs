@@ -290,7 +290,7 @@ internal sealed partial class MindEngine
     /// <paramref name="reply"/> gets her words (the look's description, or why not).</summary>
     public void ScreenLook(bool online, Action<string> reply, Action<string>? seen = null)
     {
-        _deepSeen = seen;
+        if (_deepId is null) _deepSeen = seen;   // she is busy with an earlier look: its words still go where he asked it
         LookAt(LookTarget(), online, reply);
     }
 

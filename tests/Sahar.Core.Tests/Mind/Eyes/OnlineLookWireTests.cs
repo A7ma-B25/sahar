@@ -37,6 +37,7 @@ public sealed class OnlineLookWireTests
         var chat = Src("Sahar.Engine", "Mind", "MindEngine.Chat.cs");
         Assert.Contains("if (o.Ok && id == _voiceTurn && EyesWords.StaysWritten(call.Tool)) _written = id;", chat);
         Assert.Contains("(_deepSeen ?? reply)?.Invoke(words)", Src("Sahar.Engine", "Mind", "MindEngine.Eyes.cs"));
+        Assert.Contains("if (_deepId is null) _deepSeen = seen;", Src("Sahar.Engine", "Mind", "MindEngine.Eyes.cs"));   // an earlier look keeps its own place
         var app = Src("Sahar.Engine", "App.cs");
         var spoken = app[app.IndexOf("!voice ? null : words =>", StringComparison.Ordinal)..];
         Assert.Contains("mind.SpeakLine(Sahar.Core.Mind.Eyes.EyesWords.Written)", spoken[..400]);
@@ -72,13 +73,13 @@ public sealed class OnlineLookWireTests
         Assert.Contains("bool words = look == EyeLook.Asked;", Body(words, "Words(nint hwnd"));
         var once = Body(words, "WordsOnce(nint hwnd");
         Assert.Contains("if (!words) return (ChromeRules.Box(HasPassword(root)), \"\");", once);
-        int rules = once.IndexOf("Rules(HasPassword(words ? doc : root))", StringComparison.Ordinal), noWords = once.IndexOf("|| !words) return (why, \"\")", StringComparison.Ordinal);
+        int rules = once.IndexOf("Rules(HasPassword(!words && ChromeRules.Split(pages) ? root : doc))", StringComparison.Ordinal), noWords = once.IndexOf("|| !words) return (why, \"\")", StringComparison.Ordinal);
         Assert.True(rules > 0 && noWords > rules && once.LastIndexOf("Walk(doc", StringComparison.Ordinal) > noWords);
         int split = once.IndexOf("ChromeRules.Shown(facts, pages, blocked)", StringComparison.Ordinal);   // 25/12: both halves of a split window are in the picture
         Assert.True(split > 0 && split < once.IndexOf("Rules(false)", StringComparison.Ordinal));
         Assert.Contains("if (off == 0 && web) pages?.Add((address!, area));", Body(words, "PickDocument(void* root"));
         int address = once.IndexOf("why = Rules(false);", StringComparison.Ordinal);   // before the search of the whole page: on a heavy one the time may end in it
-        Assert.True(address > 0 && address < once.IndexOf("HasPassword(words ? doc : root)", StringComparison.Ordinal));
+        Assert.True(address > 0 && address < once.IndexOf("HasPassword(!words && ChromeRules.Split(pages) ? root : doc)", StringComparison.Ordinal));
         Assert.DoesNotContain("(null, \"\")", once);   // what was not read is told as «unsure», never as nothing to say
     }
 

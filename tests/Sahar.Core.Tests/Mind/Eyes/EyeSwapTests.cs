@@ -214,6 +214,7 @@ public sealed class EyeSwapTests
     {
         var host = File.ReadAllText(Path.Combine(Sahar.Core.Tests.Review.AuditFixTests.RootFolder(), "src", "Sahar.Mind", "MindHost.cs"));
         // 25/12: first the looks end (a glance under way loaded her brain again right after), and only a «warm» wakes it
+        Assert.Contains("if (source is \"chat\" or \"voice\" && turn.Outside != true) _swap.Asleep = false;", host);   // his next line, typed or said: he is back
         Assert.Contains("case \"unload\": _swap.Asleep = true; _eyes.StopAll(); _ = Unload(); break;", host);
         Assert.Matches(@"private async Task Warm\(\)\s*\{\s*_swap\.Asleep = false;[^\n]*\n\s*if \(_swap\.Active\) return;", host);
         Assert.Contains("load => { SwitchIfFree(); return load ? Warm() : Task.CompletedTask; }", host);
