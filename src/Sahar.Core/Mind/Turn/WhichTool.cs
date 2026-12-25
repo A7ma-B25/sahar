@@ -52,8 +52,11 @@ public static class WhichTool
         return q;
     }
 
+    /// <summary>CI's scripted brain knows the question by it, and answers <see cref="Talk"/>.</summary>
+    public const string SchemaStart = """{"type":"object","properties":{"k":{"enum":["order","ask-computer","talk","ask-general","cannot"]},"t":{"enum":[""", Talk = """{"k":"talk","t":"none"}""";
+
     private static string Schema(IReadOnlyList<ToolSpec> tools) =>
-        """{"type":"object","properties":{"k":{"enum":["order","ask-computer","talk","ask-general","cannot"]},"t":{"enum":[""" +
+        SchemaStart +
         string.Join(',', tools.Select(t => "\"" + JsonEncodedText.Encode(t.Name) + "\"").Append("\"none\"")) + """]}},"required":["k","t"],"additionalProperties":false}""";
 
     /// <summary>The tool his line asks for, or null: none, plain talk, or no answer from her brain (then her own words stand).</summary>
