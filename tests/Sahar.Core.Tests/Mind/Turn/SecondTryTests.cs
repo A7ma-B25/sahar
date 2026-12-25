@@ -120,6 +120,16 @@ public sealed class SecondTryTests
         Assert.Empty(_io.Of("error"));
     }
 
+    /// <summary>A wrong call and a second try that never came: her «تكرم» is not shown, nothing ran.</summary>
+    [Fact]
+    public async Task AWrongCall_ThenNoSecondTry_IsNeverCalledDone()
+    {
+        _llm.Reply(Decision(TooLong, say: "تكرم"));
+        _llm.Throw("server-error");
+        await Run("ركّزني شي شوي");
+        Assert.Equal(ToolTemplates.BadOutput, _io.Final.Text);
+    }
+
     /// <summary>What she learned of him in the first try is not lost with the second.</summary>
     [Fact]
     public async Task ASecondTryThatFails_StillKeepsWhatSheLearned()
