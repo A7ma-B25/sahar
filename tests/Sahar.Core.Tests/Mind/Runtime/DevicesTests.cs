@@ -69,4 +69,13 @@ public sealed class DevicesTests
     [Fact]
     public void Vram_TheFreeDrop_OnThatDevice() =>
         Assert.Equal(3_100, Devices.UsedMB(Devices.Parse(Optimus), Devices.Parse(Optimus.Replace("5870 MiB free", "2770 MiB free")), "Vulkan1"));
+
+    /// <summary>25/12: her larger ear is told the same card by its number.</summary>
+    [Theory]
+    [InlineData("Vulkan1", "1")]
+    [InlineData("Vulkan0", "0")]
+    [InlineData("CUDA0", null)]
+    [InlineData(null, null)]
+    public void TheEarsCard_ByItsNumber(string? id, string? number) =>
+        Assert.Equal(number, Devices.VulkanNumber(id is null ? null : new LlamaDevice(id, "x", 1, 1)));
 }

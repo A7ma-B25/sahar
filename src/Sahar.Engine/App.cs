@@ -933,7 +933,7 @@ internal sealed unsafe class App
                         if (next.WeatherEnabled && string.IsNullOrWhiteSpace(next.WeatherCity)) ApplyWeather(next);   // the weather follows the prayer place
                         break;
                     case "weather": ApplyWeather(next); break;
-                    case "shortcut": hk = TryShortcut(next.MenuShortcut, out _); break;
+                    case "shortcut": hk = TryShortcut(next.MenuShortcut, out _); mind?.RaiseSettings(next); break;   // its old keys may be her dictation's now
                     case "activities": acts.SettingsChanged(); Expressions(); ApplySensors(); break;
                     case "mind": mind?.RaiseSettings(next); break;
                     case "voice": mind?.RaiseSettings(next); break;   // 0.23 «صوتها»: the wake word, the hotkey, the mic
@@ -1152,17 +1152,22 @@ internal sealed unsafe class App
         });
         sahar.Rescaled += () => Safe(() => { if (listenRing.Shown) { listenRing.Hide(); listenRing.Show(); } });
         var voiceKey = new Hotkey(tray.Hwnd, Hotkey.VoiceId);
-        void ApplyVoiceKey(string? text)
+        var dictateKey = new Hotkey(tray.Hwnd, Hotkey.DictateId);
+        void ApplyKey(Hotkey key, string? text, string? taken)
         {
-            if (string.IsNullOrWhiteSpace(text)) { voiceKey.Unregister(); return; }
+            if (string.IsNullOrWhiteSpace(text)) { key.Unregister(); return; }
             var check = Shortcuts.Check(text);
-            if (!check.Ok) { Log.Write("hotkey: voice invalid"); return; }   // never the text
-            if (voiceKey.Current == check.Value) return;
-            if (!voiceKey.TryRegister(check.Value, out _)) speech.Say(Address.ToYou("اختصار السمع ماسكه برنامج تاني، غيّره من «صوتها» بالإعدادات."));
+            if (!check.Ok) { Log.Write("hotkey: invalid"); return; }   // never the text
+            if (key.Current == check.Value) return;
+            if (!key.TryRegister(check.Value, out _) && taken is not null) speech.Say(Address.ToYou(taken));
         }
-        ApplyVoiceKey(settings.VoiceHotkey);
-        tray.HotkeyPressed += id => Safe(() => { if (id == Hotkey.VoiceId) mind?.HotkeyPressed(); });
-        mind.SettingsChanged += next => ui.TryEnqueue(() => Safe(() => ApplyVoiceKey(next.VoiceHotkey)));
+        const string VoiceTaken = "اختصار السمع ماسكه برنامج تاني، غيّره من «صوتها» بالإعدادات.", DictateTaken = "اختصار الإملاء ماسكه برنامج تاني، غيّره من «صوتي وسمعي» بالإعدادات.";
+        ApplyKey(voiceKey, settings.VoiceHotkey, VoiceTaken);
+        // one he never chose is no news to him when another program has it
+        void ApplyDictate(SaharSettings s) => ApplyKey(dictateKey, SettingsPatch.DictateKey(s), s.DictateHotkey == new SaharSettings().DictateHotkey ? null : DictateTaken);
+        ApplyDictate(settings);
+        tray.HotkeyPressed += id => Safe(() => { if (id == Hotkey.VoiceId) mind?.HotkeyPressed(); else if (id == Hotkey.DictateId) mind?.DictatePressed(); });
+        mind.SettingsChanged += next => ui.TryEnqueue(() => Safe(() => { ApplyKey(voiceKey, next.VoiceHotkey, VoiceTaken); ApplyDictate(next); }));
         mind.Attach();
         // ---- 0.21 «باب Claude»: her link pipe (only while the door is open; its own table; Core's gate first) ----
         // 0.21 review I8: the gate takes the stricter of the level she holds and the level on disk (a «مسكّر» he chose is

@@ -368,6 +368,8 @@ public sealed class SettingsBridge(string settingsPath, IEngineLink engine, ILoc
         string value = req.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
         var check = Shortcuts.Check(value);
         if (!check.Ok) return Reply(id, "shortcut", w => w.WriteString("reason", check.Reason), false);
+        if (SettingsStore.Peek(settingsPath) is { } now && SettingsPatch.IsHersAlready(now, "menuShortcut", check.Value))
+            return Reply(id, "shortcut", w => w.WriteString("reason", Shortcuts.Hers), false);
         string text = check.Value.ToString();
         if (engine.Running)
         {

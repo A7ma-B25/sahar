@@ -255,6 +255,22 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
 
     private static string CudaPath() => Path.Combine(MindPaths.Runtime, "cudart") + ";" + Environment.GetEnvironmentVariable("PATH");
 
+    private Task<string?>? _card;
+
+    /// <summary>25/12: the graphics card her larger ear runs on, by its number among the Vulkan devices; null when there is none of its own (an
+    /// integrated one was no faster than the processor) or he keeps her off it. Asked once per Mind process.</summary>
+    public Task<string?> CardAsync()
+    {
+        if (!settings().MindUseGpu) return Task.FromResult<string?>(null);
+        lock (_loadingGate) return _card ??= Task.Run(async () =>
+        {
+            var dir = ServerArgs.RuntimeDir(AppContext.BaseDirectory, MindPaths.Runtime, Backend.Vulkan);
+            var exe = Path.Combine(dir, "llama-server.exe");
+            if (!File.Exists(exe)) return null;
+            return Devices.VulkanNumber(Devices.Pick(await ListDevicesAsync(exe, dir, Backend.Vulkan, CancellationToken.None), null));
+        });
+    }
+
     /// <summary><c>llama-server --list-devices</c> (≈ 1 s; 15 s at most): the GPUs this runtime sees, names and memory.</summary>
     private static async Task<IReadOnlyList<LlamaDevice>> ListDevicesAsync(string exe, string dir, Backend backend, CancellationToken ct)
     {

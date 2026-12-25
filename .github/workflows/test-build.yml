@@ -154,6 +154,8 @@ jobs:
       # 0.19 CI only: the stdio MCP test program (the official SDK's server side) for the mind stage; never packaged.
       - name: The MCP test program (CI only)
         run: dotnet publish tests/fakes/McpFake -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/engine/ci-fakes
+      - name: Her larger ear's file for a graphics card (built from whisper.cpp's pinned source)
+        uses: ./.github/actions/whisper-gpu
       - name: Her brain's runtime (official llama.cpp release, pinned SHA-256 and GitHub's digest)
         shell: pwsh
         env:
@@ -161,6 +163,8 @@ jobs:
         run: |
           Copy-Item artifacts/mind-exe/Sahar.Mind.exe artifacts/engine/
           ./tools/mind/fetch.ps1 -Runtime vulkan,cpu -Whisper -Out artifacts/mind
+          New-Item -ItemType Directory -Force -Path artifacts/mind/runtime/whisper/gpu | Out-Null
+          Copy-Item artifacts/whisper-gpu/ggml-vulkan.dll artifacts/mind/runtime/whisper/gpu/
           New-Item -ItemType Directory -Force -Path artifacts/engine/runtime | Out-Null
           Copy-Item artifacts/mind/runtime/cpu artifacts/engine/runtime/cpu -Recurse
           Copy-Item artifacts/mind/runtime/whisper artifacts/engine/runtime/whisper -Recurse   # 0.23: her ear (whisper.cpp v1.9.2)
@@ -211,7 +215,7 @@ jobs:
           $names = (Get-ChildItem $dir).Name | Sort-Object
           Write-Host "zip contains: $($names -join ', ')"
           if (($names -join ',') -ne 'README-test-build.txt,runtime,Sahar.Engine.exe,Sahar.Link.exe,Sahar.mcpb,Sahar.Mind.exe,Sahar.Settings,THIRD-PARTY.txt') { throw "unexpected zip contents: $names" }
-          if (-not (Test-Path "$dir/runtime/vulkan/llama-server.exe") -or -not (Test-Path "$dir/runtime/cpu/llama-server.exe") -or -not (Test-Path "$dir/runtime/whisper/whisper-server.exe")) { throw 'the runtime is incomplete' }
+          if (-not (Test-Path "$dir/runtime/vulkan/llama-server.exe") -or -not (Test-Path "$dir/runtime/cpu/llama-server.exe") -or -not (Test-Path "$dir/runtime/whisper/whisper-server.exe") -or -not (Test-Path "$dir/runtime/whisper/gpu/ggml-vulkan.dll")) { throw 'the runtime is incomplete' }
           if (-not (Test-Path "$dir/Sahar.Settings/Sahar.Settings.exe") -or -not (Test-Path "$dir/Sahar.Settings/web/index.html")) { throw 'the settings app is incomplete' }
           Write-Host ("zip size: {0:0.0} MB" -f ((Get-Item "$dir.zip").Length / 1MB))
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

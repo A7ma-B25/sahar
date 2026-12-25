@@ -18,6 +18,11 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <!-- 25/12: collect after 1 MB of new objects. Left alone the runtime waits for most of the processor's cache (tens of MB), and what she no longer
+         uses stays in her memory: measured 5 times each, her brain's cost went from 3.2-3.5 MB to 2.7-2.9 (her limit is 3.5). -->
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="1048576" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Sahar.Core\Sahar.Core.csproj" />
   </ItemGroup>
   <ItemGroup>

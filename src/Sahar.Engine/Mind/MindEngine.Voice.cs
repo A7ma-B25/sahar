@@ -34,6 +34,7 @@ internal sealed partial class MindEngine
     private string _voiceStatus = "null";
     private int _sentencesSent;
     private string? _speakId;
+    private string? _unsaid;                   // 25/12: the reply his dictation cut in on
     private string? _replyId;                  // 0.29: the last thing she said aloud to him (not a line of her own)
     private string? _spokenId;                 // what she finished saying last, by herself
     private bool _following;                   // her ear is open without her name
@@ -72,6 +73,14 @@ internal sealed partial class MindEngine
             Pipe.Register("debug-voice", _ => { SendIfRunning(new MindMsg { T = "ear", Op = "status" }); return new PipeReply(true, VoiceDescribe()); });
             // What her hands would have done (test mode records instead of acting): kind:target lines, for the stage only.
             Pipe.Register("debug-hands", _ => new PipeReply(true, "record64=" + Convert.ToBase64String(Encoding.UTF8.GetBytes(string.Join('\n', Hands?.Record ?? [])))));
+            // 25/12: his dictation really typed into the window in front (the stage's own text box), or refused; numbers only.
+            Pipe.Register("hands-type", c =>
+            {
+                var text = Encoding.UTF8.GetString(Convert.FromBase64String(c.Args?.GetValueOrDefault("text64") ?? ""));
+                nint window = c.Args?.ContainsKey("elsewhere") == true ? 1 : Native.GetForegroundWindow();
+                var (why, left) = Task.Run(() => Hands!.TypeHere(window, text, real: true)).GetAwaiter().GetResult();
+                return new PipeReply(true, $"why={why ?? "written"} left={left.Length}");
+            });
         }
     }
 
@@ -144,7 +153,7 @@ internal sealed partial class MindEngine
     }
 
     private bool QuietNow() =>
-        !VoiceRoute.OwnLineAloud(Dnd.On, Director.Where != Sahar.Core.Brain.FullscreenWhere.None, VideoPlaying(), CameraMic.InUse, QuietHours(), Director.Adhan);
+        Dictating || !VoiceRoute.OwnLineAloud(Dnd.On, Director.Where != Sahar.Core.Brain.FullscreenWhere.None, VideoPlaying(), CameraMic.InUse, QuietHours(), Director.Adhan);
 
     /// <summary>0.29 «حكي متواصل»: she finished answering him aloud; her ear opens once more without her name.</summary>
     private void TalkOnNow(string? finished)
@@ -186,6 +195,9 @@ internal sealed partial class MindEngine
 
     private void Speak(string id, string sentence)
     {
+        // her answer to what he asked before stays in writing, all of it: his microphone is open
+        if (Dictating) _unsaid = id;
+        if (_unsaid == id) { _replyId = null; return; }
         if (_speakId != id && Speaking) SendIfRunning(new MindMsg { T = "speak-stop" });
         _speakId = id;
         if (Send(new MindMsg { T = "speak", Id = id, Text = sentence })) _sentencesSent++;
@@ -226,6 +238,7 @@ internal sealed partial class MindEngine
             case "voice-status" when m.Data is { Length: < 8192 } json:
                 _voiceStatus = json;
                 break;
+            case "heard" when m.Op == "dictate": OnDictated(m); break;
             case "heard":
                 if (m.Op == "follow" && (!FollowOn || FollowQuiet())) { Log.Write("voice: words dropped (quiet or off)"); break; }
                 if (m.Ok == true && m.Text is { Length: > 0 } said)

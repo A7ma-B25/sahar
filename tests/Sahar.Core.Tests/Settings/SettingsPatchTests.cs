@@ -78,6 +78,7 @@ public class SettingsPatchTests
         ("mindChatBrain", "\"local\""),
         ("voiceWake", "true"),                // 0.23 «صوتي وسمعي»
         ("voiceHotkey", "\"Ctrl+Alt+V\""),
+        ("dictateHotkey", "\"Ctrl+Alt+M\""),
         ("voiceFollow", "true"),
         ("voiceMic", "\"Microphone (Realtek)\""),
         ("meetingOn", "false"), ("meetingDay", "2"),   // 2د «اجتماع القادة»
@@ -93,6 +94,11 @@ public class SettingsPatchTests
     [InlineData("voiceWake", "\"yes\"")]
     [InlineData("voiceHotkey", "\"Space\"")]
     [InlineData("voiceHotkey", "\"Ctrl+Alt+S\"")]   // the menu's own shortcut
+    [InlineData("voiceHotkey", "\"Ctrl+Alt+D\"")]   // the dictation's
+    [InlineData("dictateHotkey", "\"Ctrl+Space\"")] // the listening one's
+    [InlineData("dictateHotkey", "\"Ctrl+Alt+S\"")]
+    [InlineData("dictateHotkey", "\"D\"")]
+    [InlineData("menuShortcut", "\"Ctrl+Alt+D\"")]
     [InlineData("voiceMic", "5")]
     [InlineData("mindOnlineKeys", "[\"groq\"]")]
     [InlineData("meetingOn", "1")]
@@ -105,6 +111,16 @@ public class SettingsPatchTests
         var s = Apply(key, json, out var error, from);
         Assert.NotNull(error);
         Assert.Equal(SettingsStore.ToJson(from), SettingsStore.ToJson(s));
+    }
+
+    /// <summary>25/12: a file from before the dictation, where the menu or her ear already had Ctrl+Alt+D: hers stay, the dictation has none.</summary>
+    [Fact]
+    public void Dictation_NeverTakesAKeyHeChoseBefore()
+    {
+        Assert.Equal("Ctrl+Alt+D", SettingsPatch.DictateKey(new SaharSettings()));
+        Assert.Equal("", SettingsPatch.DictateKey(new SaharSettings { MenuShortcut = "Ctrl+Alt+D" }));
+        Assert.Equal("", SettingsPatch.DictateKey(new SaharSettings { VoiceHotkey = "Ctrl+Alt+D" }));
+        Assert.Equal("", SettingsPatch.DictateKey(new SaharSettings { DictateHotkey = "" }));
     }
 
     [Fact]

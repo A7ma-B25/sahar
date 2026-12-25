@@ -30,7 +30,7 @@ test('voice: every word in both languages, none empty; her ear\'s phases all nam
 test('voice: the section uses textContent only and its bridge requests and settings keys', () => {
   const src = readFileSync(new URL('../../src/Sahar.Settings/web/js/pages/listen.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /innerHTML|insertAdjacentHTML|outerHTML/);
-  for (const t of ["'mind-voice'", "'mind-voice-clear'", "'voiceWake'", "'voiceHotkey'", "'voiceMic'", "'voiceFollow'"]) assert.ok(src.includes(t), t);
+  for (const t of ["'mind-voice'", "'mind-voice-clear'", "'voiceWake'", "'voiceHotkey'", "'dictateHotkey'", "'voiceMic'", "'voiceFollow'"]) assert.ok(src.includes(t), t);
   assert.match(src, /stopPoll\('voice'\)/);   // the page's poller ends when he leaves
 });
 

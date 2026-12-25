@@ -29,7 +29,7 @@ public static class SettingsPatch
         "mindLearnChats", "mindLearnImports", "mindLearnExamples", "mindLearnMusic", "mindEpisodeDays", "mindLifeMinutes",
         "allowCapture",
         "researchLocalFirst", "mindLocalOnly", "mindOnlineConsent", "mindOnlineChain", "mindGroqModel", "mindOpenRouterModel", "mindCustomUrl", "mindCustomModel", "mindChatBrain",
-        "voiceWake", "voiceFollow", "voiceHotkey", "voiceMic",
+        "voiceWake", "voiceFollow", "voiceHotkey", "dictateHotkey", "voiceMic",
         "eyesOn", "eyesEveryMinutes", "eyesBlockedApps", "eyesOnlineModel",
         "meetingOn", "meetingDay",
     ];
@@ -125,7 +125,8 @@ public static class SettingsPatch
             // it), the microphone by its Windows name (empty = Windows' default).
             "voiceWake" => Bool(value) is { } vw ? s with { VoiceWake = vw } : null,
             "voiceFollow" => Bool(value) is { } vf ? s with { VoiceFollow = vf } : null,
-            "voiceHotkey" => value.ValueKind == JsonValueKind.String ? VoiceKey(s, value.GetString()!, out error) : null,
+            "voiceHotkey" => value.ValueKind == JsonValueKind.String ? HerKey(s, "voiceHotkey", value.GetString()!, out error) is { } vk ? s with { VoiceHotkey = vk } : s : null,
+            "dictateHotkey" => value.ValueKind == JsonValueKind.String ? HerKey(s, "dictateHotkey", value.GetString()!, out error) is { } dk ? s with { DictateHotkey = dk } : s : null,
             "voiceMic" => value.ValueKind == JsonValueKind.String && value.GetString()!.Trim() is var mic && mic.Length <= 64 && !mic.Any(char.IsControl)
                 ? s with { VoiceMic = mic.Length == 0 ? null : mic } : null,
             // 0.24 «عيوني»: on/off, every 1 or 2 minutes, his blocklist (program names), the online vision model id.
@@ -158,21 +159,30 @@ public static class SettingsPatch
         return s with { WeatherEnabled = on };
     }
 
-    private static SaharSettings VoiceKey(SaharSettings s, string text, out string? error)
+    /// <summary>A shortcut of hers that may be removed («»); null with its reason when it cannot be used.</summary>
+    private static string? HerKey(SaharSettings s, string key, string text, out string? error)
     {
         error = null;
-        if (text.Trim().Length == 0) return s with { VoiceHotkey = "" };
+        if (text.Trim().Length == 0) return "";
         var check = Shortcuts.Check(text);
-        if (!check.Ok) { error = check.Reason; return s; }
-        if (Shortcuts.Check(s.MenuShortcut) is { Ok: true } menu && menu.Value == check.Value) { error = Shortcuts.Taken; return s; }   // not the menu's own
-        return s with { VoiceHotkey = check.Value.ToString() };
+        error = !check.Ok ? check.Reason : IsHersAlready(s, key, check.Value) ? Shortcuts.Hers : null;
+        return error is null ? check.Value.ToString() : null;
     }
+
+    /// <summary>The dictation shortcut that really works: none when it is another of hers (a file from before it, where he had chosen the same keys).</summary>
+    public static string DictateKey(SaharSettings s) =>
+        Shortcuts.Check(s.DictateHotkey) is { Ok: true } own && s.DictateHotkey.Trim().Length > 0 && !IsHersAlready(s, "dictateHotkey", own.Value) ? s.DictateHotkey : "";
+
+    /// <summary>Another of her three shortcuts (the menu, listening, dictation) is <paramref name="value"/> already.</summary>
+    public static bool IsHersAlready(SaharSettings s, string key, Shortcut value) =>
+        new[] { ("menuShortcut", s.MenuShortcut), ("voiceHotkey", s.VoiceHotkey), ("dictateHotkey", s.DictateHotkey) }
+            .Any(k => k.Item1 != key && !string.IsNullOrWhiteSpace(k.Item2) && Shortcuts.Check(k.Item2) is { Ok: true } other && other.Value == value);
 
     private static SaharSettings Shortcut(SaharSettings s, string text, out string? error)
     {
         var check = Shortcuts.Check(text);
-        error = check.Ok ? null : check.Reason;
-        return check.Ok ? s with { MenuShortcut = check.Value.ToString() } : s;
+        error = !check.Ok ? check.Reason : IsHersAlready(s, "menuShortcut", check.Value) ? Shortcuts.Hers : null;
+        return error is null ? s with { MenuShortcut = check.Value.ToString() } : s;
     }
 
     /// <summary>The online chain: known provider ids, each once, in his order.</summary>

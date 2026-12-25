@@ -14,12 +14,17 @@ const LATIN = {
 };
 
 const vs = { status: '', statusKind: '', sure: false };
-let recorder = null;
+let recorder = null, recording = null;
+
+function stopRecording() {
+  if (recorder) document.removeEventListener('keydown', recorder, true);
+  if (recording) recording.setAttribute('aria-pressed', 'false');
+  recorder = recording = null;
+}
 
 export function leave() {
   stopPoll('voice');
-  if (recorder) document.removeEventListener('keydown', recorder, true);
-  recorder = null;
+  stopRecording();
 }
 
 const num = (s) => (getLang() === 'ar' ? shown(String(s)) : String(s));
@@ -31,6 +36,45 @@ export function size(bytes) {
   if (b >= 1e9) return num((b / 1e9).toFixed(1)) + (ar ? ' غيغا' : ' GB');
   if (b >= 1e6) return num((b / 1e6).toFixed(1)) + (ar ? ' ميغا' : ' MB');
   return num(Math.max(1, Math.round(b / 1e3))) + (ar ? ' كيلو' : ' KB');
+}
+
+/** A shortcut of hers: recorded like the menu's (physical keys), or removed. Its row, and the line under it for a refusal. */
+function keyRows(id, setting, label, hint, { S, tx, set }) {
+  // A file from before the dictation, where another of hers has the same keys: that one keeps them (SettingsPatch.DictateKey).
+  const taken = setting === 'dictateHotkey' && [S.value.menuShortcut, S.value.voiceHotkey].includes(S.value[setting]);
+  const key = kbd((!taken && S.value[setting]) || tx('voiceKeyNone'));
+  key.id = `${id}-value`;
+  const message = h('span', { class: 'desc', id: `${id}-message`, 'aria-live': 'polite' });
+  const change = ghost(getLang() === 'ar' ? 'غيّره' : 'Change', () => start(), { id: `${id}-change` });
+  const off = ghost(tx('voiceKeyOff'), async () => {
+    const res = await set(setting, '');
+    if (res.ok) key.textContent = tx('voiceKeyNone');
+  }, { id: `${id}-off` });
+  function start() {
+    const mine = change.getAttribute('aria-pressed') === 'true';
+    stopRecording();   // the other one's too: one recorder at a time
+    if (mine) return;
+    change.setAttribute('aria-pressed', 'true');
+    recording = change;
+    recorder = async (e) => {
+      const got = fromKeyEvent(e);
+      if (got === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      stopRecording();
+      if (got === 'cancel') { message.textContent = ''; return; }
+      const res = await set(setting, got);
+      if (res.ok) { key.textContent = S.value[setting] || got; message.className = 'desc'; message.textContent = ''; }
+      else { message.className = 'error-text'; message.textContent = res.reason || res.error || ''; }
+    };
+    document.addEventListener('keydown', recorder, true);
+  }
+  return [
+    h('div', { class: 'row' },
+      h('span', { class: 'label-col' }, h('span', { class: 'label', text: tx(label) }), h('span', { class: 'desc', text: tx(hint) })),
+      h('span', { class: 'kbd-row' }, key, change, off)),
+    h('div', { class: 'row-error' }, message),
+  ];
 }
 
 async function voiceSection({ S, tx, set, ask, render: rerender }) {
@@ -65,39 +109,7 @@ async function voiceSection({ S, tx, set, ask, render: rerender }) {
   const modelRow = h('div', { class: 'row', id: 'voice-model' },
     h('span', { class: 'label', text: tx('voiceModel') }), h('span', { class: 'desc', id: 'voice-model-state', text: model }));
 
-  // The listening shortcut: recorded like the menu's (physical keys), or removed.
-  const key = kbd(S.value.voiceHotkey || tx('voiceKeyNone'));
-  key.id = 'voice-key-value';
-  const message = h('span', { class: 'desc', id: 'voice-key-message', 'aria-live': 'polite' });
-  const change = ghost(getLang() === 'ar' ? 'غيّره' : 'Change', () => start(), { id: 'voice-key-change' });
-  const off = ghost(tx('voiceKeyOff'), async () => {
-    const res = await set('voiceHotkey', '');
-    if (res.ok) key.textContent = tx('voiceKeyNone');
-  }, { id: 'voice-key-off' });
-  function stop() {
-    if (recorder) document.removeEventListener('keydown', recorder, true);
-    recorder = null;
-    change.setAttribute('aria-pressed', 'false');
-  }
-  function start() {
-    if (recorder) { stop(); return; }
-    change.setAttribute('aria-pressed', 'true');
-    recorder = async (e) => {
-      const got = fromKeyEvent(e);
-      if (got === null) return;
-      e.preventDefault();
-      e.stopPropagation();
-      stop();
-      if (got === 'cancel') { message.textContent = ''; return; }
-      const res = await set('voiceHotkey', got);
-      if (res.ok) { key.textContent = S.value.voiceHotkey || got; message.className = 'desc'; message.textContent = ''; }
-      else { message.className = 'error-text'; message.textContent = res.reason || res.error || ''; }
-    };
-    document.addEventListener('keydown', recorder, true);
-  }
-  const keyRow = h('div', { class: 'row' },
-    h('span', { class: 'label-col' }, h('span', { class: 'label', text: tx('voiceKeyLabel') }), h('span', { class: 'desc', text: tx('voiceKeyHint') })),
-    h('span', { class: 'kbd-row' }, key, change, off));
+  const keys = [keyRows('voice-key', 'voiceHotkey', 'voiceKeyLabel', 'voiceKeyHint', { S, tx, set }), keyRows('dictate-key', 'dictateHotkey', 'dictateKeyLabel', 'dictateKeyHint', { S, tx, set })];
 
   const mics = (v && Array.isArray(v.mics) ? v.mics : []).filter((m) => typeof m === 'string' && m.length > 0);
   const chosen = S.value.voiceMic || '';
@@ -134,7 +146,7 @@ async function voiceSection({ S, tx, set, ask, render: rerender }) {
   return [
     section(tx('voiceGroup'), 'voice-title'),
     h('p', { class: 'note', id: 'voice-sub', text: tx(S.value.voiceWake && S.value.voiceFollow ? 'voiceSubFollow' : 'voiceSub') }),
-    group(...[wake, follow, earRow, modelRow, keyRow, h('div', { class: 'row-error' }, message), micRow].filter(Boolean)),
+    group(...[wake, follow, earRow, modelRow, ...keys.flat(), micRow].filter(Boolean)),
     group(...[keptRow, status, note(tx('voiceKeptHint')), learned, v && !v.groqKey ? note(tx('voiceNoKey')) : null].filter(Boolean)),
   ];
 }

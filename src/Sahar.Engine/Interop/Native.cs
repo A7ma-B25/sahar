@@ -387,6 +387,10 @@ internal static unsafe partial class Native
     [LibraryImport("user32.dll")]
     public static partial short GetKeyState(int vk);
 
+    /// <summary>Whether a key is down now, whatever window has the keyboard.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial short GetAsyncKeyState(int vk);
+
     [LibraryImport("user32.dll")]
     public static partial nint GetDC(nint hwnd);
 
