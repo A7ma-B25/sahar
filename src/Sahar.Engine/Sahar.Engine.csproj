@@ -14,6 +14,8 @@
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <!-- 25/12: her heap is a few MB, collected in a moment: no second thread and its tables for it (her limit is 56 MB with a brain loaded). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Sahar.Core\Sahar.Core.csproj" />
