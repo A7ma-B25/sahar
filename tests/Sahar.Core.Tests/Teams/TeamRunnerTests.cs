@@ -165,6 +165,10 @@ public sealed class TeamRunnerTests : IDisposable
     public void Start_Minutes_FollowTheOrder()
     {
         Assert.Equal(17, Runner().Start(StaffRegistry.Research, Question).Minutes);   // 25/12: side by side, a part's 10 and the leader's 7
+        // what is left of today's quota says how many fit at once: 25 a day hold two, then two more
+        foreach (var (at, minutes) in new[] { (4, 17), (3, 27), (2, 27), (1, 47) })
+            Assert.Equal(minutes, new TeamRunner(Book(), StartJob, StopJob, id => null, _ => Task.FromResult<ILlm?>(null), WriteReport, _ => { }, () => Now) { AtOnce = () => at }
+                .Start(StaffRegistry.Research, Question).Minutes);
         Assert.Equal(160, Runner(localFirst: true).Start(StaffRegistry.Research, Question).Minutes);
     }
 
@@ -722,7 +726,7 @@ public sealed class TeamRunnerTests : IDisposable
                      ToolTemplates.DeptLocalOnly, ToolTemplates.DeptLocalBusy, ToolTemplates.ExamLocalOnly, ToolTemplates.ResearchStartedLocal,
                      ToolTemplates.ResearchLocalOnly, ToolTemplates.DeptHermesOff, ToolTemplates.ExamStarted, ToolTemplates.ExamBusy })
             Assert.True(DialectScore.Pass(line), line);
-        Assert.Equal("بعتت طلبك لقسم البحث، رح ياخد لحد 40 دقيقة، وبخبرك لما يخلص.", ToolTemplates.DeptStarted(ToolTemplates.Span(40)));
+        Assert.Equal("بعتت طلبك لقسم البحث، يمكن ياخد لحد 40 دقيقة، وبخبرك لما يخلص.", ToolTemplates.DeptStarted(ToolTemplates.Span(40)));
         Assert.Equal(["40 دقيقة", "ساعة", "ساعتين", "3 ساعات"], new[] { 40, 60, 120, 160 }.Select(ToolTemplates.Span));
     }
 

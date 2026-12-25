@@ -111,6 +111,7 @@ internal sealed class ResearchHost : IDisposable
             NotWorking = NotWorking,
             LocalOnly = () => _settings().MindLocalOnly,
             LocalFirst = () => _settings() is { ResearchLocalFirst: true } or { MindLocalOnly: true },
+            AtOnce = () => Math.Clamp(_budget.Left / JobBudget.Reserve, 1, JobRunner.Together),
             Log = MindLog.Write,
             // ruling P6: a run counts in the marker, so she resumes it at boot; final fix wave F1: and it is one «شغلي» row while open
             Pending = (run, open) => { _pending.Seen(run, open); _send(TeamRow.Msg(run, open && IsExam(run), open)); _hq!.Tell(); },
@@ -898,7 +899,7 @@ internal sealed class ResearchHost : IDisposable
     {
         lock (_gate)
         {
-            if (!_pump.IsCompleted) { _again = true; return; }
+            if (!_pump.IsCompleted) { _again = true; _runner.Nudge(); return; }
             _pump = Task.Run(PumpAsync);
         }
     }

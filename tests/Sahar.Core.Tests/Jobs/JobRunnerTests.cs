@@ -30,6 +30,7 @@ public sealed class JobRunnerTests : IDisposable
     };
     private Func<string>? _wake;          // null = she cannot start Hermes (the runner is told "down")
     private bool _slowNet;
+    private Func<bool>? _netOk;         // one answer for each probe
     private bool? _localOnly = false;   // null = the settings cannot be read
     private bool _his = true;           // false = the exam: he did not ask for this one
     private int _probes;
@@ -70,7 +71,7 @@ public sealed class JobRunnerTests : IDisposable
             Delay = (_, ct) => Task.Delay(1, ct),
             Log = l => { lock (_log) _log.Add(l); _onLog?.Invoke(l); },
             Wake = _ => Task.FromResult(_wake?.Invoke() ?? "down"),
-            NetworkOk = _ => { _probes++; return Task.FromResult(!_slowNet); },
+            NetworkOk = _ => { _probes++; return Task.FromResult(_netOk?.Invoke() ?? !_slowNet); },
             LocalOnly = () => _localOnly,
             His = _ => _his,
             Brains = () => _brains?.Invoke() ?? Facts,
@@ -1286,6 +1287,7 @@ public sealed class JobRunnerTests : IDisposable
         _online.Script = (_, _) => [Started("web_search", "d1"), Completed("web_search"), Done];
         await RunNew();
         Assert.Equal("ok", _runner.Checks.Get(JobBrain.Online));
+        _now += JobRunner.CrowdWait;                        // a 429 right after another search would only say «too fast»
         _online.StartError = new HermesQuota();             // the online quota is spent: the local profile is checked next
         _bigReady = true;
         _local.Tools = ["web_search", "terminal"];
@@ -2091,6 +2093,110 @@ public sealed class JobRunnerTests : IDisposable
         _online.Release();
         await pump.WaitAsync(Soon);
         Assert.Equal(JobState.Ready, _ledger.Get(ids[1])!.State);
+    }
+
+    /// <summary>Review 25/12: q1 breaks off after 3 steps while q2 holds its 12 of 25. The try after that waits for them, it is not put off
+    /// till tomorrow (one after another, both ended ready).</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_ARetryWithNoRoom_WaitsForTheOthers()
+    {
+        _online.Outputs.AddRange(["", GoodReport, GoodReport]);
+        _online.Script = (run, _) => run == "r1" ? [Started("web_search", "1"), Completed("web_search"), Started("web_search", "2"), Completed("web_search"), Started("web_search", "3"), Completed("web_search")] : [Done];
+        _online.StatusOf = run => run == "r1" ? new HermesRun("interrupted", null, null, [], null) : null;
+        int runs = 0;
+        _online.Wait = async ct =>
+        {
+            int n = Interlocked.Increment(ref runs);
+            while (n == 1 && _online.StartCount < 2 || n == 2 && !Told(JobRunner.Crowded)) await Task.Delay(5, ct);
+        };
+        string[] ids = [.. Enumerable.Range(1, 2).Select(i => _runner.Start("q" + i, 10))];
+        await _runner.ResumeAsync(CancellationToken.None).WaitAsync(Soon);
+        Assert.All(ids, id => Assert.Equal(JobState.Ready, _ledger.Get(id)!.State));
+        Assert.Equal([1, 2], ids.Select(id => _ledger.Get(id)!.Attempt).Order());
+        lock (_changes) Assert.DoesNotContain(_changes, c => c.State == JobState.PausedQuota);
+    }
+
+    private bool Told(string error) { lock (_changes) return _changes.Any(c => c.Error == error); }
+
+    /// <summary>Review 25/12: the one refused beside others starts again inside the same minute as another's end: still not the day's quota.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_A429InsideTheMinuteOfAnother_IsNotTheDays()
+    {
+        _online.Outputs.Add(GoodReport);
+        await RunNew();
+        var id = _runner.Start("q", 10);
+        RunsAlone(id);
+        _now = _now.AddSeconds(2);
+        _online.StartError = new HermesQuota();
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.False(_budget.QuotaHitToday);
+        Assert.Equal((JobState.Queued, JobRunner.Crowded), (_ledger.Get(id)!.State, _ledger.Get(id)!.Error));
+        _now += JobRunner.CrowdWait;
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.True(_budget.QuotaHitToday);                                       // a minute later and still refused: it is
+    }
+
+    /// <summary>Review 25/12: one slow answer of the net for q2 does not hold q3 back until q1 ends; q2 is tried again meanwhile.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_OneBlipOfTheNet_DoesNotBringBackTheQueue()
+    {
+        _daily = 50;
+        for (var i = 0; i < 3; i++) _online.Outputs.Add(GoodReport);
+        Hold(3);                                                                  // nobody ends before all three are there
+        _netOk = () => _probes != 2;
+        string[] ids = [.. Enumerable.Range(1, 3).Select(i => _runner.Start("q" + i, 10))];
+        await _runner.ResumeAsync(CancellationToken.None).WaitAsync(Soon);
+        Assert.True(Told(JobRunner.SlowNet));
+        Assert.All(ids, id => Assert.Equal(JobState.Ready, _ledger.Get(id)!.State));
+    }
+
+    /// <summary>Review 25/12: «ابحثي أعمق» twice on one card is one session at Hermes: one run at a time there.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_TwoOfOneSession_OneAfterTheOther()
+    {
+        _daily = 50;
+        for (var i = 0; i < 4; i++) _online.Outputs.Add(GoodReport);
+        var parent = await RunNew();
+        int now = 0, most = 0;
+        _online.Wait = async ct => { most = Math.Max(most, Interlocked.Increment(ref now)); await Task.Delay(20, ct); Interlocked.Decrement(ref now); };
+        string[] ids = [_runner.StartDeeper(parent.Id, "A", 10)!, _runner.StartDeeper(parent.Id, "B", 10)!];
+        await _runner.ResumeAsync(CancellationToken.None).WaitAsync(Soon);
+        Assert.Equal(1, most);
+        Assert.All(ids, id => Assert.Equal(JobState.Ready, _ledger.Get(id)!.State));
+    }
+
+    /// <summary>Review 25/12: the switch goes off while a job waits its turn on her big brain: that is no brain that failed.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_KilledWhileWaitingForHerBigBrain_IsNotALoadThatFailed()
+    {
+        _brains = () => Facts with { HasOnlineKey = false };
+        _bigReady = true;
+        _local.Script = (_, _) => [FakeHermes.Hang];
+        var first = _runner.RunAsync(_runner.Start("q1", 10), CancellationToken.None);
+        while (_local.StartCount == 0) await Task.Delay(5);
+        var second = _runner.RunAsync(_runner.Start("q2", 10), CancellationToken.None);
+        await Task.Delay(50);
+        _killed = true;
+        var j = await second.WaitAsync(Soon);
+        Assert.Equal((JobState.Queued, "killed"), (j.State, j.Error));
+        await first.WaitAsync(Soon);
+        Assert.Equal(1, _bigLoadCalls);
+    }
+
+    /// <summary>Review 25/12, older than the lanes: she was closed in the middle of a search and her Hermes went with her. She starts it
+    /// again herself; before, the job stood there for good and no new question ran.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Resume_HerHermesWentWithHer_SheStartsItAgain()
+    {
+        var job = RunningSince("r9", "s9");
+        bool up = false;
+        _wake = () => { up = true; return "ok"; };
+        _online.StatusBehaviour = (run, _, _) => !up ? throw new HermesException("down") : run == "r9" ? throw new HermesException("http-404")
+            : Task.FromResult(new HermesRun("completed", GoodReport, null, [], null));
+        await _runner.ResumeAsync(CancellationToken.None).WaitAsync(Soon);
+        Assert.True(up);
+        var after = _ledger.Get(job.Id)!;
+        Assert.Equal((JobState.Ready, 2), (after.State, after.Attempt));
     }
 
     /// <summary>Hermes down: the first job finds it out, the others are not even asked about.</summary>

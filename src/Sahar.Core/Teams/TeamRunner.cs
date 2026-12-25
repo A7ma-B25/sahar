@@ -56,9 +56,13 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, bool, string?> s
     // 1ج: runs whose end the book could not take, already told: the book gets the same end once it writes again
     private readonly Dictionary<string, (TeamReport? Report, string? File, string Code)> _unsaved = new(StringComparer.Ordinal);
 
-    /// <summary>How long at most: online the parts run side by side (25/12), so one part's time and the leader's two; on her own brain one after another.</summary>
+    /// <summary>How many parts today's quota lets run at once (1 to <see cref="JobRunner.Together"/>).</summary>
+    public Func<int> AtOnce { get; init; } = () => JobRunner.Together;
+
+    /// <summary>How long it mostly takes at most: online the parts run side by side (25/12), as many as the quota holds, then the leader's two
+    /// turns; on her own brain one after another.</summary>
     private int Minutes(bool onlineOk = false) => LocalFirst() && !onlineOk ? TeamPlan.MaxAsks * JobRunner.LocalMinutes
-        : JobRunner.DefaultMinutes + (int)(SplitLimit + ComposeLimit).TotalMinutes;
+        : (TeamPlan.MaxAsks + AtOnce() - 1) / AtOnce() * JobRunner.DefaultMinutes + (int)(SplitLimit + ComposeLimit).TotalMinutes;
 
     /// <summary>A new run for his question (<see cref="PlanAsync"/> splits it). Nothing is written when the department is not working.</summary>
     /// <param name="onlineOk">25/12: he was asked under «محلي فقط» and said yes: this request's parts may go to the online brain.</param>

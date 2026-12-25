@@ -30,7 +30,7 @@ public sealed record HqNews(IReadOnlyList<HqStaff> Staff, HqRun? Run, IReadOnlyL
     /// <summary>How long «خلص» shows before he is at rest again.</summary>
     public static readonly TimeSpan DoneFor = TimeSpan.FromMinutes(10);
 
-    public static HqNews Of(IReadOnlyList<TeamRun> runs, IEnumerable<Job> quick, Func<string, Job?> job, (string Job, string Doing)? doing, Func<string, string?> leading, DateTimeOffset now)
+    public static HqNews Of(IReadOnlyList<TeamRun> runs, IEnumerable<Job> quick, Func<string, Job?> job, IReadOnlyDictionary<string, string> doing, Func<string, string?> leading, DateTimeOffset now)
     {
         int leader = StaffRegistry.Leader(StaffRegistry.Research).Id;
         var staff = new List<HqStaff>();
@@ -47,7 +47,7 @@ public sealed record HqNews(IReadOnlyList<HqStaff> Staff, HqRun? Run, IReadOnlyL
             ?? runs.Where(r => r.Exam is null).MaxBy(r => r.Ended ?? r.Started);
         bool dept = shown is not null && TeamRunner.Open(shown);
         // his quick searches, the one to show last: the one being done, else the first in line, else the newest
-        var own = quick.OrderBy(j => !JobsPending.Open(j.State) ? 0 : j.Id == doing?.Job ? 2 : 1)
+        var own = quick.OrderBy(j => !JobsPending.Open(j.State) ? 0 : doing.ContainsKey(j.Id) ? 2 : 1)
             .ThenBy(j => JobsPending.Open(j.State) ? -j.Created.UtcTicks : j.Created.UtcTicks).ToList();
         if (!dept) staff.AddRange(own.Select(j => Part(leader, j, doing)).OfType<HqStaff>());
         var last = own.LastOrDefault();
@@ -61,10 +61,10 @@ public sealed record HqNews(IReadOnlyList<HqStaff> Staff, HqRun? Run, IReadOnlyL
                 .OrderByDescending(x => x.At).Take(Kept).Select(x => x.Item2)]);
     }
 
-    private static HqStaff? Part(int staff, Job j, (string Job, string Doing)? doing) => j.State switch
+    private static HqStaff? Part(int staff, Job j, IReadOnlyDictionary<string, string> doing) => j.State switch
     {
-        JobState.Verifying when doing?.Job == j.Id => new(staff, "work", "check", j.Id),
-        JobState.Running when doing is { } d && d.Job == j.Id => new(staff, "work", d.Doing, j.Id),
+        JobState.Verifying when doing.ContainsKey(j.Id) => new(staff, "work", "check", j.Id),
+        JobState.Running when doing.TryGetValue(j.Id, out var word) => new(staff, "work", word, j.Id),
         var s when JobsPending.Open(s) => new(staff, "wait", Job: j.Id),
         JobState.Ready or JobState.Decided => new(staff, "done", Job: j.Id, At: j.Rechecks == 0 ? j.CheckedAt : null),   // a late look at its pages is not its end
         _ => null,   // failed or stopped: he has nothing to show
@@ -92,7 +92,7 @@ public sealed class HqTeller(TeamBook book, Func<string, Job?> job, Func<string,
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, Job> _quick = new(StringComparer.Ordinal);   // his quick searches, without their reports
-    private (string Job, string Doing)? _doing;
+    private readonly Dictionary<string, string> _doing = new(StringComparer.Ordinal);   // 25/12: job → word: several work at once
     private string? _said;
 
     /// <summary>A log line: the kind of a failure only.</summary>
@@ -103,9 +103,9 @@ public sealed class HqTeller(TeamBook book, Func<string, Job?> job, Func<string,
     {
         lock (_gate)
         {
-            (string, string)? next = doing is null ? null : (id, doing);
-            if (next == _doing) return;
-            _doing = next;
+            if (doing is null) { if (!_doing.Remove(id)) return; }
+            else if (_doing.TryGetValue(id, out var was) && was == doing) return;
+            else _doing[id] = doing;
         }
         Tell();
     }

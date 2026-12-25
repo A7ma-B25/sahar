@@ -48,7 +48,11 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     public const int Together = TeamPlan.MaxAsks;
     /// <summary>A free provider counts its requests by the minute: after a 429 beside others, the job waits this long and then runs alone.</summary>
     public static readonly TimeSpan CrowdWait = TimeSpan.FromMinutes(1);
+    /// <summary>A queued job waits for the others beside it: refused with them (<see cref="Job.NotBefore"/> then), or what is left of today's
+    /// quota is in their hands.</summary>
     public const string Crowded = "crowded";
+    /// <summary>While others run, a job left waiting (one slow answer of the net, Hermes away for a moment) is tried again after this.</summary>
+    public static readonly TimeSpan WaitingAgain = TimeSpan.FromMinutes(2);
     /// <summary>Tool steps per run (spec §7: 12 turns); the profile's <c>agent.max_turns</c> is the second guard.</summary>
     public const int MaxSteps = JobBudget.Reserve;
     /// <summary>How often the watchdog looks at the kill switch, the time limit and his stop (the switch acts within 2 s).</summary>
@@ -105,7 +109,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     {
         public Kind Ask;                          // his stop or «اكتب يلي عندك»
         public CancellationTokenSource? Verify;   // its pages are being checked
-        public DateTimeOffset? Online;            // since when an attempt of it is with the online brain
+        public bool Online;                       // an attempt of it is with the online brain
+        public required string Session;           // its Hermes session: one run at a time in each
         public bool Beside;                       // past its start and nobody's way: another job may start beside it
         public bool BigHeld;                      // loadBigModel was asked in this flow and not released yet
         public int Misses;                        // switch reads that failed in a row
@@ -120,6 +125,16 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     /// <summary>A job was added, or one is past its start: the pump looks again whether another may start.</summary>
     private void News() => Interlocked.Exchange(ref _news, new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
     private Flow? FlowOf(string id) { lock (_gate) return _flows.GetValueOrDefault(id); }
+    private bool OthersOnline(string id) { lock (_gate) return _flows.Any(f => f.Key != id && f.Value.Online); }
+    private static string Session(Job j) => j.SessionId ?? "sahar-" + j.Id;
+    private int _nudged;
+
+    /// <summary>The network or Hermes may be back, or a setting changed: a pass that runs now tries again what it left waiting.</summary>
+    public void Nudge()
+    {
+        Interlocked.Exchange(ref _nudged, 1);
+        News();
+    }
 
     /// <summary>0.27 Task 19, final fix wave I2: the last fixed check's outcome per profile — "ok", or the code it stopped on
     /// (key-bad, missing-profile, no-runs, tools-extra, tools-empty, down); null before that profile was checked. A code only
@@ -177,6 +192,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     {
         var live = new List<Task<Job>>();
         var visited = new HashSet<string>(StringComparer.Ordinal);
+        var waiting = new List<string>();   // left waiting for something every job needs: no new one starts until it is tried again
+        Task? again = null;
         bool halt = false;
         void Waits(Exception e)
         {
@@ -201,11 +218,24 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { Waits(e); }
                 if (live.Count == 0) return;
-                await Task.WhenAny([.. live, news]);
+                if (halt) again ??= Delay(WaitingAgain, ct);
+                await Task.WhenAny([.. live, news, .. again is null ? Array.Empty<Task>() : [again]]);
+                ct.ThrowIfCancellationRequested();
+                if (Interlocked.Exchange(ref _nudged, 0) == 1 || again is { IsCompleted: true })
+                {
+                    (halt, again) = (false, null);
+                    visited.ExceptWith(waiting);
+                    waiting.Clear();
+                }
                 foreach (var done in live.Where(t => t.IsCompleted).ToList())
                 {
                     live.Remove(done);
-                    try { if (Waiting(await done)) halt = true; }
+                    try
+                    {
+                        var j = await done;
+                        if (j is { State: JobState.Queued, Error: Crowded } && !Later(j)) visited.Remove(j.Id);   // it runs once there is room
+                        else if (Waiting(j)) { halt = true; waiting.Add(j.Id); }
+                    }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { Waits(e); }
                 }
             }
@@ -238,6 +268,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     {
         if (j.State == JobState.Verifying) return true;
         if (j.Alone || Later(j)) return false;
+        lock (_gate) if (_flows.Values.Any(f => f.Session == Session(j))) return false;   // two «ابحثي أعمق» of one card: one after the other
         try { return (Holding(j) ? j.Brain : BrainChooser.Choose(Facts(j))) == JobBrain.Online; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
@@ -319,7 +350,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     private async Task<Job> RunCoreAsync(string jobId, CancellationToken ct)
     {
         // active before the job is read: a Stop from now on is an ask the flow honours, never a ledger move under it
-        var flow = new Flow();
+        var flow = new Flow { Session = Session(ledger.Get(jobId) ?? throw new InvalidOperationException("job-unknown")) };
         lock (_gate)
             if (!_flows.TryAdd(jobId, flow)) return ledger.Get(jobId) ?? throw new InvalidOperationException("job-unknown");   // it is worked on already
         try
@@ -340,6 +371,11 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                         // 24/12: an online attempt it held is over under «محلي فقط»: settled first, then a brain here may take it.
                         if (Holding(job) && job.Brain == JobBrain.Online && !job.OnlineOk && LocalOnly() == true) job = ledger.WaitsFor(jobId, job.Error, Released) ?? job;
                         facts = Holding(job) ? null : Facts(job);
+                        if (facts is not null && BrainChooser.OnlyShort(facts))
+                        {
+                            if (OthersOnline(jobId)) return Hold(job, Crowded);
+                            facts = Facts(job);   // the last of them may have given its part back since the look
+                        }
                         if (HeldCode(job, facts) is { } held) return Hold(job, held);
                         if (Waits(job.Error) && !await ReadyAgainAsync(job.Error!, ct)) return job;   // still so: nothing written, nothing sent
                         job = await MoveAsync(job, JobState.Running, j => j with { Error = null, NotBefore = null });
@@ -347,7 +383,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                     case JobState.Running:
                         job = await AttemptAsync(job, facts, ct);
                         facts = null;   // used: a new attempt reads them again
-                        if (job.State == JobState.Running || job.State == JobState.Queued && (Waits(job.Error) || job.Error == "killed")) return job;
+                        if (job.State == JobState.Running || job.State == JobState.Queued && (Waits(job.Error) || job.Error is "killed" or Crowded)) return job;
                         break;
                     case JobState.Verifying:
                         return await VerifyAsync(job, ct);
@@ -378,8 +414,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     {
         lock (_gate)
         {
-            if (flow.Online is null) return;
-            flow.Online = null;
+            if (!flow.Online) return;
+            flow.Online = false;
             _onlineEnded = (id, now());
         }
     }
@@ -459,6 +495,10 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         return null;
     }
 
+    /// <summary>No quota for this attempt: till tomorrow, unless it is only that others hold it now.</summary>
+    private Task<Job> ShortAsync(Job job, string why) => why == "quota-short" && OthersOnline(job.Id)
+        ? MoveAsync(job, JobState.Queued, j => j with { Error = Crowded }) : ParkAsync(job, JobState.PausedQuota, why);
+
     /// <summary>One attempt of a <c>Running</c> job: a fresh start, or the run it already has.</summary>
     /// <param name="facts">read before the job was moved to running; null: read here (a job left running with no run).</param>
     private async Task<Job> AttemptAsync(Job job, BrainInputs? facts, CancellationToken ct)
@@ -470,10 +510,10 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         if ((Holding(job) ? job.Brain : BrainChooser.Choose(facts!)) is not { } b)
         {
             var why = BrainChooser.Why(facts!);
-            return Held(why) ? await MoveAsync(job, JobState.Queued, j => j with { Error = why }) : await ParkAsync(job, JobState.PausedQuota, why);
+            return Held(why) ? await MoveAsync(job, JobState.Queued, j => j with { Error = why }) : await ShortAsync(job, why);
         }
         var h = hermes(b);
-        lock (_gate) if (_flows.TryGetValue(job.Id, out var flow)) flow.Online = b == JobBrain.Online ? now() : null;
+        lock (_gate) if (_flows.TryGetValue(job.Id, out var flow)) flow.Online = b == JobBrain.Online;
 
         // the fixed check (spec §6), by code the agent cannot edit (lesson 15-08); its code is kept per profile (I2)
         try
@@ -502,12 +542,15 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         if (await GateAsync(job, b) is { } beforeLoad) return beforeLoad;
         // the 0.18 guard passed (chooser) but the load failed: «بكرا» like §7 case 3, with its own code so she can say why
         if (b == JobBrain.Local && !await LoadBigAsync(job.Id, ct))
+        {
+            if (await GateAsync(job, b) is { } whileLoading) return whileLoading;   // the switch or his stop, not a brain that failed
             return await MoveAsync(job, JobState.PausedQuota, j => Settled(j, 0, job.Steps) with
             {
                 Error = LocalFailed, NotBefore = new DateTimeOffset(now().UtcDateTime.Date.AddDays(1), TimeSpan.Zero),
             });
+        }
         if (await GateAsync(job, b) is { } beforeReserve) return beforeReserve;
-        if (b == JobBrain.Online && !budget.TryReserve(job.Id)) return await ParkAsync(job, JobState.PausedQuota, budget.QuotaHitToday ? "quota" : "quota-short");
+        if (b == JobBrain.Online && !budget.TryReserve(job.Id)) return await ShortAsync(job, budget.QuotaHitToday ? "quota" : "quota-short");
         // Reserved marks the attempt's 12 as held (online: in the budget; local: counted only, spec §7.1) until settled once
         job = await MoveAsync(job, JobState.Running, j => j with
         {
@@ -534,7 +577,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     private async Task<Job> ContinueAsync(Job job, string run, CancellationToken ct)
     {
         var h = hermes(job.Brain ?? JobBrain.Online);
-        lock (_gate) if (_flows.TryGetValue(job.Id, out var flow)) flow.Online = job.Brain != JobBrain.Local ? now() : null;
+        lock (_gate) if (_flows.TryGetValue(job.Id, out var flow)) flow.Online = job.Brain != JobBrain.Local;
         Started(job);
         if (job.FinishRunId is { } finishing)
         {
@@ -544,18 +587,25 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
             return ok ? await ReportAsync(f, h, output, 1, ct) : f;
         }
         if (Check(job, DateTimeOffset.MaxValue, main: true) is { Kind: Kind.Kill or Kind.Stop or Kind.LocalOnly } early) return await EndAsync(job, h, run, early, ct);
-        HermesRun st;
-        try
+        HermesRun? st = null;
+        for (var woken = false; st is null; woken = true)
         {
-            var (answer, stop) = await RaceAsync(c => h.StatusAsync(run, c), job, DateTimeOffset.MaxValue, main: true, ct);
-            if (stop is { Kind: Kind.Kill or Kind.Stop or Kind.LocalOnly }) return await EndAsync(job, h, run, stop, ct);
-            if (stop is not null) return await WatchMainAsync(job, h, run, ct);   // «اكتب يلي عندك» pressed meanwhile: the watch takes it
-            st = answer!;
+            try
+            {
+                var (answer, stop) = await RaceAsync(c => h.StatusAsync(run, c), job, DateTimeOffset.MaxValue, main: true, ct);
+                if (stop is { Kind: Kind.Kill or Kind.Stop or Kind.LocalOnly }) return await EndAsync(job, h, run, stop, ct);
+                if (stop is not null) return await WatchMainAsync(job, h, run, ct);   // «اكتب يلي عندك» pressed meanwhile: the watch takes it
+                st = answer!;
+            }
+            catch (HermesQuota) { return await QuotaAsync(job); }
+            catch (HermesException e) when (e.Code == "down")
+            {
+                // 25/12: a Hermes she started went with her (she was closed in the middle): nobody else brings it back, and the job stood here for good
+                if (woken || await WakeAsync(ct) != "ok") return job;   // still away: the waiting loop asks again
+            }
+            catch (HermesException e) when (e.Code is "key-bad" or "missing-profile") { return await FailAsync(job, e.Code); }
+            catch (HermesException) { return await RetryAsync(await SettleAsync(job), "interrupted"); }   // 404 and the rest: a new attempt
         }
-        catch (HermesQuota) { return await QuotaAsync(job); }
-        catch (HermesException e) when (e.Code == "down") { return job; }   // Hermes is still away: the waiting loop asks again
-        catch (HermesException e) when (e.Code is "key-bad" or "missing-profile") { return await FailAsync(job, e.Code); }
-        catch (HermesException) { return await RetryAsync(await SettleAsync(job), "interrupted"); }   // 404 and the rest: a new attempt
         if (st.Pending.Count > 0) return await EndAsync(job, h, run, new Outcome(Kind.Approval, Pending: st.Pending), ct);
         switch (st.Status)
         {
@@ -1163,15 +1213,14 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         SessionId = newSession ? $"sahar-{j.Id}-{j.Attempt + 1}" : j.SessionId,
     };
 
-    /// <summary>A 429. Alone, today's quota is spent (spec §7). While another online attempt runs, or one that ran beside it ended less than a
-    /// minute ago, it says only that they asked too fast together: the day is not marked, and this job waits <see cref="CrowdWait"/> and runs alone from then on; a 429
+    /// <summary>A 429. Alone, today's quota is spent (spec §7). While another online attempt runs, or one ended less than a minute ago (the
+    /// provider counts by the minute, whoever asked), it says only that they asked too fast together: the day is not marked, and this job waits <see cref="CrowdWait"/> and runs alone from then on; a 429
     /// then is the day's.</summary>
     private async Task<Job> QuotaAsync(Job job)
     {
         bool crowded;
         lock (_gate)
-            crowded = !job.Alone && (_flows.Any(f => f.Key != job.Id && f.Value.Online is not null)
-                || _onlineEnded is { } last && last.Id != job.Id && _flows.GetValueOrDefault(job.Id)?.Online < last.At && now() - last.At < CrowdWait);
+            crowded = _flows.Any(f => f.Key != job.Id && f.Value.Online) || _onlineEnded is { } last && last.Id != job.Id && now() - last.At < CrowdWait;
         if (!crowded)
         {
             budget.MarkQuotaHit();
