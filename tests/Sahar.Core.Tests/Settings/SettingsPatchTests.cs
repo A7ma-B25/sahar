@@ -113,6 +113,16 @@ public class SettingsPatchTests
         Assert.Equal(SettingsStore.ToJson(from), SettingsStore.ToJson(s));
     }
 
+    /// <summary>25/12: a file from before the dictation, where the menu or her ear already had Ctrl+Alt+D: hers stay, the dictation has none.</summary>
+    [Fact]
+    public void Dictation_NeverTakesAKeyHeChoseBefore()
+    {
+        Assert.Equal("Ctrl+Alt+D", SettingsPatch.DictateKey(new SaharSettings()));
+        Assert.Equal("", SettingsPatch.DictateKey(new SaharSettings { MenuShortcut = "Ctrl+Alt+D" }));
+        Assert.Equal("", SettingsPatch.DictateKey(new SaharSettings { VoiceHotkey = "Ctrl+Alt+D" }));
+        Assert.Equal("", SettingsPatch.DictateKey(new SaharSettings { DictateHotkey = "" }));
+    }
+
     [Fact]
     public void Online_Defaults_AndChainDropsDuplicates()
     {

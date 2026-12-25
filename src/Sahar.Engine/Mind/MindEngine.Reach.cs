@@ -108,6 +108,7 @@ internal sealed partial class MindEngine
         if (_chatTurn is { } id) Raise(new MindMsg { T = "error", Id = id, Error = "gone" });
         if (_dig is { } dig) Raise(new MindMsg { T = "error", Id = dig.Id, Error = "gone" });
         if (Ear != EarPhase.Off) Raise(new MindMsg { T = "ear-state", Phase = EarPhase.Off });
+        if (Dictating) Raise(new MindMsg { T = "heard", Op = "dictate", Ok = false, Error = "failed" });   // 25/12: his words went with it; she may speak again
         if (Speaking) Raise(new MindMsg { T = "speaking", Phase = "off" });
         foreach (var look in new[] { _glanceId, _deepId })
             if (look is not null) Raise(new MindMsg { T = "seen", Id = look, Ok = false, Error = "mind-gone" });

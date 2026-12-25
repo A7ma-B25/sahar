@@ -169,6 +169,10 @@ public static class SettingsPatch
         return error is null ? check.Value.ToString() : null;
     }
 
+    /// <summary>The dictation shortcut that really works: none when it is another of hers (a file from before it, where he had chosen the same keys).</summary>
+    public static string DictateKey(SaharSettings s) =>
+        Shortcuts.Check(s.DictateHotkey) is { Ok: true } own && s.DictateHotkey.Trim().Length > 0 && !IsHersAlready(s, "dictateHotkey", own.Value) ? s.DictateHotkey : "";
+
     /// <summary>Another of her three shortcuts (the menu, listening, dictation) is <paramref name="value"/> already.</summary>
     public static bool IsHersAlready(SaharSettings s, string key, Shortcut value) =>
         new[] { ("menuShortcut", s.MenuShortcut), ("voiceHotkey", s.VoiceHotkey), ("dictateHotkey", s.DictateHotkey) }

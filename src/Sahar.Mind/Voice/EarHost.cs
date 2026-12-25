@@ -139,10 +139,7 @@ internal sealed class EarHost : IAsyncDisposable
             if (!_whisper.ModelReady && !_testMode)
             {
                 Phase(EarPhase.Missing, "model");
-                _ = Task.Run(async () =>
-                {
-                    if (await _whisper.DownloadAsync(SendStatus, _quit.Token) && _wakeOn) StartWaiting();
-                });
+                FetchModel();
                 return;
             }
             if (!OpenMic()) { Phase(EarPhase.MicError); return; }
@@ -203,14 +200,33 @@ internal sealed class EarHost : IAsyncDisposable
         lock (_gate)
         {
             if (_dictating && _phase == EarPhase.Listening) { EndDictation(); return; }
-            if (_phase == EarPhase.Understanding) return;
-            if (!OpenMic()) { Phase(EarPhase.MicError); _send(new MindMsg { T = "heard", Op = "dictate", Ok = false, Error = "mic" }); return; }
+            // what cannot begin is told at once, before he speaks for nothing
+            if (_phase == EarPhase.Understanding) { NotNow("busy"); return; }
+            if (!_testMode && !_whisper.RuntimeReady) { NotNow("failed"); return; }
+            if (!_testMode && !_whisper.ModelReady) { FetchModel(); NotNow("model"); return; }
+            if (!OpenMic()) { Phase(EarPhase.MicError); NotNow("mic"); return; }
             Listen("dictate");
             _dictated.Clear();
             (_dictating, _spoke, _taken, _still) = (true, false, 0, 0);
+            var mine = ++_dictation;
+            // by the clock too: a microphone that went away sends no sound to count
+            _ = Task.Delay(Dictation.Longest + TimeSpan.FromSeconds(5), _quit.Token).ContinueWith(_ =>
+            {
+                lock (_gate) if (_dictating && _dictation == mine && _phase == EarPhase.Listening) EndDictation();
+            }, TaskContinuationOptions.OnlyOnRanToCompletion);
         }
-        Ready();
+        if (_key() is not null) Ready();   // without a key Listen did it
     }
+
+    private int _dictation;
+
+    private void NotNow(string why) => _send(new MindMsg { T = "heard", Op = "dictate", Ok = false, Error = why });
+
+    /// <summary>Her small ear's file, once; the wake word starts when it is there and wanted.</summary>
+    private void FetchModel() => _ = Task.Run(async () =>
+    {
+        if (await _whisper.DownloadAsync(SendStatus, _quit.Token) && _wakeOn) StartWaiting();
+    });
 
     /// <summary>25/12: her larger ear starts while he speaks: its loading is not waited for after his last word.</summary>
     private void Ready() => _ = Task.Run(async () =>

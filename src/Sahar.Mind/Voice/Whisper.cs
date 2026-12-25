@@ -131,18 +131,18 @@ internal sealed class WhisperHost : IAsyncDisposable
     private async Task<bool> EnsureAsync(CancellationToken ct)
     {
         if (_up is { HasExited: false }) return true;
-        if (big && _bigPath is null)
-        {
-            if (_pins.Large is not { } pin) return false;
-            _bigPath = await Task.Run(() => EarFinder.Resolve([Native.Downloads()], MindPaths.Ear, pin, Sha256), ct);
-            if (_bigPath is null) return false;
-            MindLog.Write("ear: larger model found");
-        }
-        if (!RuntimeReady || !(big ? Ready(VadPath, _pins.Vad.Bytes) : ModelReady)) return false;
         await _gate.WaitAsync(ct);
         try
         {
             if (_up is { HasExited: false }) return true;
+            if (big && _bigPath is null)
+            {
+                if (_pins.Large is not { } pin) return false;
+                _bigPath = await Task.Run(() => EarFinder.Resolve([Native.Downloads()], MindPaths.Ear, pin, Sha256), ct);
+                if (_bigPath is null) return false;
+                MindLog.Write("ear: larger model found");
+            }
+            if (!RuntimeReady || !(big ? Ready(VadPath, _pins.Vad.Bytes) : ModelReady)) return false;
             if (_server is { HasExited: false } old) { try { old.Kill(); } catch (Exception) { } }   // a start that never answered
             _up = null;
             _port = FreePort();
@@ -153,7 +153,7 @@ internal sealed class WhisperHost : IAsyncDisposable
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Exe)!,
                 RedirectStandardError = true, RedirectStandardOutput = true,
             };
-            if (card is not null) (psi.Environment["GGML_BACKEND_PATH"], psi.Environment["GGML_VK_VISIBLE_DEVICES"]) = (CardFile, card);
+            if (card is not null) psi.Environment["GGML_BACKEND_PATH"] = CardFile;
             int threads = Math.Clamp(Environment.ProcessorCount / 2, 2, card is null ? 6 : 4);
             // whisper's own speech filter keeps noise from being read as words, and by its own 30 ms margin it cut the soft «س» of «سحر» off
             // (his recordings of 24/12/2026: her name in 13 of 20; with this margin in 16, and still none in 20 noises).
@@ -161,6 +161,7 @@ internal sealed class WhisperHost : IAsyncDisposable
             foreach (var a in new[] { "-m", ModelPath, "--host", "127.0.0.1", "--port", _port.ToString(System.Globalization.CultureInfo.InvariantCulture),
                          "-t", threads.ToString(System.Globalization.CultureInfo.InvariantCulture), "-l", "ar", "-nt", "--vad", "--vad-model", VadPath, "--vad-speech-pad-ms", SpeechPadMs })
                 psi.ArgumentList.Add(a);
+            if (card is not null) { psi.ArgumentList.Add("--device"); psi.ArgumentList.Add(card); }   // the same numbers as llama-server's Vulkan0, Vulkan1
             var sw = Stopwatch.StartNew();
             var p = Process.Start(psi);
             if (p is null) return false;
@@ -201,6 +202,7 @@ internal sealed class WhisperHost : IAsyncDisposable
     /// <summary>25/12: his dictation starts it while he speaks, so its loading is not waited for after his last word.</summary>
     public async Task WarmAsync(CancellationToken ct)
     {
+        Volatile.Write(ref _usedAt, Environment.TickCount64);   // it does not rest while he speaks
         // on the card the very first sound after a new driver takes ten seconds (it prepares its programs): a second of silence takes it
         if (await EnsureAsync(ct) && _onCard && Interlocked.Exchange(ref _warmed, 1) == 0) await TranscribeAsync(Sahar.Core.Mind.Voice.Wav.Write(new short[16000]), null, null, ct, vad: false);
     }
@@ -211,32 +213,35 @@ internal sealed class WhisperHost : IAsyncDisposable
     /// given); null when it could not run.</summary>
     public async Task<string?> TranscribeAsync(byte[] wav, string? prompt, int? durationMs, CancellationToken ct, string language = "ar", int limitSeconds = 30, bool vad = true)
     {
-        var text = await OnceAsync(wav, prompt, durationMs, ct, language, limitSeconds, vad);
-        if (text is not null || !_onCard) return text;
+        var (text, card) = await OnceAsync(wav, prompt, durationMs, ct, language, limitSeconds, vad);
+        if (text is not null || !card) return text;
         // The card failed him (its memory is full, its driver fell): his words are heard on the processor, and so are the next ones.
         MindLog.Write("ear: the card failed, the processor hears from now on");
         _noCard = true;
         await _gate.WaitAsync(ct);
-        try { Stop(); } finally { _gate.Release(); }
-        return await OnceAsync(wav, prompt, durationMs, ct, language, limitSeconds, vad);
+        try { if (_onCard) Stop(); } finally { _gate.Release(); }   // not the processor's, when another of his pieces already started it
+        return (await OnceAsync(wav, prompt, durationMs, ct, language, limitSeconds, vad)).Text;
     }
 
-    private async Task<string?> OnceAsync(byte[] wav, string? prompt, int? durationMs, CancellationToken ct, string language, int limitSeconds, bool vad)
+    /// <summary>One try: what it heard, and whether it was the card's.</summary>
+    private async Task<(string? Text, bool Card)> OnceAsync(byte[] wav, string? prompt, int? durationMs, CancellationToken ct, string language, int limitSeconds, bool vad)
     {
         Interlocked.Increment(ref _hearing);
+        bool card = false;
         try
         {
-            if (!await EnsureAsync(ct)) return null;
+            bool up = await EnsureAsync(ct);
+            card = _onCard;
+            if (!up) return (null, card);
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(TimeSpan.FromSeconds(limitSeconds));
             using var form = Form(wav, prompt, durationMs is { } d ? ("duration", d.ToString(System.Globalization.CultureInfo.InvariantCulture)) : null);
             form.Add(new StringContent(language), "language");
             if (!vad) form.Add(new StringContent("false"), "vad");
             using var res = await _http.PostAsync($"http://127.0.0.1:{_port}/inference", form, limit.Token);
-            if (!res.IsSuccessStatusCode) return null;
-            return Text(await res.Content.ReadAsStringAsync(limit.Token));
+            return (res.IsSuccessStatusCode ? Text(await res.Content.ReadAsStringAsync(limit.Token)) : null, card);
         }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException && !ct.IsCancellationRequested) { return null; }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException && !ct.IsCancellationRequested) { return (null, card); }
         finally { Volatile.Write(ref _usedAt, Environment.TickCount64); Interlocked.Decrement(ref _hearing); }
     }
 

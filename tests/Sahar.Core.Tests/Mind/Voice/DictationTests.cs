@@ -31,6 +31,7 @@ public sealed class DictationTests
     [InlineData("إي أكيد", "إي أكيد")]
     [InlineData("مممتاز", "مممتاز")]
     [InlineData("المم", "المم")]
+    [InlineData("سبحان الله وبحمده", "سبحان الله وبحمده")]   // whisper makes it up in a silence, and he may well say it
     public void HisWordsAsWritten(string heard, string written) => Assert.Equal(written, Dictation.Written(heard));
 
     [Theory]
@@ -76,10 +77,23 @@ public sealed class DictationWireTests
         foreach (var never in new[] { "VoiceLine", "TakeVoice", "OnChat", "Clipboard" }) Assert.DoesNotContain(never, engine);
         var voice = Source("src/Sahar.Engine/Mind/MindEngine.Voice.cs");
         Assert.True(voice.IndexOf("case \"heard\" when m.Op == \"dictate\"", StringComparison.Ordinal) is var at and > 0 && at < voice.IndexOf("case \"heard\":", StringComparison.Ordinal));
-        var type = Method(Source("src/Sahar.Engine/Hands/Hands.cs"), "public string? TypeHere(");
+        var type = Method(Source("src/Sahar.Engine/Hands/Hands.cs"), "public (string? Why, string Left) TypeHere(");
         int password = type.IndexOf("FocusedIsPassword", StringComparison.Ordinal), typed = type.IndexOf("Keyboard.Type", StringComparison.Ordinal);
         Assert.True(password > 0 && password < typed);
-        Assert.Contains("GetForegroundWindow() != window) return \"moved\"", type[password..typed]);   // looked at again right before the keys
+        // each piece of it looks again whether he is still there
+        Assert.Contains("if (Native.GetForegroundWindow() != window) return at;", Method(Source("src/Sahar.Engine/Hands/HandsParts.cs"), "public static int Type("));
+    }
+
+    /// <summary>Every way a dictation can end tells the engine: while it waits, nothing of hers is said aloud.</summary>
+    [Fact]
+    public void ADictationThatCannotGoOn_IsAlwaysTold()
+    {
+        var start = Method(Source("src/Sahar.Mind/Voice/EarHost.cs"), "private void Dictate()");
+        foreach (var why in new[] { "busy", "failed", "model", "mic" }) Assert.Contains($"NotNow(\"{why}\"); return;", start);
+        Assert.Contains("Task.Delay(Dictation.Longest", start);
+        Assert.Contains("if (Dictating) Raise(new MindMsg { T = \"heard\", Op = \"dictate\", Ok = false", Method(Source("src/Sahar.Engine/Mind/MindEngine.Reach.cs"), "private void TurnsGone()"));
+        var press = Method(Source("src/Sahar.Engine/Mind/MindEngine.Dictation.cs"), "public void DictatePressed()");
+        Assert.Contains("if (!Send(new MindMsg { T = \"ear\", Op = \"dictate\" })) OnDictated(", press);
     }
 
     /// <summary>25/12: the card is for the larger ear alone (the small one waits for «سحر» all day and would keep the card awake), and when it fails him the
@@ -91,7 +105,7 @@ public sealed class DictationWireTests
         Assert.Contains("_whisper = new();", ear);
         Assert.Contains("_whisperBig = new WhisperHost(big: true, card);", ear);
         var whisper = Source("src/Sahar.Mind/Voice/Whisper.cs");
-        Assert.Contains("if (card is not null) (psi.Environment[\"GGML_BACKEND_PATH\"], psi.Environment[\"GGML_VK_VISIBLE_DEVICES\"]) = (CardFile, card);", whisper);
+        Assert.Contains("if (card is not null) psi.Environment[\"GGML_BACKEND_PATH\"] = CardFile;", whisper);
         var hear = Method(whisper, "public async Task<string?> TranscribeAsync(");
         Assert.Equal(2, hear.Split("await OnceAsync(").Length - 1);
         Assert.True(hear.IndexOf("_noCard = true", StringComparison.Ordinal) < hear.LastIndexOf("await OnceAsync(", StringComparison.Ordinal));

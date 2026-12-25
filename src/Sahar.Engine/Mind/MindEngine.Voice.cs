@@ -186,6 +186,7 @@ internal sealed partial class MindEngine
 
     private void Speak(string id, string sentence)
     {
+        if (Dictating) { _replyId = null; return; }   // her answer to what he asked before stays in writing: his microphone is open
         if (_speakId != id && Speaking) SendIfRunning(new MindMsg { T = "speak-stop" });
         _speakId = id;
         if (Send(new MindMsg { T = "speak", Id = id, Text = sentence })) _sentencesSent++;

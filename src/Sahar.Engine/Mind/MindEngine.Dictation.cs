@@ -31,7 +31,7 @@ internal sealed partial class MindEngine
             _dictateInto = here;
             if (Speaking) SendIfRunning(new MindMsg { T = "speak-stop" });
         }
-        Send(new MindMsg { T = "ear", Op = "dictate" });
+        if (!Send(new MindMsg { T = "ear", Op = "dictate" })) OnDictated(new MindMsg { T = "heard", Op = "dictate", Ok = false, Error = "failed" });
     }
 
     private void OnDictated(MindMsg m)
@@ -44,6 +44,8 @@ internal sealed partial class MindEngine
         {
             "empty" => EarPhase.NoWords,
             "mic" => "ما قدرت افتح الميكروفون.",
+            "busy" => "لحظة، لسا عم افهم يلي قبلها. اكبس مرة تانية.",
+            "model" => "عم نزّل ملف السمع أول (190 ميغا). بس يخلص، اكبس مرة تانية.",
             _ => "ما قدرت اكتب يلي حكيته. شوف أذني من «صوتي وسمعي» بالإعدادات.",
         }));
     }
@@ -56,13 +58,14 @@ internal sealed partial class MindEngine
         _ = Task.Run(() =>
         {
             string? why;
-            try { why = hands.TypeHere(window, written); }
+            var rest = written;
+            try { (why, rest) = hands.TypeHere(window, written); }
             catch (Exception e) { Log.Error("dictation", e); why = "failed"; }
             Ui.TryEnqueue(() => Safe(() =>
             {
                 Log.Write($"voice: dictation {(why is null ? "written" : "not written (" + why + ")")} ({text.Length} chars)");   // never the words
                 if (why is null) { _wrote = (window, DateTimeOffset.Now); return; }
-                if (why != "password") _unwritten = (text, DateTimeOffset.Now);
+                if (why != "password") _unwritten = (rest.TrimStart(), DateTimeOffset.Now);   // only what is not written yet
                 Speech.Say(Address.ToYou(why switch
                 {
                     "password" => "هي خانة كلمة سر، ما بكتب فيها.",

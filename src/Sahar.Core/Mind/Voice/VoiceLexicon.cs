@@ -24,7 +24,7 @@ public sealed record LexiconData
 /// </summary>
 public sealed class VoiceLexicon(LexiconData? data = null)
 {
-    public const int MaxWords = 2000, MaxNames = 50, MaxCorrections = 200, PromptMax = 600;
+    public const int MaxWords = 2000, MaxNames = 50, MaxCorrections = 200, PromptMax = 350;   // 25/12: whisper reads the last 224 tokens of it, about this much Arabic; it was 600, and its head was lost
     public LexiconData Data { get; } = data ?? new LexiconData();
 
     private static readonly HashSet<string> Stop = new(StringComparer.Ordinal)
@@ -70,6 +70,10 @@ public sealed class VoiceLexicon(LexiconData? data = null)
         if (Data.Names.Count > MaxNames) Data.Names.RemoveRange(MaxNames, Data.Names.Count - MaxNames);
     }
 
+    /// <summary>25/12: words of his dialect, so whisper writes what he says and not the standard language. Measured on his 60 recordings with the larger model:
+    /// words wrong 0.59 → 0.47, letters 0.30 → 0.23.</summary>
+    public const string Syrian = "شو، هلق، بدي، هيك، لسا، كتير، منيح، ليش، رح، عم، مو، هاد، هي، إنو، يلي، شوي، هون، وين، قديش، إيمت، بكرا، مبارح، افتحيلي، سكري، ذكريني، حطيلي، دوريلي، وقفي، شغليلي، احكيلي";
+
     /// <summary>Whisper's prompt: «سحر»، his names، what he meant when she misheard، his most used words — at most
     /// <see cref="PromptMax"/> characters.</summary>
     public string Prompt()
@@ -87,10 +91,10 @@ public sealed class VoiceLexicon(LexiconData? data = null)
         foreach (var p in parts)
         {
             var next = b.Length == 0 ? p : "، " + p;
-            if (b.Length + next.Length > PromptMax) break;
+            if (b.Length + next.Length > PromptMax - Syrian.Length - 2) break;
             b.Append(next);
         }
-        return b.ToString();
+        return b.Append("، ").Append(Syrian).ToString();
     }
 
     /// <summary>Her text corrected by what she learned (whole words only).</summary>

@@ -207,6 +207,9 @@ public sealed class VoiceTests
         var lex = new VoiceLexicon();
         for (int i = 0; i < 500; i++) lex.LearnTranscript("كلمه" + i.ToString(System.Globalization.CultureInfo.InvariantCulture).Replace("0", "ا").Replace("1", "ب").Replace("2", "ت").Replace("3", "ث").Replace("4", "ج").Replace("5", "ح").Replace("6", "خ").Replace("7", "د").Replace("8", "ذ").Replace("9", "ر"));
         Assert.True(lex.Prompt().Length <= VoiceLexicon.PromptMax);
+        Assert.StartsWith("سحر، ", lex.Prompt());
+        Assert.EndsWith(VoiceLexicon.Syrian, lex.Prompt());   // 25/12: his dialect is always in it, whole
+        Assert.True(lex.Prompt().Length > VoiceLexicon.Syrian.Length + 60);   // and room for his own words
     }
 
     [Fact]
@@ -217,8 +220,8 @@ public sealed class VoiceTests
         lex.AddName("عمار");
         var back = VoiceLexicon.Parse(lex.Serialize());
         Assert.Equal(lex.Prompt(), back.Prompt());
-        Assert.Equal("سحر", VoiceLexicon.Parse("{not json").Prompt());
-        Assert.Equal("سحر", VoiceLexicon.Parse("""{"words":{"":5,"x":-3},"names":[""],"corrections":[{"heard":"","meant":"a","count":1}]}""").Prompt());
+        Assert.Equal("سحر، " + VoiceLexicon.Syrian, VoiceLexicon.Parse("{not json").Prompt());
+        Assert.Equal("سحر، " + VoiceLexicon.Syrian, VoiceLexicon.Parse("""{"words":{"":5,"x":-3},"names":[""],"corrections":[{"heard":"","meant":"a","count":1}]}""").Prompt());
     }
 
     [Theory]

@@ -327,18 +327,21 @@ internal sealed class Hands(bool testMode, Func<nint> herWindow, Senses.Clipboar
     }
 
     /// <summary>25/12 his dictation, into the field he is in: only while <paramref name="window"/> is still in front, never into a password field, and
-    /// not while he holds a key that would turn letters into commands. Null: written; else why not (moved | password | keys | failed).
-    /// Not on the UI thread. Windows says nothing when a program run as administrator refuses the keys.</summary>
-    public string? TypeHere(nint window, string text)
+    /// not while he holds a key that would turn letters into commands. Null: written; else why not (moved | password | keys | failed) and what is
+    /// left of it. Not on the UI thread. A field Windows cannot tell about is asked three times and then taken as any other: he chose it, and his
+    /// own words are all that goes in. Windows says nothing when a program run as administrator refuses the keys.</summary>
+    public (string? Why, string Left) TypeHere(nint window, string text)
     {
-        if (testMode) { Did("dictate:" + text.Length.ToString(CultureInfo.InvariantCulture)); return null; }
+        if (testMode) { Did("dictate:" + text.Length.ToString(CultureInfo.InvariantCulture)); return (null, ""); }
         static bool Held() => new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(vk => Native.GetAsyncKeyState(vk) < 0);   // Shift, Ctrl, Alt, Win
         for (int i = 0; i < 60 && Held(); i++) Thread.Sleep(50);
-        if (Held()) return "keys";
-        if (window == 0 || Native.GetForegroundWindow() != window) return "moved";
-        if (Sahar.Engine.Glances.Uia.FocusedIsPassword(0, TimeSpan.FromMilliseconds(800)) == true) return "password";
-        if (Native.GetForegroundWindow() != window) return "moved";
-        return Keyboard.Type(text) ? null : "failed";
+        if (Held()) return ("keys", text);
+        if (window == 0 || Native.GetForegroundWindow() != window) return ("moved", text);
+        bool? password = null;
+        for (int i = 0; i < 3 && password is null; i++) password = Sahar.Engine.Glances.Uia.FocusedIsPassword(0, TimeSpan.FromMilliseconds(800));
+        if (password == true) return ("password", text);
+        int typed = Keyboard.Type(text, window);
+        return typed == text.Length ? (null, "") : (Native.GetForegroundWindow() == window ? "failed" : "moved", text[typed..]);
     }
 
     /// <summary>window.switch / minimize / maximize, app.close, text.type: the app's main window by its running name.</summary>
@@ -375,7 +378,7 @@ internal sealed class Hands(bool testMode, Func<nint> herWindow, Senses.Clipboar
                 uint pid;
                 HandsNative.GetWindowThreadProcessId(Native.GetForegroundWindow(), &pid);
                 if (pid != app.Pid) return No("failed", "ما قدرت كون جوّا هالشباك، ما كتبت شي.");
-                bool typed = Keyboard.Type(text);
+                bool typed = Keyboard.Type(text, Native.GetForegroundWindow()) == text.Length;
                 Log.Write($"hands: text.type {(typed ? "ok" : "failed")} ({text.Length} chars)");
                 return typed ? Ok(c, $"كتبت النص بـ {said}") : No("failed", "ما قدرت اكتب.");
         }

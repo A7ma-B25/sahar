@@ -10,7 +10,7 @@ runs:
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: artifacts/whisper-gpu
-        key: whisper-gpu-v1.9.2-306c88f4-vulkan-1.4.357.0
+        key: whisper-gpu-v1.9.2-${{ hashFiles('.github/actions/whisper-gpu/action.yml') }}
     - if: steps.built.outputs.cache-hit != 'true'
       shell: pwsh
       env:

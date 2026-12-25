@@ -176,34 +176,36 @@ internal static unsafe class Apps
     }
 }
 
-/// <summary>text.type: his text as Unicode key presses into the window in front (Enter for a new line).</summary>
+/// <summary>text.type and his dictation: text as Unicode key presses into the window in front (Enter for a new line).</summary>
 internal static unsafe class Keyboard
 {
-    public static bool Type(string text)
+    /// <summary>How many of its characters were written: it stops where <paramref name="window"/> is no longer in front.</summary>
+    public static int Type(string text, nint window)
     {
-        var inputs = new List<HandsNative.INPUT>();
+        const int Piece = 32;
+        var inputs = new List<HandsNative.INPUT>(Piece * 2);
         void Key(ushort vk, ushort scan, uint flags)
         {
-            inputs.Add(new HandsNative.INPUT { Type = HandsNative.INPUT_KEYBOARD, Ki = new HandsNative.KEYBDINPUT { Vk = vk, Scan = scan, Flags = flags } });
+            foreach (uint up in new uint[] { 0, HandsNative.KEYEVENTF_KEYUP })
+                inputs.Add(new HandsNative.INPUT { Type = HandsNative.INPUT_KEYBOARD, Ki = new HandsNative.KEYBDINPUT { Vk = vk, Scan = scan, Flags = flags | up } });
         }
-        foreach (var ch in text)
+        for (int at = 0; at < text.Length; at += Piece)
         {
-            if (ch == '\r') continue;
-            if (ch == '\n') { Key(0x0D, 0, 0); Key(0x0D, 0, HandsNative.KEYEVENTF_KEYUP); continue; }
-            if (ch == '\t') { Key(0x09, 0, 0); Key(0x09, 0, HandsNative.KEYEVENTF_KEYUP); continue; }
-            if (char.IsControl(ch)) continue;
-            Key(0, ch, HandsNative.KEYEVENTF_UNICODE);
-            Key(0, ch, HandsNative.KEYEVENTF_UNICODE | HandsNative.KEYEVENTF_KEYUP);
-        }
-        var arr = inputs.ToArray();
-        for (int at = 0; at < arr.Length; at += 64)
-        {
-            int n = Math.Min(64, arr.Length - at);
-            fixed (HandsNative.INPUT* p = &arr[at])
-                if (HandsNative.SendInput((uint)n, p, sizeof(HandsNative.INPUT)) != n) return false;
+            if (Native.GetForegroundWindow() != window) return at;
+            inputs.Clear();
+            foreach (var ch in text.AsSpan(at, Math.Min(Piece, text.Length - at)))
+            {
+                if (ch == '\n') Key(0x0D, 0, 0);
+                else if (ch == '\t') Key(0x09, 0, 0);
+                else if (!char.IsControl(ch)) Key(0, ch, HandsNative.KEYEVENTF_UNICODE);
+            }
+            var arr = inputs.ToArray();
+            if (arr.Length == 0) continue;
+            fixed (HandsNative.INPUT* p = arr)
+                if (HandsNative.SendInput((uint)arr.Length, p, sizeof(HandsNative.INPUT)) != arr.Length) return at;
             Thread.Sleep(5);
         }
-        return true;
+        return text.Length;
     }
 }
 
