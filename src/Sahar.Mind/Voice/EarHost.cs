@@ -286,7 +286,7 @@ internal sealed class EarHost : IAsyncDisposable
             lock (_gate)
             {
                 if ((_phase != EarPhase.Waiting && !Following) || _waiting.Stale) return;
-                var next = TalkOn.After(hit, seg.Capped);
+                var next = TalkOn.After(hit, seg.Capped, seg.Played);
                 if (next == WakeNext.SameBreath)
                 {
                     Phase(EarPhase.Understanding, "same-breath");
@@ -301,7 +301,7 @@ internal sealed class EarHost : IAsyncDisposable
                     Listen("wake");
                     if (next == WakeNext.Short)
                     {
-                        // «سحر وقفي»: one word may be all of it; a moment for more, then it goes as it is
+                        // «سحر وقفي», or a video spoke after her name: that may be all of it; a moment for more, then it goes as it is
                         _said.Add(seg);
                         _hold = (long)(TalkOn.Breath.TotalSeconds * EnergyVad.Rate);
                     }
