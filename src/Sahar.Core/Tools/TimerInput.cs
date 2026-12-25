@@ -4,7 +4,7 @@ using Sahar.Core.Text;
 namespace Sahar.Core.Tools;
 
 /// <summary>Minutes typed for a timer: Latin, Arabic-Indic or Persian digits (accepted as typed; output is always Latin), 1–600, an optional "د"/"m"/"min".</summary>
-public static partial class TimerInput
+public static class TimerInput
 {
     public const int MaxMinutes = 600;
 
@@ -100,7 +100,6 @@ public static partial class TimerInput
     /// counts from something else («من ساعتين», «قبل المغرب بربع ساعة»), and a unit alone («ساعة» is a watch too).</summary>
     public static TimeSpan? LengthIn(string line, bool fromNow)
     {
-        if (NumberPair().IsMatch(line)) return null;
         var w = Tokens(string.Concat(line.Select(c => char.IsPunctuation(c) ? " . " : c.ToString())));
         if (w.Contains("قبل")) return null;
         for (int len = w.Count; len > 0; len--)
@@ -141,10 +140,6 @@ public static partial class TimerInput
         }
         return false;
     }
-
-    /// <summary>«1.5», «4-5», «1/2», «5:30»: one number in two parts.</summary>
-    [System.Text.RegularExpressions.GeneratedRegex(@"\d\s*[.,٫:/\-–]\s*\d")]
-    private static partial System.Text.RegularExpressions.Regex NumberPair();
 
     /// <summary>1ج: a time is named in <paramref name="text"/>, understood or not. A number in words alone is not one («يا ست الكل»).</summary>
     public static bool SaysTime(string text) => Tokens(text).Any(t => Units.ContainsKey(t) || Parts.ContainsKey(t) || t.EndsWith("ساعه", StringComparison.Ordinal) || char.IsAsciiDigit(t[0]));

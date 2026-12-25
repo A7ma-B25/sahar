@@ -29,6 +29,7 @@ public sealed class SpokenLengthTests
     [InlineData("نمت بس ساعتين، اسكتي", 0)]
     [InlineData("حطي مؤقت صرلي قاعد تلت ساعة", 0)]
     [InlineData("دقيقتين وبرجعلك، شغلي مؤقت", 0)]
+    [InlineData("حطي مؤقت، درست ساعتين", 0)]
     // in doubt her number stays
     [InlineData("كيفك اليوم", 0)]
     [InlineData("مؤقت ساعة", 0)]                                   // she knows this one; «ساعة» is a watch too
