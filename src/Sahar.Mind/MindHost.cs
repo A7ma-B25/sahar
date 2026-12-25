@@ -277,7 +277,7 @@ internal sealed class MindHost : ITurnIO
                 break;
             case "online": Online(m); break;
             case "tools": Tools(m); break;
-            case "turn": StartTurn(m); break;
+            case "turn": _tools.Fresh(); StartTurn(m); break;
             case "tool-result" or "answer" when m.Id is { } id && m.Call is { } call:
                 _replies.GetOrAdd((id, call), _ => new TaskCompletionSource<MindMsg>(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult(m);
                 break;

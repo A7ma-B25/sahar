@@ -35,7 +35,7 @@ internal sealed class BrowserSearch(BrowserWindow window, BrowserGate gate, stri
         var ids = new HashSet<ulong>();
         bool came = false, parsed = false;
         (bool Ok, int Status)? end = null;
-        void Starting(object? _, CoreWebView2NavigationStartingEventArgs e) => ids.Add(e.NavigationId);
+        void Starting(object? _, CoreWebView2NavigationStartingEventArgs e) { if (e.Uri != "about:blank") ids.Add(e.NavigationId); }   // a hide just before is not this load
         void Loading(object? _, CoreWebView2ContentLoadingEventArgs e) => came |= ids.Contains(e.NavigationId) && !e.IsErrorPage;
         void Parsed(object? _, CoreWebView2DOMContentLoadedEventArgs e) => parsed |= came && ids.Contains(e.NavigationId);
         void Completed(object? _, CoreWebView2NavigationCompletedEventArgs e)

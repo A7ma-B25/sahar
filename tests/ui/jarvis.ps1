@@ -523,6 +523,17 @@ function Stage-Jarvis {
                         $id = [string]@(Jv-Queued)[-1]
                         Jv-WaitState $id 'ready' 60000 'the search he let out did not end ready under «محلي فقط»'
                         if ((Jv-Job $id).brain -ne 'online') { throw "its brain: $((Jv-Job $id).brain)" }
+                        # «ابحثي أعمق بهاد» on its card is a search of its own: nothing goes out before a yes of its own
+                        Wait-Until { @(Jv-Cards).Count -ge 1 } 15000 'no card for it'
+                        $runs = @((Jv-Stats).runs).Count
+                        $known = @(Jv-Jobs | ForEach-Object id)
+                        Jv-Click "deeper-$(@(Jv-Cards)[-1].msg)-0"
+                        Wait-Until { (Asks-Open) -ge 1 } 10000 '«ابحثي أعمق» did not ask'
+                        Start-Sleep -Seconds 1
+                        if (@((Jv-Stats).runs).Count -ne $runs) { throw '«ابحثي أعمق» went out before his answer' }
+                        Answer-Yes
+                        Wait-Until { Start-Sleep -Milliseconds 300; @(Jv-Jobs | Where-Object { $known -notcontains $_.id }).Count -ge 1 } 15000 'no deeper job after his yes'
+                        Jv-WaitState @(Jv-Jobs | Where-Object { $known -notcontains $_.id })[0].id 'ready' 60000 'the deeper search did not end ready'
                     }
                     else {
                         $no = Chat-Eval "[...document.querySelectorAll('[data-id^=no-]')].pop().dataset.id"

@@ -304,8 +304,18 @@ internal sealed partial class MindEngine
                 break;
             case "deeper" when card.OptionAt(c.Arg) is { } deeper:
                 // the Mind answers (JobSeen, Op «deeper»): the start line or «ما زبطت»
-                if (!Send(new MindMsg { T = "job-op", Op = "deeper", Id = card.JobId, Data = deeper })) Chat?.JobLine(ToolTemplates.ToolFailed);
-                Log.Write($"mind: research deeper asked {card.JobId}");
+                void Dig(string? brain)
+                {
+                    if (!Send(new MindMsg { T = "job-op", Op = "deeper", Id = card.JobId, Data = deeper, Brain = brain })) Chat?.JobLine(ToolTemplates.ToolFailed);
+                    Log.Write($"mind: research deeper asked {card.JobId}");
+                }
+                // 25/12 «إذن لكل بحث»: a new search, so its own yes
+                if (_toolbox?.Announced.Any(t => t.Name == ResearchTool.Name && t.AsksOnline) != true) { Dig(null); break; }
+                _ask.Ask(ToolTemplates.AskDeeper(card.Report!.Options.First(o => o.Option.Id == deeper).Option.Title), yes => Safe(() =>
+                {
+                    if (yes) Dig("online");
+                    else Chat?.JobLine(ToolTemplates.AskedNo);
+                }), whole: true);
                 break;
             case "save" when card.Report is not null:
                 if (Surfaces.ResearchCard.Save(card, card.Goal, DateTime.Now))

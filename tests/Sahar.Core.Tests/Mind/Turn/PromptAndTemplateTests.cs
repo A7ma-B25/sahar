@@ -94,6 +94,9 @@ public sealed class PromptAndTemplateTests
         var dept = ToolTemplates.Ask(DeptTools.For(["البحث"])! with { AsksOnline = true }, new ToolCall(DeptTools.Name, JsonDocument.Parse("{\"dept\":\"البحث\",\"ask\":\"شو أحسن مايك؟\"}").RootElement));
         Assert.Equal(ToolTemplates.AskOnline + "\n«شو أحسن مايك؟»", research);
         Assert.Equal(ToolTemplates.AskOnlineDept + "\n«شو أحسن مايك؟»", dept);
+        // all of it, however long: he cannot allow what he was not shown
+        var words = new string('س', ToolTemplates.AskValueMax) + " وهاد آخر السؤال";
+        Assert.EndsWith("وهاد آخر السؤال»", ToolTemplates.Ask(ResearchTool.Spec with { AsksOnline = true }, new ToolCall(ResearchTool.Name, JsonSerializer.SerializeToElement(new { question = words }))));
         Assert.DoesNotContain("محلي فقط", ToolTemplates.Ask(ResearchTool.Spec, new ToolCall(ResearchTool.Name, JsonDocument.Parse("{\"question\":\"x\"}").RootElement)));
     }
 

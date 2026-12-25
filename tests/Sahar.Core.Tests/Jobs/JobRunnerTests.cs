@@ -463,16 +463,25 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal($"sahar-{id}-1", Assert.Single(_online.Starts).Key);
     }
 
-    /// <summary>«ابحثي أعمق بهاد» under a search he let out is the same question in the same session: his press goes on with that leave.</summary>
+    /// <summary>«هالمرة»: «ابحثي أعمق بهاد» is a new search, so the yes he gave to the first one is not its yes; its own is.</summary>
     [Fact]
-    public async Task LocalOnly_Deeper_CarriesTheLeaveOfItsSearch()
+    public async Task LocalOnly_Deeper_NeedsItsOwnLeave()
     {
         _online.Outputs.Add(GoodReport);
-        _online.Outputs.Add(GoodReport);
-        var with = await _runner.RunAsync(_runner.Start("q", 10, onlineOk: true), CancellationToken.None);
-        var without = await RunNew();
-        Assert.True(_ledger.Get(_runner.StartDeeper(with.Id, "A", 10)!)!.OnlineOk);
-        Assert.False(_ledger.Get(_runner.StartDeeper(without.Id, "A", 10)!)!.OnlineOk);
+        var first = await _runner.RunAsync(_runner.Start("q", 10, onlineOk: true), CancellationToken.None);
+        Assert.False(_ledger.Get(_runner.StartDeeper(first.Id, "A", 10)!)!.OnlineOk);
+        Assert.True(_ledger.Get(_runner.StartDeeper(first.Id, "A", 10, onlineOk: true)!)!.OnlineOk);
+    }
+
+    /// <summary>His yes came when nothing here could do it; if her big brain can by the time the search starts, nothing has to go out.</summary>
+    [Fact]
+    public async Task LocalOnly_HisLeave_HerOwnBrainFirstWhenItCan()
+    {
+        (_localOnly, _bigReady) = (true, true);
+        _local.Outputs.Add(GoodReport);
+        var job = await _runner.RunAsync(_runner.Start("q", 10, onlineOk: true), CancellationToken.None);
+        Assert.Equal((JobState.Ready, JobBrain.Local), (job.State, job.Brain!.Value));
+        Assert.Empty(_online.Starts);
     }
 
     [Fact]

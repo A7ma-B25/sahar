@@ -818,7 +818,7 @@ internal sealed partial class MindEngine
                     Reply(id, n, false, "asked-no", ToolTemplates.AskedNo);
                 }
             }));
-            _ask.Ask(shown, mindAnswer, link, mindAsk?.Id, mindTimedOut);
+            _ask.Ask(shown, mindAnswer, link, mindAsk?.Id, mindTimedOut, whole: spec.AsksOnline);
             return;
         }
         switch (d.Verdict)

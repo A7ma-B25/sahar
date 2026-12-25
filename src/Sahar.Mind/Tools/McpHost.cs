@@ -112,8 +112,17 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
     private static bool Local(McpServer s) => s.Kind == "exe" || (Uri.TryCreate(s.Url, UriKind.Absolute, out var u) && u.IsLoopback);
 
     /// <summary>Always one pipe line (MindWire.MaxLine), however much his servers list (0.19 review).</summary>
-    public void SendStatus() =>
+    public void SendStatus()
+    {
+        _saidLeave = NeedsLeave;
         send(new MindMsg { T = "tools-status", Toolbox = McpCatalog.Fit(McpCatalog.Info(Live(File), groqKey() is not null, _states, _imageTest, _voiceTest, _result, _resultServer) with { Announced = Announced }, MindWire.MaxLine - 8192) });
+    }
+
+    private bool _saidLeave;
+
+    /// <summary>25/12: the engine asks him by the tools it was last told. What can change with no word to it (her big brain put in or taken
+    /// out, a key box busy that moment) is told before a turn may call one.</summary>
+    public void Fresh() { if (NeedsLeave != _saidLeave) SendStatus(); }
 
     /// <summary>0.20: a media tool is offered while its last check (by itself or «جرّب») passed — not because it passed once
     /// long ago (his file keeps whether the voice's terms were ever accepted: then a quiet list check is enough).</summary>

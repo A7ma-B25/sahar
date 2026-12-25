@@ -225,7 +225,7 @@ internal sealed class ResearchHost : IDisposable
     {
         get
         {
-            try { return BrainChooser.NeedsLeave(Brains()); }
+            try { return _settings().HermesEnabled && !Killed() && BrainChooser.NeedsLeave(Brains()); }   // Hermes off: that is what she says, with no question first
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         }
     }
@@ -327,7 +327,7 @@ internal sealed class ResearchHost : IDisposable
                 break;
             case "finish" when m.Id is { } id: _runner.Finish(id); break;
             case "decide" when m.Id is { } id && m.Data is { Length: > 0 } option: _runner.Decide(id, option); break;
-            case "deeper" when m.Id is { } parent && m.Data is { Length: > 0 } chosen: DeeperAck(parent, chosen); break;
+            case "deeper" when m.Id is { } parent && m.Data is { Length: > 0 } chosen: DeeperAck(parent, chosen, m.Brain == "online"); break;
             case "shown" when m.Id is { } shown: Shown(shown); break;
             case "list": List(); break;
             case "resume": Kick(); break;
@@ -429,10 +429,10 @@ internal sealed class ResearchHost : IDisposable
     /// <summary>«ابحثي أعمق بهاد» (spec §5.5): a new job in the parent's session, its goal the chosen option.
     /// Fix round 1: the engine hears back at once — the new job (Op «deeper», with its goal: her start line and the heart's
     /// job-start key on it), or an error when nothing could be queued (her failed line).</summary>
-    private void DeeperAck(string parent, string chosen)
+    private void DeeperAck(string parent, string chosen, bool onlineOk)
     {
         string? id;
-        try { id = _runner.StartDeeper(parent, chosen, JobRunner.DefaultMinutes); }
+        try { id = _runner.StartDeeper(parent, chosen, JobRunner.DefaultMinutes, onlineOk); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: not queued ({e.GetType().Name})"); id = null; }
         if (id is null)
         {

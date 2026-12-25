@@ -74,8 +74,12 @@ public static class ToolTemplates
     public static string ImageWait(int seconds) => $"Pollinations بدها نستنى {Num(seconds)} ثانية قبل الصورة الجاية.";
 
     /// <summary>25/12 «إذن لكل بحث»: asked each time under «محلي فقط» when nothing on the laptop can do the search.</summary>
-    public const string AskOnline = "«محلي فقط» شغّال، وما فيني ابحث لحالي. ابعت سؤالك لباحث أونلاين هالمرة؟ بيطلع هالسؤال بس، والباقي بيضل محلي.";
-    public const string AskOnlineDept = "«محلي فقط» شغّال، وقسم البحث بدو باحث أونلاين. ابعت سؤالك هالمرة؟ بيطلع هالسؤال بس، والباقي بيضل محلي.";
+    public const string AskOnline = "«محلي فقط» شغّال، وهالبحث ما بقدر اعملو من جهازك. ابعت سؤالك لباحث أونلاين هالمرة؟ بيطلع هالسؤال بس، والباقي بيضل محلي.";
+    public const string AskOnlineDept = "«محلي فقط» شغّال، وقسم البحث بدو باحث أونلاين. ابعت سؤالك هالمرة؟ القسم بيقسّمو لأسئلة صغيرة، وهني بس يلي بيطلعو.";
+    private const string AskOnlineDeeper = "«محلي فقط» شغّال، والبحث الأعمق بدو باحث أونلاين. ابعتلو هالمرة سؤالك الأول وهالخيار؟ بيطلعو هدول بس، والباقي بيضل محلي.";
+    /// <summary>25/12: «ابحثي أعمق بهاد» is a search of its own: asked again, with the option it is about.</summary>
+    public static string AskDeeper(string option) => AskOnlineDeeper + "\n«" + OneLine(option) + "»";
+    private static string OneLine(string text) => ToolOutput.Sanitize(text).Replace('\n', ' ').Replace('\t', ' ').Trim();
 
     /// <summary>The ask card's question for a Mind-side tool (spec §8: the image ask says where the prompt goes).</summary>
     public static string Ask(ToolSpec spec)
@@ -95,7 +99,7 @@ public static class ToolTemplates
         var q = Ask(spec);
         if (spec.Name == ResearchTool.Name || spec.AsksOnline)
             return call.Args.ValueKind == JsonValueKind.Object && call.Args.TryGetProperty(spec.Name == DeptTools.Name ? "ask" : "question", out var r) && r.ValueKind == JsonValueKind.String
-                ? q + "\n«" + Clip(ToolOutput.Sanitize(r.GetString()!).Replace('\n', ' ').Replace('\t', ' ').Trim(), AskValueMax) + "»" : q;
+                ? q + "\n«" + (spec.AsksOnline ? OneLine(r.GetString()!) : Clip(OneLine(r.GetString()!), AskValueMax)) + "»" : q;   // online: all of it, he cannot allow what he was not shown
         if (!spec.MindSide || call.Args.ValueKind != JsonValueKind.Object) return q;
         var lines = new List<string>();
         foreach (var p in call.Args.EnumerateObject())
