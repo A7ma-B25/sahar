@@ -37,16 +37,26 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_43_1_everywhere(self):
-        self.assertIn("<Version>0.43.1</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.43.1"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.43.1"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_43_2_everywhere(self):
+        self.assertIn("<Version>0.43.2</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.43.2"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.43.2"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_43_2_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.43.2", "What's new in 0.43.2", "test build 0.43.2", "Sahar-Setup-0.43.2.exe"):
+            self.assertIn(needle, text)
+        self.assertNotIn("النسخة الجاية", text)   # the notes of the next version got their number
+        ar = text.split("شو الجديد بـ 0.43.2", 1)[1].split("شو الجديد بـ 0.43.1", 1)[0]
+        en = text.split("What's new in 0.43.2", 1)[1].split("What's new in 0.43.1", 1)[0]
+        # side by side and when not, the quota, too fast is not spent, the island, the search that stuck, and what was not tried yet
+        for needle in ("سوا", "حوالي 17", "عقلها الكبير", "بينطر دقيقة", "المقر", "عالق", "لابتوب حقيقي"):
+            self.assertIn(needle, ar)
+        for needle in ("at once", "about 17", "own big brain", "waits a minute", "Headquarters", "stuck", "real laptop"):
+            self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_43_1_honestly(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.43.1", "What's new in 0.43.1", "test build 0.43.1", "Sahar-Setup-0.43.1.exe"):
-            self.assertIn(needle, text)
-        self.assertNotIn("النسخة الجاية", text)   # the notes of the next version got their number
         ar = text.split("شو الجديد بـ 0.43.1", 1)[1].split("شو الجديد بـ 0.43.0", 1)[0]
         en = text.split("What's new in 0.43.1", 1)[1].split("What's new in 0.43.0", 1)[0]
         # the leave for each search and what stays shut, the light page with its measure, the slow line, and what was not tried yet
