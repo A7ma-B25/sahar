@@ -72,7 +72,10 @@ public sealed class OnlineLookWireTests
         var once = Body(words, "WordsOnce(nint hwnd");
         int rules = once.IndexOf("Rules(HasPassword(doc))", StringComparison.Ordinal), noWords = once.IndexOf("|| !words) return (why, \"\")", StringComparison.Ordinal);
         Assert.True(rules > 0 && noWords > rules && once.LastIndexOf("Walk(doc", StringComparison.Ordinal) > noWords);
-        int address = once.IndexOf("var why = Rules(false);", StringComparison.Ordinal);   // before the search of the whole page: on a heavy one the time may end in it
+        int split = once.IndexOf("ChromeRules.Shown(facts, pages, blocked)", StringComparison.Ordinal);   // 25/12: both halves of a split window are in the picture
+        Assert.True(split > 0 && split < once.IndexOf("Rules(false)", StringComparison.Ordinal));
+        Assert.Contains("if (off == 0 && web) pages?.Add((address!, area));", Body(words, "PickDocument(void* root"));
+        int address = once.IndexOf("why = Rules(false);", StringComparison.Ordinal);   // before the search of the whole page: on a heavy one the time may end in it
         Assert.True(address > 0 && address < once.IndexOf("HasPassword(doc)", StringComparison.Ordinal));
         Assert.DoesNotContain("(null, \"\")", once);   // what was not read is told as «unsure», never as nothing to say
     }
