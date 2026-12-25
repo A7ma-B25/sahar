@@ -17,7 +17,7 @@ public sealed class TurnRunnerTests
         public readonly Queue<Func<LlmRequest, Action<string>?, CancellationToken, Task<string>>> Script = new();
         public readonly List<LlmRequest> Requests = [];
         /// <summary>25/12: the short question after a step with no tool (WhichTool) stands apart from the turn's own requests: by default plain talk.</summary>
-        public Func<string> Which = () => """{"kind":"talk","tool":"none"}""";
+        public Func<string> Which = () => """{"k":"talk","t":"none"}""";
         public int WhichAsked;
         public void Reply(string json) => Script.Enqueue((_, partial, _) =>
         {

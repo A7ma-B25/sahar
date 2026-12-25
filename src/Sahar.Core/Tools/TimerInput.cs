@@ -4,7 +4,7 @@ using Sahar.Core.Text;
 namespace Sahar.Core.Tools;
 
 /// <summary>Minutes typed for a timer: Latin, Arabic-Indic or Persian digits (accepted as typed; output is always Latin), 1–600, an optional "د"/"m"/"min".</summary>
-public static class TimerInput
+public static partial class TimerInput
 {
     public const int MaxMinutes = 600;
 
@@ -94,11 +94,13 @@ public static class TimerInput
         return span >= TimeSpan.FromSeconds(1) && span <= MaxDuration ? span : null;
     }
 
-    /// <summary>25/12: the one length he named somewhere in <paramref name="line"/> («ذكريني بعد تلت ساعة اطفي الفرن»), worked out exactly. Null
-    /// when there is none, when a second time stands beside it, when it counts from something else («قبل المغرب بربع ساعة»), and for a
-    /// unit alone («ساعة» is a watch too): only what is sure.</summary>
-    public static TimeSpan? LengthIn(string line)
+    /// <summary>25/12: the one length he surely named in <paramref name="line"/> («مؤقت تلت ساعة للأكل»), worked out exactly.
+    /// <paramref name="fromNow"/>: only one counted from now («ذكريني بعد تلت ساعة»), never how long a thing takes («اعمل رياضة نص ساعة»).
+    /// Null when in doubt: none, a second time or number beside it, a decimal or a range («1.5 ساعة», «4-5 دقايق»), one that has passed or
+    /// counts from something else («من ساعتين», «قبل المغرب بربع ساعة»), and a unit alone («ساعة» is a watch too).</summary>
+    public static TimeSpan? LengthIn(string line, bool fromNow)
     {
+        if (NumberPair().IsMatch(line)) return null;
         var w = Tokens(string.Concat(line.Select(c => char.IsPunctuation(c) ? " . " : c.ToString())));
         if (w.Contains("قبل")) return null;
         for (int len = w.Count; len > 0; len--)
@@ -108,12 +110,20 @@ public static class TimerInput
                 bool pair = Units.TryGetValue(said[0], out var one) && one.Count == 2;   // «ساعتين»
                 if (len == 1 && !pair || !said.Exists(Units.ContainsKey)) continue;
                 if (len > 1 && Number(said[^1]) is not null && said[^2] != "و") continue;   // «ساعة خمس مرات»
-                if (at > 0 && w[at - 1] is "و" or "الا") continue;                      // the tail of something longer, not understood
                 if (ParseDuration(string.Join(' ', said)) is not { } t) continue;
-                return SaysTime(string.Join(' ', w.Where((x, i) => (i < at || i >= at + len) && !char.IsAsciiDigit(x[0])))) ? null : t;
+                // The longest one decides: when it is not sure, no shorter piece of it is.
+                var before = at > 0 ? w[at - 1] : "";
+                var rest = string.Join(' ', w.Where((_, i) => i < at || i >= at + len));
+                bool sure = fromNow ? before is "بعد" or "كمان" or "in" or "after"
+                    : !(before is "و" or "الا" or "من" or "صرلي" or "صارلي" or "الي" or "صار" or "كل" or "اخر" || Number(before) is not null) && !Tokens(rest).Exists(x => Number(x) is not null);
+                return sure && !SaysTime(string.Concat(rest.Where(c => !char.IsAsciiDigit(c)))) ? t : null;
             }
         return null;
     }
+
+    /// <summary>«1.5», «4-5», «1/2», «5:30»: one number in two parts.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"\d\s*[.,٫:/\-–]\s*\d")]
+    private static partial System.Text.RegularExpressions.Regex NumberPair();
 
     /// <summary>1ج: a time is named in <paramref name="text"/>, understood or not. A number in words alone is not one («يا ست الكل»).</summary>
     public static bool SaysTime(string text) => Tokens(text).Any(t => Units.ContainsKey(t) || Parts.ContainsKey(t) || t.EndsWith("ساعه", StringComparison.Ordinal) || char.IsAsciiDigit(t[0]));

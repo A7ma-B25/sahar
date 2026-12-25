@@ -156,6 +156,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             var blocks = new Dictionary<CallOutcome, string>();   // what someone else wrote, scanned and marked
             int steps = 0, promptTokens = 0, outTokens = 0;
             bool invalid = false, thoughtOnce = false, notStopped = false, again = false;
+            Decision? firstTry = null;   // 25/12: what stands when the second try never comes
             string say = "";
             var calls = new List<(ToolCall Call, CallOutcome Outcome)>();   // 24/12: for her history
             string? keepInstead = null;   // 0.19 review: after a tool's words were read, her history keeps only her template line
@@ -174,17 +175,25 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             // One action of the decision: re-validated, then run in the Mind (proposals) or sent as a call to the engine.
             // Null = not a valid call for the announced tools.
             var caller = Caller(io, id, registry, link, chat && learn, ct, online: false, OwnTurn(chat, link, outside, lib.Any), chat);   // 2ج: the same caller the online brain uses
+            var righted = new HashSet<Decision.Act>(ReferenceEqualityComparer.Instance);
             Task<CallOutcome>? Start(Decision.Act action)
             {
-                var asked = new ToolCall(action.Tool, action.Args, action.Why);
-                var call = Right(asked);
+                var call = new ToolCall(action.Tool, action.Args, action.Why);
                 // 25/12: her words carry the number she had: the engine's line says the one that ran.
-                if (!ReferenceEquals(asked, call)) return caller.Start(call) is { } righted ? Marked(righted) : null;
+                if (righted.Contains(action)) return caller.Start(call) is { } right ? Marked(right) : null;
                 // 0.20: «ارسميلي شكلك» draws her real look, never the model's guess.
                 if (call.Tool == MediaTools.Image.Name && MediaTools.IsSelfPortrait(line)) call = MediaTools.WithHerLook(call);
                 return AskedFirst(call.Tool) ? Stop(call) : call.Tool == "screen.look" && caller.Start(call) is { } named ? Shoot(named) : caller.Start(call);
             }
-            ToolCall Right(ToolCall call) => SpokenLength.Right(call, line, turn.Situation?.TimerMinutesLeft);
+            // 25/12: the acts of one step with the length he named put right (SpokenLength), and which of them were.
+            IReadOnlyList<Decision.Act> Right(IReadOnlyList<Decision.Act> acts)
+            {
+                var calls = acts.Select(a => new ToolCall(a.Tool, a.Args, a.Why)).ToList();
+                if (SpokenLength.Right(calls, line, turn.Situation?.TimerMinutesLeft, registry) is not { } at) return acts;
+                var put = acts[at.Index] with { Args = at.Args };
+                righted.Add(put);
+                return [.. acts.Take(at.Index), put, .. acts.Skip(at.Index + 1)];
+            }
             static async Task<CallOutcome> Marked(Task<CallOutcome> ran) => (await ran) with { Fixed = true };
             // 25/12: the picture of his screen the moment the engine checked and named the window: the rest of her step may wait for his «إي».
             byte[]? shown = null;
@@ -194,8 +203,11 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 if (o.Ok) shown = Picture(o.Data);
                 return o;
             }
+            // 25/12: which tool his line alone asks for (WhichTool). Not with a page in front of her (the answer is there), nor in a skill's steps
+            // (they are not in his line), nor for a model marked «talk only», nor when little of the turn's time is left.
             async Task<ToolSpec?> Which()
             {
+                if (lib.Any || skill is not null || hello.LocalTalkOnly == true || budget - clock.Elapsed < WhichTool.NeedsLeft) return null;
                 clock.Start();
                 try { return await WhichTool.Asked(llm, line, tools, ct); }
                 finally { clock.Stop(); }
@@ -231,13 +243,16 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             // 1ب: what she looked up is read before she answers. The words of the step that asked were written before the result came:
             // a guess. When that step was to be the last, one more step (no tools) answers from what came back.
             bool answering = false;
+            // 25/12: spoken words cannot be taken back: in a voice turn it is asked before she starts, and an answer from her head is not said.
+            bool knew = source == "voice";
+            var maybe = knew ? await Which() : null;
             string Found() => ToolTemplates.Join(outcomes.Where(o => !Untrusted(o)).Select(o => o.Summary));
             for (int step = 1; step <= MaxSteps || answering; step++)
             {
                 steps = step;
                 var left = budget - clock.Elapsed;
                 if (answering && left <= TimeSpan.Zero) { say = ""; break; }
-                if (left <= TimeSpan.Zero && again && outcomes.Count == 0) break;   // no time for the second try: the first one's line
+                if (left <= TimeSpan.Zero && again) { if (outcomes.Count > 0) say = Found(); break; }   // 25/12: no time left after a second try: what ran, or the first one's line
                 if (left <= TimeSpan.Zero) { TimedOut(io, id); Report(); return; }
                 // 0.15.0: the first action goes out the moment the model has written the actions (the schema puts them
                 // first), so a game, a move or a timer starts while she is still writing her words. The others follow one
@@ -253,13 +268,14 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 bool EarlyOk() => earlyCount == 1 && early is { IsCompletedSuccessfully: true, Result: { Ok: true, Read: false, Fixed: false } };
                 SayStream NewStream() => new(Partial, acts =>
                 {
-                    if (answering || Decision.ParseActions(acts) is not [var first, ..] parsed) return;
-                    earlyCall = Right(new ToolCall(first.Tool, first.Args, first.Why));
+                    if (answering || Decision.ParseActions(acts) is not [_, ..] parsed) return;
+                    var first = Right(parsed)[0];
+                    earlyCall = new ToolCall(first.Tool, first.Args, first.Why);
                     if (AskedFirst(first.Tool)) { held = first; return; }
                     earlyCount = parsed.Count;
                     earlySent = true;
                     early = Start(first);
-                }, EarlyOk, words => notStopped ? HisTimer.Speaks(words) : Claims(words));
+                }, EarlyOk, words => notStopped ? HisTimer.Speaks(words) : Claims(words) || knew && maybe is not null && !again && outcomes.Count == 0);
                 var stream = NewStream();
                 LlmReply reply;
                 using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -335,20 +351,21 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 mood = d.Mood;
                 risk = d.Risk;
                 // 25/12: nothing ran and it was meant to: she is told why and decides once more (after a look-up her words are about what she read).
-                // Or she answered from her head: one short question about his line alone says which tool he may want (not with a page in
-                // front of her: the answer is there; nor in a skill's steps, which are not in his line; nor of a model marked «talk only»).
+                // Or she answered from her head, and his line alone asks for a tool.
+                var step1 = Right(d.Actions);
                 if (chat && source != "draft" && !again && !answering && outcomes.Count == 0
-                    && (SecondTry.Reason([.. d.Actions.Take(MaxActions).Select(a => Right(new ToolCall(a.Tool, a.Args, a.Why)))], d.Say, registry, lib.Any)
-                        ?? (d.Actions.Count == 0 && !lib.Any && skill is null && hello.LocalTalkOnly != true && await Which() is { } maybe ? SecondTry.Maybe(maybe) : null)) is { } wrong)
+                    && (SecondTry.Reason([.. step1.Take(MaxActions).Select(a => new ToolCall(a.Tool, a.Args, a.Why))], d.Say, registry, lib.Any)
+                        ?? (step1.Count == 0 && (knew ? maybe : await Which()) is { } asks ? SecondTry.Maybe(asks) : null)) is { } wrong)
                 {
                     Dropped?.Invoke("second-try");
                     again = true;
+                    firstTry = d;
                     invalid = d.Actions.Count > 0;   // when the second try never comes, what this one would have said
                     messages.Add(new ChatMessage("assistant", reply.Text));
                     messages.Add(new ChatMessage("user", wrong));
                     continue;
                 }
-                if (again && outcomes.Count == 0) invalid = false;
+                if (again && outcomes.Count == 0) (invalid, firstTry) = (false, null);
                 // 1أ: after a page, his screen or his clipboard was read, the words may be someone else's: nothing is kept from them.
                 if (chat && learn && source != "draft" && !outcomes.Any(Untrusted)) Remember(io, id, d.Remember);
                 if (answering) break;
@@ -358,7 +375,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 try
                 {
                     bool declined = false;
-                    var acts = d.Actions.Take(MaxActions).ToList();
+                    var acts = step1.Take(MaxActions).ToList();
                     for (int i = 0; i < acts.Count; i++)
                     {
                         // After his «لا» (or no answer) the turn asks nothing more: the rest is not done (her line says so once).
@@ -370,7 +387,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                         var o = await task;
                         if (o == HisTimer.NotAsked) { Dropped?.Invoke("timer-not-asked"); notStopped = true; continue; }
                         outcomes.Add(o);
-                        calls.Add((Right(new ToolCall(acts[i].Tool, acts[i].Args, acts[i].Why)), o));
+                        calls.Add((new ToolCall(acts[i].Tool, acts[i].Args, acts[i].Why), o));
                         reads |= o.Read && o.Ok;
                         asked |= o.Read;
                         declined = o.Summary == ToolTemplates.AskedNo;   // 0.23: NoAnswer is the same line
@@ -442,6 +459,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 if (!reads && results.Length == 0) break;
             }
 
+            if (firstTry is { } stood && learn) Remember(io, id, stood.Remember);
             if (answering && say.Trim().Length == 0) say = Found();
             // 0.42.1: she wrote her words before the stop was turned down («وقفت المؤقت وشغلت الموسيقى»): what really happened instead.
             if (notStopped)

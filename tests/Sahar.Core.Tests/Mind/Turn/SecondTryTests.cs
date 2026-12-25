@@ -120,6 +120,16 @@ public sealed class SecondTryTests
         Assert.Empty(_io.Of("error"));
     }
 
+    /// <summary>What she learned of him in the first try is not lost with the second.</summary>
+    [Fact]
+    public async Task ASecondTryThatFails_StillKeepsWhatSheLearned()
+    {
+        _llm.Reply(Decision(say: "تمام، حفظت الملاحظة", remember: """[{"text":"بيحب الخبز","kind":"preference","sensitive":"none"}]"""));
+        _llm.Throw("server-error");
+        await Run("أنا بحب الخبز");
+        Assert.Single(_store.Proposed);
+    }
+
     [Fact]
     public async Task WhatSheWantedToKeep_IsKeptOnce()
     {

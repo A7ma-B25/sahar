@@ -13,16 +13,19 @@ namespace Sahar.Core.Mind.Turn;
 /// </summary>
 public static class WhichTool
 {
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(6);
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(4);
+
+    /// <summary>It is asked only while this much of the turn's time is left: a second try must fit after it.</summary>
+    public static readonly TimeSpan NeedsLeft = TimeSpan.FromSeconds(10);
 
     private const string Head = """
-        He said a line in Syrian Arabic to his assistant, who lives on his computer screen. First kind, then tool.
-        kind = order: he tells her to do something now, and a tool below does it.
-        kind = ask-computer: he asks about his computer, his music, his notes, his time, or about her and what she knows, and a tool below looks it up.
-        kind = talk: he tells her something, shares a feeling, greets, jokes, or asks what she thinks. Nothing is to be done, even when a word like timer, song, door or note is in it.
-        kind = ask-general: a question about the world, a word, a recipe, a sum.
-        kind = cannot: he wants something no tool does: delete files, send a message, buy, install, approve a request.
-        tool = the one tool for an order or an ask-computer, else none.
+        He said a line in Syrian Arabic to his assistant, who lives on his computer screen. First k (kind), then t (tool).
+        k = order: he tells her to do something now, and a tool below does it.
+        k = ask-computer: he asks about his computer, his music, his notes, his time, or about her and what she knows, and a tool below looks it up.
+        k = talk: he tells her something, shares a feeling, greets, jokes, or asks what she thinks. Nothing is to be done, even when a word like timer, song, door or note is in it.
+        k = ask-general: a question about the world, a word, a recipe, a sum.
+        k = cannot: he wants something no tool does: delete files, send a message, buy, install, approve a request.
+        t = the one tool for an order or an ask-computer, else none.
         """;
 
     private static readonly (string Line, string Kind, string Tool)[] Pairs =
@@ -44,14 +47,14 @@ public static class WhichTool
             if (tool == "none" || tools.Any(t => t.Name == tool))
             {
                 q.Add(new("user", line));
-                q.Add(new("assistant", $$"""{"kind":"{{kind}}","tool":"{{tool}}"}"""));
+                q.Add(new("assistant", $$"""{"k":"{{kind}}","t":"{{tool}}"}"""));
             }
         return q;
     }
 
     private static string Schema(IReadOnlyList<ToolSpec> tools) =>
-        """{"type":"object","properties":{"kind":{"enum":["order","ask-computer","talk","ask-general","cannot"]},"tool":{"enum":[""" +
-        string.Join(',', tools.Select(t => JsonSerializer.Serialize(t.Name)).Append("\"none\"")) + """]}},"required":["kind","tool"],"additionalProperties":false}""";
+        """{"type":"object","properties":{"k":{"enum":["order","ask-computer","talk","ask-general","cannot"]},"t":{"enum":[""" +
+        string.Join(',', tools.Select(t => "\"" + JsonEncodedText.Encode(t.Name) + "\"").Append("\"none\"")) + """]}},"required":["k","t"],"additionalProperties":false}""";
 
     /// <summary>The tool his line asks for, or null: none, plain talk, or no answer from her brain (then her own words stand).</summary>
     public static async Task<ToolSpec?> Asked(ILlm llm, string line, IReadOnlyList<ToolSpec> tools, CancellationToken ct)
@@ -64,7 +67,7 @@ public static class WhichTool
             var r = await llm.CompleteAsync(new LlmRequest([.. Question(tools), new("user", PromptBuilder.Quote(line))], Schema(tools), new Sampling(0, 1, 1, 40)), null, limit.Token);
             using var d = JsonDocument.Parse(r.Text);
             var o = d.RootElement;
-            if (o.ValueKind != JsonValueKind.Object || !o.TryGetProperty("kind", out var k) || !o.TryGetProperty("tool", out var t) || t.ValueKind != JsonValueKind.String) return null;
+            if (o.ValueKind != JsonValueKind.Object || !o.TryGetProperty("k", out var k) || !o.TryGetProperty("t", out var t) || t.ValueKind != JsonValueKind.String) return null;
             return k.ValueEquals("order") || k.ValueEquals("ask-computer") ? tools.FirstOrDefault(x => x.Name == t.GetString()) : null;
         }
         catch (Exception e) when (e is MindRuntimeException or JsonException or InvalidOperationException) { return null; }

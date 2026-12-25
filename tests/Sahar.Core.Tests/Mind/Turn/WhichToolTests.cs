@@ -25,7 +25,7 @@ public sealed class WhichToolTests
     [Fact]
     public async Task AnAnswerFromHerHead_IsPutToHer_AndSheLooks()
     {
-        _llm.Which = () => """{"kind":"ask-computer","tool":"system.network"}""";
+        _llm.Which = () => """{"k":"ask-computer","t":"system.network"}""";
         _io.Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Data = """{"online":false}""", Text = "ما في نت" };
         _llm.Reply(Decision(say: "إي، النت شغال منيح"));
         _llm.Reply(Decision("""[{"tool":"system.network","args":{},"why":"x"}]""", next: "need-results", say: "لحظة"));
@@ -41,7 +41,7 @@ public sealed class WhichToolTests
     [Fact]
     public async Task SheStillDecides_HerWordsStand()
     {
-        _llm.Which = () => """{"kind":"order","tool":"memory.forget"}""";
+        _llm.Which = () => """{"k":"order","t":"memory.forget"}""";
         _llm.Reply(Decision(say: "ولا يهمك"));
         _llm.Reply(Decision(say: "ولا يهمك، نسينا"));
         await Run("انسي الموضوع");
@@ -51,11 +51,11 @@ public sealed class WhichToolTests
     }
 
     [Theory]
-    [InlineData("""{"kind":"talk","tool":"none"}""")]
-    [InlineData("""{"kind":"talk","tool":"music.control"}""")]          // talk is talk, whatever stands beside it
-    [InlineData("""{"kind":"cannot","tool":"file.find"}""")]
-    [InlineData("""{"kind":"order","tool":"files.delete"}""")]          // not one of hers
-    [InlineData("""{"kind":"order","tool":7}""")]
+    [InlineData("""{"k":"talk","t":"none"}""")]
+    [InlineData("""{"k":"talk","t":"music.control"}""")]          // talk is talk, whatever stands beside it
+    [InlineData("""{"k":"cannot","t":"file.find"}""")]
+    [InlineData("""{"k":"order","t":"files.delete"}""")]          // not one of hers
+    [InlineData("""{"k":"order","t":7}""")]
     [InlineData("[]")]
     [InlineData("no")]
     public async Task PlainTalk_AndAnythingUnclear_LeaveHerWordsAlone(string which)
@@ -102,5 +102,58 @@ public sealed class WhichToolTests
         Assert.DoesNotContain("system.battery", string.Concat(q.Select(m => m.Content)));
         Assert.Contains("timer.start", q[^1].Content);
         Assert.Equal(q.Select(m => m.Content), WhichTool.Question(few).Select(m => m.Content));
+    }
+
+    /// <summary>Spoken words cannot be taken back: in a voice turn the question comes first, and an answer from her head is never streamed.</summary>
+    [Fact]
+    public async Task InAVoiceTurn_TheWrongAnswerIsNeverSaid()
+    {
+        _llm.Which = () => { Assert.Empty(_llm.Requests); return """{"k":"ask-computer","t":"system.network"}"""; };
+        _io.Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Data = """{"online":false}""", Text = "ما في نت" };
+        _llm.Reply(Decision(say: "إي. النت شغال منيح اليوم"));
+        _llm.Reply(Decision("""[{"tool":"system.network","args":{},"why":"x"}]""", next: "need-results", say: ""));
+        _llm.Reply(Decision(say: "لا، ما في نت هلق"));
+        await Run("في نت عنا؟", "voice");
+        Assert.DoesNotContain(_io.Of("partial"), p => p.Text!.Contains("منيح") || p.Text.StartsWith("إي"));
+        Assert.Equal("لا، ما في نت هلق", _io.Final.Text);
+        Assert.Equal(1, _llm.WhichAsked);
+    }
+
+    [Fact]
+    public async Task InAVoiceTurn_PlainTalkStreamsAsBefore()
+    {
+        _llm.Reply(Decision(say: "حلو كتير هالحكي منك"));
+        await Run("بحب صوت المطر", "voice");
+        Assert.NotEmpty(_io.Of("partial"));
+        Assert.Equal("حلو كتير هالحكي منك", _io.Final.Text);
+        Assert.Equal(1, _llm.WhichAsked);
+    }
+
+    [Fact]
+    public async Task WithLittleTimeLeft_ItIsNotAsked()
+    {
+        _llm.Reply(Decision(say: "حلو كتير"));
+        await new TurnRunner(_llm, new FakePrompts(), new FakeStore()) { ChatBudget = WhichTool.NeedsLeft - TimeSpan.FromSeconds(1) }.RunAsync(
+            new MindMsg { T = "turn", Id = "t1", Source = "chat", Text = "x" },
+            new MindMsg { T = "hello", Version = "1", Lang = "ar", Address = new MindAddress(Sahar.Core.Settings.Gender.Male, null), Tools = ToolCatalog.All }, _io, default);
+        Assert.Equal(0, _llm.WhichAsked);
+        Assert.Equal("حلو كتير", _io.Final.Text);
+    }
+
+    /// <summary>The app is built ahead of time, where JSON by reflection throws: the schema is written by hand and is valid.</summary>
+    [Fact]
+    public async Task TheSchema_NamesEveryToolOnce_AndNone()
+    {
+        string? schema = null;
+        await WhichTool.Asked(new Seen(r => schema = r.JsonSchema), "x", ToolCatalog.All, default);
+        using var d = System.Text.Json.JsonDocument.Parse(schema!);
+        var names = d.RootElement.GetProperty("properties").GetProperty("t").GetProperty("enum").EnumerateArray().Select(x => x.GetString()!).ToList();
+        Assert.Equal([.. ToolCatalog.All.Select(t => t.Name), "none"], names);
+        Assert.DoesNotContain("JsonSerializer", File.ReadAllText(Path.Combine(Sahar.Core.Tests.Review.AuditFixTests.RootFolder(), "src/Sahar.Core/Mind/Turn/WhichTool.cs")));
+    }
+
+    private sealed class Seen(Action<LlmRequest> see) : ILlm
+    {
+        public Task<LlmReply> CompleteAsync(LlmRequest r, Action<string>? partial, CancellationToken ct) { see(r); return Task.FromResult(new LlmReply("{}", 1, 1, default, default)); }
     }
 }
