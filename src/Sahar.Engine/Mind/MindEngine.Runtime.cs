@@ -160,6 +160,9 @@ internal sealed partial class MindEngine
         }
     }
 
+    /// <summary>25/12: a longer line goes through in pieces. At 64 K the four arrays behind these two held half a megabyte of the engine for as long as her brain ran.</summary>
+    private const int LineBuffer = 4096;
+
     private void StartMind()
     {
         _outbox?.Writer.TryComplete();
@@ -194,14 +197,14 @@ internal sealed partial class MindEngine
                     await pipe.WaitForConnectionAsync(cts.Token);
                 var reading = Task.Run(async () =>
                 {
-                    using var reader = new StreamReader(pipe, Encoding.UTF8, false, 1 << 16, leaveOpen: true);
+                    using var reader = new StreamReader(pipe, Encoding.UTF8, false, LineBuffer, leaveOpen: true);
                     while (await reader.ReadLineAsync() is { } line)
                     {
                         if (MindWire.Decode(line) is not { } m) { Log.Write("mind: dropped a line"); continue; }
                         Ui.TryEnqueue(() => { try { Raise(m); } catch (Exception e) { Log.Write($"mind: handler failed ({e.GetType().Name})"); } });
                     }
                 });
-                var writer = new StreamWriter(pipe, new UTF8Encoding(false), 1 << 16, leaveOpen: true) { NewLine = "\n" };
+                var writer = new StreamWriter(pipe, new UTF8Encoding(false), LineBuffer, leaveOpen: true) { NewLine = "\n" };
                 var writing = Task.Run(async () =>
                 {
                     await foreach (var l in outbox.Reader.ReadAllAsync())
