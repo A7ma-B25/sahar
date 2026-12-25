@@ -983,6 +983,13 @@ function Stage-Jarvis {
         }
         Step 'jarvis §7: a spent quota — paused, «إي بكرا» keeps it, «لأ» stops the next; never her big brain in CI' {
             Jv-Scenario 'quota'
+            # A day of its own: the stage's searches before this one spend from the same 50 (CI 51771615785: too little was left, so the
+            # job paused as «quota-short» and Hermes' own 429 was never met).
+            Stop-Engine
+            Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue | ForEach-Object { if (-not $_.WaitForExit(10000)) { $_.Kill() } }
+            Remove-Item (Join-Path $jvHome 'jobs\budget.enc')
+            Start-Engine
+            Send '{"type":"cmd","name":"mind-warm"}' | Out-Null
             Jv-ChatOpen
             $before = @((Jv-Stats).runs).Count
             $a = Jv-Ask
