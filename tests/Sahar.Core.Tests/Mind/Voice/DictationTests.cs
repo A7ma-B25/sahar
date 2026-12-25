@@ -84,6 +84,11 @@ public sealed class DictationWireTests
         Assert.Contains("if (Native.GetForegroundWindow() != window) return at;", Method(Source("src/Sahar.Engine/Hands/HandsParts.cs"), "public static int Type("));
     }
 
+    /// <summary>A new dictation key is heard at once (the «voice» group: the engine registers it again).</summary>
+    [Fact]
+    public void ANewKey_IsAChangeOfHerVoiceSettings() =>
+        Assert.Equal(["voice"], Sahar.Core.Settings.SettingsChanges.Between(new(), new() { DictateHotkey = "Ctrl+Alt+M" }));
+
     /// <summary>Every way a dictation can end tells the engine: while it waits, nothing of hers is said aloud.</summary>
     [Fact]
     public void ADictationThatCannotGoOn_IsAlwaysTold()
@@ -109,6 +114,6 @@ public sealed class DictationWireTests
         Assert.Contains("if (card is not null) psi.Environment[\"GGML_BACKEND_PATH\"] = CardFile;", whisper);
         var hear = Method(whisper, "public async Task<string?> TranscribeAsync(");
         Assert.Equal(2, hear.Split("await OnceAsync(").Length - 1);
-        Assert.True(hear.IndexOf("_noCard = true", StringComparison.Ordinal) < hear.LastIndexOf("await OnceAsync(", StringComparison.Ordinal));
+        Assert.True(hear.IndexOf("_noCard = true", StringComparison.Ordinal) is var off and > 0 && off < hear.LastIndexOf("await OnceAsync(", StringComparison.Ordinal));
     }
 }
