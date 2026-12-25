@@ -73,11 +73,16 @@ public static class ToolTemplates
     public const string VoiceTerms = "لازم تقبل شروط نموذج الصوت مرة وحدة بموقع Groq، الرابط بصفحة «الأدوات».";
     public static string ImageWait(int seconds) => $"Pollinations بدها نستنى {Num(seconds)} ثانية قبل الصورة الجاية.";
 
+    /// <summary>25/12 «إذن لكل بحث»: asked each time under «محلي فقط» when nothing on the laptop can do the search.</summary>
+    public const string AskOnline = "«محلي فقط» شغّال، وما فيني ابحث لحالي. ابعت سؤالك لباحث أونلاين هالمرة؟ بيطلع هالسؤال بس، والباقي بيضل محلي.";
+    public const string AskOnlineDept = "«محلي فقط» شغّال، وقسم البحث بدو باحث أونلاين. ابعت سؤالك هالمرة؟ بيطلع هالسؤال بس، والباقي بيضل محلي.";
+
     /// <summary>The ask card's question for a Mind-side tool (spec §8: the image ask says where the prompt goes).</summary>
     public static string Ask(ToolSpec spec)
     {
         if (spec.Name == MediaTools.Image.Name) return "برسملك ياها؟ رح ابعت وصف الصورة لخدمة Pollinations.";
         if (spec.Name == MediaTools.Voice.Name) return "بعملّك الملف الصوتي؟ رح ابعت الكلام لخدمة Groq.";
+        if (spec.AsksOnline) return spec.Name == DeptTools.Name ? AskOnlineDept : AskOnline;
         if (spec.Name == ResearchTool.Name) return $"ببعت هالبحث لهيرمز؟ (حوالي {Num(Sahar.Core.Jobs.JobBudget.Reserve)} طلب من حصة اليوم، والنتيجة بتوصل لمحادثتك)";
         var (server, tool) = McpParts(spec.Name);
         return $"بشغّل {Iso(tool)} من {Iso(server)}؟" + (spec.Sensitive ? " (هالأداة حساسة، بسألك كل مرة)" : "");
@@ -88,8 +93,8 @@ public static class ToolTemplates
     public static string Ask(ToolSpec spec, ToolCall call)
     {
         var q = Ask(spec);
-        if (spec.Name == ResearchTool.Name)
-            return call.Args.ValueKind == JsonValueKind.Object && call.Args.TryGetProperty("question", out var r) && r.ValueKind == JsonValueKind.String
+        if (spec.Name == ResearchTool.Name || spec.AsksOnline)
+            return call.Args.ValueKind == JsonValueKind.Object && call.Args.TryGetProperty(spec.Name == DeptTools.Name ? "ask" : "question", out var r) && r.ValueKind == JsonValueKind.String
                 ? q + "\n«" + Clip(ToolOutput.Sanitize(r.GetString()!).Replace('\n', ' ').Replace('\t', ' ').Trim(), AskValueMax) + "»" : q;
         if (!spec.MindSide || call.Args.ValueKind != JsonValueKind.Object) return q;
         var lines = new List<string>();

@@ -18,11 +18,19 @@ public static class ResultLinks
     // By markup, inside a tag: a result that only talks about a captcha is not one.
     private static readonly Regex Captcha = new("<[^<>]*(?:anomaly-modal|challenge-form|g-recaptcha|h-captcha|cf-challenge|cf-turnstile)[^<>]*>", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
 
+    /// <summary>25/12: the engine's light page for <paramref name="query"/> (32 KB, no script draws it), asked first: on his line the normal
+    /// one never came within its time. <paramref name="engine"/>: as in <see cref="SearchUrl"/>.</summary>
+    public static string LightUrl(string query, string? engine = null) =>
+        (Test(engine) is { } test ? test + "html/" : "https://html.duckduckgo.com/html/") + "?q=" + Uri.EscapeDataString(query);
+
+    /// <summary>The UI test's fake engine, with its last slash; null: the real one.</summary>
+    private static string? Test(string? engine) =>
+        engine is { Length: > 0 } && UrlGuard.PublicHost(engine) ? new Uri(engine).GetLeftPart(UriPartial.Authority) + "/" : null;
+
     /// <summary>The search page for <paramref name="query"/>. <paramref name="engine"/>: the UI test's fake engine
     /// (<c>SAHAR_TEST_ENGINE</c>, read in test mode only); anything but a public https address is ignored.</summary>
     public static string SearchUrl(string query, string? engine = null) =>
-        (engine is { Length: > 0 } && UrlGuard.PublicHost(engine) ? new Uri(engine).GetLeftPart(UriPartial.Authority) + "/" : Engine.ToString())
-        + "?ia=web&q=" + Uri.EscapeDataString(query);
+        (Test(engine) ?? Engine.ToString()) + "?ia=web&q=" + Uri.EscapeDataString(query);
 
     /// <summary>ok with the hits; blocked on a robot check; none for anything else (no results, or a page we cannot read).</summary>
     public static SearchReply Read(string html)

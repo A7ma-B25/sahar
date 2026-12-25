@@ -82,8 +82,8 @@ internal sealed class MindHost : ITurnIO
         };
         _online = new OnlineHost(Settings, Send);
         _find = new Find.FindHost(Settings, this, _runtime, _online, () => _tier, () => _research.Busy || Volatile.Read(ref _busy) > 0, testMode);
-        _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m) => _research.Start(q, m), () => _research.QuotaShort,   // 0.27: research.start
-            _research.Dept, _research.Exam) { Security = () => Tally };   // 2د: dept.ask, dept.exam; 2هـ-1: descriptions and hidden marks counted
+        _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m, leave) => _research.Start(q, m, onlineOk: leave), leave => _research.QuotaShort(leave),   // 0.27: research.start
+            _research.Dept, _research.Exam) { Security = () => Tally, OnlineLeave = () => _research.NeedsLeave };   // 2د: dept.ask, dept.exam; 2هـ-1: descriptions and hidden marks counted
         _voice = new Voice.VoiceHost(() => _online.GroqKey, Send);
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
         _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => TurnBusy, () => _hello, testMode);

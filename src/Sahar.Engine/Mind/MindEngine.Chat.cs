@@ -796,7 +796,7 @@ internal sealed partial class MindEngine
             void Go(ActionOutcome how)
             {
                 Rec(how);
-                SendMind(new MindMsg { T = "answer", Id = id, Call = n, Yes = true });
+                SendMind(new MindMsg { T = "answer", Id = id, Call = n, Yes = true, Brain = ToolGrants.Leave(spec, how) });   // 25/12: his leave for an online research goes with his yes only
             }
             if (d.Verdict == Verdict.Act) { Go(ActionOutcome.Done); return; }
             var ask = ToolTemplates.Ask(spec, call);   // 0.19 review: the question shows what goes to the tool

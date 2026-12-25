@@ -13,10 +13,12 @@ public sealed class ToolCallerTests
     private sealed class FakeMindTools : IMindTools
     {
         public int Runs;
+        public ToolCall? Last;
         public IReadOnlyList<ToolSpec> Announced { get; } = [new("mcp.f.read", "x", [], ActionClass.B, Source: ToolSource.Mcp, ServerId: "s1")];
         public Task<MindToolResult> RunAsync(ToolCall call, Action<string> progress, CancellationToken ct)
         {
             Runs++;
+            Last = call;
             return Task.FromResult(new MindToolResult(true, "text", "قريت.", Text: "WORDS"));
         }
     }
@@ -65,6 +67,19 @@ public sealed class ToolCallerTests
         Assert.Equal(ToolTemplates.AskedNo, o.Summary);
         Assert.Equal(0, mind.Runs);
         Assert.Empty(io.Of("tool-out"));
+    }
+
+    /// <summary>25/12: his yes to «ابعت سؤالك لباحث أونلاين؟» reaches the run; a yes that was not that one does not.</summary>
+    [Theory]
+    [InlineData("online", true)]
+    [InlineData(null, false)]
+    [InlineData("local", false)]
+    public async Task OnlineLeave_ComesWithTheEnginesAnswerOnly(string? brain, bool leave)
+    {
+        var (caller, io, _, mind) = Make([ResearchTool.Spec with { AsksOnline = true }]);
+        io.Engine = c => new MindMsg { T = "answer", Id = c.Id, Call = c.Call, Yes = true, Brain = brain };
+        await caller.Start(new ToolCall(ResearchTool.Name, JsonDocument.Parse("{\"question\":\"x\"}").RootElement))!;
+        Assert.Equal(leave, mind.Last!.OnlineOk);
     }
 
     [Fact]

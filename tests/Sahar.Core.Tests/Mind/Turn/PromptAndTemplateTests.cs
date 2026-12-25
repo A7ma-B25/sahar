@@ -86,6 +86,17 @@ public sealed class PromptAndTemplateTests
         Assert.True(Sahar.Core.Mind.Bench.DialectScore.Pass(ToolTemplates.MeetingLine(2, 2)));
     }
 
+    /// <summary>25/12: the ask names what goes out (his question, as it goes) and that only it does.</summary>
+    [Fact]
+    public void OnlineLeave_AskShowsHisQuestion()
+    {
+        var research = ToolTemplates.Ask(ResearchTool.Spec with { AsksOnline = true }, new ToolCall(ResearchTool.Name, JsonDocument.Parse("{\"question\":\"شو أحسن مايك؟\"}").RootElement));
+        var dept = ToolTemplates.Ask(DeptTools.For(["البحث"])! with { AsksOnline = true }, new ToolCall(DeptTools.Name, JsonDocument.Parse("{\"dept\":\"البحث\",\"ask\":\"شو أحسن مايك؟\"}").RootElement));
+        Assert.Equal(ToolTemplates.AskOnline + "\n«شو أحسن مايك؟»", research);
+        Assert.Equal(ToolTemplates.AskOnlineDept + "\n«شو أحسن مايك؟»", dept);
+        Assert.DoesNotContain("محلي فقط", ToolTemplates.Ask(ResearchTool.Spec, new ToolCall(ResearchTool.Name, JsonDocument.Parse("{\"question\":\"x\"}").RootElement)));
+    }
+
     [Fact]
     public void ToolTemplates_TeamLines_AreSyrian()
     {

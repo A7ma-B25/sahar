@@ -407,6 +407,74 @@ public sealed class JobRunnerTests : IDisposable
         Assert.False(job.QuotaOut);                                               // no «خلصت حصة اليوم»: it is not why
     }
 
+    // ---- 25/12, his plan of 22/12: «إذن لكل بحث، والباقي بيضل محلي» ----
+
+    [Fact]
+    public async Task LocalOnly_HisLeave_ThisSearchGoesOnline()
+    {
+        _localOnly = true;
+        _brains = () => Facts with { HasLocalKey = false };
+        _online.Outputs.Add(GoodReport);
+        var job = await _runner.RunAsync(_runner.Start("q", 10, onlineOk: true), CancellationToken.None);
+        Assert.Equal((JobState.Ready, JobBrain.Online), (job.State, job.Brain!.Value));
+        Assert.True(job.Verified!.Options[0].Confirmed);
+        Assert.True(_ledger.Get(job.Id)!.OnlineOk);                               // kept with the job: a restart does not lose his yes
+        var other = await RunNew();                                               // the next one has no leave of its own
+        Assert.Equal((JobState.Queued, "local-only"), (other.State, other.Error));
+        Assert.Single(_online.Starts);
+    }
+
+    [Fact]
+    public async Task LocalOnly_HisLeave_NotForTheExam_NorWithUnreadableSettings()
+    {
+        (_localOnly, _his) = (true, false);
+        var exam = await _runner.RunAsync(_runner.Start("q", 10, onlineOk: true), CancellationToken.None);
+        Assert.Equal((JobState.Queued, "local-only"), (exam.State, exam.Error));
+        (_localOnly, _his) = (null, true);
+        var blind = await _runner.RunAsync(_runner.Start("q", 10, onlineOk: true), CancellationToken.None);
+        Assert.Equal((JobState.Queued, "local-only"), (blind.State, blind.Error));
+        Assert.Empty(_online.Starts);
+    }
+
+    /// <summary>«محلي فقط» read again under a run he gave leave to, or turned on again: it goes on.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task LocalOnly_MidRun_HisLeave_GoesOnOnline()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Script = (_, _) => [Started("web_search", "d1"), FakeHermes.HookEv, Completed("web_search"), Done];
+        _online.Hook = () => _localOnly = true;
+        var job = await _runner.RunAsync(_runner.Start("q", 10, onlineOk: true), CancellationToken.None);
+        Assert.Equal((JobState.Ready, null), (job.State, job.Error));
+        Assert.Empty(_online.Stopped);
+    }
+
+    /// <summary>Hermes went away before the run id came: the attempt his leave covers keeps its key and its brain.</summary>
+    [Fact]
+    public async Task LocalOnly_HisLeave_AnAttemptHeld_GoesOnWithItsKey()
+    {
+        _localOnly = true;
+        _brains = () => Facts with { HasLocalKey = false };
+        _online.Outputs.Add(GoodReport);
+        var id = _runner.Start("q", 10, onlineOk: true);
+        _ledger.Move(id, JobState.Running, j => j with { Brain = JobBrain.Online, Reserved = JobBudget.Reserve, SessionId = "sahar-" + id });
+        _ledger.Move(id, JobState.Queued, j => j with { Error = "down" });
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal((JobState.Ready, 1), (_ledger.Get(id)!.State, _ledger.Get(id)!.Attempt));
+        Assert.Equal($"sahar-{id}-1", Assert.Single(_online.Starts).Key);
+    }
+
+    /// <summary>«ابحثي أعمق بهاد» under a search he let out is the same question in the same session: his press goes on with that leave.</summary>
+    [Fact]
+    public async Task LocalOnly_Deeper_CarriesTheLeaveOfItsSearch()
+    {
+        _online.Outputs.Add(GoodReport);
+        _online.Outputs.Add(GoodReport);
+        var with = await _runner.RunAsync(_runner.Start("q", 10, onlineOk: true), CancellationToken.None);
+        var without = await RunNew();
+        Assert.True(_ledger.Get(_runner.StartDeeper(with.Id, "A", 10)!)!.OnlineOk);
+        Assert.False(_ledger.Get(_runner.StartDeeper(without.Id, "A", 10)!)!.OnlineOk);
+    }
+
     [Fact]
     public async Task LocalOnly_NotHis_NothingGoesOut()
     {

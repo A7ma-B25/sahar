@@ -13,6 +13,10 @@ public static class ToolGrants
 
     /// <summary>0.27: his yes to a picture or a clip is kept («دايماً») — only on his own line, never Claude's, never after untrusted output.</summary>
     public static bool Remember(ToolSpec spec, bool link, bool tainted) => spec.Source == ToolSource.Media && !link && !tainted;
+
+    /// <summary>25/12: what the engine's answer says of the brain: «online» only when he was asked for it (<see cref="ToolSpec.AsksOnline"/>)
+    /// and said yes; null: nothing was given.</summary>
+    public static string? Leave(ToolSpec spec, Log.ActionOutcome how) => spec.AsksOnline && how == Log.ActionOutcome.AskedYes ? "online" : null;
 }
 
 /// <summary>

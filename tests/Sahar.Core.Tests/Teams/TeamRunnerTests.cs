@@ -24,6 +24,7 @@ public sealed class TeamRunnerTests : IDisposable
 
     private readonly ConcurrentDictionary<string, Job> _jobs = new();
     private readonly List<(string Goal, int Staff)> _started = [];
+    private readonly List<bool> _leaves = [];
     private readonly List<string> _stopped = [];
     private readonly List<LlmRequest> _requests = [];
     private readonly List<TeamEvent> _told = [];
@@ -50,7 +51,7 @@ public sealed class TeamRunnerTests : IDisposable
         new(book ?? Book(), StartJob, StopJob, id => _jobs.GetValueOrDefault(id), leader ?? (_ => Task.FromResult<ILlm?>(new Leader(this))), WriteReport,
             e => { lock (_told) _told.Add(e); }, () => Now)
         {
-            NotWorking = () => notWorking,
+            NotWorking = leave => leave && notWorking == JobRunner.LocalOnlyCode ? null : notWorking,
             LocalFirst = () => localFirst,
             LocalOnly = localOnly ?? (() => false),
             Log = l => { lock (_logs) _logs.Add(l); },
@@ -58,10 +59,11 @@ public sealed class TeamRunnerTests : IDisposable
             Moved = moved,
         };
 
-    private string? StartJob(string goal, int staff)
+    private string? StartJob(string goal, int staff, bool onlineOk)
     {
         var id = "job" + (_started.Count + 1).ToString("D3", System.Globalization.CultureInfo.InvariantCulture);
         _started.Add((goal, staff));
+        _leaves.Add(onlineOk);
         _jobs[id] = new Job(id, JobRunner.TeamType, goal, 10, 1, JobState.Queued, null, null, null, 0, 0, 0, Now, null, null,
             JobProposal.Research, null, null, null, Staff: staff);
         _autoSettle?.Invoke(id);
@@ -501,6 +503,36 @@ public sealed class TeamRunnerTests : IDisposable
         Assert.Equal(told, _told.Count);
         Assert.DoesNotContain("team: stopped", _logs);
         Assert.Equal(TeamRunState.Done, Run(run).State);
+    }
+
+    // ---- 25/12: «إذن لكل بحث» under «محلي فقط» ----
+
+    [Fact]
+    public async Task HisLeave_ReachesEveryPart_AndStaysWithTheRun()
+    {
+        var r = Runner(notWorking: "local-only", localFirst: true, localOnly: () => true);
+        Assert.Equal(new TeamStart(null, "local-only", 0), r.Start(StaffRegistry.Research, Question));
+        var s = r.Start(StaffRegistry.Research, Question, onlineOk: true);
+        Assert.Equal(("ok", TeamPlan.MaxAsks * JobRunner.DefaultMinutes), (s.Code, s.Minutes));   // online: not the 40 minutes a part of her own brain
+        // planned by another runner, as after a restart: the leave is read from the book
+        await Runner(notWorking: "local-only", localOnly: () => true).PlanAsync(s.RunId!, CancellationToken.None);
+        Assert.Equal([true, true], _leaves);
+        Assert.True(Run(s.RunId!).OnlineOk);
+    }
+
+    [Fact]
+    public async Task NoLeave_IsSaidToEveryPart()
+    {
+        await PlannedAsync();
+        Assert.Equal([false, false], _leaves);
+    }
+
+    [Fact]
+    public void HisLeave_IsNeverTheExams()
+    {
+        var r = Runner(notWorking: "local-only", localOnly: () => true);
+        r.Start(StaffRegistry.Research, Question, onlineOk: true);
+        Assert.Equal(TeamRunner.ExamLocalOnly, r.Exam().Code);
     }
 
     // ---- the report could not be written (final fix wave F5) ----

@@ -32,6 +32,7 @@ public sealed class AutonomyPolicy : IAutonomyPolicy
             if (source == ActSource.Self) return Refuse("self-tool");
             if (ctx.Tainted) return new(Verdict.Ask, "tainted");
             if (spec.Sensitive) return new(Verdict.Ask, "sensitive");
+            if (spec.AsksOnline) return new(Verdict.Ask, "online-leave");   // 25/12: «إذن لكل بحث»
             return ToolGrants.Effective(spec.Grant, spec.Sensitive) is ToolGrant.Read or ToolGrant.Always ? new(Verdict.Act) : new(Verdict.Ask, "b-class");
         }
         if (source == ActSource.User && ctx.Tainted) return new(Verdict.Ask, "tainted");

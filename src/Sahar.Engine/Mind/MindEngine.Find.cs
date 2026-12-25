@@ -227,7 +227,7 @@ internal sealed partial class MindEngine
     }
 
     private static (bool, string, string, string?) Hits(Task<SearchReply> t) =>
-        t.IsCompletedSuccessfully ? (t.Result.Code == FindCode.Ok, t.Result.Code, "", FindGateRules.HitsJson(t.Result)) : (false, FindCode.Offline, "", null);
+        t.IsCompletedSuccessfully ? (t.Result.Code == FindCode.Ok, t.Result.Code, "", FindGateRules.HitsJson(t.Result)) : (false, FindCode.NoWindow, "", null);   // her window broke: nothing is known of the net
 
     /// <summary>While a find runs: stop it for a game or full screen, camera or mic, or the lock.</summary>
     private void WatchFind()

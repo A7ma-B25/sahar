@@ -21,6 +21,11 @@ public static class BrainChooser
         return i.InsideReady ? JobBrain.Inside : null;
     }
 
+    /// <summary>25/12, his plan of 22/12 («إذن لكل بحث، والباقي بيضل محلي»): under «محلي فقط» nothing here can do this search and none
+    /// will by waiting, but an online key could: she asks him, each time. What is left of today's quota is said after his yes.</summary>
+    public static bool NeedsLeave(BrainInputs i) =>
+        i.LocalOnly && i.HermesUp && i.HasOnlineKey && Choose(i) is null && Why(i) == JobRunner.LocalOnlyCode;
+
     /// <summary>Why there is none (<see cref="Choose"/> is null): a code. Spec §7: a 429 today = «quota», only too little left =
     /// «quota-short» (she asks «بكرا؟»); both need an online key, or tomorrow changes nothing.
     /// «local-busy»: her big model is there with its key and only has no room now. «local-only»: «محلي فقط» is on and her big

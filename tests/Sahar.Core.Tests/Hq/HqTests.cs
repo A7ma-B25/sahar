@@ -471,7 +471,7 @@ public sealed class HqTests : IDisposable
         TeamRunner team = null!;
         var hq = new HqTeller(book, id => _jobs.GetValueOrDefault(id), id => team.Leading(id), l => { said.Add(l); b.Seen(l); }, () => _now) { Log = logs.Add };
         var n = 0;
-        team = new TeamRunner(book, (_, staff) => { var id = "j" + staff; Put(id, JobState.Queued); return id; }, _ => { }, id => _jobs.GetValueOrDefault(id),
+        team = new TeamRunner(book, (_, staff, _) => { var id = "j" + staff; Put(id, JobState.Queued); return id; }, _ => { }, id => _jobs.GetValueOrDefault(id),
             _ => Task.FromResult<ILlm?>(new Leader(() => { asked.Add(Who(Page(b), 1)); return n++ == 0 ? "{\"asks\":[{\"staff\":2,\"ask\":\"أ\"},{\"staff\":7,\"ask\":\"ب\"}]}" : ""; })),
             (_, _) => Report, _ => { }, () => _now)
         {

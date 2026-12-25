@@ -105,7 +105,7 @@ internal sealed class ResearchHost : IDisposable
         // Task 7 ruling: the team book in the jobs box, so «امسح كل شي عني» takes it with the ledger
         _book = new TeamBook(box, () => DateTimeOffset.UtcNow);
         _team = new TeamRunner(_book,
-            (goal, staff) => Queue(() => _runner.Start(goal, JobRunner.DefaultMinutes, type: JobRunner.TeamType, staff: staff), team: true),
+            (goal, staff, onlineOk) => Queue(() => _runner.Start(goal, JobRunner.DefaultMinutes, type: JobRunner.TeamType, staff: staff, onlineOk: onlineOk), team: true),
             id => _runner.Stop(id), Get, LeaderAsync, WriteReport, TeamTold, () => DateTimeOffset.UtcNow)
         {
             NotWorking = NotWorking,
@@ -213,12 +213,20 @@ internal sealed class ResearchHost : IDisposable
     /// <summary>Spec §7: why a new job would not start today (<see cref="BrainChooser.Why"/>): too little online quota left (or a 429
     /// today) and her big brain cannot take it — research.start then says «حطّيت سؤالك بالدور» (she asks about tomorrow next), not
     /// «بخبرك لما تخلص» — or no key for any brain (0.32). Null: it starts, or that cannot be read now.</summary>
-    public string? QuotaShort
+    /// <param name="onlineOk">25/12: he said yes to the online brain for this one: «محلي فقط» is no reason then.</param>
+    public string? QuotaShort(bool onlineOk)
+    {
+        try { return (onlineOk ? Brains() with { LocalOnly = false } : Brains()) is var i && BrainChooser.Choose(i) is null ? BrainChooser.Why(i) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>25/12 «إذن لكل بحث» (<see cref="BrainChooser.NeedsLeave"/>); what cannot be read asks nothing, and then nothing goes online.</summary>
+    public bool NeedsLeave
     {
         get
         {
-            try { return Brains() is var i && BrainChooser.Choose(i) is null ? BrainChooser.Why(i) : null; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+            try { return BrainChooser.NeedsLeave(Brains()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         }
     }
 
@@ -284,7 +292,7 @@ internal sealed class ResearchHost : IDisposable
 
     /// <summary>Queues his question (the chat's research.start and the «start» op); null when the ledger cannot write now.
     /// <paramref name="parentId"/>: a follow-up in that job's Hermes session (Task 17 review ruling 10).</summary>
-    public string? Start(string goal, int minutes, string? parentId = null) => Queue(() => _runner.Start(goal, minutes, parentId));
+    public string? Start(string goal, int minutes, string? parentId = null, bool onlineOk = false) => Queue(() => _runner.Start(goal, minutes, parentId, onlineOk: onlineOk));
 
     private string? Queue(Func<string?> add, bool team = false)
     {
@@ -570,7 +578,7 @@ internal sealed class ResearchHost : IDisposable
     // ---- 2د: the research department ----
 
     /// <summary>«dept.ask»: a run for his request (planned in the background), or why it did not start.</summary>
-    public TeamStart Dept(string dept, string ask) => Planned(_team.Start(dept, ask));
+    public TeamStart Dept(string dept, string ask, bool onlineOk) => Planned(_team.Start(dept, ask, onlineOk));
 
     /// <summary>«dept.exam» and the «شغلي» button: the ten questions, one run at a time, across the departments. The one claim lives
     /// here (R15): the flag is taken FIRST, then the book decides; held (the security exam, or another start) = <c>running</c>.
@@ -730,13 +738,13 @@ internal sealed class ResearchHost : IDisposable
     }
 
     /// <summary>Why the department cannot work now (null: it can) — the guards of <see cref="Sahar.Core.Mind.Tools.ResearchTool.Offered"/>.</summary>
-    private string? NotWorking()
+    private string? NotWorking(bool onlineOk)
     {
         var s = _settings();
         if (!s.HermesEnabled || Killed()) return "hermes-off";
         try { if (!HermesProfiles.SetUp(MindParts.SecretBox(MindPaths.Personal))) return "not-set-up"; }
         catch (Exception) { return "not-set-up"; }
-        return s.MindLocalOnly ? QuotaShort : null;   // his request is its own leave, when her big brain can do it here
+        return s.MindLocalOnly && !onlineOk ? QuotaShort(false) : null;   // his request is its own leave when her big brain can do it here; else he was asked
     }
 
     private async Task TeamAsync(Func<CancellationToken, Task> work)

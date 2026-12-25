@@ -142,7 +142,7 @@ internal sealed class FindHost(Func<SaharSettings> settings, ITurnIO io, IMindRu
 
         private SearchReply Hits(MindMsg r)
         {
-            var hits = r.Data is { } d ? FindGateRules.ReadHits(d) : new SearchReply(r.Error ?? FindCode.Offline, []);
+            var hits = r.Data is { } d ? FindGateRules.ReadHits(d) : new SearchReply(r.Error ?? FindCode.NoWindow, []);
             lock (titles) foreach (var h in hits.Hits) titles[h.Url] = h.Title;
             return hits;
         }
