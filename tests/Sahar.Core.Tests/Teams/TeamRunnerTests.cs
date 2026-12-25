@@ -726,7 +726,7 @@ public sealed class TeamRunnerTests : IDisposable
                      ToolTemplates.DeptLocalOnly, ToolTemplates.DeptLocalBusy, ToolTemplates.ExamLocalOnly, ToolTemplates.ResearchStartedLocal,
                      ToolTemplates.ResearchLocalOnly, ToolTemplates.DeptHermesOff, ToolTemplates.ExamStarted, ToolTemplates.ExamBusy })
             Assert.True(DialectScore.Pass(line), line);
-        Assert.Equal("بعتت طلبك لقسم البحث، يمكن ياخد لحد 40 دقيقة، وبخبرك لما يخلص.", ToolTemplates.DeptStarted(ToolTemplates.Span(40)));
+        Assert.Equal("بعتت طلبك لقسم البحث، رح ياخد شي 40 دقيقة، وبخبرك لما يخلص.", ToolTemplates.DeptStarted(ToolTemplates.Span(40)));
         Assert.Equal(["40 دقيقة", "ساعة", "ساعتين", "3 ساعات"], new[] { 40, 60, 120, 160 }.Select(ToolTemplates.Span));
     }
 

@@ -2175,7 +2175,8 @@ public sealed class JobRunnerTests : IDisposable
         var first = _runner.RunAsync(_runner.Start("q1", 10), CancellationToken.None);
         while (_local.StartCount == 0) await Task.Delay(5);
         var second = _runner.RunAsync(_runner.Start("q2", 10), CancellationToken.None);
-        await Task.Delay(50);
+        while (_probes < 2) await Task.Delay(5);                                  // past everything but her big brain
+        await Task.Delay(30);
         _killed = true;
         var j = await second.WaitAsync(Soon);
         Assert.Equal((JobState.Queued, "killed"), (j.State, j.Error));
