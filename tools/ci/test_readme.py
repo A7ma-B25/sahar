@@ -37,16 +37,26 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_42_0_everywhere(self):
-        self.assertIn("<Version>0.42.0</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.42.0"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.42.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_43_0_everywhere(self):
+        self.assertIn("<Version>0.43.0</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.43.0"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.43.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_43_0_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.43.0", "What's new in 0.43.0", "test build 0.43.0", "Sahar-Setup-0.43.0.exe"):
+            self.assertIn(needle, text)
+        self.assertNotIn("النسخة الجاية", text)   # the notes of the next version got their number
+        ar = text.split("شو الجديد بـ 0.43.0", 1)[1].split("شو الجديد بـ 0.42.0", 1)[0]
+        en = text.split("What's new in 0.43.0", 1)[1].split("What's new in 0.42.0", 1)[0]
+        # the live island, hearing beside a video, the timer, the page's address, what is written and not said, and what was not tried yet
+        for needle in ("المقر", "فيديو", "المؤقت", "عنوان الصفحة", "كتبتلك شو شفت", "لابتوب حقيقي"):
+            self.assertIn(needle, ar)
+        for needle in ("research island", "video", "timer", "page's address", "writes the answer", "real laptop"):
+            self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_42_0_honestly(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.42.0", "What's new in 0.42.0", "test build 0.42.0", "Sahar-Setup-0.42.0.exe"):
-            self.assertIn(needle, text)
-        self.assertNotIn("النسخة الجاية", text)   # the notes of the next version got their number
         ar = text.split("شو الجديد بـ 0.42.0", 1)[1].split("شو الجديد بـ 0.41.4", 1)[0]
         en = text.split("What's new in 0.42.0", 1)[1].split("What's new in 0.41.4", 1)[0]
         # the ear, the eyes, the timer, the diary, his privacy, and what was not tried yet

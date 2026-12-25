@@ -184,7 +184,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
             bool AskedFirst(string tool) => tool == HisTimer.Tool && chat && !link && !HisTimer.Plain(line);
             // 0.42.1: the steps of a skill he taught her are his words too, and his line («جو الراحة») only names them: they are read first.
             async Task<CallOutcome> Stop(ToolCall call) =>
-                (skill is not null && await HisTimer.Asked(llm, string.Join("، ", skill.Steps), null, ct) || await HisTimer.Asked(llm, line, JustSaid(outside), ct))
+                (skill is not null && await HisTimer.InSteps(llm, skill.Steps, ct) || await HisTimer.Asked(llm, line, JustSaid(outside), ct))
                 && caller.Start(call) is { } go ? await go : HisTimer.NotAsked;
 
             // 0.27 live bugs 1 and 3: plain research and a time/prayer question need no model at all.

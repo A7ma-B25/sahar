@@ -85,11 +85,20 @@ public sealed class HisTimerTests
     public async Task ASkillHeTaught_ThatStopsIt_StopsIt()
     {
         SheStopsIt("تكرم");
+        _llm.Reply("""{"asks":"other"}""");
         _llm.Reply("""{"asks":"stop"}""");
+        await RunSkill("مزاج لعب", "شغلي لعبة النجوم", "ما بقى بدي العد", "شغلي موسيقى هادية");
+        Assert.Equal("timer.cancel", Assert.Single(_io.Of("call")).Tool);
+        Assert.Equal(["شغلي لعبة النجوم", "ما بقى بدي العد"], _llm.Requests.Skip(1).Select(r => r.Messages[^1].Content));   // each step alone, and no more once found
+    }
+
+    [Fact]
+    public async Task ASkillWithThePlainCommand_StopsItWithNoQuestion()
+    {
+        SheStopsIt("تكرم");
         await RunSkill("جو الراحة", "وقفي المؤقت", "شغلي موسيقى هادية");
         Assert.Equal("timer.cancel", Assert.Single(_io.Of("call")).Tool);
-        Assert.Equal("وقفي المؤقت، شغلي موسيقى هادية", _llm.Requests[1].Messages[^1].Content);
-        Assert.Equal(2, _llm.Requests.Count);
+        Assert.Single(_llm.Requests);
     }
 
     /// <summary>A skill with no such step: her brain added the stop itself, and his timer runs.</summary>

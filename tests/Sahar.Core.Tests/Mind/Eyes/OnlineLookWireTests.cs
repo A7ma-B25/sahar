@@ -25,6 +25,23 @@ public sealed class OnlineLookWireTests
 
     private static string Body(string src, string start) => Regex.Match(src, Regex.Escape(start) + @".*?\n    \}", RegexOptions.Singleline).Value;
 
+    /// <summary>His rule again: her voice is made online, so what she saw and the names of his programs are written, never said.</summary>
+    [Fact]
+    public void WhatSheSaw_IsWritten_NeverSaidAloud()
+    {
+        Assert.True(Sahar.Core.Mind.Eyes.EyesWords.StaysWritten("screen.look") && Sahar.Core.Mind.Eyes.EyesWords.StaysWritten("app.list"));
+        Assert.False(Sahar.Core.Mind.Eyes.EyesWords.StaysWritten("weather.now"));
+        var voice = Src("Sahar.Engine", "Mind", "MindEngine.Voice.cs");
+        Assert.Contains("m.Id != _written && _feed is { } f && m.Text is { } partial", voice);
+        Assert.Contains("m.Id == _written ? [EyesWords.Written] : f.Final(final)", voice);
+        var chat = Src("Sahar.Engine", "Mind", "MindEngine.Chat.cs");
+        Assert.Contains("if (o.Ok && id == _voiceTurn && EyesWords.StaysWritten(call.Tool)) _written = id;", chat);
+        Assert.Contains("(_deepSeen ?? reply)?.Invoke(words)", Src("Sahar.Engine", "Mind", "MindEngine.Eyes.cs"));
+        var app = Src("Sahar.Engine", "App.cs");
+        var spoken = app[app.IndexOf("!voice ? null : words =>", StringComparison.Ordinal)..];
+        Assert.Contains("mind.SpeakLine(Sahar.Core.Mind.Eyes.EyesWords.Written)", spoken[..400]);
+    }
+
     /// <summary>24/12, his rule: a program's name and the window's words never leave the laptop; an online look gets the picture only —
     /// not read by the engine, not sent to the Mind, and not put in the question if they ever came.</summary>
     [Fact]

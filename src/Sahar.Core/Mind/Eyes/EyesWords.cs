@@ -7,6 +7,12 @@ namespace Sahar.Core.Mind.Eyes;
 public static class EyesWords
 {
     public const string Looking = "خليني شوف… 👀";
+    /// <summary>Owner 24/12: no program's name goes online, and her voice is made online. What she saw is written; this is what she says.</summary>
+    public const string Written = "كتبتلك شو شفت.";
+
+    /// <summary>The tools whose answer is written and never said aloud: what is on his screen, and the names of his open programs.</summary>
+    public static bool StaysWritten(string tool) => tool is "screen.look" or "app.list";
+
     public const string NoWindow = "ما في شباك قدّامي هلق.";
     public const string Busy = "لحظة، عم طلّع…";
     public const string NoEyes = "لازم تشغّل «عيوني» من الإعدادات أول (بنزّل ملف الرؤية مرة وحدة).";

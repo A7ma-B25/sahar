@@ -1,5 +1,6 @@
 using System.Text;
 using Sahar.Core.Chat;
+using Sahar.Core.Mind.Eyes;
 using Sahar.Core.Mind.Protocol;
 using Sahar.Core.Mind.Voice;
 using Sahar.Core.Protocol;
@@ -27,6 +28,7 @@ internal sealed partial class MindEngine
 
     private bool _voiceNext;
     private string? _voiceTurn;
+    private string? _written;   // the voice turn whose answer holds what she saw: it is written, and only EyesWords.Written is said
     private SentenceFeed? _feed;
     private (string Text, DateTimeOffset At)? _heard;
     private string _voiceStatus = "null";
@@ -241,12 +243,12 @@ internal sealed partial class MindEngine
                     if (m.Error is not ("offline" or "timeout" or "no-key")) SpeakLine(line);   // offline: text only, never a hang
                 }
                 break;
-            case "partial" when m.Id is not null && m.Id == _voiceTurn && _feed is { } f && m.Text is { } partial:
+            case "partial" when m.Id is not null && m.Id == _voiceTurn && m.Id != _written && _feed is { } f && m.Text is { } partial:
                 foreach (var s in f.Partial(partial)) Speak(m.Id, s);
                 break;
             case "say" when m.Id is not null && m.Id == _voiceTurn && m.Final != false && _feed is { } f && m.Text is { } final:
                 bool more = false;
-                foreach (var s in f.Final(final)) { Speak(m.Id, s); more = true; }
+                foreach (var s in m.Id == _written ? [EyesWords.Written] : f.Final(final)) { Speak(m.Id, s); more = true; }
                 _replyId = m.Id;
                 SendIfRunning(new MindMsg { T = "speak-end", Id = m.Id });
                 _voiceTurn = null;

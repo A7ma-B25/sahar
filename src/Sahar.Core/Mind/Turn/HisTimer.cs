@@ -86,6 +86,15 @@ internal static partial class HisTimer
     /// <summary>Of a long answer only the end is read: her question is there.</summary>
     private const int HerMax = 220;
 
+    /// <summary>Is stopping his timer one of the steps he taught her? Each step is asked about alone: read together, a stop among other
+    /// steps was missed (17 of 20 skills right, one by one 20 of 20).</summary>
+    public static async Task<bool> InSteps(ILlm llm, IReadOnlyList<string> steps, CancellationToken ct)
+    {
+        foreach (var step in steps)
+            if (Plain(step) || await Asked(llm, step, null, ct)) return true;
+        return false;
+    }
+
     /// <summary>Did he ask for his timer to stop: in this line, or by agreeing to what she said right before it (<paramref name="her"/>)?
     /// When her brain cannot say at all, he is obeyed: a stop is nearly always his own request.</summary>
     public static async Task<bool> Asked(ILlm llm, string line, string? her, CancellationToken ct)

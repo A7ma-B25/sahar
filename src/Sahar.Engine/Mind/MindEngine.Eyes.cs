@@ -33,6 +33,7 @@ internal sealed partial class MindEngine
     private string? _glanceId, _deepId;
     private DateTimeOffset _glanceAt;
     private Action<string>? _deepReply;
+    private Action<string>? _deepSeen;   // where what she saw goes when it is not where her other lines go (his voice)
     private bool _eyesReady = true, _onlineEyes;
     private string _eyesStatus = "null", _lastEyeStep = "none";
     private int _glancesSent, _seenBack, _sightLines;
@@ -226,7 +227,7 @@ internal sealed partial class MindEngine
                 var reply = _deepReply;
                 _deepReply = null;
                 Log.Write(m.Ok == true ? $"eyes: deep look answered ({m.Brain ?? "local"})" : $"eyes: deep look failed ({m.Error ?? "?"})");
-                if (m.Ok == true && m.Text is { Length: > 0 } words) { Feel("task.done"); reply?.Invoke(words); }
+                if (m.Ok == true && m.Text is { Length: > 0 } words) { Feel("task.done"); (_deepSeen ?? reply)?.Invoke(words); }
                 else
                 {
                     if (m.Error is "no-eyes" or "eyes-coming" or "model") _eyesReady = false;
@@ -284,7 +285,11 @@ internal sealed partial class MindEngine
     /// <summary>«شو عالشاشة؟»: a deeper look at the window he is on (or was on before her chat took the front), the rules
     /// first; online only when <paramref name="online"/> (his words in that line), after his once-a-day yes.
     /// <paramref name="reply"/> gets her words (the look's description, or why not).</summary>
-    public void ScreenLook(bool online, Action<string> reply) => LookAt(LookTarget(), online, reply);
+    public void ScreenLook(bool online, Action<string> reply, Action<string>? seen = null)
+    {
+        _deepSeen = seen;
+        LookAt(LookTarget(), online, reply);
+    }
 
     /// <summary>1أ: every rule, for this window, right before the picture is taken: run again after his «إي», since the same
     /// window may show something else by then (a blocked page, a private tab).</summary>
