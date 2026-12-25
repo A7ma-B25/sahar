@@ -34,6 +34,7 @@ internal sealed partial class MindEngine
     private string _voiceStatus = "null";
     private int _sentencesSent;
     private string? _speakId;
+    private string? _unsaid;                   // 25/12: the reply his dictation cut in on
     private string? _replyId;                  // 0.29: the last thing she said aloud to him (not a line of her own)
     private string? _spokenId;                 // what she finished saying last, by herself
     private bool _following;                   // her ear is open without her name
@@ -194,7 +195,9 @@ internal sealed partial class MindEngine
 
     private void Speak(string id, string sentence)
     {
-        if (Dictating) { _replyId = null; return; }   // her answer to what he asked before stays in writing: his microphone is open
+        // her answer to what he asked before stays in writing, all of it: his microphone is open
+        if (Dictating) _unsaid = id;
+        if (_unsaid == id) { _replyId = null; return; }
         if (_speakId != id && Speaking) SendIfRunning(new MindMsg { T = "speak-stop" });
         _speakId = id;
         if (Send(new MindMsg { T = "speak", Id = id, Text = sentence })) _sentencesSent++;

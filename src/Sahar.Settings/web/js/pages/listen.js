@@ -40,7 +40,9 @@ export function size(bytes) {
 
 /** A shortcut of hers: recorded like the menu's (physical keys), or removed. Its row, and the line under it for a refusal. */
 function keyRows(id, setting, label, hint, { S, tx, set }) {
-  const key = kbd(S.value[setting] || tx('voiceKeyNone'));
+  // A file from before the dictation, where another of hers has the same keys: that one keeps them (SettingsPatch.DictateKey).
+  const taken = setting === 'dictateHotkey' && [S.value.menuShortcut, S.value.voiceHotkey].includes(S.value[setting]);
+  const key = kbd((!taken && S.value[setting]) || tx('voiceKeyNone'));
   key.id = `${id}-value`;
   const message = h('span', { class: 'desc', id: `${id}-message`, 'aria-live': 'polite' });
   const change = ghost(getLang() === 'ar' ? 'غيّره' : 'Change', () => start(), { id: `${id}-change` });

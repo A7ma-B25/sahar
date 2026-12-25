@@ -89,7 +89,8 @@ public sealed class DictationWireTests
     public void ADictationThatCannotGoOn_IsAlwaysTold()
     {
         var start = Method(Source("src/Sahar.Mind/Voice/EarHost.cs"), "private void Dictate()");
-        foreach (var why in new[] { "busy", "failed", "model", "mic" }) Assert.Contains($"NotNow(\"{why}\"); return;", start);
+        foreach (var why in new[] { "failed", "model", "mic" }) Assert.Contains($"NotNow(\"{why}\"); return;", start);
+        Assert.Contains("if (!_dictating) NotNow(\"busy\"); return;", start);   // never of the dictation that is being written
         Assert.Contains("Task.Delay(Dictation.Longest", start);
         Assert.Contains("if (Dictating) Raise(new MindMsg { T = \"heard\", Op = \"dictate\", Ok = false", Method(Source("src/Sahar.Engine/Mind/MindEngine.Reach.cs"), "private void TurnsGone()"));
         var press = Method(Source("src/Sahar.Engine/Mind/MindEngine.Dictation.cs"), "public void DictatePressed()");

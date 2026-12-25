@@ -12,7 +12,7 @@ internal sealed partial class MindEngine
     private static readonly TimeSpan Kept = TimeSpan.FromMinutes(2);
 
     private nint _dictateInto;                               // the window he was in at the first press; 0: no dictation
-    private (string Text, DateTimeOffset At)? _unwritten;    // his words when he had left that window: the next press writes them where he is
+    private (string Text, bool Begun, DateTimeOffset At)? _unwritten;    // his words when he had left that window: the next press writes them where he is
     private (nint Window, DateTimeOffset At)? _wrote;        // what is dictated right after goes on, a space between
 
     /// <summary>He is dictating or his words are on their way: nothing of hers is said aloud into it.</summary>
@@ -25,9 +25,9 @@ internal sealed partial class MindEngine
         {
             if (Ear == EarPhase.Understanding) return;   // what he said before is still being understood
             var here = Native.GetForegroundWindow();
-            var kept = _unwritten is { } u && DateTimeOffset.Now - u.At < Kept ? u.Text : null;
+            var kept = _unwritten;
             _unwritten = null;
-            if (kept is not null) { WriteHere(here, kept); return; }
+            if (kept is { } u && DateTimeOffset.Now - u.At < Kept) { WriteHere(here, u.Text, u.Begun); return; }
             _dictateInto = here;
             if (Speaking) SendIfRunning(new MindMsg { T = "speak-stop" });
         }
@@ -50,11 +50,12 @@ internal sealed partial class MindEngine
         }));
     }
 
-    private void WriteHere(nint window, string text)
+    /// <summary><paramref name="begun"/>: the end of a sentence whose start is written already: as it is, to the letter.</summary>
+    private void WriteHere(nint window, string text, bool begun = false)
     {
         if (Hands is not { } hands) return;
         var now = DateTimeOffset.Now;
-        var written = _wrote is { } w && w.Window == window && now - w.At < Kept ? " " + text : text;
+        var written = !begun && _wrote is { } w && w.Window == window && now - w.At < Kept ? " " + text : text;
         _ = Task.Run(() =>
         {
             string? why;
@@ -65,7 +66,8 @@ internal sealed partial class MindEngine
             {
                 Log.Write($"voice: dictation {(why is null ? "written" : "not written (" + why + ")")} ({text.Length} chars)");   // never the words
                 if (why is null) { _wrote = (window, DateTimeOffset.Now); return; }
-                if (why != "password") _unwritten = (rest.TrimStart(), DateTimeOffset.Now);   // only what is not written yet
+                bool some = rest.Length < written.Length;
+                if (why != "password") _unwritten = (some ? rest : text, begun || some, DateTimeOffset.Now);   // only what is not written yet
                 Speech.Say(Address.ToYou(why switch
                 {
                     "password" => "هي خانة كلمة سر، ما بكتب فيها.",

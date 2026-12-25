@@ -64,8 +64,8 @@ internal sealed class EarHost : IAsyncDisposable
         _mic.Heard += OnAudio;
     }
 
-    /// <summary>The wake word is on, or he is dictating (the Mind stays up while it is).</summary>
-    public bool On => _wakeOn || _dictating;
+    /// <summary>The wake word is on, he is dictating, or her hearing file is on its way (the Mind stays up while it is).</summary>
+    public bool On => _wakeOn || _dictating || _whisper.DownloadState == "downloading";
 
     private VoiceStore Store => _store ??= new VoiceStore(new SecretBox(MindPaths.Voice, KeyWrap.Default));
 
@@ -201,7 +201,7 @@ internal sealed class EarHost : IAsyncDisposable
         {
             if (_dictating && _phase == EarPhase.Listening) { EndDictation(); return; }
             // what cannot begin is told at once, before he speaks for nothing
-            if (_phase == EarPhase.Understanding) { NotNow("busy"); return; }
+            if (_phase == EarPhase.Understanding) { if (!_dictating) NotNow("busy"); return; }   // his own dictation on its way: one press too many
             if (!_testMode && !_whisper.RuntimeReady) { NotNow("failed"); return; }
             if (!_testMode && !_whisper.ModelReady) { FetchModel(); NotNow("model"); return; }
             if (!OpenMic()) { Phase(EarPhase.MicError); NotNow("mic"); return; }
