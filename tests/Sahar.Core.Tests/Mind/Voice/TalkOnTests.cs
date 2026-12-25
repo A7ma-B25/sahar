@@ -12,6 +12,15 @@ public sealed class TalkOnTests
     [InlineData("سحر افتحي كروم", true, WakeNext.Listen)]   // cut by its length: his sentence goes on
     public void AfterHerName(string said, bool capped, WakeNext next) => Assert.Equal(next, TalkOn.After(WakeWord.Match(said), capped));
 
+    /// <summary>He said only «سحر» and a video's words came after it in the untouched sound: taken for his whole request, what he said
+    /// next was thrown away.</summary>
+    [Theory]
+    [InlineData("سحر", false, WakeNext.Listen)]
+    [InlineData("سحر شو الأخبار", false, WakeNext.Short)]
+    [InlineData("سحر شو الأخبار", true, WakeNext.Listen)]
+    public void AfterHerName_WhileTheSpeakersPlay_MoreIsWaitedFor(string said, bool capped, WakeNext next) =>
+        Assert.Equal(next, TalkOn.After(WakeWord.Match(said), capped, played: true));
+
     [Theory]
     [InlineData("شكرا للمشاهدة")]
     [InlineData("اشتركوا في القناة")]

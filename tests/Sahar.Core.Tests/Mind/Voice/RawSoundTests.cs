@@ -197,6 +197,19 @@ public sealed class RawSoundTests
         Assert.False(Hiss(ear.CarryRaw(piece)));
     }
 
+    /// <summary>«سحر» and his request in one breath, then more while it is checked: the piece and what is handed on hold all of it.</summary>
+    [Fact]
+    public void WhileTheSpeakersPlay_OneBreathAndWhatFollows_AreBothThere()
+    {
+        var ear = new WakeEar();
+        Hear(ear, [.. Silence(1), .. Tone(2), .. Silence(1)], Tone(4, 1500, 5500), played: true);
+        var piece = ear.Next()!;
+        Hear(ear, [.. Tone(1.5), .. Silence(1)], Tone(2.5, 1500, 5500), played: true);
+        var more = Assert.Single(new EnergyVad().Feed(ear.Carry(piece), ear.CarryRaw(piece)));
+        Assert.InRange(piece.Said.Length / (double)EnergyVad.Rate, 2, 2.6);
+        Assert.InRange(more.Said.Length / (double)EnergyVad.Rate, 1.5, 2.1);
+    }
+
     /// <summary>The video ended a moment before he spoke, or never was: nothing changes for him.</summary>
     [Theory]
     [InlineData(true)]
