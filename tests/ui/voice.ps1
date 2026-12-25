@@ -33,6 +33,14 @@ function Vo-Key([byte[]]$keys = (0x11, 0x20)) {
     [array]::Reverse($keys)
     foreach ($k in $keys) { [VoKeys]::keybd_event($k, 0, 2, [UIntPtr]::Zero) }
 }
+# What the text box of a test window holds (WM_GETTEXT crosses processes).
+Add-Type -TypeDefinition @"
+public static class VoBox {
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern System.IntPtr FindWindowEx(System.IntPtr parent, System.IntPtr after, string cls, string title);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern System.IntPtr SendMessage(System.IntPtr h, uint msg, System.IntPtr max, System.Text.StringBuilder s);
+    public static string Text(System.IntPtr window) { var b = new System.Text.StringBuilder(4096); SendMessage(FindWindowEx(window, System.IntPtr.Zero, null, null), 0x000D, (System.IntPtr)4096, b); return b.ToString(); }
+}
+"@
 function Vo-Her([string]$name) {
     $st = State
     $full = Screenshot "$name-screen.png"
@@ -160,9 +168,7 @@ function Stage-Voice {
                 $r = & $type $said
                 if ($r -ne 'why=written left=0') { throw "not written: $r" }
                 Start-Sleep -Milliseconds 700
-                [System.Windows.Forms.SendKeys]::SendWait('^a^c')
-                Start-Sleep -Milliseconds 500
-                $there = (Get-Clipboard -Raw)
+                $there = [VoBox]::Text($w.MainWindowHandle)
                 if ("$there".Trim() -cne $said) { throw "the box holds $("$there".Length) characters, not the $($said.Length) he said" }
             } finally { Stop-Process -Id $w.Id -Force -ErrorAction SilentlyContinue }
             $w = Ey-Window 'Sahar CI sign in' 'password'
