@@ -1015,8 +1015,9 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         return j with { Steps = steps, Used = j.Used + Math.Clamp(steps + extraRuns + 1, 1, JobBudget.Reserve), Reserved = 0 };
     }
 
-    /// <summary>An attempt that never got a run: settled, and its brain goes with it (the next one chooses again).</summary>
-    private Job Released(Job j) => Settled(j, 0) with { Brain = null };
+    /// <summary>An attempt that never got a run: settled, and its brain goes with it (the next one chooses again). 25/12: one it held may have
+    /// started all the same, and its key would bring that run back: the next one has its own (not one of the 3 tries).</summary>
+    private Job Released(Job j) => Settled(j, 0) with { Brain = null, Attempt = j.Attempt + (j.Reserved > 0 ? 1 : 0), QuotaRetries = j.QuotaRetries + (j.Reserved > 0 ? 1 : 0) };
 
     private async Task<Job> SettleAsync(Job job) => job.Reserved > 0 ? await MoveAsync(job, JobState.Running, j => Settled(j, 0, job.Steps)) : job;
 
