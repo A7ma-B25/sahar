@@ -37,6 +37,11 @@ public static class SecondTry
 
     public const string NoClaim = "كلامك بيبين كأنك إنتِ عملتي شي، وإنتِ ما عملتي شي. جاوبيه من يلي قريتيه، بلا ما تقولي إنك عملتي شي وبلا أي أداة. " + Again;
 
+    /// <summary>She used no tool, and <see cref="WhichTool"/> reads his line as a request for this one: put to her, not decided for her.</summary>
+    public static string Maybe(ToolSpec tool) =>
+        $"ما استعملتي ولا أداة، فما صار شي ولا شفتي شي. إذا يلي طلبو بدو {tool.Name}({string.Join(", ", tool.Args.Select(PromptBuilder.Arg))})، استعمليها هلق. " +
+        "وإذا كان عم يحكي بس، جاوبيه متل ما جاوبتي. " + Again;
+
     /// <summary>What the list of fields does not say by itself.</summary>
     private static string Hint(string tool, string field) => (tool, field) switch
     {

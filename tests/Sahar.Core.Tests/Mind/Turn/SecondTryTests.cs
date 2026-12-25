@@ -31,7 +31,7 @@ public sealed class SecondTryTests
     {
         _llm.Reply(Decision(TooLong, say: "تكرم"));
         _llm.Reply(Decision(Good, say: "تكرم، تلت ساعة"));
-        await Run("ركّزني شي تلت ساعة");
+        await Run("ركّزني شي شوي");
         Assert.Equal("""{"minutes":20}""", _io.Of("call").Single().Data);
         Assert.Equal("تكرم، تلت ساعة", _io.Final.Text);
         Assert.Equal("user", _llm.Requests[1].Messages[^1].Role);
@@ -39,6 +39,22 @@ public sealed class SecondTryTests
         Assert.Contains("minutes", Told);
         Assert.Contains("600", Told);
         Assert.Contains("second-try", _drops);
+    }
+
+    /// <summary>25/12: the length he named is put right before anything runs (<see cref="SpokenLength"/>): the engine's line says it, never the
+    /// number her words carry, and no second try is spent on it.</summary>
+    [Theory]
+    [InlineData(9000)]
+    [InlineData(180)]
+    public async Task TheLengthHeNamed_IsPutRight_AndSaidByTheEngine(int hers)
+    {
+        _io.Engine = c => new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = "شغّلت مؤقت 20 دقيقة" };
+        _llm.Reply(Decision($$"""[{"tool":"timer.start","args":{"minutes":{{hers}}},"why":"x"}]""", say: "تكرم، تلات ساعات"));
+        await Run("ركّزني شي تلت ساعة");
+        Assert.Contains("\"minutes\":20", _io.Of("call").Single().Data);
+        Assert.Equal("شغّلت مؤقت 20 دقيقة", _io.Final.Text);
+        Assert.DoesNotContain(_io.Of("partial"), p => p.Text!.Contains("تلات ساعات"));
+        Assert.Single(_llm.Requests);
     }
 
     [Fact]

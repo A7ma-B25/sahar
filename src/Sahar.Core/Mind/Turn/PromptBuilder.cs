@@ -70,6 +70,15 @@ public static class PromptBuilder
             b.AppendLine("«شغليلي غنية» → " + Example("""[{"tool":"music.control","args":{"op":"toggle"},"why":"بدو موسيقى"}]""", "يلا، هي الموسيقى 🎶", "happy"));
         if (tools.Any(t => t.Name == "move.play"))
             b.AppendLine("«العبي مع الفراشة» → " + Example("""[{"tool":"move.play","args":{"move":"butterfly"},"why":"فراشة"}]""", "يلا، رح الحقها 🦋", "happy"));
+        // 25/12 «تقوية العقل»: what a small brain learns to do here comes from the pairs, not from the rules (measured: a rule line changed
+        // nothing, English descriptions neither; these took it from 59 to 67 of 78). One to look, one to keep, plain talk, one of her own settings.
+        if (tools.Any(t => t.Name == "system.battery"))
+            b.AppendLine("«قديش البطارية؟» → " + Example("""[{"tool":"system.battery","args":{},"why":"سأل عن البطارية"}]""", "لحظة، هلق بشوف 👀", null, "need-results"));
+        if (tools.Any(t => t.Name == "memory.remember"))
+            b.AppendLine("«تذكري إني ساكن بالشام» → " + Example("""[{"tool":"memory.remember","args":{"text":"ساكن بالشام","kind":"fact"},"why":"بدو ياني اتذكر"}]""", "تكرم، هلق بحفظها 💜", null));
+        b.AppendLine("«بكرا عندي سفر» → " + Example("[]", "يا سلام! لوين رايح؟ وشو رح تاخد معك؟ 🌙", "happy"));
+        if (tools.Any(t => t.Name == "settings.set"))
+            b.AppendLine("«كوني أهدى شوي» → " + Example("""[{"tool":"settings.set","args":{"key":"activity","value":"calm"},"why":"بدو ياني أهدى"}]""", "تكرم، هلق بصير أهدى 🌙", null));
         b.AppendLine("«تعبان كتير اليوم» → " + Example("[]", "يا عمري… شو اللي تعبك اليوم؟ بدك تفضفض ولا نعمل شي يريّحك شوي؟", "calm"));
         // 0.22 (bugs 15/20; mind-eval 46373685749 e30 «فتحتلك الملاحظات»): a thing she cannot do is a no and the nearest
         // real ability — never a different tool that only sounds like it.
@@ -92,8 +101,8 @@ public static class PromptBuilder
         return b.ToString().TrimEnd();
     }
 
-    private static string Example(string actions, string say, string? mood) =>
-        "{\"actions\":" + actions + ",\"next\":\"done\",\"say\":\"" + say + "\",\"mood\":" + (mood is null ? "null" : "\"" + mood + "\"") + ",\"remember\":[]}";
+    private static string Example(string actions, string say, string? mood, string next = "done") =>
+        "{\"actions\":" + actions + ",\"next\":\"" + next + "\",\"say\":\"" + say + "\",\"mood\":" + (mood is null ? "null" : "\"" + mood + "\"") + ",\"remember\":[]}";
 
     internal static string Arg(ArgSpec a)
     {

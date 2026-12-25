@@ -16,6 +16,9 @@ public sealed class TurnRunnerTests
     {
         public readonly Queue<Func<LlmRequest, Action<string>?, CancellationToken, Task<string>>> Script = new();
         public readonly List<LlmRequest> Requests = [];
+        /// <summary>25/12: the short question after a step with no tool (WhichTool) stands apart from the turn's own requests: by default plain talk.</summary>
+        public Func<string> Which = () => """{"kind":"talk","tool":"none"}""";
+        public int WhichAsked;
         public void Reply(string json) => Script.Enqueue((_, partial, _) =>
         {
             // streamed in small pieces, as llama-server does
@@ -27,6 +30,7 @@ public sealed class TurnRunnerTests
 
         public async Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
         {
+            if (request.Messages[0].Content.StartsWith("He said a line", StringComparison.Ordinal)) { WhichAsked++; return new LlmReply(Which(), 1, 1, TimeSpan.Zero, TimeSpan.Zero); }
             Requests.Add(request);
             var next = Script.Count > 0 ? Script.Dequeue() : (_, _, _) => Task.FromResult(Decision(say: "خلص"));
             var text = await next(request, partial, ct);
