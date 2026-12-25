@@ -19,6 +19,16 @@ public sealed class SpokenLengthTests
     [InlineData("اسكتي ساعتين", 7200)]
     [InlineData("عديلي دقيقة ونص!", 90)]
     [InlineData("timer for 10 minutes please", 600)]
+    [InlineData("بدي ركز ساعتين ونص", 9000)]
+    [InlineData("حطيلي مؤقت للأكل تلت ساعة", 1200)]
+    [InlineData("تلت ساعة", 1200)]                                 // his whole answer to «قديش؟»
+    [InlineData("خمس دقايق مؤقت", 300)]
+    // one he only speaks of
+    [InlineData("خلصت ساعتين دراسة، حطيلي مؤقت استراحة", 0)]
+    [InlineData("صرلي شي ساعتين عم ادرس، حطي مؤقت للراحة", 0)]
+    [InlineData("نمت بس ساعتين، اسكتي", 0)]
+    [InlineData("حطي مؤقت صرلي قاعد تلت ساعة", 0)]
+    [InlineData("دقيقتين وبرجعلك، شغلي مؤقت", 0)]
     // in doubt her number stays
     [InlineData("كيفك اليوم", 0)]
     [InlineData("مؤقت ساعة", 0)]                                   // she knows this one; «ساعة» is a watch too

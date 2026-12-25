@@ -57,6 +57,7 @@ function Stage-Voice {
         (& $act 'file.find' '{"name":"sahar-ci-find"}' 'need-results'),
         (& $act 'file.open' '{"id":"f2"}')
     ) + (1..20 | ForEach-Object { '{"actions":[],"next":"done","say":"تمام","mood":null,"remember":[]}' })
+    $lines += '#which ضل بالبطارية|{"k":"ask-computer","t":"system.battery"}'
     $script_ = Join-Path $voHome 'script.txt'
     $lines | Set-Content -Path $script_ -Encoding UTF8
     $docs = [Environment]::GetFolderPath('MyDocuments')
@@ -226,6 +227,20 @@ function Stage-Voice {
             SClick '#voice-follow'
             Wait-Until { (Vo-Voice).ear -eq 'waiting' } 60000 'her ear did not go back to waiting'
             Wait-Until { (Kv 'debug-autonomy').chatTurn -eq '-' } 60000 'the turn did not end'
+        }
+        Step 'voice: an answer from her head to a question about his computer gets a second try (the short question runs in the built app)' {
+            $tries = { @(Select-String -Path (Join-Path $voHome 'mind.log') -Pattern 'turn: dropped second-try' -ErrorAction SilentlyContinue).Count }
+            Wait-Until { (Kv 'debug-autonomy').chatTurn -eq '-' } 60000 'the turn before did not end'
+            $before = & $tries
+            Send '{"type":"cmd","name":"menu-open"}' | Out-Null
+            Send ('{"type":"cmd","name":"menu-chat","args":{"text64":"' + (T64 'كم ضل بالبطارية عندي؟') + '"}}') | Out-Null
+            Wait-Until { (& $tries) -eq $before + 1 } 60000 'she was not asked again'
+            Wait-Until { (Kv 'debug-autonomy').chatTurn -eq '-' } 60000 'the turn did not end'
+            Send ('{"type":"cmd","name":"menu-chat","args":{"text64":"' + (T64 'مبسوط اليوم') + '"}}') | Out-Null
+            Wait-Until { (Kv 'debug-autonomy').chatTurn -ne '-' } 20000 'no turn'
+            Wait-Until { (Kv 'debug-autonomy').chatTurn -eq '-' } 60000 'the turn did not end'
+            if ((& $tries) -ne $before + 1) { throw 'plain talk was tried twice' }
+            Send '{"type":"cmd","name":"menu-close"}' | Out-Null
         }
         Step 'voice: recordings are kept encrypted; no log holds his words, a file name, the key or audio' {
             foreach ($f in Get-ChildItem (Join-Path $voHome 'voice') -File -ErrorAction SilentlyContinue) {

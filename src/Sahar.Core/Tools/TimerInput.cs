@@ -115,10 +115,31 @@ public static partial class TimerInput
                 var before = at > 0 ? w[at - 1] : "";
                 var rest = string.Join(' ', w.Where((_, i) => i < at || i >= at + len));
                 bool sure = fromNow ? before is "بعد" or "كمان" or "in" or "after"
-                    : !(before is "و" or "الا" or "من" or "صرلي" or "صارلي" or "الي" or "صار" or "كل" or "اخر" || Number(before) is not null) && !Tokens(rest).Exists(x => Number(x) is not null);
+                    : Ordered(w, at, len) && !Tokens(rest).Exists(x => Number(x) is not null);
                 return sure && !SaysTime(string.Concat(rest.Where(c => !char.IsAsciiDigit(c)))) ? t : null;
             }
         return null;
+    }
+
+    /// <summary>The words that ask for a length of time right before it, folded.</summary>
+    private static readonly HashSet<string> Asks =
+    [
+        "موقت", "الموقت", "تايمر", "التايمر", "عداد", "العداد", "timer", "عدي", "عديلي", "احسبي", "احسبيلي", "ركز", "ركزني", "حطي", "حطيلي", "شغلي", "شغليلي",
+        "اسكتي", "سكتي", "هدوء", "اختفي", "نامي", "ارتاحي", "لمده", "خلي", "خليه",
+    ];
+    private static readonly HashSet<string> Past = ["من", "صرلي", "صارلي", "صار", "الي", "كل", "اخر", "و", "الا"];
+
+    /// <summary>The length at <paramref name="at"/> is what he asks for, not one he only speaks of («خلصت ساعتين دراسة، حطي مؤقت»): it is the whole line, or
+    /// stands before «مؤقت», or at most three words after a word that asks for it, in the same phrase.</summary>
+    private static bool Ordered(List<string> w, int at, int len)
+    {
+        if (at == 0) return len == w.Count || w[len] is "موقت" or "تايمر" or "عداد";
+        for (int i = at - 1; i >= Math.Max(0, at - 3); i--)
+        {
+            if (Asks.Contains(w[i])) return true;
+            if (w[i] == "." || Past.Contains(w[i]) || Number(w[i]) is not null) return false;
+        }
+        return false;
     }
 
     /// <summary>«1.5», «4-5», «1/2», «5:30»: one number in two parts.</summary>
