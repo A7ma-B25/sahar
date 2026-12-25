@@ -104,7 +104,9 @@ function Stage-Eyes {
             Send '{"type":"cmd","name":"mind-test-fake","args":{"on":"false","askSeconds":"20"}}' | Out-Null
             & agent-desktop --headed mouse-click --xy '480,420' 2>&1 | Out-Null   # his window in front again (her start took it)
             Wait-Until { $e = Ey; $e.mind -and $e.mind.on -and $e.mind.ready } 30000 'her eyes are not on and ready'
-            Wait-Until { [int](Ey).sent -ge 1 } 45000 "the schedule did not look by itself: $((Ey).step)"
+            # Two of its minutes: Windows' first answer about the focused field may come too late in a cold process, and in doubt she does not look
+            # until the next one (run 51813879495: refused:unsure, once).
+            Wait-Until { [int](Ey).sent -ge 1 } 110000 "the schedule did not look by itself: $((Ey).step)"
             Wait-Until { [int](Ey).seen -ge 1 } 30000 'the glance did not come back'
             $e = Ey
             if ($e.kind -ne 'code') { throw "the kind did not come back: $($e.kind)" }
