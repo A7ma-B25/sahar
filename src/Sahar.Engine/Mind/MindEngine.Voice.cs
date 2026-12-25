@@ -72,6 +72,14 @@ internal sealed partial class MindEngine
             Pipe.Register("debug-voice", _ => { SendIfRunning(new MindMsg { T = "ear", Op = "status" }); return new PipeReply(true, VoiceDescribe()); });
             // What her hands would have done (test mode records instead of acting): kind:target lines, for the stage only.
             Pipe.Register("debug-hands", _ => new PipeReply(true, "record64=" + Convert.ToBase64String(Encoding.UTF8.GetBytes(string.Join('\n', Hands?.Record ?? [])))));
+            // 25/12: his dictation really typed into the window in front (the stage's own text box), or refused; numbers only.
+            Pipe.Register("hands-type", c =>
+            {
+                var text = Encoding.UTF8.GetString(Convert.FromBase64String(c.Args?.GetValueOrDefault("text64") ?? ""));
+                nint window = c.Args?.ContainsKey("elsewhere") == true ? 1 : Native.GetForegroundWindow();
+                var (why, left) = Task.Run(() => Hands!.TypeHere(window, text, real: true)).GetAwaiter().GetResult();
+                return new PipeReply(true, $"why={why ?? "written"} left={left.Length}");
+            });
         }
     }
 

@@ -330,9 +330,9 @@ internal sealed class Hands(bool testMode, Func<nint> herWindow, Senses.Clipboar
     /// not while he holds a key that would turn letters into commands. Null: written; else why not (moved | password | keys | failed) and what is
     /// left of it. Not on the UI thread. A field Windows cannot tell about is asked three times and then taken as any other: he chose it, and his
     /// own words are all that goes in. Windows says nothing when a program run as administrator refuses the keys.</summary>
-    public (string? Why, string Left) TypeHere(nint window, string text)
+    public (string? Why, string Left) TypeHere(nint window, string text, bool real = false)
     {
-        if (testMode) { Did("dictate:" + text.Length.ToString(CultureInfo.InvariantCulture)); return (null, ""); }
+        if (testMode && !real) { Did("dictate:" + text.Length.ToString(CultureInfo.InvariantCulture)); return (null, ""); }
         static bool Held() => new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(vk => Native.GetAsyncKeyState(vk) < 0);   // Shift, Ctrl, Alt, Win
         for (int i = 0; i < 60 && Held(); i++) Thread.Sleep(50);
         if (Held()) return ("keys", text);

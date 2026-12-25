@@ -150,6 +150,27 @@ function Stage-Voice {
             Wait-Until { (Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Raw) -match 'voice: dictation not written \(empty\)' } 20000 'an empty dictation was not told'
             if (@(Vo-Hands | Where-Object { $_ -like 'dictate:*' }).Count -ne 1) { throw 'something was written for nothing said' }
         }
+        Step 'voice: his dictation is really typed into another program, letter for letter; a password box and another window get nothing' {
+            $type = { param([string]$text, [string]$more = '') (Send ('{"type":"cmd","name":"hands-type","args":{"text64":"' + (T64 $text) + '"' + $more + '}}')).error }
+            $said = 'مرحبا، كيفك اليوم؟ بدي نتلاقى بكرا الساعة 5:30 بالضيعة، وجيب معك الأوراق كلها 😊 ok?'
+            $w = Start-TestWindow 'typing'
+            try {
+                $r = & $type $said ',"elsewhere":"true"'
+                if ($r -ne "why=moved left=$($said.Length)") { throw "typed though he had left: $r" }
+                $r = & $type $said
+                if ($r -ne 'why=written left=0') { throw "not written: $r" }
+                Start-Sleep -Milliseconds 700
+                [System.Windows.Forms.SendKeys]::SendWait('^a^c')
+                Start-Sleep -Milliseconds 500
+                $there = (Get-Clipboard -Raw)
+                if ("$there".Trim() -cne $said) { throw "the box holds $("$there".Length) characters, not the $($said.Length) he said" }
+            } finally { Stop-Process -Id $w.Id -Force -ErrorAction SilentlyContinue }
+            $w = Ey-Window 'Sahar CI sign in' 'password'
+            try {
+                $r = & $type $said
+                if ($r -ne "why=password left=$($said.Length)") { throw "a password box was not refused: $r" }
+            } finally { Stop-Process -Id $w.Id -Force -ErrorAction SilentlyContinue }
+        }
         Step 'voice: file.find → file.open opens the found file; an .exe she found is never opened' {
             Send '{"type":"cmd","name":"menu-open"}' | Out-Null
             Send ('{"type":"cmd","name":"menu-chat","args":{"text64":"' + (T64 'دوّري على ملف sahar-ci-find وافتحيه') + '"}}') | Out-Null
