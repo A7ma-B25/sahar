@@ -87,7 +87,7 @@ test('online page: «محلي فقط» says what it stops and promises nothing t
   for (const value of [{}, { mindLocalOnly: true }]) {
     const page = (await draw(value)).roots.map(text).join(' ');
     assert.doesNotMatch(page, /ولا كلمة/);
-    assert.match(page, /ما بستعمل عقل أونلاين، وكلامك وأشياءك بيضلو على جهازك\. وبوقّف الطقس وكلمات الأغاني وتلغرام والصفحات يلي براقبها وروابط الدراسة\./);
+    assert.match(page, /ما بستعمل عقل أونلاين إلا لبحث بتوافقلي عليه، وكلامك وأشياءك بيضلو على جهازك\. وبوقّف الطقس وكلمات الأغاني وتلغرام والصفحات يلي براقبها وروابط الدراسة\./);
   }
   assert.doesNotMatch(strings.en.onLocalOnlyHint, /not a word/i);
   assert.equal(TEST_LINES.ar['local-only'], '«محلي فقط» شغّال: ما بستعمل عقل أونلاين');
