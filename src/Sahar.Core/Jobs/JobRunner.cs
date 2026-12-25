@@ -1147,6 +1147,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                 await Delay(Tick, ct);
             }
             flow.BigHeld = true;   // a failed load may leave a half-started server: released too
+            if (Asked(id) == Kind.Stop || Killed(id)) return false;   // its turn came because the one before it was stopped by the same switch
         }
         try { return await loadBigModel(ct); }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested) { return false; }

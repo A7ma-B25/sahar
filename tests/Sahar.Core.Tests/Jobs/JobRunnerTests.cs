@@ -2184,6 +2184,29 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(1, _bigLoadCalls);
     }
 
+    /// <summary>25/12 (seen once on CI): the one before it stops for the same switch and lets the big brain go just as the waiting one looks: its turn came,
+    /// and there is nothing left to load it for.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_ItsTurnOnHerBigBrainCameWithTheSwitch_LoadsNothing()
+    {
+        for (int i = 0; i < 25; i++)
+        {
+            (_killed, _bigLoadCalls, _probes) = (false, 0, 0);
+            _brains = () => Facts with { HasOnlineKey = false };
+            _bigReady = true;
+            _local.Script = (_, _) => [FakeHermes.Hang];
+            int started = _local.StartCount;
+            var first = _runner.RunAsync(_runner.Start("a" + i, 10), CancellationToken.None);
+            while (_local.StartCount == started) await Task.Delay(1);
+            var second = _runner.RunAsync(_runner.Start("b" + i, 10), CancellationToken.None);
+            while (_probes < 2) await Task.Delay(1);
+            await Task.Delay(i % 5 * 3);
+            _killed = true;
+            await Task.WhenAll(first, second).WaitAsync(Soon);
+            Assert.Equal(1, _bigLoadCalls);
+        }
+    }
+
     /// <summary>Review 25/12, older than the lanes: she was closed in the middle of a search and her Hermes went with her. She starts it
     /// again herself; before, the job stood there for good and no new question ran.</summary>
     [Fact(Timeout = 30_000)]
