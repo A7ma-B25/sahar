@@ -106,9 +106,12 @@ function Jv-Click([string]$dataId) {
 function Jv-Her { @(Chat-Her) }
 function Jv-HerCount([string]$pattern) { @(Jv-Her | Where-Object { $_ -match $pattern }).Count }
 function Jv-Mind { @(Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue) }
-function Jv-Restart([switch]$NoWake) {
+# -FreshDay: today's requests start again at 0. The stage's searches spend from one day of 50, 12 held for each: with a step more before
+# them the later steps ran short (CI 51771615785 «quota-short» in §7, 51773513619 one section of two in 2د).
+function Jv-Restart([switch]$NoWake, [switch]$FreshDay) {
     Stop-Engine
     Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue | ForEach-Object { if (-not $_.WaitForExit(10000)) { $_.Kill() } }
+    if ($FreshDay) { Remove-Item (Join-Path $jvHome 'jobs\budget.enc') }
     Start-Engine
     if (-not $NoWake) { Send '{"type":"cmd","name":"mind-warm"}' | Out-Null }   # his first keystroke in the chat row warms her the same way
 }
@@ -644,7 +647,7 @@ function Stage-Jarvis {
             Dp-Setting 'mindOnlineConsent' $true
             Jv-Scenario 'section'
             $starts = Jv-Count (Jv-MindLog) 'jobs: test hosts 1'
-            Jv-Restart   # the engine takes SAHAR_MIND_ONLINE_BASE; her Mind reads the new script
+            Jv-Restart -FreshDay   # the engine takes SAHAR_MIND_ONLINE_BASE; her Mind reads the new script
             Wait-Until { (Jv-Count (Jv-MindLog) 'jobs: test hosts 1') -gt $starts } 20000 'her Mind did not start again'
             Kva 'mind-online' ('{"op":"key","provider":"groq","key64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('good-groq')) + '"}') | Out-Null
             Wait-Until { (Jv-MindLog) -match 'online: key sealed \(groq\)' } 15000 'the online key was not sealed'
@@ -983,13 +986,7 @@ function Stage-Jarvis {
         }
         Step 'jarvis §7: a spent quota — paused, «إي بكرا» keeps it, «لأ» stops the next; never her big brain in CI' {
             Jv-Scenario 'quota'
-            # A day of its own: the stage's searches before this one spend from the same 50 (CI 51771615785: too little was left, so the
-            # job paused as «quota-short» and Hermes' own 429 was never met).
-            Stop-Engine
-            Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue | ForEach-Object { if (-not $_.WaitForExit(10000)) { $_.Kill() } }
-            Remove-Item (Join-Path $jvHome 'jobs\budget.enc')
-            Start-Engine
-            Send '{"type":"cmd","name":"mind-warm"}' | Out-Null
+            Jv-Restart -FreshDay
             Jv-ChatOpen
             $before = @((Jv-Stats).runs).Count
             $a = Jv-Ask
