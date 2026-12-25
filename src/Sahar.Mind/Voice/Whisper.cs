@@ -26,9 +26,16 @@ internal sealed class WhisperHost : IAsyncDisposable
     private long _usedAt;
     private int _hearing;
 
-    public WhisperHost(bool big = false)
+    /// <summary>25/12: her larger ear on the graphics card: 0.2 s for his words where the processor took 19. The file that does it stands beside whisper's own
+    /// and is named to it only when there is a card, so the small ear never wakes one.</summary>
+    private readonly Func<Task<string?>>? _card;
+    private bool _onCard, _noCard;
+    private static string CardFile => Path.Combine(Path.GetDirectoryName(Exe)!, "gpu", "ggml-vulkan.dll");
+
+    public WhisperHost(bool big = false, Func<Task<string?>>? card = null)
     {
         this.big = big;
+        _card = card;
         if (big) _rest = new Timer(_ => Rest(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
     }
 
@@ -139,12 +146,15 @@ internal sealed class WhisperHost : IAsyncDisposable
             if (_server is { HasExited: false } old) { try { old.Kill(); } catch (Exception) { } }   // a start that never answered
             _up = null;
             _port = FreePort();
+            var card = _card is null || _noCard || !File.Exists(CardFile) ? null : await _card();
+            _onCard = card is not null;
             var psi = new ProcessStartInfo(Exe)
             {
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Exe)!,
                 RedirectStandardError = true, RedirectStandardOutput = true,
             };
-            int threads = Math.Clamp(Environment.ProcessorCount / 2, 2, 6);
+            if (card is not null) (psi.Environment["GGML_BACKEND_PATH"], psi.Environment["GGML_VK_VISIBLE_DEVICES"]) = (CardFile, card);
+            int threads = Math.Clamp(Environment.ProcessorCount / 2, 2, card is null ? 6 : 4);
             // whisper's own speech filter keeps noise from being read as words, and by its own 30 ms margin it cut the soft «س» of «سحر» off
             // (his recordings of 24/12/2026: her name in 13 of 20; with this margin in 16, and still none in 20 noises).
             const string SpeechPadMs = "400";
@@ -168,7 +178,7 @@ internal sealed class WhisperHost : IAsyncDisposable
                     try
                     {
                         using var res = await _http.GetAsync($"http://127.0.0.1:{_port}/health", ct);
-                        if (res.IsSuccessStatusCode) { MindLog.Write($"ear: whisper ready {sw.ElapsedMilliseconds}ms"); _up = p; return true; }
+                        if (res.IsSuccessStatusCode) { MindLog.Write($"ear: whisper ready {sw.ElapsedMilliseconds}ms{(_onCard ? " (card)" : "")}"); _up = p; return true; }
                     }
                     catch (HttpRequestException) { }
                     await Task.Delay(500, ct);
@@ -189,11 +199,29 @@ internal sealed class WhisperHost : IAsyncDisposable
     }
 
     /// <summary>25/12: his dictation starts it while he speaks, so its loading is not waited for after his last word.</summary>
-    public Task<bool> WarmAsync(CancellationToken ct) => EnsureAsync(ct);
+    public async Task WarmAsync(CancellationToken ct)
+    {
+        // on the card the very first sound after a new driver takes ten seconds (it prepares its programs): a second of silence takes it
+        if (await EnsureAsync(ct) && _onCard && Interlocked.Exchange(ref _warmed, 1) == 0) await TranscribeAsync(Sahar.Core.Mind.Voice.Wav.Write(new short[16000]), null, null, ct, vad: false);
+    }
+
+    private int _warmed;
 
     /// <summary>What local whisper hears in <paramref name="wav"/> (the first <paramref name="durationMs"/> only when
     /// given); null when it could not run.</summary>
-    public async Task<string?> TranscribeAsync(byte[] wav, string? prompt, int? durationMs, CancellationToken ct, string language = "ar", int limitSeconds = 30)
+    public async Task<string?> TranscribeAsync(byte[] wav, string? prompt, int? durationMs, CancellationToken ct, string language = "ar", int limitSeconds = 30, bool vad = true)
+    {
+        var text = await OnceAsync(wav, prompt, durationMs, ct, language, limitSeconds, vad);
+        if (text is not null || !_onCard) return text;
+        // The card failed him (its memory is full, its driver fell): his words are heard on the processor, and so are the next ones.
+        MindLog.Write("ear: the card failed, the processor hears from now on");
+        _noCard = true;
+        await _gate.WaitAsync(ct);
+        try { Stop(); } finally { _gate.Release(); }
+        return await OnceAsync(wav, prompt, durationMs, ct, language, limitSeconds, vad);
+    }
+
+    private async Task<string?> OnceAsync(byte[] wav, string? prompt, int? durationMs, CancellationToken ct, string language, int limitSeconds, bool vad)
     {
         Interlocked.Increment(ref _hearing);
         try
@@ -203,6 +231,7 @@ internal sealed class WhisperHost : IAsyncDisposable
             limit.CancelAfter(TimeSpan.FromSeconds(limitSeconds));
             using var form = Form(wav, prompt, durationMs is { } d ? ("duration", d.ToString(System.Globalization.CultureInfo.InvariantCulture)) : null);
             form.Add(new StringContent(language), "language");
+            if (!vad) form.Add(new StringContent("false"), "vad");
             using var res = await _http.PostAsync($"http://127.0.0.1:{_port}/inference", form, limit.Token);
             if (!res.IsSuccessStatusCode) return null;
             return Text(await res.Content.ReadAsStringAsync(limit.Token));

@@ -31,7 +31,7 @@ internal sealed class EarHost : IAsyncDisposable
     private readonly Mic _mic = new();
     private readonly WhisperHost _whisper = new();
     // 0.34.1: the larger model he downloads himself, for his words when Groq cannot be reached (her name stays on the small one: fast)
-    private readonly WhisperHost _whisperBig = new(big: true);
+    private readonly WhisperHost _whisperBig;
     private readonly GroqEar _groq = new();
     private readonly WakeEar _waiting = new();
     private readonly EnergyVad _listenVad = new();
@@ -57,9 +57,10 @@ internal sealed class EarHost : IAsyncDisposable
     private VoiceLexicon? _lexicon;
     private int _wakes, _groqSent, _localHeard = -1, _checks;
 
-    public EarHost(Func<SaharSettings> settings, Action<MindMsg> send, Func<string?> key, VoiceHost voice, bool testMode)
+    public EarHost(Func<SaharSettings> settings, Action<MindMsg> send, Func<string?> key, VoiceHost voice, bool testMode, Func<Task<string?>> card)
     {
         (_settings, _send, _key, _voice, _testMode) = (settings, send, key, voice, testMode);
+        _whisperBig = new WhisperHost(big: true, card);
         _mic.Heard += OnAudio;
     }
 
@@ -208,8 +209,14 @@ internal sealed class EarHost : IAsyncDisposable
             _dictated.Clear();
             (_dictating, _spoke, _taken, _still) = (true, false, 0, 0);
         }
-        _ = Task.Run(async () => { try { await _whisperBig.WarmAsync(_quit.Token); } catch (Exception e) { MindLog.Write($"ear: not ready ({e.GetType().Name})"); } });
+        Ready();
     }
+
+    /// <summary>25/12: her larger ear starts while he speaks: its loading is not waited for after his last word.</summary>
+    private void Ready() => _ = Task.Run(async () =>
+    {
+        try { await _whisperBig.WarmAsync(_quit.Token); } catch (Exception e) { MindLog.Write($"ear: not ready ({e.GetType().Name})"); }
+    });
 
     /// <summary>One piece of his dictation. Under the gate.</summary>
     private void TakeDown(short[] samples, short[]? raw)
@@ -244,7 +251,7 @@ internal sealed class EarHost : IAsyncDisposable
             {
                 var wav = Wav.Write(samples);
                 int limit = 30 + samples.Length / EnergyVad.Rate * 2;
-                heard = await _whisperBig.TranscribeAsync(wav, null, null, _quit.Token, limitSeconds: limit) ?? await _whisper.TranscribeAsync(wav, null, null, _quit.Token, limitSeconds: limit);
+                heard = await _whisperBig.TranscribeAsync(wav, Dictation.Prompt, null, _quit.Token, limitSeconds: limit) ?? await _whisper.TranscribeAsync(wav, Dictation.Prompt, null, _quit.Token, limitSeconds: limit);
                 if (heard is null) { MindLog.Write("ear: dictation failed"); _send(new MindMsg { T = "heard", Op = "dictate", Ok = false, Error = "failed" }); return; }
             }
             var text = Dictation.Written(heard is null ? null : Lexicon.Fix(heard));
@@ -262,6 +269,7 @@ internal sealed class EarHost : IAsyncDisposable
         _listenSamples = _hold = _deaf = 0;
         (_follow, _listenFor) = (false, ListenFor);
         Phase(EarPhase.Listening, why);
+        if (_key() is null) Ready();   // his words will be understood here
     }
 
     private void OnAudio(short[] samples, short[]? raw = null, bool played = false)

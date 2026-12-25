@@ -11,6 +11,10 @@ public static partial class Dictation
     /// <summary>He thinks while he dictates: only a long quiet ends it for him; and the longest one.</summary>
     public static readonly TimeSpan NothingSaid = TimeSpan.FromSeconds(8), Quiet = TimeSpan.FromSeconds(15), Longest = TimeSpan.FromMinutes(3);
 
+    /// <summary>Words of his dialect, so whisper writes it and not the standard language. Measured on his 60 recordings: words wrong 0.65 → 0.58,
+    /// from his bare microphone 0.68 → 0.55.</summary>
+    public const string Prompt = "شو، هلق، بدي، هيك، لسا، كتير، منيح، ليش، رح، عم، مو، هاد، هي، إنو، يلي، شوي، هون، ذكريني، افتحيلي، حطيلي.";
+
     public enum Next { Go, Cancel, Write }
 
     /// <summary>What to do after <paramref name="taken"/> of recording, the last <paramref name="quiet"/> of it without his voice.</summary>

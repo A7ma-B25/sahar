@@ -85,7 +85,7 @@ internal sealed class MindHost : ITurnIO
         _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m, leave) => _research.Start(q, m, onlineOk: leave), leave => _research.QuotaShort(leave),   // 0.27: research.start
             _research.Dept, _research.Exam) { Security = () => Tally, OnlineLeave = () => _research.NeedsLeave };   // 2د: dept.ask, dept.exam; 2هـ-1: descriptions and hidden marks counted
         _voice = new Voice.VoiceHost(() => _online.GroqKey, Send);
-        _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode);
+        _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode, () => _runtime is RuntimeHost r ? r.CardAsync() : Task.FromResult<string?>(null));
         _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => TurnBusy, () => _hello, testMode);
         if (_runtime is RuntimeHost rh) rh.Projector = _eyes.ProjectorFor;
         _eyes.Swap = _swap = new(Holds, id => _runtime is RuntimeHost r ? r.SitAsync(id) : Task.CompletedTask, load => { SwitchIfFree(); return load ? Warm() : Task.CompletedTask; }, _quit.Token);

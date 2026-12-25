@@ -45,6 +45,10 @@ public static partial class Devices
         return n.Contains("RADEON") && !n.Contains("GRAPHICS");
     }
 
+    /// <summary>«Vulkan1» → «1», as GGML_VK_VISIBLE_DEVICES names it; null for none and for another kind.</summary>
+    public static string? VulkanNumber(LlamaDevice? device) =>
+        device?.Id.StartsWith("Vulkan", StringComparison.Ordinal) == true ? device.Id["Vulkan".Length..] : null;
+
     /// <summary>What her model took on that device: its free memory before the load minus after (0 when unknown).</summary>
     public static int UsedMB(IReadOnlyList<LlamaDevice> before, IReadOnlyList<LlamaDevice> after, string? id)
     {

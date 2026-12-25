@@ -81,4 +81,19 @@ public sealed class DictationWireTests
         Assert.True(password > 0 && password < typed);
         Assert.Contains("GetForegroundWindow() != window) return \"moved\"", type[password..typed]);   // looked at again right before the keys
     }
+
+    /// <summary>25/12: the card is for the larger ear alone (the small one waits for «سحر» all day and would keep the card awake), and when it fails him the
+    /// processor hears the same words.</summary>
+    [Fact]
+    public void TheCard_IsForTheLargerEar_AndNeverLosesHisWords()
+    {
+        var ear = Source("src/Sahar.Mind/Voice/EarHost.cs");
+        Assert.Contains("_whisper = new();", ear);
+        Assert.Contains("_whisperBig = new WhisperHost(big: true, card);", ear);
+        var whisper = Source("src/Sahar.Mind/Voice/Whisper.cs");
+        Assert.Contains("if (card is not null) (psi.Environment[\"GGML_BACKEND_PATH\"], psi.Environment[\"GGML_VK_VISIBLE_DEVICES\"]) = (CardFile, card);", whisper);
+        var hear = Method(whisper, "public async Task<string?> TranscribeAsync(");
+        Assert.Equal(2, hear.Split("await OnceAsync(").Length - 1);
+        Assert.True(hear.IndexOf("_noCard = true", StringComparison.Ordinal) < hear.LastIndexOf("await OnceAsync(", StringComparison.Ordinal));
+    }
 }

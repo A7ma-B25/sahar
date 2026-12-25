@@ -3,6 +3,7 @@ them silently: per-user, no admin, %LocalAppData%\\Programs\\Sahar, Arabic first
 Windows (on by default, removed when off), Sahar closed with her own quit (never by Restart Manager), data kept unless
 you say yes; the Inno Setup used is the pinned official build; both workflows build it and the release carries the
 setup and its .sha256 beside the zip."""
+import json
 import os
 import re
 import unittest
@@ -137,6 +138,21 @@ class Release014Tests(unittest.TestCase):
         for part, exe in (("vulkan", "llama-server"), ("cpu", "llama-server"), ("whisper", "whisper-server")):
             self.assertIn(f'Copy-Item artifacts/engine/runtime/{part} "$dir/runtime/{part}" -Recurse', job)
             self.assertIn(f'(Test-Path "$dir/runtime/{part}/{exe}.exe")', job)
+
+    def test_the_larger_ears_card_file_is_built_from_the_shipped_release_and_carried(self):
+        # 25/12: whisper's own release has no Vulkan file; ours must come from the very commit of the release she ships.
+        pins = json.loads(read("tools", "mind", "pins.json"))["whisperCpp"]
+        action = read(".github", "actions", "whisper-gpu", "action.yml")
+        self.assertIn(f"whisper-gpu-{pins['version']}-", action)
+        self.assertIn("-DGGML_BACKEND_DL=ON", action)
+        for flow in ("ui-test.yml", "test-build.yml"):
+            job = read(".github", "workflows", flow)
+            put = job.index("Copy-Item artifacts/whisper-gpu/ggml-vulkan.dll artifacts/mind/runtime/whisper/gpu/")
+            self.assertLess(job.index("uses: ./.github/actions/whisper-gpu"), put, flow)
+            self.assertLess(put, job.index("Copy-Item artifacts/mind/runtime/whisper artifacts/engine/runtime/whisper"), flow)
+        self.assertIn('(Test-Path "$dir/runtime/whisper/gpu/ggml-vulkan.dll")', read(".github", "workflows", "test-build.yml"))
+        self.assertIn(r"whisper\gpu\ggml-vulkan.dll", read("packaging", "installer", "build.ps1"))
+        self.assertIn(r"whisper\gpu\ggml-vulkan.dll", read("packaging", "THIRD-PARTY.txt"))
 
     def test_review_021_a_running_link_is_moved_aside_never_blocks(self):
         # 0.21 review I7: Claude keeps Sahar.Link.exe running; install and uninstall rename it (a running exe can be

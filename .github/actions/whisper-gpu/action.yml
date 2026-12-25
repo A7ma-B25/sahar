@@ -1,0 +1,44 @@
+name: whisper-gpu
+description: >-
+  25/12: the one file that lets her larger ear run on a graphics card, artifacts/whisper-gpu/ggml-vulkan.dll. whisper.cpp publishes no Vulkan
+  build for Windows, so it is built here from the very source of the release whose other files she ships (tools/mind/pins.json, whisperCpp),
+  as llama.cpp's own release builds its. Five minutes the first time, then from the cache.
+runs:
+  using: composite
+  steps:
+    - id: built
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: artifacts/whisper-gpu
+        key: whisper-gpu-v1.9.2-306c88f4-vulkan-1.4.357.0
+    - if: steps.built.outputs.cache-hit != 'true'
+      shell: pwsh
+      env:
+        COMMIT: 306c88f4d1286aec1bf96e544632897886af5501
+        SDK: 1.4.357.0
+        SDK_SHA256: 81f474711e9042f4cd22b31b2f7a8870db2e428b21586fb43dd80150be97310d
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $sdk = Join-Path $env:RUNNER_TEMP 'vulkan-sdk.exe'
+        curl.exe -sSf -L -o $sdk "https://sdk.lunarg.com/sdk/download/$env:SDK/windows/vulkansdk-windows-X64-$env:SDK.exe"
+        if ($LASTEXITCODE) { throw 'the Vulkan SDK did not download' }
+        $sha = (Get-FileHash $sdk).Hash.ToLower()
+        if ($sha -ne $env:SDK_SHA256) { throw "the Vulkan SDK is not the pinned one ($sha)" }
+        & $sdk --accept-licenses --default-answer --confirm-command install | Out-Null
+        $env:VULKAN_SDK = "C:\VulkanSDK\$env:SDK"
+        $env:PATH = "$env:VULKAN_SDK\bin;$env:PATH"
+        $src = Join-Path $env:RUNNER_TEMP 'whisper-src'
+        git init -q $src
+        git -C $src fetch -q --depth 1 https://github.com/ggml-org/whisper.cpp $env:COMMIT
+        git -C $src checkout -q FETCH_HEAD
+        if ((git -C $src rev-parse HEAD) -ne $env:COMMIT) { throw 'not the pinned commit' }
+        cmake -S $src -B "$src/build" -A x64 -DGGML_VULKAN=ON -DGGML_BACKEND_DL=ON -DGGML_NATIVE=OFF -DGGML_CPU=OFF -DBUILD_SHARED_LIBS=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=OFF
+        if ($LASTEXITCODE) { throw 'cmake' }
+        cmake --build "$src/build" --config Release --target ggml-vulkan -j 4
+        if ($LASTEXITCODE) { throw 'build' }
+        New-Item -ItemType Directory -Force artifacts/whisper-gpu | Out-Null
+        Get-ChildItem "$src/build" -Recurse -Filter ggml-vulkan.dll | Select-Object -First 1 | Copy-Item -Destination artifacts/whisper-gpu/
+    - shell: pwsh
+      run: |
+        $dll = Get-Item artifacts/whisper-gpu/ggml-vulkan.dll
+        Write-Host "ggml-vulkan.dll bytes=$($dll.Length) sha256=$((Get-FileHash $dll).Hash.ToLower())"

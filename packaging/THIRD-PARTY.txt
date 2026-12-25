@@ -25,6 +25,8 @@ Sahar ships, unchanged, the llama.cpp server for running her brain on your PC:
   Its files are downloaded inside Sahar the first time you turn on «سحر», each checked by its SHA-256: the Whisper small
   multilingual model ggml-small-q5_1.bin (OpenAI Whisper, MIT; ggml by ggerganov/whisper.cpp) and the Silero VAD
   ggml-silero-v6.2.0.bin (MIT; ggml by ggml-org/whisper-vad).
+  runtime\whisper\gpu\ggml-vulkan.dll is the same whisper.cpp source (v1.9.2, commit 306c88f4), unchanged, built by Sahar's own CI with the
+  Vulkan SDK 1.4.357.0 (.github/actions/whisper-gpu), as no official Vulkan build exists for Windows. The same MIT terms.
 
 0.28: Sahar also ships, unchanged, PdfPig 0.1.16 (UglyToad/PdfPig, Apache-2.0, https://github.com/UglyToad/PdfPig) to read PDF
 files. Downloaded inside Sahar on first use, each checked by its SHA-256: the search model Qwen3-Embedding 0.6B (Alibaba, Apache-2.0)
