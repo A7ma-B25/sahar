@@ -179,7 +179,15 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 var call = new ToolCall(action.Tool, action.Args, action.Why);
                 // 0.20: «ارسميلي شكلك» draws her real look, never the model's guess.
                 if (call.Tool == MediaTools.Image.Name && MediaTools.IsSelfPortrait(line)) call = MediaTools.WithHerLook(call);
-                return AskedFirst(call.Tool) ? Stop(call) : caller.Start(call);
+                return AskedFirst(call.Tool) ? Stop(call) : call.Tool == "screen.look" && caller.Start(call) is { } named ? Shoot(named) : caller.Start(call);
+            }
+            // 25/12: the picture of his screen the moment the engine checked and named the window: the rest of her step may wait for his «إي».
+            byte[]? shown = null;
+            async Task<CallOutcome> Shoot(Task<CallOutcome> named)
+            {
+                var o = await named;
+                if (o.Ok) shown = Picture(o.Data);
+                return o;
             }
             bool AskedFirst(string tool) => tool == HisTimer.Tool && chat && !link && !HisTimer.Plain(line);
             // 0.42.1: the steps of a skill he taught her are his words too, and his line («جو الراحة») only names them: they are read first.
@@ -349,7 +357,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 var look = outcomes.LastOrDefault(o => o.Tool == "screen.look" && o.Ok);
                 if (look is not null)
                 {
-                    (png, var no) = await PictureAsync(null, look.Data, ct);
+                    (png, var no) = await PictureAsync(shown, ct);
                     if (no is not null) { say = no; break; }
                     outputs.Add(look with { Output = look.Data ?? "" });
                 }
@@ -450,12 +458,15 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
     /// none the one that has sits in for this turn. Null: ready; else why not, a code for <see cref="EyesWords.Failed"/>.</summary>
     public Func<CancellationToken, Task<string?>>? OpenEyes { get; init; }
 
-    /// <summary>24/12: the picture at once, of the window as the engine checked it (her eyes may take a minute to open), then a brain that
-    /// sees. <c>No</c>: her line when there is no look.</summary>
-    private async Task<(byte[]? Png, string? No)> PictureAsync(byte[]? png, string? data, CancellationToken ct)
+    /// <summary>The picture, now, of the window the engine named; null when she cannot see at all or it is gone.</summary>
+    private byte[]? Picture(string? data) => Eyes?.Invoke().Ready == true ? Shot?.Invoke(data) : null;
+
+    /// <summary>24/12: the picture was taken at once, of the window as the engine checked it (her eyes may take a minute to open); now a brain
+    /// that sees. <c>No</c>: her line when there is no look.</summary>
+    private async Task<(byte[]? Png, string? No)> PictureAsync(byte[]? png, CancellationToken ct)
     {
         if (Eyes?.Invoke().Ready != true) return (null, EyesWords.Failed(Blind?.Invoke() ?? "no-eyes"));
-        if ((png ??= Shot?.Invoke(data)) is null) return (null, EyesWords.NoWindow);
+        if (png is null) return (null, EyesWords.NoWindow);
         return OpenEyes is { } open && await open(ct) is { } why ? (null, EyesWords.Failed(why)) : (png, null);
     }
 
@@ -495,7 +506,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
         {
             string say;
             bool screen = content.Tool == "screen.look";
-            var (png, no) = screen ? await PictureAsync(content.Png, content.Text, ct) : (null, null);
+            var (png, no) = screen ? await PictureAsync(content.Png ?? Picture(content.Text), ct) : (null, null);
             if (screen) content = content with { Png = png };
             if (no is not null) say = no;
             else

@@ -249,6 +249,50 @@ public sealed class EyeSwapTests
         Assert.Equal("ناقصك فاصلة منقوطة", io.Final.Text);
     }
 
+    /// <summary>25/12: her step holds another action, and it may wait for his «إي»: the picture is of the window as it was checked, so it is
+    /// taken the moment the engine names it, not after the rest of the step.</summary>
+    [Fact]
+    public async Task ThePicture_IsTakenBeforeTheRestOfTheStep()
+    {
+        var steps = new List<string>();
+        var llm = new FakeLlm();
+        llm.Reply(Decision(actions: "[{\"tool\":\"screen.look\",\"args\":{}},{\"tool\":\"note.open\",\"args\":{}}]", say: "خليني شوف"));
+        llm.Reply(Decision(say: "ناقصك فاصلة منقوطة"));
+        var io = new FakeIO
+        {
+            Engine = c =>
+            {
+                lock (steps) steps.Add(c.Tool ?? "?");
+                return new MindMsg { T = "tool-result", Id = c.Id, Call = c.Call, Ok = true, Text = "تمام", Data = c.Tool == "screen.look" ? "{\"hwnd\":5}" : null };
+            },
+        };
+        await new TurnRunner(llm, new FakePrompts(), new FakeStore())
+        {
+            Eyes = () => (true, true), Shot = d => { lock (steps) steps.Add(d == "{\"hwnd\":5}" ? "picture" : "?"); return [7]; },
+        }.RunAsync(Turn, Hello, io, Ct);
+        Assert.Equal(["screen.look", "picture", "note.open"], steps);
+        Assert.Equal([7], llm.Requests[^1].Messages[^1].Png!);
+    }
+
+    /// <summary>25/12: Esc while a glance is under way: the look he asked for was known only after its turn came, so his Esc was lost, and its
+    /// picture was taken up to half a minute after the check. Known from its message on; the picture first, then the wait, which Esc ends.
+    /// The Mind has no unit tests of its own: its wiring is read.</summary>
+    [Fact]
+    public void ALook_IsKnownBeforeItsTurn_AndItsPictureIsTakenBeforeTheWait()
+    {
+        var host = File.ReadAllText(Path.Combine(Sahar.Core.Tests.Review.AuditFixTests.RootFolder(), "src", "Sahar.Mind", "Eyes", "EyesHost.cs")).ReplaceLineEndings("\n");
+        Assert.Matches(@"case ""look"":\s*var open = _open\.Begin\(m\.Id, _quit\.Token\);[^\n]*\n\s*_ = Task\.Run\(\(\) => LookAsync\(m, open\)\);", host);
+        Assert.Contains("case \"cancel\": _open.Cancel(m.Id); break;", host);
+        var look = System.Text.RegularExpressions.Regex.Match(host, @"private async Task LookAsync\(.*?\n    \}", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
+        int esc = look.IndexOf("cts.Token.ThrowIfCancellationRequested();", StringComparison.Ordinal), picture = look.IndexOf("WindowShot.Take(", StringComparison.Ordinal),
+            wait = look.IndexOf("_one.WaitAsync(TimeSpan.FromSeconds(30), cts.Token)", StringComparison.Ordinal), end = look.IndexOf("finally", StringComparison.Ordinal);
+        Assert.True(esc > 0 && picture > esc && wait > picture && end > wait);
+        Assert.Contains("Array.Clear(png)", look[end..]);
+        Assert.Contains("Array.Clear(s0.Bgra)", look[end..]);
+        Assert.Contains("if (mine) { _wantDeep = false; _one.Release(); }", look[end..]);   // only who got in lets the next one in
+        Assert.Contains("_open.End(cts);", look[end..]);
+    }
+
     [Theory]
     [InlineData("busy-research")]
     [InlineData("load-failed")]

@@ -127,7 +127,7 @@ public sealed class OnlineLookWireTests
         Assert.Contains("Menu.Escaped += () => Safe(CancelLook);", eyes);
         Assert.Contains("hub.Escaped = () => Safe(CancelLook);", eyes);
         Assert.Contains("SendIfRunning(new MindMsg { T = \"eyes\", Op = \"cancel\", Id = _deepId });", eyes);
-        Assert.Contains("case \"cancel\": CancelLook(m.Id); break;", Src("Sahar.Mind", "Eyes", "EyesHost.cs"));
+        Assert.Contains("case \"cancel\": _open.Cancel(m.Id); break;", Src("Sahar.Mind", "Eyes", "EyesHost.cs"));
         Assert.Contains("emit('close', 'esc')", Src("Sahar.Settings", "web", "surfaces", "chat.js"));
         Assert.Contains("if (e.Value == \"esc\") Escaped?.Invoke();", Src("Sahar.Engine", "Surfaces", "ChatHub.cs"));
     }
