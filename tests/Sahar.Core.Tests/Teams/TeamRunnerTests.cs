@@ -164,7 +164,7 @@ public sealed class TeamRunnerTests : IDisposable
     [Fact]
     public void Start_Minutes_FollowTheOrder()
     {
-        Assert.Equal(40, Runner().Start(StaffRegistry.Research, Question).Minutes);
+        Assert.Equal(17, Runner().Start(StaffRegistry.Research, Question).Minutes);   // 25/12: side by side, a part's 10 and the leader's 7
         Assert.Equal(160, Runner(localFirst: true).Start(StaffRegistry.Research, Question).Minutes);
     }
 
@@ -513,7 +513,7 @@ public sealed class TeamRunnerTests : IDisposable
         var r = Runner(notWorking: "local-only", localFirst: true, localOnly: () => true);
         Assert.Equal(new TeamStart(null, "local-only", 0), r.Start(StaffRegistry.Research, Question));
         var s = r.Start(StaffRegistry.Research, Question, onlineOk: true);
-        Assert.Equal(("ok", TeamPlan.MaxAsks * JobRunner.DefaultMinutes), (s.Code, s.Minutes));   // online: not the 40 minutes a part of her own brain
+        Assert.Equal(("ok", 17), (s.Code, s.Minutes));   // online: not the 40 minutes a part of her own brain
         // planned by another runner, as after a restart: the leave is read from the book
         await Runner(notWorking: "local-only", localOnly: () => true).PlanAsync(s.RunId!, CancellationToken.None);
         Assert.Equal([true, true], _leaves);
@@ -607,7 +607,7 @@ public sealed class TeamRunnerTests : IDisposable
         Assert.Equal(new TeamStart(null, "hermes-off", 0), Runner(notWorking: "hermes-off").Exam());
         Assert.Null(Book().Read()!.Exam);
         var first = Runner().Exam();
-        Assert.Equal(("ok", 400), (first.Code, first.Minutes));
+        Assert.Equal(("ok", 170), (first.Code, first.Minutes));
         Assert.Equal(new TeamStart(null, "running", 0), Runner().Exam());
         Assert.Single(Book().Read()!.Runs);
     }

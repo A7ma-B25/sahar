@@ -56,7 +56,9 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, bool, string?> s
     // 1ج: runs whose end the book could not take, already told: the book gets the same end once it writes again
     private readonly Dictionary<string, (TeamReport? Report, string? File, string Code)> _unsaved = new(StringComparer.Ordinal);
 
-    private int Minutes(bool onlineOk = false) => TeamPlan.MaxAsks * (LocalFirst() && !onlineOk ? JobRunner.LocalMinutes : JobRunner.DefaultMinutes);
+    /// <summary>How long at most: online the parts run side by side (25/12), so one part's time and the leader's two; on her own brain one after another.</summary>
+    private int Minutes(bool onlineOk = false) => LocalFirst() && !onlineOk ? TeamPlan.MaxAsks * JobRunner.LocalMinutes
+        : JobRunner.DefaultMinutes + (int)(SplitLimit + ComposeLimit).TotalMinutes;
 
     /// <summary>A new run for his question (<see cref="PlanAsync"/> splits it). Nothing is written when the department is not working.</summary>
     /// <param name="onlineOk">25/12: he was asked under «محلي فقط» and said yes: this request's parts may go to the online brain.</param>

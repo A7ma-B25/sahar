@@ -33,6 +33,7 @@ public sealed class JobRunnerTests : IDisposable
     private bool? _localOnly = false;   // null = the settings cannot be read
     private bool _his = true;           // false = the exam: he did not ask for this one
     private int _probes;
+    private int _daily = 25;
     private Func<BrainInputs>? _brains;   // null = Facts below
     private Func<CancellationToken, Task>? _gate;   // holds every page until it lets go
     private bool _killed, _bigReady, _switchUnreadable;
@@ -54,7 +55,7 @@ public sealed class JobRunnerTests : IDisposable
     {
         var box = _box = new CountingBox(new SecretBox(Path.Combine(_dir, DataEraser.JobsFolder), new TestKeyWrap()));
         _ledger = new JobLedger(box, () => _now);
-        _budget = new JobBudget(box, () => _now, () => 25);
+        _budget = new JobBudget(box, () => _now, () => _daily);
         _online.Clock = () => _now;
         _local.Clock = () => _now;
         _runner = new JobRunner(_ledger, _budget, b => b == JobBrain.Local ? _local : _online,
@@ -342,15 +343,17 @@ public sealed class JobRunnerTests : IDisposable
     {
         _online.Outputs.Add(GoodReport);
         _online.Outputs.Add(GoodReport);
-        var open = HoldPages(1, () => { });
+        var open = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _gate = ct => { open.TrySetResult(); return go.Task.WaitAsync(ct); };
         var first = _runner.Start("q", 10);
         _now = _now.AddSeconds(1);
         var second = _runner.Start("q2", 10);
         var pump = _runner.ResumeAsync(CancellationToken.None);
-        await open;
-        _gate = null;
+        await open.Task.WaitAsync(Soon);
 
         _runner.Stop(first);
+        go.SetResult();
         await pump.WaitAsync(Soon);
 
         Assert.Equal(JobState.Stopped, _ledger.Get(first)!.State);
@@ -1938,6 +1941,168 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(_online.Starts[0].Session, _online.Starts[1].Session);
     }
 
+    // ---- 25/12: online jobs side by side («ليش لياكل 40 دقيقة؟») ----
+
+    /// <summary>Holds every online run at its first event until <paramref name="together"/> of them are there; more than that is remembered.</summary>
+    private (Task All, Func<int> Most) Hold(int together)
+    {
+        var all = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int now = 0, most = 0;
+        _online.Wait = async ct =>
+        {
+            int n = Interlocked.Increment(ref now);
+            lock (all) most = Math.Max(most, n);
+            if (n == together) all.TrySetResult();
+            try { await all.Task.WaitAsync(Soon, ct); }
+            finally { Interlocked.Decrement(ref now); }
+        };
+        return (all.Task, () => { lock (all) return most; });
+    }
+
+    /// <summary>As after a 429 beside others.</summary>
+    private void RunsAlone(string id)
+    {
+        _ledger.Move(id, JobState.Running);
+        _ledger.Move(id, JobState.Queued, j => j with { Alone = true });
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task Together_TheDepartmentsFourParts_RunAtOnce()
+    {
+        _daily = 50;
+        for (var i = 0; i < 4; i++) _online.Outputs.Add(GoodReport);
+        var (_, most) = Hold(4);
+        string[] ids = [.. Enumerable.Range(1, 4).Select(i => _runner.Start("q" + i, 10))];
+        await _runner.ResumeAsync(CancellationToken.None).WaitAsync(Soon);
+        Assert.Equal(4, most());                                                  // each waited for the other three: one after another would never end
+        Assert.All(ids, id => Assert.Equal((JobState.Ready, 1), (_ledger.Get(id)!.State, _ledger.Get(id)!.Attempt)));
+        Assert.Equal(50 - 4, _budget.Left);
+        Assert.False(_runner.Busy);
+    }
+
+    /// <summary>The leader starts his parts one by one while the first already runs: each joins at once, not when the first ends.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_APartAddedLater_JoinsTheOnesRunning()
+    {
+        for (var i = 0; i < 2; i++) _online.Outputs.Add(GoodReport);
+        var (all, _) = Hold(2);
+        var first = _runner.Start("q1", 10);
+        var pump = _runner.ResumeAsync(CancellationToken.None);
+        while (_online.StartCount == 0) await Task.Delay(5);
+        var second = _runner.Start("q2", 10);
+        await all.WaitAsync(Soon);
+        await pump.WaitAsync(Soon);
+        Assert.All(new[] { first, second }, id => Assert.Equal(JobState.Ready, _ledger.Get(id)!.State));
+    }
+
+    /// <summary>25 a day hold two parts of 12 at once: the third waits for what the first two give back, it is not put off till tomorrow.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_NoRoomInTodaysQuota_WaitsForWhatTheOthersGiveBack()
+    {
+        for (var i = 0; i < 3; i++) _online.Outputs.Add(GoodReport);
+        var (_, most) = Hold(2);
+        string[] ids = [.. Enumerable.Range(1, 3).Select(i => _runner.Start("q" + i, 10))];
+        await _runner.ResumeAsync(CancellationToken.None).WaitAsync(Soon);
+        Assert.Equal(2, most());
+        Assert.All(ids, id => Assert.Equal(JobState.Ready, _ledger.Get(id)!.State));
+        Assert.DoesNotContain(_changes, c => c.State == JobState.PausedQuota);
+    }
+
+    /// <summary>Her own big brain answers one at a time: its jobs stay one after another.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_OnHerOwnBrain_OneAfterAnother()
+    {
+        _brains = () => Facts with { HasOnlineKey = false };
+        _bigReady = true;
+        for (var i = 0; i < 3; i++) _local.Outputs.Add(GoodReport);
+        int now = 0, most = 0;
+        _local.Wait = async ct => { most = Math.Max(most, Interlocked.Increment(ref now)); await Task.Delay(20, ct); Interlocked.Decrement(ref now); };
+        string[] ids = [.. Enumerable.Range(1, 3).Select(i => _runner.Start("q" + i, 10))];
+        await _runner.ResumeAsync(CancellationToken.None).WaitAsync(Soon);
+        Assert.Equal(1, most);
+        Assert.All(ids, id => Assert.Equal((JobState.Ready, JobBrain.Local), (_ledger.Get(id)!.State, _ledger.Get(id)!.Brain!.Value)));
+    }
+
+    /// <summary>A free provider counts by the minute: a 429 beside others does not spend the day. That job waits a minute and goes on alone.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_A429BesideOthers_IsNotTheDays()
+    {
+        for (var i = 0; i < 3; i++) _online.Outputs.Add(GoodReport);
+        Hold(2);
+        _online.StreamError = run => run == "r2" ? new HermesQuota() : null;
+        string[] ids = [.. Enumerable.Range(1, 2).Select(i => _runner.Start("q" + i, 10))];
+        await _runner.ResumeAsync(CancellationToken.None).WaitAsync(Soon);
+        Assert.False(_budget.QuotaHitToday);
+        var states = ids.Select(id => _ledger.Get(id)!).ToList();
+        Assert.Single(states, j => j.State == JobState.Ready);
+        var late = Assert.Single(states, j => j.State == JobState.Queued);
+        Assert.Equal((JobRunner.Crowded, true, _now + JobRunner.CrowdWait), (late.Error, late.Alone, late.NotBefore));
+        Assert.False(JobRunner.Held(late.Error));                                 // the department keeps waiting for it (TeamRunner)
+
+        _online.Wait = null;
+        await _runner.ResumeAsync(CancellationToken.None).WaitAsync(Soon);        // not yet a minute: nothing
+        Assert.Equal(2, _online.StartCount);
+        _now += JobRunner.CrowdWait;
+        await _runner.ResumeAsync(CancellationToken.None).WaitAsync(Soon);
+        Assert.Equal(JobState.Ready, _ledger.Get(late.Id)!.State);
+    }
+
+    /// <summary>Alone and still refused: now it is the day's quota, as ever.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_A429Alone_IsTheDays()
+    {
+        var id = _runner.Start("q", 10);
+        RunsAlone(id);
+        _online.StartError = new HermesQuota();
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.True(_budget.QuotaHitToday);
+        Assert.Equal((JobState.PausedQuota, "quota"), (_ledger.Get(id)!.State, _ledger.Get(id)!.Error));
+    }
+
+    /// <summary>One that must run alone lets nobody in beside it, and does not join others.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_AnAloneJob_RunsByItself()
+    {
+        _daily = 50;
+        for (var i = 0; i < 3; i++) _online.Outputs.Add(GoodReport);
+        int now = 0, most = 0;
+        _online.Wait = async ct => { most = Math.Max(most, Interlocked.Increment(ref now)); await Task.Delay(20, ct); Interlocked.Decrement(ref now); };
+        string[] ids = [.. Enumerable.Range(1, 3).Select(i => _runner.Start("q" + i, 10))];
+        foreach (var id in ids) RunsAlone(id);
+        await _runner.ResumeAsync(CancellationToken.None).WaitAsync(Soon);
+        Assert.Equal(1, most);
+        Assert.All(ids, id => Assert.Equal(JobState.Ready, _ledger.Get(id)!.State));
+    }
+
+    /// <summary>His stop reaches the job it names and no other.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_AStop_IsForItsOwnJob()
+    {
+        _online.Outputs.AddRange([GoodReport, GoodReport]);
+        var (all, _) = Hold(3);                                                   // never three: both are held until the stop is seen
+        string[] ids = [.. Enumerable.Range(1, 2).Select(i => _runner.Start("q" + i, 10))];
+        var pump = _runner.ResumeAsync(CancellationToken.None);
+        while (_online.StartCount < 2) await Task.Delay(5);
+        _runner.Stop(ids[0]);
+        while (_ledger.Get(ids[0])!.State != JobState.Stopped) await Task.Delay(5);
+        Assert.Equal(JobState.Running, _ledger.Get(ids[1])!.State);
+        _online.Wait = null;
+        _online.Release();
+        await pump.WaitAsync(Soon);
+        Assert.Equal(JobState.Ready, _ledger.Get(ids[1])!.State);
+    }
+
+    /// <summary>Hermes down: the first job finds it out, the others are not even asked about.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task Together_HermesDown_IsAskedOnce()
+    {
+        _online.Health = "down";
+        for (var i = 0; i < 4; i++) _runner.Start("q" + i, 10);
+        await _runner.ResumeAsync(CancellationToken.None).WaitAsync(Soon);
+        Assert.Equal(1, _online.HealthCalls);
+        Assert.Single(_ledger.All(), j => j.Error == "down");
+    }
+
     // ---- final fix wave M4: a restart during «اكتب يلي عندك» asks the finish run again, never a whole new attempt ----
 
     [Fact]
@@ -2208,6 +2373,12 @@ public sealed class JobRunnerTests : IDisposable
         public readonly List<string> Stopped = [];
         public readonly List<(string, HermesControl)> Denied = [];
         public int HealthCalls, Consumed;
+        public int StartCount { get { lock (Starts) return Starts.Count; } }
+        /// <summary>Awaited once by every run's stream, before its first event (<see cref="Release"/> ends every wait).</summary>
+        public Func<CancellationToken, Task>? Wait;
+        public Func<string, Exception?> StreamError = _ => null;
+        private readonly TaskCompletionSource _go = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Release() => _go.TrySetResult();
         private readonly Dictionary<string, int> _runIndex = [];
         private readonly Dictionary<string, int> _listens = [];
         public int Listens(string runId) { lock (_listens) return _listens.GetValueOrDefault(runId); }
@@ -2262,6 +2433,8 @@ public sealed class JobRunnerTests : IDisposable
             int listen;
             lock (_listens) { _listens[runId] = listen = _listens.GetValueOrDefault(runId) + 1; }
             if (listen > 1) yield break;   // a re-listen after the run ended: nothing new
+            if (Wait is { } wait) await await Task.WhenAny(wait(ct), _go.Task);
+            if (StreamError(runId) is { } broken) throw broken;
             foreach (var ev in Script(runId, listen))
             {
                 ct.ThrowIfCancellationRequested();
