@@ -32,12 +32,12 @@ public sealed class RawSoundTests
         return false;
     }
 
-    private static void Hear(WakeEar ear, short[] samples, short[] raw, bool hers = false)
+    private static void Hear(WakeEar ear, short[] samples, short[] raw, bool hers = false, bool played = false)
     {
         for (int at = 0; at < samples.Length; at += 1600)
         {
             int n = Math.Min(1600, samples.Length - at);
-            ear.Hear(samples.AsSpan(at, n), hers, raw.AsSpan(at, n));
+            ear.Hear(samples.AsSpan(at, n), hers, raw.AsSpan(at, n), played);
         }
     }
 
@@ -73,6 +73,38 @@ public sealed class RawSoundTests
         var vad = new EnergyVad();
         var piece = Assert.Single(vad.Feed([.. Silence(3), .. Tone(0.6), .. Silence(1)], [.. Tone(3, amp, hz), .. Tone(0.6), .. Tone(1, amp, hz)]));
         Assert.Equal(piece.Samples.Length, piece.Heard.Length);
+    }
+
+    /// <summary>Words with 100 ms between them, as a voice in the untouched sound.</summary>
+    private static short[] Talk(int words) => [.. Enumerable.Range(0, words).SelectMany(_ => (short[])[.. Tone(0.3), .. Tone(0.1, 40, 300)])];
+
+    /// <summary>Review of 0.42.0: a television across the room. The filter keeps it out, the untouched sound has it, and two seconds of it
+    /// went before his words, so her name was past the end of what is checked.</summary>
+    [Fact]
+    public void TalkThatWasThereAllAlong_IsNotHisFirstWord()
+    {
+        var piece = Assert.Single(new EnergyVad().Feed([.. Silence(3.2), .. Tone(0.6), .. Silence(1)], [.. Talk(8), .. Tone(0.6), .. Tone(1, 40, 300)]));
+        Assert.Equal(piece.Samples.Length, piece.Heard.Length);
+    }
+
+    /// <summary>The microphone has just opened (his key) and he speaks at once: there is no silence before him to find, and he is there.</summary>
+    [Fact]
+    public void HeSpeaksAsTheMicrophoneOpens_HisFirstWordIsThere()
+    {
+        var piece = Assert.Single(new EnergyVad().Feed([.. Silence(1), .. Tone(0.6), .. Silence(1)], [.. Tone(0.2, 40, 300), .. Talk(2), .. Tone(0.6), .. Tone(1, 40, 300)]));
+        Assert.InRange((piece.Heard.Length - piece.Samples.Length) / (double)EnergyVad.Rate, 0.6, 0.8);
+    }
+
+    /// <summary>What is checked for her name is 2.5 s from where the filter opened, and all that was put before it.</summary>
+    [Fact]
+    public void TheCheckForHerName_GrowsByWhatCameBefore()
+    {
+        var ear = new WakeEar();
+        Hear(ear, [.. Silence(2), .. Tone(4), .. Silence(1)], [.. Tone(1, 40, 300), .. Tone(5), .. Tone(1, 40, 300)]);
+        var piece = ear.Next()!;
+        Assert.True(piece.Before > EnergyVad.Rate * 0.8);
+        Assert.Equal(piece.Heard[..(piece.Before + EnergyVad.Rate * 5 / 2)], piece.Head(TimeSpan.FromSeconds(2.5)));
+        Assert.Equal(piece.Heard, piece.Head(TimeSpan.FromSeconds(9)));
     }
 
     /// <summary>A breath cut at its length limit goes on in the next piece: nothing of it is heard twice.</summary>
@@ -128,6 +160,59 @@ public sealed class RawSoundTests
         Assert.True(Hiss(ear.CarryRaw(piece)));
     }
 
+    /// <summary>Review of 0.42.0: a request in one breath longer than a piece, and the filter opened late. The two sounds were
+    /// handed on with two lengths, so the untouched one was thrown away, and the start of the request with it.</summary>
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1.8)]
+    public void ALongBreathTheFilterOpenedLateOn_IsHandedOnFromHisFirstWord(double late)
+    {
+        var ear = new WakeEar();
+        Hear(ear, [.. Silence(3), .. Tone(8)], [.. Tone(3 - late, 40, 300), .. Tone(8 + late)]);
+        var piece = ear.Next()!;
+        Assert.True(piece.Capped);
+        Assert.True(piece.Heard.Length > piece.Samples.Length + EnergyVad.Rate / 2);
+        short[] carry = ear.Carry(piece), raw = ear.CarryRaw(piece);
+        Assert.Equal(raw.Length, carry.Length);
+        var heard = Assert.Single(new EnergyVad().Feed([.. carry, .. Silence(1)], [.. raw, .. Tone(1, 40, 300)])).Heard;
+        Assert.InRange(heard.Length / (double)EnergyVad.Rate, late + 8.2, late + 8.6);   // his voice, and a little around it
+    }
+
+    /// <summary>Review of 0.42.0: a video from the laptop's own speakers is in the untouched sound only, and reached the understanding with
+    /// his request. Her name is found in that one all the same (measured with a video: 11 of 20, and 3 in the filtered one).</summary>
+    [Theory]
+    [InlineData(1)]     // «سحر» and his request in one breath
+    [InlineData(8)]     // and longer than a piece
+    public void WhileTheSpeakersPlay_HerNameIsFromTheUntouchedSound_AndHisWordsFromTheFilteredOne(double seconds)
+    {
+        var ear = new WakeEar();
+        short[] voice = Tone(seconds), video = Tone(seconds + 2, 1500, 5500);
+        Hear(ear, [.. Silence(1), .. voice, .. Silence(1)], [.. video.Zip((short[])[.. Tone(1, 40, 300), .. voice, .. Tone(1, 40, 300)], (a, b) => (short)(a + b))], played: true);
+        var piece = ear.Next()!;
+        Hear(ear, Silence(0.5), Tone(0.5, 1500, 5500), played: true);   // while it is checked
+        Assert.True(piece.Played);
+        Assert.True(Hiss(piece.Head(TimeSpan.FromSeconds(2.5))));
+        Assert.False(Hiss(piece.Said));
+        Assert.Equal(ear.Carry(piece), ear.CarryRaw(piece));
+        Assert.False(Hiss(ear.CarryRaw(piece)));
+    }
+
+    /// <summary>The video ended a moment before he spoke, or never was: nothing changes for him.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheSpeakersAreSilentWhenHeSpeaks_HisWordsAreUntouched(bool before)
+    {
+        var (filtered, raw) = Name();
+        var ear = new WakeEar();
+        Hear(ear, Silence(1), Tone(1, 1500, 5500), played: before);
+        Hear(ear, Silence(1), Tone(1, 40, 300));
+        Hear(ear, filtered, raw);
+        var piece = ear.Next()!;
+        Assert.False(piece.Played);
+        Assert.True(Hiss(piece.Said));
+    }
+
     [Fact]
     public void AMicrophoneWithoutARawWay_IsHeardAsBefore()
     {
@@ -160,6 +245,20 @@ public sealed class RawSoundTests
         Assert.Null(side.Beside(1600));
         side.Add(Count(500, 1600));                              // it woke up: from here on it counts
         Assert.NotNull(side.Beside(1600));
+    }
+
+    [Fact]
+    public void WhileTheSpeakersPlay_AndHalfASecondAfter_ItIsSaid()
+    {
+        var side = new RawSound();
+        side.Add(Count(0, 1600 + RawSound.Lead));
+        Assert.False(side.Played);
+        for (int i = 0; i <= 5; i++)
+        {
+            Assert.Equal(Count(i * 1600, 1600), side.Beside(1600, playing: i == 0));   // her name is still looked for in it
+            Assert.Equal(i < 5, side.Played);
+            side.Add(Count((i + 1) * 1600 + RawSound.Lead, 1600));
+        }
     }
 
     [Fact]
