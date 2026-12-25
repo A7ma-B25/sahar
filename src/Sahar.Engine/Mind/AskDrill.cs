@@ -13,7 +13,7 @@ namespace Sahar.Engine.Mind;
 internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
 {
     public static readonly TimeSpan Wait = TimeSpan.FromMinutes(2);
-    private readonly record struct Item(string Question, Action<bool> Answer, bool Link, string? Key, Action? TimedOut, bool Waits);
+    private readonly record struct Item(string Question, Action<bool> Answer, bool Link, string? Key, Action? TimedOut, bool Waits, bool Whole);
     private readonly Queue<Item> _waiting = new();
     private DispatcherQueueTimer? _timer;
     private Item? _item;
@@ -45,9 +45,9 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
     /// <param name="key">2ب: the approval id, so <see cref="Withdraw"/> can take the question away.</param>
     /// <param name="timedOut">2ب: a recorded request's timeout goes here instead of «لا» (a wait moves to the book, a moment expires).</param>
     /// <param name="waits">2ب: a waiting request (its timeout or ended turn sends it to «الصندوق»).</param>
-    public void Ask(string question, Action<bool> answer, bool link = false, string? key = null, Action? timedOut = null, bool waits = false)
+    public void Ask(string question, Action<bool> answer, bool link = false, string? key = null, Action? timedOut = null, bool waits = false, bool whole = false)
     {
-        var item = new Item(question, answer, link, key, timedOut, waits);
+        var item = new Item(question, answer, link, key, timedOut, waits, whole);
         if (_current is not null) { _waiting.Enqueue(item); return; }
         Show(item);
     }
@@ -67,7 +67,8 @@ internal sealed class AskDrill(DispatcherQueue ui, MenuCard menu, Panel panel)
 
     private void Show(Item item)
     {
-        var (question, answer, link, _, _, _) = item;
+        var (question, answer, link, _, _, _, whole) = item;
+        if (whole && menu.IsOpen) menu.Close();   // 25/12: the header has no room for all of it, and he answers by what he reads
         int gen = ++_gen;
         _item = item;
         _current = answer;

@@ -246,6 +246,7 @@ public class FindTurnTests
     [Theory]
     [InlineData(FindCode.Blocked)]
     [InlineData(FindCode.Offline)]
+    [InlineData(FindCode.Slow)]
     [InlineData(FindCode.None)]
     public async Task Blocked_Offline_None_StayApart(string code)
     {

@@ -73,11 +73,20 @@ public static class ToolTemplates
     public const string VoiceTerms = "لازم تقبل شروط نموذج الصوت مرة وحدة بموقع Groq، الرابط بصفحة «الأدوات».";
     public static string ImageWait(int seconds) => $"Pollinations بدها نستنى {Num(seconds)} ثانية قبل الصورة الجاية.";
 
+    /// <summary>25/12 «إذن لكل بحث»: asked each time under «محلي فقط» when nothing on the laptop can do the search.</summary>
+    public const string AskOnline = "«محلي فقط» شغّال، وهالبحث ما بقدر اعملو من جهازك. ابعت سؤالك لباحث أونلاين هالمرة؟ بيطلع هالسؤال بس، والباقي بيضل محلي.";
+    public const string AskOnlineDept = "«محلي فقط» شغّال، وقسم البحث بدو باحث أونلاين. ابعت سؤالك هالمرة؟ القسم بيقسّمو لأسئلة صغيرة، وهني بس يلي بيطلعو.";
+    private const string AskOnlineDeeper = "«محلي فقط» شغّال، والبحث الأعمق بدو باحث أونلاين. ابعتلو هالمرة سؤالك الأول وهالخيار؟ بيطلعو هدول بس، والباقي بيضل محلي.";
+    /// <summary>25/12: «ابحثي أعمق بهاد» is a search of its own: asked again, with the option it is about.</summary>
+    public static string AskDeeper(string option) => AskOnlineDeeper + "\n«" + OneLine(option) + "»";
+    private static string OneLine(string text) => ToolOutput.Sanitize(text).Replace('\n', ' ').Replace('\t', ' ').Trim();
+
     /// <summary>The ask card's question for a Mind-side tool (spec §8: the image ask says where the prompt goes).</summary>
     public static string Ask(ToolSpec spec)
     {
         if (spec.Name == MediaTools.Image.Name) return "برسملك ياها؟ رح ابعت وصف الصورة لخدمة Pollinations.";
         if (spec.Name == MediaTools.Voice.Name) return "بعملّك الملف الصوتي؟ رح ابعت الكلام لخدمة Groq.";
+        if (spec.AsksOnline) return spec.Name == DeptTools.Name ? AskOnlineDept : AskOnline;
         if (spec.Name == ResearchTool.Name) return $"ببعت هالبحث لهيرمز؟ (حوالي {Num(Sahar.Core.Jobs.JobBudget.Reserve)} طلب من حصة اليوم، والنتيجة بتوصل لمحادثتك)";
         var (server, tool) = McpParts(spec.Name);
         return $"بشغّل {Iso(tool)} من {Iso(server)}؟" + (spec.Sensitive ? " (هالأداة حساسة، بسألك كل مرة)" : "");
@@ -88,9 +97,9 @@ public static class ToolTemplates
     public static string Ask(ToolSpec spec, ToolCall call)
     {
         var q = Ask(spec);
-        if (spec.Name == ResearchTool.Name)
-            return call.Args.ValueKind == JsonValueKind.Object && call.Args.TryGetProperty("question", out var r) && r.ValueKind == JsonValueKind.String
-                ? q + "\n«" + Clip(ToolOutput.Sanitize(r.GetString()!).Replace('\n', ' ').Replace('\t', ' ').Trim(), AskValueMax) + "»" : q;
+        if (spec.Name == ResearchTool.Name || spec.AsksOnline)
+            return call.Args.ValueKind == JsonValueKind.Object && call.Args.TryGetProperty(spec.Name == DeptTools.Name ? "ask" : "question", out var r) && r.ValueKind == JsonValueKind.String
+                ? q + "\n«" + (spec.AsksOnline ? OneLine(r.GetString()!) : Clip(OneLine(r.GetString()!), AskValueMax)) + "»" : q;   // online: all of it, he cannot allow what he was not shown
         if (!spec.MindSide || call.Args.ValueKind != JsonValueKind.Object) return q;
         var lines = new List<string>();
         foreach (var p in call.Args.EnumerateObject())

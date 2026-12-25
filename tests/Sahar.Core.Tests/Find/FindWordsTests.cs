@@ -38,8 +38,9 @@ public class FindWordsTests
     [Fact]
     public void NoneNothingBlockedOffline_AreDifferent()
     {
-        string[] four = [FindCode.None, FindCode.Nothing, FindCode.Blocked, FindCode.Offline];
-        Assert.Equal(4, four.Select(c => FindWords.For(c, Gender.Male)).Distinct().Count());
+        string[] five = [FindCode.None, FindCode.Nothing, FindCode.Blocked, FindCode.Offline, FindCode.Slow];
+        Assert.DoesNotContain("ما في نت", FindWords.For(FindCode.Slow, Gender.Male));
+        Assert.Equal(5, five.Select(c => FindWords.For(c, Gender.Male)).Distinct().Count());
         Assert.Equal(Codes().Count(), Codes().Select(c => FindWords.For(c, Gender.Male)).Distinct().Count());
     }
 
@@ -56,7 +57,7 @@ public class FindWordsTests
     public void History_KeepsWhatSheSaid()
     {
         // review I4b: a block, no results, no net or the cap is never saved as «دوّرتلك… وعطيتك جواب مع روابط»
-        foreach (var code in new[] { FindCode.Blocked, FindCode.None, FindCode.Offline, FindCode.Time, FindCode.NoGate })
+        foreach (var code in new[] { FindCode.Blocked, FindCode.None, FindCode.Offline, FindCode.Slow, FindCode.Time, FindCode.NoGate })
             Assert.Equal(FindWords.For(new FindAnswer(code, [], [])), FindWords.History(new FindAnswer(code, [], []), answered: false, chrome: false));
         var ok = new FindAnswer(FindCode.Ok, [new FindItem(1, "q", "t")], []);
         Assert.Equal(FindWords.HistoryKept, FindWords.History(ok, answered: true, chrome: false));

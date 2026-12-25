@@ -114,21 +114,22 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     /// <para><paramref name="parentId"/> (Task 17 review ruling 10, spec §5.5): the new job runs in the parent's Hermes session (its
     /// <see cref="Job.SessionId"/>, or the one it would get); an unknown parent is ignored (a fresh session).</para>
     /// <para><paramref name="type"/> (2د): <see cref="TeamType"/> for a team section, with its <paramref name="staff"/> member.</para></summary>
-    public string Start(string goal, int minutes, string? parentId = null, string type = Type, int staff = 0)
+    /// <param name="onlineOk">25/12: his yes, for this question only, to the online brain under «محلي فقط».</param>
+    public string Start(string goal, int minutes, string? parentId = null, string type = Type, int staff = 0, bool onlineOk = false)
     {
         string? session = null;
         if (parentId is not null && ledger.Get(parentId) is { } parent) session = parent.SessionId ?? "sahar-" + parent.Id;
-        return ledger.Add(type, goal, minutes <= 0 ? DefaultMinutes : Math.Min(minutes, OnlineMaxMinutes), session, staff).Id;
+        return ledger.Add(type, goal, minutes <= 0 ? DefaultMinutes : Math.Min(minutes, OnlineMaxMinutes), session, staff, onlineOk).Id;
     }
 
     /// <summary>«ابحثي أعمق بهاد» (spec §5.5): a new job in the same Hermes session whose goal is the chosen option of a ready (or
     /// decided) research job (2د: never a team section), with his question for context. Null when the parent is unknown or has no such verified option. A ledger
     /// that cannot write throws, as <see cref="Start"/>.</summary>
-    public string? StartDeeper(string parentId, string optionId, int minutes)
+    public string? StartDeeper(string parentId, string optionId, int minutes, bool onlineOk = false)
     {
         if (ledger.Get(parentId) is not { Type: Type, State: JobState.Ready or JobState.Decided, Verified: { } v } parent) return null;
         if (v.Options.FirstOrDefault(o => o.Option.Id == optionId)?.Option is not { } option) return null;
-        return Start(DeeperGoal(parent.Goal, option), minutes, parentId);
+        return Start(DeeperGoal(parent.Goal, option), minutes, parentId, onlineOk: onlineOk);   // its own leave, never its parent's
     }
 
     /// <summary>The follow-up's goal: the chosen option (its title and summary) and his first question. Plain words, no URL.</summary>
@@ -256,8 +257,8 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
                         if (Killed(strict: true)) return job;   // the switch is off: nothing new starts
                         if (Later(job)) return job;
                         // 24/12: an online attempt it held is over under «محلي فقط»: settled first, then a brain here may take it.
-                        if (Holding(job) && job.Brain == JobBrain.Online && LocalOnly() == true) job = ledger.WaitsFor(jobId, job.Error, Released) ?? job;
-                        facts = Holding(job) ? null : Brains();
+                        if (Holding(job) && job.Brain == JobBrain.Online && !job.OnlineOk && LocalOnly() == true) job = ledger.WaitsFor(jobId, job.Error, Released) ?? job;
+                        facts = Holding(job) ? null : Facts(job);
                         if (HeldCode(job, facts) is { } held) return Hold(job, held);
                         if (Waits(job.Error) && !await ReadyAgainAsync(job.Error!, ct)) return job;   // still so: nothing written, nothing sent
                         job = await MoveAsync(job, JobState.Running, j => j with { Error = null, NotBefore = null });
@@ -338,8 +339,11 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
     /// cannot be read. <paramref name="brain"/>: null = not chosen yet.</summary>
     private bool Shut(Job job, JobBrain? brain) => LocalOnly() switch { false => false, true => Barred(job, brain), null => true };
 
-    /// <summary>What «محلي فقط» stops.</summary>
-    private bool Barred(Job job, JobBrain? brain) => brain == JobBrain.Online || !His(job);
+    /// <summary>What «محلي فقط» stops: a job he did not ask for, and the online brain without his leave for this very question.</summary>
+    private bool Barred(Job job, JobBrain? brain) => brain == JobBrain.Online && !job.OnlineOk || !His(job);
+
+    /// <summary>What this job's brain is chosen from: with his leave, as with «محلي فقط» off, but only while nothing here can do it.</summary>
+    private BrainInputs Facts(Job job) => Brains() is var i && job.OnlineOk && BrainChooser.Choose(i) is null ? i with { LocalOnly = false } : i;
 
     /// <summary>A run that is there already: only a clear «محلي فقط» stops it.</summary>
     private bool Cut(Job job) => LocalOnly() == true && Barred(job, job.Brain ?? JobBrain.Online);
@@ -361,7 +365,7 @@ public sealed class JobRunner(JobLedger ledger, JobBudget budget, Func<JobBrain,
         if (job.RunId is { } existing) return await ContinueAsync(job, existing, ct);
 
         if (await GateAsync(job, Holding(job) ? job.Brain : null) is { } gated) return gated;   // else the brain of an attempt that is over
-        if (!Holding(job)) facts ??= Brains();
+        if (!Holding(job)) facts ??= Facts(job);
         if ((Holding(job) ? job.Brain : BrainChooser.Choose(facts!)) is not { } b)
         {
             var why = BrainChooser.Why(facts!);

@@ -165,7 +165,7 @@ public sealed class FindTurn(FindDeps d)
                 var reply = await d.Window.SearchAsync(queries[i], cap.Token);
                 first ??= reply.Code;
                 if (reply.Code == FindCode.Ok) hits.AddRange(reply.Hits);
-                else if (reply.Code is FindCode.Blocked or FindCode.Offline) break;   // a block is not tried again
+                else if (reply.Code is FindCode.Blocked or FindCode.Offline or FindCode.Slow) break;   // a block is not tried again, nor a line that is down or slow
             }
         }
         catch (Exception) when (!token.IsCancellationRequested) { first ??= FindCode.NoWindow; }   // 10 s or a broken window: the links so far

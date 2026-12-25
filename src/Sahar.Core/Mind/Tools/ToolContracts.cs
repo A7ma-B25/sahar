@@ -18,12 +18,14 @@ public sealed record ArgSpec(string Name, ArgType Type, bool Required = true, in
 /// <see cref="Class"/> can depend on the arguments (settings.set: A or B by key): see <see cref="IToolRegistry.ClassOf"/>.
 /// 2ج <see cref="HisContent"/> (spec §6ب.3): its output is his (page, screen, clipboard, his files, his day): it never goes to
 /// an online brain; her local brain answers from it.
-/// 2ب <see cref="Waits"/>: his request for it may wait in the approval book up to a day (spec §2.1).</summary>
+/// 2ب <see cref="Waits"/>: his request for it may wait in the approval book up to a day (spec §2.1).
+/// 25/12 <see cref="AsksOnline"/>: under «محلي فقط» this one can only be done by sending his question to an online brain: he is asked
+/// every time, whatever the grant, and his yes travels with the answer (<see cref="ToolGrants.Leave"/>).</summary>
 public sealed record ToolSpec(string Name, string DescriptionAr, IReadOnlyList<ArgSpec> Args, ActionClass Class,
     bool ReadOnly = false, bool Undoable = false,
     ToolSource Source = ToolSource.Builtin, string? ServerId = null, string? DescriptorHash = null, bool Sensitive = false,
     ToolGrant Grant = ToolGrant.Ask, bool HisContent = false,
-    bool Waits = false)
+    bool Waits = false, bool AsksOnline = false)
 {
     /// <summary>0.19: an MCP or media tool runs in the Mind after the engine's yes (the engine only validates, decides, shows).</summary>
     [JsonIgnore] public bool MindSide => Source != ToolSource.Builtin;
@@ -39,7 +41,8 @@ public enum ToolSource { Builtin, Mcp, Media, Hermes }
 public enum ToolGrant { Ask, Always, Read }
 
 /// <summary>A proposed call, as the Mind sends it (args = the JSON object the grammar produced).</summary>
-public sealed record ToolCall(string Tool, JsonElement Args, string? Why = null);
+/// <param name="OnlineOk">25/12: he said yes to sending this one online under «محلي فقط» (set from the engine's answer only).</param>
+public sealed record ToolCall(string Tool, JsonElement Args, string? Why = null, bool OnlineOk = false);
 
 /// <summary>What the engine did. <see cref="Summary"/> is her truthful confirmation from Core templates (never the
 /// model's words); <see cref="Data"/> is the read result as JSON text; <see cref="UndoToken"/> is set while undo

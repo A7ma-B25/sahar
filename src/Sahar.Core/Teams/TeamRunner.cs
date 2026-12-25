@@ -22,19 +22,19 @@ public sealed record TeamEvent(string Op, string RunId, string? Text = null, str
 /// <see cref="TeamExam.Grade"/>, never a card. Logs (<see cref="Log"/>) carry codes and numbers only — never his question, a
 /// title, a file name or a staff name.
 /// </summary>
-public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJob, Action<string> stopJob, Func<string, Job?> job,
+public sealed class TeamRunner(TeamBook book, Func<string, int, bool, string?> startJob, Action<string> stopJob, Func<string, Job?> job,
     Func<CancellationToken, Task<ILlm?>> leader, Func<TeamRun, TeamReport, string?> writeReport, Action<TeamEvent> told, Func<DateTimeOffset> now)
 {
     public static readonly TimeSpan SplitLimit = TimeSpan.FromMinutes(2), ComposeLimit = TimeSpan.FromMinutes(5);
     public const int WhyMax = 300;
 
     /// <summary>Null = the department works now; else why not: <c>local-only</c> | <c>local-busy</c> (only under «محلي فقط») |
-    /// <c>hermes-off</c> | <c>not-set-up</c>.</summary>
-    public Func<string?> NotWorking { get; init; } = () => null;
+    /// <c>hermes-off</c> | <c>not-set-up</c>. The argument: his leave for the online brain (25/12, <see cref="TeamRun.OnlineOk"/>).</summary>
+    public Func<bool, string?> NotWorking { get; init; } = _ => null;
     /// <summary>«محلي فقط» now. His own request is its leave (owner 24/12/2026); the exam is not one: it never runs there.</summary>
     public Func<bool> LocalOnly { get; init; } = () => false;
     public const string ExamLocalOnly = "exam-local-only";
-    private string? ExamNotWorking() => LocalOnly() ? ExamLocalOnly : NotWorking();
+    private string? ExamNotWorking() => LocalOnly() ? ExamLocalOnly : NotWorking(false);
     /// <summary>«مين أول بالبحث»: her big local brain first (each part may take <see cref="JobRunner.LocalMinutes"/>).</summary>
     public Func<bool> LocalFirst { get; init; } = () => false;
     /// <summary>A log line: codes and numbers only.</summary>
@@ -56,17 +56,18 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
     // 1ج: runs whose end the book could not take, already told: the book gets the same end once it writes again
     private readonly Dictionary<string, (TeamReport? Report, string? File, string Code)> _unsaved = new(StringComparer.Ordinal);
 
-    private int Minutes => TeamPlan.MaxAsks * (LocalFirst() ? JobRunner.LocalMinutes : JobRunner.DefaultMinutes);
+    private int Minutes(bool onlineOk = false) => TeamPlan.MaxAsks * (LocalFirst() && !onlineOk ? JobRunner.LocalMinutes : JobRunner.DefaultMinutes);
 
     /// <summary>A new run for his question (<see cref="PlanAsync"/> splits it). Nothing is written when the department is not working.</summary>
-    public TeamStart Start(string dept, string question)
+    /// <param name="onlineOk">25/12: he was asked under «محلي فقط» and said yes: this request's parts may go to the online brain.</param>
+    public TeamStart Start(string dept, string question, bool onlineOk = false)
     {
-        if (NotWorking() is { } why) { Log?.Invoke($"team: not working {why}"); return new(null, why, 0); }
+        if (NotWorking(onlineOk) is { } why) { Log?.Invoke($"team: not working {why}"); return new(null, why, 0); }
         if (dept != StaffRegistry.Research) return new(null, "dept", 0);   // 2هـ-1 spec §4.5: the security department takes no asks
-        var run = NewRun(dept, question, null);
+        var run = NewRun(dept, question, null) with { OnlineOk = onlineOk };
         if (!book.Change(f => f with { Runs = [.. f.Runs, run] })) { Log?.Invoke("team: book failed"); return new(null, "book", 0); }
         Opened(run);
-        return new(run.Id, "ok", Minutes);
+        return new(run.Id, "ok", Minutes(onlineOk));
     }
 
     /// <summary>Spec §4.4: the ten questions, one run each. <c>running</c> while one runs; nothing starts when not working.</summary>
@@ -87,7 +88,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
         if (busy) return new(null, "running", 0);
         Log?.Invoke("exam: start");
         Opened(run);
-        return new(run.Id, "ok", Minutes * TeamExam.Questions.Count);
+        return new(run.Id, "ok", Minutes() * TeamExam.Questions.Count);
     }
 
     /// <summary>The leader splits the question into 1–4 asks; each starts a team job. A leader that does not answer in time, or
@@ -99,7 +100,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
         try
         {
             if (Run(runId) is not { State: TeamRunState.Planning } run) return;
-            if ((run.Exam is null ? NotWorking() : ExamNotWorking()) is { } why) { next = Finish(run, null, null, why, halt: true); return; }   // Task 4 ruling: no research possible
+            if ((run.Exam is null ? NotWorking(run.OnlineOk) : ExamNotWorking()) is { } why) { next = Finish(run, null, null, why, halt: true); return; }   // Task 4 ruling: no research possible
             var dept = StaffRegistry.Of(run.Dept);
             var reply = await AskAsync(runId, new LlmRequest(TeamPlan.Prompt(run.Question, dept), TeamPlan.Schema, TeamPlan.Sampling, Tools: null), SplitLimit, ct);
             var (asks, code) = TeamPlan.Parse(reply, run.Question, dept, s => StaffRegistry.Working(s, new ToolsNow(Research: true, LocalBrain: true, Learning: true)));
@@ -110,7 +111,7 @@ public sealed class TeamRunner(TeamBook book, Func<string, int, string?> startJo
             foreach (var a in asks)
             {
                 string? id;
-                try { id = startJob(a.Ask, a.Staff); }
+                try { id = startJob(a.Ask, a.Staff, run.OnlineOk); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { id = null; }
                 if (id is null)
                 {

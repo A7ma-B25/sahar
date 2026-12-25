@@ -16,20 +16,57 @@ internal sealed class BrowserSearch(BrowserWindow window, BrowserGate gate, stri
     /// <summary>The page's markup without scripts and styles: a string, nothing else.</summary>
     private const string ReadDom = "(()=>{const d=document.documentElement.cloneNode(true);d.querySelectorAll('script,style,noscript,template').forEach(e=>e.remove());return d.outerHTML})()";
     private const int MaxText = 200_000, Enough = 300;
-    private static readonly TimeSpan SearchLimit = TimeSpan.FromSeconds(8);
+    /// <summary>A whole search; the light page's share of it (his line on 25/12: 0.8–1.6 s).</summary>
+    private static readonly TimeSpan SearchLimit = TimeSpan.FromSeconds(8), LightLimit = TimeSpan.FromSeconds(6), Look = TimeSpan.FromMilliseconds(150);
 
     public async Task<SearchReply> SearchAsync(string query, CancellationToken ct)
     {
         var clock = Stopwatch.StartNew();
-        var (ok, status) = await GoAsync(ResultLinks.SearchUrl(query, testEngine), SearchLimit, ct);
-        if (status == 0) return new(ok ? FindCode.None : FindCode.Offline, []);
-        if (status != 200) return new(FindCode.Blocked, []);   // the engine refused: never read as «nothing found»
-        // The normal page draws its results after it loads.
-        while (true)
+        var light = await PageAsync(ResultLinks.LightUrl(query, testEngine), LightLimit, draws: false, ct);
+        if (!SearchLook.AsksFull(light.Code)) return light;
+        return SearchLook.Best(light, await PageAsync(ResultLinks.SearchUrl(query, testEngine), SearchLimit - clock.Elapsed, draws: true, ct));
+    }
+
+    /// <summary>One result page, looked at until <see cref="SearchLook.At"/> knows: its links count once its text is there, whatever else
+    /// of it still loads. Never the page before it: nothing is read until this load's own document came.</summary>
+    private async Task<SearchReply> PageAsync(string url, TimeSpan limit, bool draws, CancellationToken ct)
+    {
+        var view = window.Page;
+        var ids = new HashSet<ulong>();
+        bool came = false, parsed = false;
+        (bool Ok, int Status)? end = null;
+        void Starting(object? _, CoreWebView2NavigationStartingEventArgs e) { if (e.Uri != "about:blank") ids.Add(e.NavigationId); }   // a hide just before is not this load
+        void Loading(object? _, CoreWebView2ContentLoadingEventArgs e) => came |= ids.Contains(e.NavigationId) && !e.IsErrorPage;
+        void Parsed(object? _, CoreWebView2DOMContentLoadedEventArgs e) => parsed |= came && ids.Contains(e.NavigationId);
+        void Completed(object? _, CoreWebView2NavigationCompletedEventArgs e)
         {
-            var reply = ResultLinks.Read(await DomAsync(ct));
-            if (reply.Code != FindCode.None || clock.Elapsed > SearchLimit) return reply;
-            await Task.Delay(200, ct);
+            if (ids.Contains(e.NavigationId) && e.HttpStatusCode != 407) end = (e.IsSuccess, e.HttpStatusCode);   // 407: see GoAsync
+        }
+        view.NavigationStarting += Starting;
+        view.ContentLoading += Loading;
+        view.DOMContentLoaded += Parsed;
+        view.NavigationCompleted += Completed;
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            window.Go(url);
+            while (true)
+            {
+                await Task.Delay(Look, ct);
+                bool late = clock.Elapsed > limit;
+                var state = new PageState(parsed, end is not null, end?.Ok == true, end?.Status ?? 0);   // before the read: what is read is at least that far
+                var read = came ? ResultLinks.Read(await DomAsync(ct)) : new SearchReply(FindCode.None, []);
+                if (SearchLook.At(read, state, late, draws) is not { } reply) continue;
+                if (end is null) view.Stop();   // its pictures and scripts are not wanted
+                return reply;
+            }
+        }
+        finally
+        {
+            view.NavigationStarting -= Starting;
+            view.ContentLoading -= Loading;
+            view.DOMContentLoaded -= Parsed;
+            view.NavigationCompleted -= Completed;
         }
     }
 

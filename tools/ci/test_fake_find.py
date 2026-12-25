@@ -169,6 +169,39 @@ class FakeFindTests(unittest.TestCase):
         self.assertEqual(1, len(organic) - len(set(organic)))                  # one result comes twice
         self.assertTrue(any(t is None and urlsplit(h).hostname in ff.NAMES for _, h, t in found))   # the icon link beside the title
 
+    def light(self):
+        return self.get(ff.url("engine", "/html/?q=" + quote(QUERY)))
+
+    def test_the_light_page_has_the_same_links_without_a_script(self):
+        status, html, _ = self.light()
+        self.assertEqual(200, status)
+        self.assertNotIn("<script", html)
+        self.assertEqual(ff.links("ok"), [unwrap(h.replace("&amp;", "&")) for h in re.findall(r'class="result__a" href="([^"]+)"', html)])
+        self.search()
+        self.assertEqual((2, 1, 1), tuple(self.counts()[k] for k in ("engine", "light", "full")))
+
+    def test_the_light_page_refuses_alone_and_follows_the_engine(self):
+        self.mode("light", "robot")
+        self.assertEqual(202, self.light()[0])
+        self.assertEqual(200, self.search()[0])
+        self.mode("light", "none")
+        self.assertNotIn("result__a", self.light()[1])
+        self.mode("light", "ok")
+        self.mode("engine", "robot")
+        self.assertEqual(202, self.light()[0])
+
+    def test_a_file_of_the_light_page_never_comes(self):
+        self.mode("light", "slow-files")
+        self.assertIn("/slow.png", self.light()[1])
+        got = []
+        t = threading.Thread(target=lambda: got.append(self.get(ff.url("engine", "/slow.png"))[0]))
+        t.start()
+        time.sleep(0.3)
+        self.assertEqual([], got)
+        self.mode("light", "ok")
+        t.join(5)
+        self.assertEqual([404], got)
+
     def test_three_links_of_one_site(self):
         hosts = [urlsplit(u).hostname for u in ff.links("ok")]
         self.assertEqual(3, hosts.count("nasmeh-shop.example"))

@@ -58,6 +58,12 @@ function Jv-WaitState([string]$id, [string]$state, [int]$ms, [string]$what) {
     catch { throw "$_ — job ${id} now: $((Jv-Job $id) | ConvertTo-Json -Compress)" }
 }
 function Jv-Queued { @([regex]::Matches((Jv-MindLog), 'tool: research queued ([0-9a-f]{12})') | ForEach-Object { $_.Groups[1].Value }) }
+function Jv-LocalOnly([bool]$on) {
+    $s = (Settings-Json | ConvertFrom-Json)
+    $s | Add-Member -NotePropertyName mindLocalOnly -NotePropertyValue $on -Force
+    Write-Settings ($s | ConvertTo-Json -Depth 5)
+    Reload-Settings | Out-Null
+}
 function Jv-ChatOpen {
     Send '{"type":"cmd","name":"chat-open","args":{"fresh":"true"}}' | Out-Null
     Wait-Surface 'chat' | Out-Null
@@ -100,9 +106,12 @@ function Jv-Click([string]$dataId) {
 function Jv-Her { @(Chat-Her) }
 function Jv-HerCount([string]$pattern) { @(Jv-Her | Where-Object { $_ -match $pattern }).Count }
 function Jv-Mind { @(Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue) }
-function Jv-Restart([switch]$NoWake) {
+# -FreshDay: today's requests start again at 0. The stage's searches spend from one day of 50, 12 held for each: with a step more before
+# them the later steps ran short (CI 51771615785 «quota-short» in §7, 51773513619 one section of two in 2د).
+function Jv-Restart([switch]$NoWake, [switch]$FreshDay) {
     Stop-Engine
     Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue | ForEach-Object { if (-not $_.WaitForExit(10000)) { $_.Kill() } }
+    if ($FreshDay) { Remove-Item (Join-Path $jvHome 'jobs\budget.enc') }
     Start-Engine
     if (-not $NoWake) { Send '{"type":"cmd","name":"mind-warm"}' | Out-Null }   # his first keystroke in the chat row warms her the same way
 }
@@ -480,12 +489,6 @@ function Stage-Jarvis {
             Jv-Hold $false
         }
         Step 'jarvis 0.32.0 «محلي فقط» on mid-run — the run is stopped, the job waits as local-only; off again, it finishes by itself' {
-            function Jv-LocalOnly([bool]$on) {
-                $s = (Settings-Json | ConvertFrom-Json)
-                $s | Add-Member -NotePropertyName mindLocalOnly -NotePropertyValue $on -Force
-                Write-Settings ($s | ConvertTo-Json -Depth 5)
-                Reload-Settings | Out-Null
-            }
             Jv-Hold $true
             Jv-ChatOpen
             $id = Jv-Ask
@@ -501,6 +504,50 @@ function Stage-Jarvis {
             }
             finally { Jv-LocalOnly $false; Jv-Hold $false }
             Jv-WaitState $id 'ready' 30000 'it did not go on when «محلي فقط» went off'
+        }
+        # 25/12, his plan of 22/12: «إذن لكل بحث، والباقي بيضل محلي». This laptop has the online key alone, as his has.
+        Step 'jarvis «إذن لكل بحث» under «محلي فقط»: she asks with his question, «لا» sends nothing, «إي» sends that one, and the next asks again' {
+            Jv-Scenario 'ok'
+            Jv-LocalOnly $true
+            try {
+                foreach ($yes in $false, $true, $false) {
+                    Jv-ChatOpen
+                    $runs = @((Jv-Stats).runs).Count
+                    $queued = @(Jv-Queued).Count
+                    Window-Line $jvQuestion
+                    Wait-Until { (Asks-Open) -ge 1 } 20000 "she did not ask: $((Jv-Her) -join ' | ')"
+                    $asked = Chat-Eval "document.body.innerText"
+                    if ($asked -notmatch 'ابعت سؤالك لباحث أونلاين هالمرة' -or $asked -notmatch 'سنجابميك') { throw 'the ask does not say what goes out' }
+                    Start-Sleep -Seconds 1
+                    if (@((Jv-Stats).runs).Count -ne $runs) { throw 'a run started before his answer' }
+                    if ($yes) {
+                        Answer-Yes
+                        Wait-Until { @(Jv-Queued).Count -gt $queued } 10000 "his yes queued nothing: $(([regex]::Matches((Jv-MindLog), 'tool: [^\r\n]*') | Select-Object -Last 2 | ForEach-Object Value) -join '; ')"
+                        $id = [string]@(Jv-Queued)[-1]
+                        Jv-WaitState $id 'ready' 60000 'the search he let out did not end ready under «محلي فقط»'
+                        if ((Jv-Job $id).brain -ne 'online') { throw "its brain: $((Jv-Job $id).brain)" }
+                        # «ابحثي أعمق بهاد» on its card is a search of its own: nothing goes out before a yes of its own
+                        Wait-Until { @(Jv-Cards).Count -ge 1 } 15000 'no card for it'
+                        $runs = @((Jv-Stats).runs).Count
+                        $known = @(Jv-Jobs | ForEach-Object id)
+                        Jv-Click "deeper-$(@(Jv-Cards)[-1].msg)-0"
+                        Wait-Until { (Asks-Open) -ge 1 } 10000 '«ابحثي أعمق» did not ask'
+                        Start-Sleep -Seconds 1
+                        if (@((Jv-Stats).runs).Count -ne $runs) { throw '«ابحثي أعمق» went out before his answer' }
+                        Answer-Yes
+                        Wait-Until { Start-Sleep -Milliseconds 300; @(Jv-Jobs | Where-Object { $known -notcontains $_.id }).Count -ge 1 } 15000 'no deeper job after his yes'
+                        Jv-WaitState @(Jv-Jobs | Where-Object { $known -notcontains $_.id })[0].id 'ready' 60000 'the deeper search did not end ready'
+                    }
+                    else {
+                        $no = Chat-Eval "[...document.querySelectorAll('[data-id^=no-]')].pop().dataset.id"
+                        Send ('{"type":"cmd","name":"panel-click","args":{"surface":"chat","id":"' + $no + '"}}') | Out-Null
+                        Wait-Until { (Asks-Open) -eq 0 } 10000 'the ask stayed after «لا»'
+                        Start-Sleep -Seconds 2
+                        if (@((Jv-Stats).runs).Count -ne $runs -or @(Jv-Queued).Count -ne $queued) { throw 'something went out after his «لا»' }
+                    }
+                }
+            }
+            finally { Jv-LocalOnly $false }
         }
         foreach ($case in @(
                 @{ scenario = 'loop'; error = 'loop'; what = '§10 a loop: the 5th identical call stops the run (failed «loop»)' },
@@ -600,7 +647,7 @@ function Stage-Jarvis {
             Dp-Setting 'mindOnlineConsent' $true
             Jv-Scenario 'section'
             $starts = Jv-Count (Jv-MindLog) 'jobs: test hosts 1'
-            Jv-Restart   # the engine takes SAHAR_MIND_ONLINE_BASE; her Mind reads the new script
+            Jv-Restart -FreshDay   # the engine takes SAHAR_MIND_ONLINE_BASE; her Mind reads the new script
             Wait-Until { (Jv-Count (Jv-MindLog) 'jobs: test hosts 1') -gt $starts } 20000 'her Mind did not start again'
             Kva 'mind-online' ('{"op":"key","provider":"groq","key64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('good-groq')) + '"}') | Out-Null
             Wait-Until { (Jv-MindLog) -match 'online: key sealed \(groq\)' } 15000 'the online key was not sealed'
@@ -939,6 +986,7 @@ function Stage-Jarvis {
         }
         Step 'jarvis §7: a spent quota — paused, «إي بكرا» keeps it, «لأ» stops the next; never her big brain in CI' {
             Jv-Scenario 'quota'
+            Jv-Restart -FreshDay
             Jv-ChatOpen
             $before = @((Jv-Stats).runs).Count
             $a = Jv-Ask

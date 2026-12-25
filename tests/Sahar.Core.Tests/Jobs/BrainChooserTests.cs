@@ -39,6 +39,22 @@ public sealed class BrainChooserTests
     [Fact] public void OnlineFirst_IsTodaysOrder() => Assert.Equal(JobBrain.Online, BrainChooser.Choose(All with { LocalFirst = false, OnlineLeft = 25 }));
     [Fact] public void LocalFirst_LocalOnly_NoBigModel_NeverOnline() => Assert.Null(BrainChooser.Choose(All with { LocalFirst = true, LocalOnly = true, BigModelPresent = false }));
 
+    /// <summary>25/12: «إذن لكل بحث»: under «محلي فقط» he is asked only when nothing here can do the search and an online key can.</summary>
+    [Fact]
+    public void NeedsLeave_OnlyWhenNothingHereCan()
+    {
+        var his = All with { LocalOnly = true, HasLocalKey = false };   // his laptop on 25/12: the online key only
+        Assert.True(BrainChooser.NeedsLeave(his));
+        Assert.True(BrainChooser.NeedsLeave(All with { LocalOnly = true, BigModelPresent = false }));
+        Assert.True(BrainChooser.NeedsLeave(his with { OnlineLeft = 0 }));                       // the quota is said after his yes, as on any day
+        Assert.False(BrainChooser.NeedsLeave(his with { LocalOnly = false }));
+        Assert.False(BrainChooser.NeedsLeave(his with { HasOnlineKey = false }));
+        Assert.False(BrainChooser.NeedsLeave(his with { HermesUp = false }));
+        Assert.False(BrainChooser.NeedsLeave(his with { InsideReady = true }));
+        Assert.False(BrainChooser.NeedsLeave(All with { LocalOnly = true }));                    // her big brain does it here
+        Assert.False(BrainChooser.NeedsLeave(All with { LocalOnly = true, RamGuardOk = false })); // it only waits for room
+    }
+
     [Fact]
     public void Why_Table()
     {

@@ -26,8 +26,8 @@ namespace Sahar.Mind.Tools;
 /// department, so she can tell him why it does not work now (spec §4.3 step 2).</param>
 /// <param name="exam">2د: <c>dept.exam</c> (the ten questions).</param>
 internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindMsg> send, Func<string?> groqKey,
-    Func<string, int, string?>? research = null, Func<string?>? researchShort = null,
-    Func<string, string, Sahar.Core.Teams.TeamStart>? dept = null, Func<Sahar.Core.Teams.TeamStart>? exam = null) : IMindTools, IAsyncDisposable
+    Func<string, int, bool, string?>? research = null, Func<bool, string?>? researchShort = null,
+    Func<string, string, bool, Sahar.Core.Teams.TeamStart>? dept = null, Func<Sahar.Core.Teams.TeamStart>? exam = null) : IMindTools, IAsyncDisposable
 {
     public static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(30), ConnectLimit = TimeSpan.FromSeconds(20);
 
@@ -97,8 +97,9 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             if (s.MindLocalOnly) f = f with { Servers = f.Servers.Where(Local).ToList(), Media = f.Media with { ImageChecked = false, VoiceChecked = false } };
             var list = McpCatalog.Announced(f, groqKey() is not null);
             if (_media.VoiceOutToday) list = list.Where(t => t.Name != MediaTools.Voice.Name).ToList();
-            if (ResearchOffered) list = [.. list, ResearchTool.Spec];
-            if (dept is not null && DeptTools.For([Sahar.Core.Teams.StaffRegistry.Research]) is { } ask) list = [.. list, ask];
+            bool leave = NeedsLeave;   // 25/12: the engine asks him before either goes online
+            if (ResearchOffered) list = [.. list, ResearchTool.Spec with { AsksOnline = leave }];
+            if (dept is not null && DeptTools.For([Sahar.Core.Teams.StaffRegistry.Research]) is { } ask) list = [.. list, ask with { AsksOnline = leave }];
             return exam is not null ? [.. list, DeptTools.Exam] : list;
         }
     }
@@ -111,8 +112,17 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
     private static bool Local(McpServer s) => s.Kind == "exe" || (Uri.TryCreate(s.Url, UriKind.Absolute, out var u) && u.IsLoopback);
 
     /// <summary>Always one pipe line (MindWire.MaxLine), however much his servers list (0.19 review).</summary>
-    public void SendStatus() =>
+    public void SendStatus()
+    {
+        _saidLeave = NeedsLeave;
         send(new MindMsg { T = "tools-status", Toolbox = McpCatalog.Fit(McpCatalog.Info(Live(File), groqKey() is not null, _states, _imageTest, _voiceTest, _result, _resultServer) with { Announced = Announced }, MindWire.MaxLine - 8192) });
+    }
+
+    private bool _saidLeave;
+
+    /// <summary>25/12: the engine asks him by the tools it was last told. What can change with no word to it (her big brain put in or taken
+    /// out, a key box busy that moment) is told before a turn may call one.</summary>
+    public void Fresh() { if (NeedsLeave != _saidLeave) SendStatus(); }
 
     /// <summary>0.20: a media tool is offered while its last check (by itself or «جرّب») passed — not because it passed once
     /// long ago (his file keeps whether the voice's terms were ever accepted: then a quiet list check is enough).</summary>
@@ -550,13 +560,17 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         finally { _gate.Release(); }
     }
 
+    /// <summary>25/12 (<see cref="Sahar.Core.Jobs.BrainChooser.NeedsLeave"/>): under «محلي فقط» a search of his can only go online, with his yes each time.</summary>
+    public Func<bool>? OnlineLeave { get; init; }
+    private bool NeedsLeave => settings().MindLocalOnly && OnlineLeave?.Invoke() == true;
+
     /// <summary>research.start is offered now (ruling 2); the router sends «ابحثيلي…» to her local brain only then (round 2, ruling 5).</summary>
     public bool ResearchOffered
     {
         get
         {
             var s = settings();
-            return research is not null && ResearchTool.Offered(s.MindLocalOnly && researchShort?.Invoke() == Sahar.Core.Jobs.JobRunner.LocalOnlyCode, s.HermesEnabled, HermesSetUp());
+            return research is not null && ResearchTool.Offered(s.MindLocalOnly && !NeedsLeave && researchShort?.Invoke(false) == Sahar.Core.Jobs.JobRunner.LocalOnlyCode, s.HermesEnabled, HermesSetUp());
         }
     }
 
@@ -581,19 +595,19 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         if (string.IsNullOrEmpty(question)) return new(false, "none", ToolTemplates.BadOutput, Error: "invalid");
         int minutes = call.Args.ValueKind == JsonValueKind.Object && call.Args.TryGetProperty("minutes", out var m) && m.ValueKind == JsonValueKind.Number && m.TryGetInt32(out var n)
             ? Math.Clamp(n, ResearchTool.MinMinutes, ResearchTool.MaxMinutes) : Sahar.Core.Jobs.JobRunner.DefaultMinutes;
-        var why = researchShort?.Invoke();
+        var why = researchShort?.Invoke(call.OnlineOk);
         if (why is Sahar.Core.Jobs.BrainChooser.NoBrain or Sahar.Core.Jobs.JobRunner.LocalOnlyCode)
         {
             MindLog.Write($"tool: research {why}");
             return new(false, "none", why == Sahar.Core.Jobs.BrainChooser.NoBrain ? ToolTemplates.ResearchNoBrain : ToolTemplates.DeptLocalOnly, Error: why);   // nothing queued: the line says what is missing
         }
-        if (research(question, minutes) is not { } id)
+        if (research(question, minutes, call.OnlineOk) is not { } id)
         {
             MindLog.Write("tool: research not queued");
             return new(false, "none", ToolTemplates.ToolFailed, Error: "busy");
         }
         MindLog.Write($"tool: research queued {id}");
-        return new(true, "none", why is not null ? ToolTemplates.ResearchQueued : settings().MindLocalOnly ? ToolTemplates.ResearchStartedLocal : ToolTemplates.ResearchStarted(minutes));
+        return new(true, "none", why is not null ? ToolTemplates.ResearchQueued : settings().MindLocalOnly && !call.OnlineOk ? ToolTemplates.ResearchStartedLocal : ToolTemplates.ResearchStarted(minutes));
     }
 
     /// <summary>2د spec §4.3 steps 1–2: hands his request to the department and answers at once — how long it may take, or why it
@@ -602,7 +616,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
     {
         var ask = Str(call, "ask")?.Trim();
         if (dept is null || Str(call, "dept") is not { Length: > 0 } d || string.IsNullOrEmpty(ask)) return new(false, "none", ToolTemplates.BadOutput, Error: "invalid");
-        var s = dept(d, ask);
+        var s = dept(d, ask, call.OnlineOk);
         MindLog.Write($"tool: dept {s.Code}");
         return s.Code == "ok" ? new(true, "none", ToolTemplates.DeptStarted(ToolTemplates.Span(s.Minutes))) : DeptRefused(s.Code);
     }

@@ -53,6 +53,7 @@ public sealed class ToolCaller(ITurnIO io, string id, IToolRegistry registry, IM
         if (r.T == "answer" && r.Yes != true) return new(call.Tool, false, ToolTemplates.AskedNo, null, false);
         if (r.T != "answer")
             return new(call.Tool, false, r.Text is { Length: > 0 } t ? t : r.Error == "asked-no" ? ToolTemplates.AskedNo : ToolTemplates.Failed, null, false);
+        if (r.Brain == "online") call = call with { OnlineOk = true };   // his yes to «ابعت سؤالك لباحث أونلاين؟»
         if (mindTools is not { } tools || ++_mindRuns > TurnRunner.MaxMindRuns) { dropped?.Invoke("tool-limit"); return new(call.Tool, false, ToolTemplates.Failed, null, false, Stop: true); }
         var res = await tools.RunAsync(call, line => io.Send(new MindMsg { T = "say", Id = id, Text = line, Final = false, Kind = "note", Brain = "local" }), ct);
         if (res.Ok && res.Kind == "text" && res.Text is { Length: > 0 }) _tainted = true;

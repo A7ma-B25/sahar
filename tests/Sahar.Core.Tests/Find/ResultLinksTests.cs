@@ -71,6 +71,14 @@ public class ResultLinksTests
         Assert.Equal(FindCode.None, r.Code);
     }
 
+    /// <summary>25/12: his line is slow and the normal page is heavy (scripts and fonts first, results last): the engine's own light page
+    /// is asked first.</summary>
+    [Theory]
+    [InlineData(null, "https://html.duckduckgo.com/html/?q=%D8%B3%D8%B9%D8%B1%20%26%20x")]
+    [InlineData("https://search.example/", "https://search.example/html/?q=%D8%B3%D8%B9%D8%B1%20%26%20x")]
+    [InlineData("https://127.0.0.1/", "https://html.duckduckgo.com/html/?q=%D8%B3%D8%B9%D8%B1%20%26%20x")]   // a public name only
+    public void LightUrl_IsTheEnginesOwnLightPage(string? engine, string url) => Assert.Equal(url, ResultLinks.LightUrl("سعر & x", engine));
+
     [Fact]
     public void SearchUrl_IsTheNormalPage()
     {

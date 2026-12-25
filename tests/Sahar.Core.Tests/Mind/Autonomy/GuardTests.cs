@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Sahar.Core.Mind.Autonomy;
+using Sahar.Core.Mind.Log;
 using Sahar.Core.Mind.Reach;
 using Sahar.Core.Mind.Tools;
 
@@ -78,6 +79,34 @@ public sealed class GuardTests
         Assert.Equal(Verdict.Ask, Guard.Check(reg, ActAll, call, In(link: true) with { LocalOnly = false }).Verdict);
         Assert.Equal(Verdict.Act, Guard.Check(reg, ActAll, call, In() with { LocalOnly = true }).Verdict);
     }
+
+    /// <summary>25/12 «إذن لكل بحث»: a research that must go online under «محلي فقط» asks him each time, on his own line too, whatever
+    /// its grant; Claude's door and a line from outside never get it.</summary>
+    [Fact]
+    public void Research_OnlineLeave_AsksEveryTime()
+    {
+        var policy = new AutonomyPolicy();
+        foreach (var spec in new[] { ResearchTool.Spec, DeptTools.For([Sahar.Core.Teams.StaffRegistry.Research])! })
+        {
+            var call = Call(spec.Name, spec.Name == ResearchTool.Name ? "{\"question\":\"x\"}" : "{\"dept\":\"" + Sahar.Core.Teams.StaffRegistry.Research + "\",\"ask\":\"x\"}");
+            Assert.Equal(Verdict.Act, Guard.Check(new ToolRegistry([spec]), policy, call, In() with { LocalOnly = true }).Verdict);
+            var reg = new ToolRegistry([spec with { AsksOnline = true }]);
+            var asked = Guard.Check(reg, policy, call, In() with { LocalOnly = true });
+            Assert.Equal((Verdict.Ask, "online-leave"), (asked.Verdict, asked.Reason));
+            Assert.Equal(Verdict.Ask, Guard.Check(reg, policy, call, In() with { LocalOnly = true, Tainted = true }).Verdict);
+            Assert.Equal(Verdict.Refuse, Guard.Check(reg, policy, call, In(link: true) with { LocalOnly = true }).Verdict);
+            Assert.Equal(Verdict.Refuse, Guard.Check(reg, policy, call, In() with { LocalOnly = true, TurnKind = "outside" }).Verdict);
+            Assert.Equal(Verdict.Refuse, Guard.Check(reg, policy, call, In(ActSource.Self) with { LocalOnly = true }).Verdict);
+        }
+    }
+
+    /// <summary>The engine's answer carries his leave only when he was asked for it and said yes.</summary>
+    [Theory]
+    [InlineData(true, ActionOutcome.AskedYes, "online")]
+    [InlineData(true, ActionOutcome.Done, null)]
+    [InlineData(false, ActionOutcome.AskedYes, null)]
+    public void OnlineLeave_OnlyFromHisYes(bool asks, ActionOutcome how, string? brain) =>
+        Assert.Equal(brain, ToolGrants.Leave(ResearchTool.Spec with { AsksOnline = asks }, how));
 
     [Fact]
     public void LinkTurn_HidesHisLine_TaintPassesThrough()

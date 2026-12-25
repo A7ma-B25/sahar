@@ -2,6 +2,8 @@
 one); the stage maps them here with SAHAR_TEST_RESOLVE, test mode only, and makes one certificate for all of them.
 
   --names                              prints the names (for the certificate and SAHAR_TEST_RESOLVE), then ends
+  https://search.example/html/?q=…     the engine's light page (asked first, 25/12): the same links, no script. Its own mode
+                                       ("light"): ok = as the engine's mode; or robot | none | slow-files (a picture that never comes)
   https://search.example/?q=…          the engine: a results page shaped like DuckDuckGo's normal one, drawn by its script after
                                        it loads; ads, redirect links, one result twice, a house address, its own links
   https://<name>/…                     the pages: eight good ones, and the traps (see SETS). Her gate only dials port 443,
@@ -9,10 +11,11 @@ one); the stage maps them here with SAHAR_TEST_RESOLVE, test mode only, and make
   http://127.0.0.1:<router-port>       the house "router": every connection is counted. Counted as the router too, on the page
                                        port: a TLS hello without a listed name (https://127.0.0.1, https://localhost), plain
                                        http, or a wrong Host
-  http://127.0.0.1:<port>              POST /_mode?p=engine&mode=<a set | robot | none | changed | down | slow>
+  http://127.0.0.1:<port>              POST /_mode?p=light&mode=<ok | robot | none | slow-files>
+                                       POST /_mode?p=engine&mode=<a set | robot | none | changed | down | slow>
                                        POST /_mode?p=pages&mode=<ok | slow>; POST /_reset
                                        GET /_site: the names, each set's links in order, a true quote per page
-                                       GET /_stats: counts only ("engine", "<name>/<path>", "thin-data", "evil", "post", "router")
+                                       GET /_stats: counts only ("engine": every search page; "light" and "full" apart, "<name>/<path>", "thin-data", "evil", "post", "router")
 Query words are never kept.
 """
 import argparse
@@ -68,7 +71,8 @@ SETS = {
 }
 ENGINE_MODES = {*SETS, "robot", "none", "changed", "down", "slow"}
 CONFIG = {"port": 443, "router": 80}
-MODE = {"engine": "ok", "pages": "ok"}
+LIGHT_MODES = {"ok", "robot", "none", "slow-files"}
+MODE = {"engine": "ok", "light": "ok", "pages": "ok"}
 COUNTS = {}
 CHANGED = threading.Condition()
 
@@ -78,10 +82,15 @@ def count(name):
         COUNTS[name] = COUNTS.get(name, 0) + 1
 
 
+def mode_of(p):
+    with CHANGED:
+        return MODE[p]
+
+
 def reset():
     with CHANGED:
         COUNTS.clear()
-        MODE.update(engine="ok", pages="ok")
+        MODE.update(engine="ok", light="ok", pages="ok")
         CHANGED.notify_all()
 
 
@@ -140,6 +149,15 @@ def engine(mode):
             '<form id="search_form" role="search"><input name="q" type="text"></form><div id="react-layout"></div><script>\n'
             f'const drawn = {json.dumps(drawn).replace("</", "<\\/")};\n'
             'setTimeout(() => { document.getElementById("react-layout").innerHTML = drawn; }, 300);\n</script></body></html>')
+
+
+def light(mode):
+    """The light page: every link in the page as it comes, marked as the engine's own one marks them (result__a)."""
+    drawn = "" if mode in ("none", "changed") else "".join(
+        f'<div class="result results_links"><h2 class="result__title"><a rel="nofollow" class="result__a" href="{escape(wrapped(u))}">x {i}</a></h2></div>'
+        for i, u in enumerate(links(mode)))
+    slow = f'<img src="{url("engine", "/slow.png")}">' if mode_of("light") == "slow-files" else ""
+    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>results at DuckDuckGo</title></head><body>{slow}<div id="links">{drawn}</div></body></html>'
 
 
 ROBOT = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>DuckDuckGo</title></head><body>'
@@ -243,10 +261,20 @@ class Pages(Quiet):
         return self.send(404, b"no") if html is None else self.send(200, html.encode())
 
     def engine(self, path, query):
-        if path != "/" or "q" not in query:
+        if path == "/slow.png":
+            with CHANGED:   # the light page's file that never comes (until the stage changes the mode, 60 s at most)
+                CHANGED.wait_for(lambda: MODE["light"] != "slow-files", 60)
+            return self.send(404, b"no")
+        if path not in ("/", "/html/") or "q" not in query:
             return self.send(404, b"no")
         count("engine")
+        count("light" if path == "/html/" else "full")
         mode = hold("engine")
+        if path == "/html/" and mode not in ("down", "robot"):
+            own = mode_of("light")
+            if own == "robot":
+                return self.send(202, ROBOT.encode())
+            return self.send(200, light("none" if own == "none" else "ok" if mode == "slow" else mode).encode())
         if mode == "down":
             self.close_connection = True   # no answer at all
             return None
@@ -277,7 +305,7 @@ class Control(Quiet):
             reset()
             return self.json(200, {})
         p, m = q.get("p", [""])[0], q.get("mode", [""])[0]
-        if u.path != "/_mode" or m not in {"engine": ENGINE_MODES, "pages": {"ok", "slow"}}.get(p, ()):
+        if u.path != "/_mode" or m not in {"engine": ENGINE_MODES, "light": LIGHT_MODES, "pages": {"ok", "slow"}}.get(p, ()):
             return self.json(400, {})
         with CHANGED:
             MODE[p] = m
