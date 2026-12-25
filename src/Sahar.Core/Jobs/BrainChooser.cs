@@ -21,6 +21,12 @@ public static class BrainChooser
         return i.InsideReady ? JobBrain.Inside : null;
     }
 
+    /// <summary>25/12: only today's room is short for the online brain that would take it (nothing else is wrong). While other jobs hold part of
+    /// that room, it waits for what they give back, and is neither put off till tomorrow nor sent to the slow one.</summary>
+    public static bool OnlyShort(BrainInputs i) =>
+        !i.LocalOnly && i.HermesUp && i.HasOnlineKey && !i.QuotaHitToday && i.OnlineLeft < JobBudget.Reserve
+        && !(i.LocalFirst && i.HasLocalKey && i.BigModelPresent && i.RamGuardOk);
+
     /// <summary>25/12, his plan of 22/12 («إذن لكل بحث، والباقي بيضل محلي»): under «محلي فقط» nothing here can do this search and none
     /// will by waiting, but an online key could: she asks him, each time. What is left of today's quota is said after his yes.</summary>
     public static bool NeedsLeave(BrainInputs i) =>

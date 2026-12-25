@@ -663,10 +663,10 @@ function Stage-Jarvis {
                 $said = Jv-HerCount 'بعتت طلبك لقسم البحث'   # counted in the fresh chat
                 Window-Line $dpQuestion
                 Wait-Until { (Jv-HerCount 'بعتت طلبك لقسم البحث') -gt $said } 10000 "no «بعتت طلبك لقسم البحث» line: $((Jv-Her) -join ' | ') — $(Dp-Team)"
-                # one job at a time: the first section runs (held), the second waits its turn
-                Wait-Until { Start-Sleep -Milliseconds 500; @(Dp-TeamRuns).Count -ge $runs + 1 } 90000 "no section reached Hermes: $(Dp-Team)"
+                # 25/12: online the sections run side by side, both held here
+                Wait-Until { Start-Sleep -Milliseconds 500; @(Dp-TeamRuns).Count -ge $runs + 2 } 90000 "the two sections are not at Hermes together: $(Dp-Team)"
                 if ((Jv-MindLog) -notmatch 'team: split n=2 code=ok') { throw "the split: $(Dp-Team)" }
-                $held = @(Dp-TeamRuns)[-1].key
+                $held = @(@(Dp-TeamRuns)[-2, -1] | ForEach-Object key)
                 Start-SettingsApp | Out-Null
                 SNav 'jobs'
                 $find = "(() => { const r = [...document.querySelectorAll('.jb-row')].find(x => (x.querySelector('.jb-q') || {}).textContent === 'قسم البحث — عم يشتغل'); return r ? r.id.slice(7) : ''; })()"
@@ -675,19 +675,19 @@ function Stage-Jarvis {
                 if ((SText '#jb-list') -match $dpMarker) { throw '«شغلي» shows his question for the run' }
                 if ((Js "!!document.getElementById('jb-finish-$run')") -eq 'true') { throw 'the run''s row has «اكتب يلي عندك»' }
                 Capture 'app-jobs-team-run'
-                # «المقر»: the held section's member reads its page, the other waits for his turn, and so does the leader
-                Wait-Until { $script:hq = Hq-Now; "$(Hq-Who $hq 2) $(Hq-Who $hq 7) $(Hq-Who $hq 1) $($hq.run.id) $($hq.run.state)" -eq "work/read wait/ wait/ $run working" } 15000 '«المقر» does not show the run'
+                # «المقر»: both members read their pages at once, and the leader waits for them
+                Wait-Until { $script:hq = Hq-Now; "$(Hq-Who $hq 2) $(Hq-Who $hq 7) $(Hq-Who $hq 1) $($hq.run.id) $($hq.run.state)" -eq "work/read work/read wait/ $run working" } 15000 '«المقر» does not show the run'
                 SClick "#jb-stop-$run"
                 Wait-Until { (Jv-HerCount 'تمام، وقّفت شغل قسم البحث\.') -ge 1 } 10000 "no «تمام، وقّفت شغل قسم البحث.» line: $((Jv-Her) -join ' | ') — $(Dp-Team)"
                 Wait-Until { (Js "!!document.getElementById('jb-row-$run')") -ne 'true' } 10000 'the stopped run stays on «شغلي»'
                 Wait-Until { $script:hq = Hq-Now; $hq.run.id -eq $run -and $hq.run.state -eq 'stopped' -and @($hq.staff | Where-Object { $_.state -in 'work', 'wait' }).Count -eq 0 } 10000 '«المقر» does not show the stop'
-                Wait-Until { @(@((Jv-Stats).runs | Where-Object { $_.key -eq $held })[0].stops).Count -ge 1 } 10000 'the running section was not stopped at Hermes'
+                Wait-Until { @((Jv-Stats).runs | Where-Object { $held -contains $_.key -and @($_.stops).Count -ge 1 }).Count -eq 2 } 10000 'the running sections were not both stopped at Hermes'
                 if ((Jv-MindLog) -notmatch 'team: stopped') { throw "no «team: stopped» in mind.log: $(Dp-Team)" }
                 Stop-SettingsApp
             }
             finally { Jv-Hold $false }
             Start-Sleep -Seconds 3   # past the held streams' end: a stopped run never writes its report
-            if (@(Dp-TeamRuns).Count -ne $runs + 1) { throw "the waiting section still went to Hermes: $(@(Dp-TeamRuns).Count - $runs) runs" }
+            if (@(Dp-TeamRuns).Count -ne $runs + 2) { throw "a stopped section went to Hermes again: $(@(Dp-TeamRuns).Count - $runs) runs" }
             if (@(Dp-Files 'بحث' | Where-Object { $reports -notcontains $_ }).Count) { throw 'a stopped run wrote a report' }
             if (@(Dp-Cards).Count) { throw 'a stopped run put a card in his chat' }
         }

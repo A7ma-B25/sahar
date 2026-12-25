@@ -22,7 +22,7 @@ namespace Sahar.Mind.Hermes;
 /// failing closed), her big brain and the loopback relay to it (<see cref="LocalRelay"/>, big tier only). When her own brain is
 /// not on the big model, a research-only big runtime is loaded for a local job and unloaded once the job settled (spec §7.1;
 /// his chosen model and her chat runtime are never touched). All the loop's logic is the runner's.
-/// One pump runs jobs one at a time: on «hello», a new job, «resume» (the network is back, or the engine woke her at boot for
+/// One pump runs the jobs (<see cref="JobRunner.ResumeAsync"/>: online side by side, on her own brain one by one): on «hello», a new job, «resume» (the network is back, or the engine woke her at boot for
 /// a pending job: <see cref="JobsPending"/>, kept here) and every 2 minutes while a job waits (Hermes down, the switch off). Sends <c>job</c> on every change and <c>job-result</c> when a job ends. Logs job ids,
 /// states, counts and codes only.
 /// </summary>
@@ -111,6 +111,7 @@ internal sealed class ResearchHost : IDisposable
             NotWorking = NotWorking,
             LocalOnly = () => _settings().MindLocalOnly,
             LocalFirst = () => _settings() is { ResearchLocalFirst: true } or { MindLocalOnly: true },
+            AtOnce = () => Math.Clamp(_budget.Left / JobBudget.Reserve, 1, JobRunner.Together),
             Log = MindLog.Write,
             // ruling P6: a run counts in the marker, so she resumes it at boot; final fix wave F1: and it is one «شغلي» row while open
             Pending = (run, open) => { _pending.Seen(run, open); _send(TeamRow.Msg(run, open && IsExam(run), open)); _hq!.Tell(); },
@@ -898,7 +899,7 @@ internal sealed class ResearchHost : IDisposable
     {
         lock (_gate)
         {
-            if (!_pump.IsCompleted) { _again = true; return; }
+            if (!_pump.IsCompleted) { _again = true; _runner.Nudge(); return; }
             _pump = Task.Run(PumpAsync);
         }
     }

@@ -153,7 +153,7 @@ public static class ToolTemplates
     /// <summary>2د spec §4.3 step 6: one line in «الناقص» per small question that failed or has nothing checked.</summary>
     public const string MissingLine = "ما لقينا شي متأكدين منو لواحد من الأسئلة.";
     /// <summary>2د spec §4.3 step 2: «dept.ask» started a run (<paramref name="span"/>: <see cref="Span"/>).</summary>
-    public static string DeptStarted(string span) => $"بعتت طلبك لقسم البحث، رح ياخد لحد {span}، وبخبرك لما يخلص.";
+    public static string DeptStarted(string span) => $"بعتت طلبك لقسم البحث، رح ياخد شي {span}، وبخبرك لما يخلص.";
     /// <summary>The department cannot start: «محلي فقط» is on and nothing here can do the search for it (24/12: why, in words).</summary>
     public const string DeptLocalOnly = "«محلي فقط» شغّال، وقسم البحث ما بيقدر يشتغل محلي هلق: ناقصني عقلي الكبير مع مفتاحه.";
     public const string DeptLocalBusy = "«محلي فقط» شغّال، وعقلي الكبير ما إلو مكان بالرام هلق، فقسم البحث ما بيقدر يبلّش. جرّب بعد شوي.";

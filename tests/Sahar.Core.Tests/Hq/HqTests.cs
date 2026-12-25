@@ -42,7 +42,7 @@ public sealed class HqTests : IDisposable
             JobProposal.Research, null, null, null, Rechecks: rechecks, CheckedAt: checkedAt));
 
     private HqNews News(params TeamRun[] runs) =>
-        HqNews.Of(runs, _quick, id => { _looked.Add(id); return _jobs.GetValueOrDefault(id); }, _doing, id => _leads.GetValueOrDefault(id), _now);
+        HqNews.Of(runs, _quick, id => { _looked.Add(id); return _jobs.GetValueOrDefault(id); }, _doing is { } d ? new Dictionary<string, string> { [d.Job] = d.Doing } : [], id => _leads.GetValueOrDefault(id), _now);
 
     private static HqBoard Board(HqNews n)
     {
@@ -576,6 +576,32 @@ public sealed class HqTests : IDisposable
         box.Busy = false;
         hq.Tell();
         Assert.Equal(("work", "read", "j2"), Who(Page(Board(HqNewsOf(said[^1]))), 2));
+    }
+
+    /// <summary>25/12: the department works side by side: each member shows his own work, one who ends leaves the others at theirs, and two
+    /// streams of words cost no more than one.</summary>
+    [Fact]
+    public void TheTeller_SeveralAtWork_EachHisOwn()
+    {
+        var box = new Box(new SecretBox(Path.Combine(_root, "jobs"), new TestKeyWrap()));
+        var book = Book(box);
+        Put("j2", JobState.Running);
+        Put("j7", JobState.Running);
+        Assert.True(book.Change(f => f with { Runs = [Run("r1", TeamRunState.Working, (2, "j2"), (7, "j7"))] }));
+        List<string> said = [];
+        var hq = new HqTeller(book, id => _jobs.GetValueOrDefault(id), _ => null, said.Add, () => _now);
+        hq.Does("j2", "read");
+        hq.Does("j7", "write");
+        Assert.Equal(("work", "read", "j2"), Who(Page(Board(HqNewsOf(said[^1]))), 2));
+        Assert.Equal(("work", "write", "j7"), Who(Page(Board(HqNewsOf(said[^1]))), 7));
+        var (lines, reads) = (said.Count, box.Reads);
+        for (var i = 0; i < 200; i++) { hq.Does("j2", "read"); hq.Does("j7", "write"); }
+        Assert.Equal((lines, reads), (said.Count, box.Reads));
+        hq.Does("j2", null);
+        hq.Does("j2", null);
+        Assert.Equal(("work", "write", "j7"), Who(Page(Board(HqNewsOf(said[^1]))), 7));
+        Assert.Equal("wait", Who(Page(Board(HqNewsOf(said[^1]))), 2).Item1);
+        Assert.Equal(lines + 1, said.Count);
     }
 
     private static HqNews HqNewsOf(string line) => HqNews.From(line)!;

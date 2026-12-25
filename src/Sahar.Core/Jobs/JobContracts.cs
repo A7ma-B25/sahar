@@ -35,7 +35,8 @@ public sealed record Job(string Id, string Type, string Goal, int Minutes, int A
     string? Error, JobProposal Proposal, ResearchReport? Report, VerifiedReport? Verified, string? Choice, string? Raw = null, int QuotaRetries = 0,
     bool Shown = false, string? FinishRunId = null, int Rechecks = 0, DateTimeOffset? CheckedAt = null, DateTimeOffset? NotBefore = null,
     bool QuotaOut = false, int Staff = 0,
-    bool OnlineOk = false)   // 25/12: under «محلي فقط» he was asked and said yes: this question may go to the online brain
+    bool OnlineOk = false,   // 25/12: under «محلي فقط» he was asked and said yes: this question may go to the online brain
+    bool Alone = false)      // 25/12: refused (429) while others ran beside it: from now on it runs alone
 {
     /// <summary>Sent as the <c>Idempotency-Key</c> header (lesson 15-16): a new attempt is a new key.</summary>
     public string IdempotencyKey => $"sahar-{Id}-{Attempt}";
