@@ -252,7 +252,7 @@ public sealed partial class TurnRunner(ILlm llm, IPromptParts prompts, IMindStor
                 steps = step;
                 var left = budget - clock.Elapsed;
                 if (answering && left <= TimeSpan.Zero) { say = ""; break; }
-                if (left <= TimeSpan.Zero && again) { if (outcomes.Count > 0) say = Found(); break; }   // 25/12: no time left after a second try: what ran, or the first one's line
+                if (left <= TimeSpan.Zero && again && (outcomes.Count == 0 || Found().Length > 0)) { if (outcomes.Count > 0) say = Found(); break; }   // 25/12: no time left after a second try: what ran, or the first one's line
                 if (left <= TimeSpan.Zero) { TimedOut(io, id); Report(); return; }
                 // 0.15.0: the first action goes out the moment the model has written the actions (the schema puts them
                 // first), so a game, a move or a timer starts while she is still writing her words. The others follow one
