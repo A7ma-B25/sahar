@@ -482,6 +482,29 @@ public sealed class JobRunnerTests : IDisposable
         Assert.Equal(how == "parked" ? 0 : 1, _online.Starts.Count);
     }
 
+    /// <summary>25/12: the attempt given back may have started (its answer was lost): with the same key Hermes gave the old run back for the
+    /// next try. A new key, and it is not one of the three tries.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task LocalOnly_AnOnlineAttemptGivenBack_TheNextTryHasItsOwnKey()
+    {
+        _online.StartError = new HermesException("down");
+        var id = (await RunNew()).Id;
+        var first = _ledger.Get(id)!;
+        Assert.Equal(JobBudget.Reserve, first.Reserved);
+        _localOnly = true;
+        for (var i = 0; i < 2; i++) await _runner.ResumeAsync(CancellationToken.None);
+        var back = _ledger.Get(id)!;
+        Assert.Equal((JobState.Queued, 0), (back.State, back.Reserved));
+        Assert.NotEqual(first.IdempotencyKey, back.IdempotencyKey);
+        Assert.Equal(first.Attempt - first.QuotaRetries, back.Attempt - back.QuotaRetries);
+        _localOnly = false;
+        _online.StartError = null;
+        _online.Outputs.AddRange([GoodReport, GoodReport]);                        // one a start, the lost one counted
+        await _runner.ResumeAsync(CancellationToken.None);
+        Assert.Equal((JobState.Ready, JobBrain.Online), (_ledger.Get(id)!.State, _ledger.Get(id)!.Brain));
+        Assert.NotEqual(_online.Starts[0].Key, _online.Starts[^1].Key);
+    }
+
     /// <summary>The same with no brain here to take it: settled once, told once, and never shown as running.</summary>
     [Fact]
     public async Task LocalOnly_AnOnlineAttemptHeld_NoLocalBrain_WaitsSettled()

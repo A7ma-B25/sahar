@@ -278,11 +278,16 @@ internal static unsafe partial class UiaPage
             root = Root(hwnd, clock);
             if (root == null) return ("unsure", "");
             if (!EyeRules.IsBrowser(PrivacyLists.ExeName(facts.Exe)))
+            {
+                if (!words) return (ChromeRules.Box(HasPassword(root)), "");   // online: no picture of a box he only is not in
                 return (ChromeRules.Ok, Walk(root, shown: true, Title(hwnd)) is { Password: false } w ? w.Text : "");
-            if (!PickDocument(root, out doc, new int[6]) || doc == null) return ("unsure", "");   // cold, or a tab with no web page
+            }
+            var pages = new List<(string Url, long Area)>();
+            if (!PickDocument(root, out doc, new int[6], pages) || doc == null) return ("unsure", "");   // cold, or a tab with no web page
             var url = Address();
-            var why = Rules(false);   // the address first: the search for a password box reads the whole page, and its time may end there
-            if (why == ChromeRules.Ok) why = Rules(HasPassword(doc));
+            var why = ChromeRules.Shown(facts, pages, blocked);   // both halves of a split window: the picture takes the whole of it
+            if (why == ChromeRules.Ok) why = Rules(false);   // the address first: the search for a password box reads the whole page, and its time may end there
+            if (why == ChromeRules.Ok) why = Rules(HasPassword(words ? doc : root));   // no words wanted: a box in the other half of a split window counts too
             if (why != ChromeRules.Ok || !words) return (why, "");
             var (text, _, password) = Walk(doc, shown: true, Title(hwnd));
             why = Rules(password);
@@ -300,8 +305,9 @@ internal static unsafe partial class UiaPage
     }
 
     /// <summary>The biggest visible Document with a web address (the first of equals: an iframe comes after its page).
-    /// False = the call failed. <paramref name="seen"/>[2..4]: the documents, those off screen, those with a web address.</summary>
-    private static bool PickDocument(void* root, out void* doc, int[] seen)
+    /// False = the call failed. <paramref name="seen"/>[2..4]: the documents, those off screen, those with a web address.
+    /// <paramref name="pages"/>: every one on show with a web address (told in the same call).</summary>
+    private static bool PickDocument(void* root, out void* doc, int[] seen, List<(string Url, long Area)>? pages = null)
     {
         doc = null;
         seen[2] = seen[3] = seen[4] = seen[5] = 0;
@@ -327,6 +333,7 @@ internal static unsafe partial class UiaPage
                 if (area > biggest) { biggest = area; seen[5] = Array.IndexOf(AddrKinds, ChromeRules.AddrKind(address)); }
                 if (off != 0) seen[3]++;
                 if (web) seen[4]++;
+                if (off == 0 && web) pages?.Add((address!, area));
                 if (off == 0 && web && area > best) { Free(doc); doc = e; best = area; }
                 else Free(e);
             }

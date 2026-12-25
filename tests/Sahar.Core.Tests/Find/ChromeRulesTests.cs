@@ -89,6 +89,29 @@ public class ChromeRulesTests
         Assert.Equal("password-field", Check(url: null, password: true));   // no address: as it was
     }
 
+    /// <summary>25/12: Chrome and Edge show two pages side by side: only the bigger one's address was asked for, and the picture took both.</summary>
+    [Fact] public void ASplitWindow_IsRefusedForEitherHalf()
+    {
+        static string Shown(params (string Url, long Area)[] pages) => ChromeRules.Shown(Facts(), pages, []);
+        const string news = "https://news.example/sy/today", bank = "https://www.alrajhibank.com.sa/personal", login = "https://accounts.example.com/signin/v2";
+        Assert.Equal(ChromeRules.Ok, Shown((news, 1000), ("https://b.example/", 900)));
+        Assert.Equal("bank", Shown((news, 1000), (bank, 900)));
+        Assert.Equal("bank", Shown((bank, 900), (news, 1000)));
+        Assert.Equal("login", Shown((news, 1000), (login, 250)));   // a quarter: the divider pulled to the side
+        Assert.Equal(ChromeRules.Ok, Shown((news, 1000), (login, 249)));   // a small frame inside a page
+        Assert.Equal(ChromeRules.Ok, Shown((news, 0), (bank, 0)));   // nothing on show
+        Assert.Equal(ChromeRules.Ok, Shown());
+    }
+
+    /// <summary>25/12: a program with a password box he is not in went online: only the focused one was asked about outside a browser.</summary>
+    [Fact] public void APasswordBox_InAnyProgram_StaysOffTheNet()
+    {
+        Assert.Null(ChromeRules.Picture(ChromeRules.Box(false), EyeLook.Online));
+        Assert.Equal("password-field", ChromeRules.Picture(ChromeRules.Box(true), EyeLook.Online));
+        Assert.Equal("unsure", ChromeRules.Picture(ChromeRules.Box(null), EyeLook.Online));
+        Assert.Null(ChromeRules.Picture(ChromeRules.Box(true), EyeLook.Asked));   // he asked, and it stays here: as it was
+    }
+
     [Fact] public void ChangedWhileReading_Refuses()
     {
         Assert.False(ChromeRules.Same("https://news.example/a", "https://news.example/b"));   // another page or tab

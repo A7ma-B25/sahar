@@ -22,7 +22,7 @@ public static class ChromeRules
             why = u.Host.Contains("bank", StringComparison.OrdinalIgnoreCase) ? "bank"   // alrajhibank.com: one word for EyeRules
                 : Rule(w with { Title = u.Host + " " + Uri.UnescapeDataString(u.AbsolutePath) });   // not the query: that is what he searched for
         if (why != Ok) return why;
-        if (anyPasswordField != false) return anyPasswordField == true ? "password-field" : "unsure";
+        if (Box(anyPasswordField) is var box && box != Ok) return box;
         if (incognito != false) return incognito == true ? "private" : "unsure";
         return url is null ? "unsure" : Web(url) is null ? NotWeb : Ok;
     }
@@ -36,6 +36,19 @@ public static class ChromeRules
         "blocked" => FindCode.ChromeBlocked,
         _ => why,
     };
+
+    /// <summary>What a password box anywhere in a window or a page means, focused or not; null = it could not tell.</summary>
+    public static string Box(bool? anyPasswordField) => anyPasswordField switch { false => Ok, true => "password-field", null => "unsure" };
+
+    /// <summary>25/12: a split window shows two pages, and the picture takes both: the address rule (<see cref="Check"/>) for every web page on
+    /// show that is at least a quarter of the biggest one (smaller = a frame inside a page, not one he is on).</summary>
+    public static string Shown(WindowFacts w, IReadOnlyList<(string Url, long Area)> pages, IReadOnlyList<string> blocked)
+    {
+        long biggest = pages.Count == 0 ? 0 : pages.Max(p => p.Area);
+        foreach (var (url, area) in pages)
+            if (area > 0 && area * 4 >= biggest && Check(w, false, url, "", blocked, false) is var why && why != Ok) return why;
+        return Ok;
+    }
 
     /// <summary>24/12: what <see cref="Check"/> means for the picture of the window: the reason she does not take it, or null. A bank or
     /// sign-in address: never. What the page could not make sure of (no address read, a password box in it): when he asked and it stays on

@@ -283,7 +283,7 @@ internal sealed class MindHost : ITurnIO
                 break;
             case "cancel" when CancelTurn(m.Id): break;
             case "warm": _ = Warm(); break;
-            case "unload": _swap.Asleep = true; _ = Unload(); break;   // under a look too: his brain is not loaded again after it
+            case "unload": _swap.Asleep = true; _eyes.StopAll(); _ = Unload(); break;   // under a look too: it ends, and his brain is not loaded again after it
             case "quit": _quit.Cancel(); break;
             case "store-changed": _meaning.Clear(); _store = null; _runner = null; _events.Clear(); _online.Reset(); _online.SendStatus(); _ = _tools.ResetAsync().ContinueWith(_ => { _tools.Recheck(); _tools.SendStatus(); }, TaskScheduler.Default); break;   // 0.17: a forget takes the keys too: the chip hides
             case "download": Download(m); break;
@@ -639,7 +639,8 @@ internal sealed class MindHost : ITurnIO
 
     private async Task Warm()
     {
-        if (_swap.Active) { _swap.Asleep = false; return; }   // her eyes are open for a look: his brain comes back by itself after it
+        _swap.Asleep = false;   // he is back
+        if (_swap.Active) return;   // her eyes are open for a look: his brain comes back by itself after it
         Interlocked.Increment(ref _warming);
         Interlocked.Increment(ref _busy);   // 1ب: never put to sleep while she gets ready
         _lastUse = DateTimeOffset.UtcNow;

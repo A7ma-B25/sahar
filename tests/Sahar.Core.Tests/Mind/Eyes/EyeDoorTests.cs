@@ -78,19 +78,26 @@ public sealed class EyeDoorTests
     private static readonly DateTimeOffset Now = new(2026, 12, 24, 20, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void TheSamePage_IsNotAskedAgain_UntilItsTitleOrItsWindowChanges()
+    public void ARefusedPage_IsNotAskedAgain_UntilItsTitleOrItsWindowChanges()
     {
         var last = new LastPage();
-        Assert.Null(last.Same(7, "مقالة", Now));
-        last.Saw(7, "مقالة", "ok", Now);
-        Assert.Equal("ok", last.Same(7, "مقالة", Now.AddMinutes(2)));
-        Assert.Null(last.Same(7, "حسابي", Now.AddMinutes(2)));   // another tab or page
-        Assert.Null(last.Same(8, "مقالة", Now.AddMinutes(2)));
-        Assert.Null(last.Same(7, "مقالة", Now + LastPage.Keep));   // the address may have changed under one title
-        Assert.Null(last.Same(7, "مقالة", Now.AddMinutes(-1)));    // the clock went back
+        Assert.Null(last.Same(7, "حسابي", Now));
         last.Saw(7, "حسابي", "bank", Now);
-        Assert.Equal("bank", last.Same(7, "حسابي", Now));   // a «no» is kept the same
-        Assert.Null(last.Same(7, "مقالة", Now));
+        Assert.Equal("bank", last.Same(7, "حسابي", Now.AddMinutes(2)));
+        Assert.Null(last.Same(7, "مقالة", Now.AddMinutes(2)));   // another tab or page
+        Assert.Null(last.Same(8, "حسابي", Now.AddMinutes(2)));
+        Assert.Null(last.Same(7, "حسابي", Now + LastPage.Keep));
+        Assert.Null(last.Same(7, "حسابي", Now.AddMinutes(-1)));   // the clock went back
+    }
+
+    /// <summary>25/12: a shop with one title for all its pages went on to its payment page within the five minutes, and was glanced at on the
+    /// yes of the page before. A yes is of that moment only.</summary>
+    [Fact]
+    public void AYes_IsNeverKept()
+    {
+        var last = new LastPage();
+        last.Saw(7, "المتجر", "ok", Now);
+        Assert.Null(last.Same(7, "المتجر", Now));
     }
 
     [Fact]

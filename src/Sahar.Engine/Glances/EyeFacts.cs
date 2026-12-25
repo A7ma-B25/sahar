@@ -16,21 +16,21 @@ internal static unsafe class EyeFacts
 {
     private const uint DWMWA_CLOAKED = 14;
     private static readonly TimeSpan UiaLimit = TimeSpan.FromMilliseconds(1500), WordsLimit = TimeSpan.FromMilliseconds(1200),
-        AddressLimit = TimeSpan.FromSeconds(3);   // an online look waits for the page's address: without it there is none
+        AddressLimit = TimeSpan.FromSeconds(3);   // an online look waits for the page's address: without it there is none (any other program: for the search for a password box)
     private static readonly LastPage Page = new();
 
     /// <summary>
     /// 24/12: «may she look at this window now?», the one question before every picture of his screen (EyeDoorTests: there is no way
     /// around it); off her UI thread. The window's rules, then in a browser its page's (the address: a bank or a sign-in page is never looked
-    /// at), then the window's again (he may have moved on while it was read). Only a look he asked for, for her local brain, also gets the
+    /// at), then the window's again (he may have moved on while it was read). Online every program is searched for a password box too. Only a look he asked for, for her local brain, also gets the
     /// program's name and the words Windows reads off the window. Data = <see cref="ScreenFacts.Json"/>.
     /// </summary>
     public static (EyeVerdict Verdict, string Data) Look(nint hwnd, bool locked, IReadOnlyList<string> blocked, EyeLook look)
     {
         var f = Read(hwnd, locked);
         var v = EyeRules.Check(f, blocked);
-        if (!v.Look || look != EyeLook.Asked && !EyeRules.IsBrowser(PrivacyLists.ExeName(f.Exe))) return (v, ScreenFacts.Json(hwnd, "", ""));
-        var known = look == EyeLook.Glance ? Page.Same(hwnd, f.Title, DateTimeOffset.Now) : null;   // told a moment ago: the page is not walked again
+        if (!v.Look || look == EyeLook.Glance && !EyeRules.IsBrowser(PrivacyLists.ExeName(f.Exe))) return (v, ScreenFacts.Json(hwnd, "", ""));
+        var known = look == EyeLook.Glance ? Page.Same(hwnd, f.Title, DateTimeOffset.Now) : null;   // refused a moment ago: the page is not walked again
         var (why, text) = known is not null ? (known, "") : UiaPage.Words(hwnd, f, look == EyeLook.Online ? AddressLimit : WordsLimit, blocked, look);
         var after = known is not null ? f : Read(hwnd, locked);
         if (look == EyeLook.Glance && known is null && after.Title == f.Title) Page.Saw(hwnd, f.Title, why, DateTimeOffset.Now);
