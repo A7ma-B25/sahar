@@ -348,16 +348,33 @@ public static class FdText {
             Fd-StopAt 'answer' { Fd-Script (@($good, $good, '#sleep 30000') + @(1..40 | ForEach-Object { $good })) } { ((Fd-Stats).PSObject.Properties.Name | Where-Object { $_ -like '*.example/*' }).Count -ge 4 } { }
             Fd-Script (1..40 | ForEach-Object { $good })
         }
-        Step 'find: a robot check, no internet and an empty result page — three different lines' {
+        Step 'find: the engine''s light page is asked first and is enough; its files still coming do not hold the answer (25/12: his slow line)' {
+            foreach ($m in @('ok', 'slow-files')) {
+                Fd-Reset; Fd-Mode 'light' $m
+                Fd-ChatOpen
+                if (($code = Fd-Find $fdQuestion) -ne 'ok') { throw "light '$m' ended $code" }
+                if ((Fd-Count 'light') -lt 1 -or (Fd-Count 'full') -ne 0) { throw "light '$m': light=$(Fd-Count 'light') full=$(Fd-Count 'full')" }
+                Fd-Mode 'light' 'ok'
+            }
+        }
+        Step 'find: the light page refuses — the full page answers instead' {
+            Fd-Reset; Fd-Mode 'light' 'robot'
+            Fd-ChatOpen
+            if (($code = Fd-Find $fdQuestion) -ne 'ok') { throw "the full page did not help: $code" }
+            if ((Fd-Count 'full') -lt 1) { throw 'the full page was not asked' }
+            Fd-Reset
+        }
+        Step 'find: a robot check, no internet, a slow line and an empty result page — four different lines' {
             $lines = @()
-            foreach ($m in @(@('robot', 'blocked'), @('down', 'offline'), @('none', 'none'))) {
+            foreach ($m in @(@('robot', 'blocked'), @('down', 'offline'), @('slow', 'slow'), @('none', 'none'))) {
                 Fd-Reset; Fd-Mode 'engine' $m[0]
                 Fd-ChatOpen
                 if (($code = Fd-Find $fdQuestion) -ne $m[1]) { throw "engine '$($m[0])' ended $code" }
                 Start-Sleep -Milliseconds 500
                 $lines += "$(@(Chat-Her)[-1])"
             }
-            if (@($lines | Select-Object -Unique).Count -ne 3) { throw "the lines are not three: $($lines.Length)" }
+            if (@($lines | Select-Object -Unique).Count -ne 4) { throw "the lines are not four: $($lines.Length)" }
+            if ($lines[2] -match 'ما في نت') { throw 'a slow line is told as no internet' }
             if ($lines[0] -notmatch 'كروم') { throw 'the robot line does not offer his Chrome' }
             Fd-Reset
         }
