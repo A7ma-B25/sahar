@@ -188,6 +188,9 @@ internal sealed class WhisperHost : IAsyncDisposable
         finally { _gate.Release(); }
     }
 
+    /// <summary>25/12: his dictation starts it while he speaks, so its loading is not waited for after his last word.</summary>
+    public Task<bool> WarmAsync(CancellationToken ct) => EnsureAsync(ct);
+
     /// <summary>What local whisper hears in <paramref name="wav"/> (the first <paramref name="durationMs"/> only when
     /// given); null when it could not run.</summary>
     public async Task<string?> TranscribeAsync(byte[] wav, string? prompt, int? durationMs, CancellationToken ct, string language = "ar", int limitSeconds = 30)

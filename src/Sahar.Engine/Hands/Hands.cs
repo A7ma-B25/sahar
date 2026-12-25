@@ -326,6 +326,21 @@ internal sealed class Hands(bool testMode, Func<nint> herWindow, Senses.Clipboar
         return Ok(c, "مفتوح: " + string.Join("، ", names.Take(8).Select(n => ToolTemplates.Iso(ToolOutput.Sanitize(n)))), data);
     }
 
+    /// <summary>25/12 his dictation, into the field he is in: only while <paramref name="window"/> is still in front, never into a password field, and
+    /// not while he holds a key that would turn letters into commands. Null: written; else why not (moved | password | keys | failed).
+    /// Not on the UI thread. Windows says nothing when a program run as administrator refuses the keys.</summary>
+    public string? TypeHere(nint window, string text)
+    {
+        if (testMode) { Did("dictate:" + text.Length.ToString(CultureInfo.InvariantCulture)); return null; }
+        static bool Held() => new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(vk => Native.GetAsyncKeyState(vk) < 0);   // Shift, Ctrl, Alt, Win
+        for (int i = 0; i < 60 && Held(); i++) Thread.Sleep(50);
+        if (Held()) return "keys";
+        if (window == 0 || Native.GetForegroundWindow() != window) return "moved";
+        if (Sahar.Engine.Glances.Uia.FocusedIsPassword(0, TimeSpan.FromMilliseconds(800)) == true) return "password";
+        if (Native.GetForegroundWindow() != window) return "moved";
+        return Keyboard.Type(text) ? null : "failed";
+    }
+
     /// <summary>window.switch / minimize / maximize, app.close, text.type: the app's main window by its running name.</summary>
     public unsafe ToolOutcome Window(ToolCall c)
     {

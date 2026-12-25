@@ -144,7 +144,7 @@ internal sealed partial class MindEngine
     }
 
     private bool QuietNow() =>
-        !VoiceRoute.OwnLineAloud(Dnd.On, Director.Where != Sahar.Core.Brain.FullscreenWhere.None, VideoPlaying(), CameraMic.InUse, QuietHours(), Director.Adhan);
+        Dictating || !VoiceRoute.OwnLineAloud(Dnd.On, Director.Where != Sahar.Core.Brain.FullscreenWhere.None, VideoPlaying(), CameraMic.InUse, QuietHours(), Director.Adhan);
 
     /// <summary>0.29 «حكي متواصل»: she finished answering him aloud; her ear opens once more without her name.</summary>
     private void TalkOnNow(string? finished)
@@ -226,6 +226,7 @@ internal sealed partial class MindEngine
             case "voice-status" when m.Data is { Length: < 8192 } json:
                 _voiceStatus = json;
                 break;
+            case "heard" when m.Op == "dictate": OnDictated(m); break;
             case "heard":
                 if (m.Op == "follow" && (!FollowOn || FollowQuiet())) { Log.Write("voice: words dropped (quiet or off)"); break; }
                 if (m.Ok == true && m.Text is { Length: > 0 } said)

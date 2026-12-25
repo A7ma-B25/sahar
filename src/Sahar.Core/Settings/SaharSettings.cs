@@ -165,6 +165,8 @@ public sealed record SaharSettings
     public bool VoiceFollow { get; set; }
     /// <summary>0.23: the optional listening hotkey (empty = none).</summary>
     public string VoiceHotkey { get; set; } = "Ctrl+Space";
+    /// <summary>25/12 «الإملاء بأي مكان»: a press in any program, his words, a press: they are written where he is (empty = none).</summary>
+    public string DictateHotkey { get; set; } = "Ctrl+Alt+D";
     /// <summary>0.23: the microphone by its Windows name (null = Windows' default).</summary>
     public string? VoiceMic { get; set; }
     /// <summary>0.24 «عيوني» (Mark I-b): a local glance at his front window every 1–2 minutes and when the front app

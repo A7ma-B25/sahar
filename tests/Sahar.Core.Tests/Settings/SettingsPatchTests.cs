@@ -78,6 +78,7 @@ public class SettingsPatchTests
         ("mindChatBrain", "\"local\""),
         ("voiceWake", "true"),                // 0.23 «صوتي وسمعي»
         ("voiceHotkey", "\"Ctrl+Alt+V\""),
+        ("dictateHotkey", "\"Ctrl+Alt+M\""),
         ("voiceFollow", "true"),
         ("voiceMic", "\"Microphone (Realtek)\""),
         ("meetingOn", "false"), ("meetingDay", "2"),   // 2د «اجتماع القادة»
@@ -93,6 +94,11 @@ public class SettingsPatchTests
     [InlineData("voiceWake", "\"yes\"")]
     [InlineData("voiceHotkey", "\"Space\"")]
     [InlineData("voiceHotkey", "\"Ctrl+Alt+S\"")]   // the menu's own shortcut
+    [InlineData("voiceHotkey", "\"Ctrl+Alt+D\"")]   // the dictation's
+    [InlineData("dictateHotkey", "\"Ctrl+Space\"")] // the listening one's
+    [InlineData("dictateHotkey", "\"Ctrl+Alt+S\"")]
+    [InlineData("dictateHotkey", "\"D\"")]
+    [InlineData("menuShortcut", "\"Ctrl+Alt+D\"")]
     [InlineData("voiceMic", "5")]
     [InlineData("mindOnlineKeys", "[\"groq\"]")]
     [InlineData("meetingOn", "1")]

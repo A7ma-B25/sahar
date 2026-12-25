@@ -39,7 +39,7 @@ public static class SettingsChanges
             || !SameItems(a.MindOnlineKeys, b.MindOnlineKeys)) list.Add("mind");
         if (a.AllowCapture != b.AllowCapture) list.Add("capture");
         if (a.LinkLevel != b.LinkLevel || a.LinkTryUntil != b.LinkTryUntil) list.Add("link");   // 0.21 «باب Claude»
-        if (a.VoiceWake != b.VoiceWake || a.VoiceHotkey != b.VoiceHotkey || a.VoiceMic != b.VoiceMic || a.VoiceFollow != b.VoiceFollow) list.Add("voice");   // 0.23 «صوتها»
+        if (a.VoiceWake != b.VoiceWake || a.VoiceHotkey != b.VoiceHotkey || a.DictateHotkey != b.DictateHotkey || a.VoiceMic != b.VoiceMic || a.VoiceFollow != b.VoiceFollow) list.Add("voice");   // 0.23 «صوتها»
         if (a.EyesOn != b.EyesOn || a.EyesEveryMinutes != b.EyesEveryMinutes || a.EyesPausedUntil != b.EyesPausedUntil
             || !SameItems(a.EyesBlockedApps, b.EyesBlockedApps) || a.EyesOnlineModel != b.EyesOnlineModel) list.Add("eyes");   // 0.24 «عيوني»
         if (a.HermesEnabled != b.HermesEnabled || a.HermesDailyBudget != b.HermesDailyBudget || a.ResearchLocalFirst != b.ResearchLocalFirst || a.ReachEnabled != b.ReachEnabled

@@ -79,6 +79,8 @@ public static class Shortcuts
     public const string AppsCommon = "هالاختصار بتستعمله البرامج كتير، اختار غيره.";
     /// <summary>Another program already registered it (RegisterHotKey failed).</summary>
     public const string Taken = "في برنامج تاني ماخد هالاختصار، جرّب غيره.";
+    /// <summary>One of her own others has it.</summary>
+    public const string Hers = "هالاختصار إلي لشغلة تانية، جرّب غيره.";
 
     public static Shortcut Default { get; } = new(KeyMods.Ctrl | KeyMods.Alt, 0x53);
 

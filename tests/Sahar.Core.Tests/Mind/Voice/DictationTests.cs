@@ -1,0 +1,84 @@
+using Sahar.Core.Mind.Voice;
+
+namespace Sahar.Core.Tests.Mind.Voice;
+
+/// <summary>25/12 «الإملاء بأي مكان»: when it ends by itself, and his words as they are written.</summary>
+public sealed class DictationTests
+{
+    [Theory]
+    [InlineData(7, 7, false, Dictation.Next.Go)]
+    [InlineData(8, 8, false, Dictation.Next.Cancel)]      // pressed and said nothing
+    [InlineData(20, 14, true, Dictation.Next.Go)]         // he is thinking
+    [InlineData(20, 15, true, Dictation.Next.Write)]
+    [InlineData(179, 0, true, Dictation.Next.Go)]
+    [InlineData(180, 0, true, Dictation.Next.Write)]
+    public void ItEndsByItself(int taken, int quiet, bool spoke, Dictation.Next next) =>
+        Assert.Equal(next, Dictation.After(TimeSpan.FromSeconds(taken), TimeSpan.FromSeconds(quiet), spoke));
+
+    [Theory]
+    [InlineData("مرحبا كيفك", "مرحبا كيفك")]
+    [InlineData(" مرحبا\n كيفك \r\n اليوم ", "مرحبا كيفك اليوم")]     // a new line would press Enter in a chat
+    [InlineData("بدي إممم نتلاقى بكرا", "بدي نتلاقى بكرا")]
+    [InlineData("إممم، بدي نتلاقى", "بدي نتلاقى")]
+    [InlineData("آآآ يعني بكرا", "يعني بكرا")]
+    [InlineData("ummm see you", "see you")]
+    [InlineData("بدي نتلاقى ، بكرا", "بدي نتلاقى، بكرا")]
+    [InlineData("الساعة 5:30", "الساعة 5:30")]
+    // words of his that only look like a sound stay
+    [InlineData("أم أحمد هون", "أم أحمد هون")]
+    [InlineData("آه صح", "آه صح")]
+    [InlineData("تاريخ أمم كتيرة", "تاريخ أمم كتيرة")]
+    [InlineData("إي أكيد", "إي أكيد")]
+    [InlineData("مممتاز", "مممتاز")]
+    [InlineData("المم", "المم")]
+    public void HisWordsAsWritten(string heard, string written) => Assert.Equal(written, Dictation.Written(heard));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  \n ")]
+    [InlineData("[موسيقى]")]
+    [InlineData("شكرا للمشاهدة")]
+    [InlineData("إممم…")]
+    public void NobodySpoke_NothingIsWritten(string? heard) => Assert.Null(Dictation.Written(heard));
+}
+
+/// <summary>The Mind and the engine have no unit tests of their own: what must never slip in is read in the source.</summary>
+public sealed class DictationWireTests
+{
+    private static string Source(string path) => File.ReadAllText(Path.Combine(Sahar.Core.Tests.Review.AuditFixTests.RootFolder(), path)).ReplaceLineEndings("\n");
+
+    private static string Method(string source, string signature)
+    {
+        int at = source.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(at >= 0, signature);
+        return source[at..source.IndexOf("\n    }\n", at, StringComparison.Ordinal)];
+    }
+
+    [Fact]
+    public void HisDictation_StaysOnThisPc_AndIsNotKept()
+    {
+        var ear = Source("src/Sahar.Mind/Voice/EarHost.cs");
+        var write = Method(ear, "private async Task WriteDownAsync(");
+        foreach (var never in new[] { "_groq", "_key", "Store", "LearnTranscript", "SaveLexicon", "Lexicon.Prompt" }) Assert.DoesNotContain(never, write);
+        Assert.Contains("_whisperBig.TranscribeAsync", write);
+        Assert.Contains("_dictating = false", write[write.LastIndexOf("finally", StringComparison.Ordinal)..]);
+        foreach (var log in write.Split('\n').Where(l => l.Contains("MindLog.Write"))) Assert.DoesNotContain("{text}", log.Replace("{(text is null", ""));
+        // his other key during a dictation ends it: it never goes on as a request to her
+        var wake = Method(ear, "private void Wake()");
+        Assert.True(wake.IndexOf("if (_dictating)", StringComparison.Ordinal) is var d and > 0 && d < wake.IndexOf("Understand(seg)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ItIsWritten_NeverSentAsATurn_NeverPasted_NeverIntoAPassword()
+    {
+        var engine = Source("src/Sahar.Engine/Mind/MindEngine.Dictation.cs");
+        foreach (var never in new[] { "VoiceLine", "TakeVoice", "OnChat", "Clipboard" }) Assert.DoesNotContain(never, engine);
+        var voice = Source("src/Sahar.Engine/Mind/MindEngine.Voice.cs");
+        Assert.True(voice.IndexOf("case \"heard\" when m.Op == \"dictate\"", StringComparison.Ordinal) is var at and > 0 && at < voice.IndexOf("case \"heard\":", StringComparison.Ordinal));
+        var type = Method(Source("src/Sahar.Engine/Hands/Hands.cs"), "public string? TypeHere(");
+        int password = type.IndexOf("FocusedIsPassword", StringComparison.Ordinal), typed = type.IndexOf("Keyboard.Type", StringComparison.Ordinal);
+        Assert.True(password > 0 && password < typed);
+        Assert.Contains("GetForegroundWindow() != window) return \"moved\"", type[password..typed]);   // looked at again right before the keys
+    }
+}

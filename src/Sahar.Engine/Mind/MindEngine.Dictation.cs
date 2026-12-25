@@ -1,0 +1,75 @@
+using Sahar.Core.Settings;
+using Sahar.Core.Mind.Protocol;
+using Sahar.Core.Mind.Voice;
+using Sahar.Engine.Diagnostics;
+
+namespace Sahar.Engine.Mind;
+
+// 25/12 «الإملاء بأي مكان» (idea 78): his dictation key in any program — a press, his words, a press — and they are written where he is. Her
+// brain never sees them; no log holds them, and his clipboard is never touched.
+internal sealed partial class MindEngine
+{
+    private static readonly TimeSpan Kept = TimeSpan.FromMinutes(2);
+
+    private nint _dictateInto;                               // the window he was in at the first press; 0: no dictation
+    private (string Text, DateTimeOffset At)? _unwritten;    // his words when he had left that window: the next press writes them where he is
+    private (nint Window, DateTimeOffset At)? _wrote;        // what is dictated right after goes on, a space between
+
+    /// <summary>He is dictating or his words are on their way: nothing of hers is said aloud into it.</summary>
+    private bool Dictating => _dictateInto != 0;
+
+    public void DictatePressed()
+    {
+        Log.Write("voice: dictation key");
+        if (!(Dictating && Ear == EarPhase.Listening))
+        {
+            if (Ear == EarPhase.Understanding) return;   // what he said before is still being understood
+            var here = Native.GetForegroundWindow();
+            var kept = _unwritten is { } u && DateTimeOffset.Now - u.At < Kept ? u.Text : null;
+            _unwritten = null;
+            if (kept is not null) { WriteHere(here, kept); return; }
+            _dictateInto = here;
+            if (Speaking) SendIfRunning(new MindMsg { T = "speak-stop" });
+        }
+        Send(new MindMsg { T = "ear", Op = "dictate" });
+    }
+
+    private void OnDictated(MindMsg m)
+    {
+        var into = _dictateInto;
+        _dictateInto = 0;
+        if (m.Ok == true && m.Text is { Length: > 0 } text) { WriteHere(into, text); return; }
+        Log.Write($"voice: dictation not written ({m.Error ?? "?"})");
+        Speech.Say(Address.ToYou(m.Error switch
+        {
+            "empty" => EarPhase.NoWords,
+            "mic" => "ما قدرت افتح الميكروفون.",
+            _ => "ما قدرت اكتب يلي حكيته. شوف أذني من «صوتي وسمعي» بالإعدادات.",
+        }));
+    }
+
+    private void WriteHere(nint window, string text)
+    {
+        if (Hands is not { } hands) return;
+        var now = DateTimeOffset.Now;
+        var written = _wrote is { } w && w.Window == window && now - w.At < Kept ? " " + text : text;
+        _ = Task.Run(() =>
+        {
+            string? why;
+            try { why = hands.TypeHere(window, written); }
+            catch (Exception e) { Log.Error("dictation", e); why = "failed"; }
+            Ui.TryEnqueue(() => Safe(() =>
+            {
+                Log.Write($"voice: dictation {(why is null ? "written" : "not written (" + why + ")")} ({text.Length} chars)");   // never the words
+                if (why is null) { _wrote = (window, DateTimeOffset.Now); return; }
+                if (why != "password") _unwritten = (text, DateTimeOffset.Now);
+                Speech.Say(Address.ToYou(why switch
+                {
+                    "password" => "هي خانة كلمة سر، ما بكتب فيها.",
+                    "moved" => "تركت المحل يلي كنت عم تملي فيه. ارجع عليه واكبس اختصار الإملاء، وبكتبها.",
+                    _ => "ما قدرت اكتب هون. روح عالمحل يلي بدك ياه واكبس اختصار الإملاء، وبكتبها.",
+                }));
+            }));
+        });
+    }
+}

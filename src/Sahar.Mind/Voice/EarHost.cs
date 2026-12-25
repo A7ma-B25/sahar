@@ -49,6 +49,10 @@ internal sealed class EarHost : IAsyncDisposable
     private bool _follow;        // 0.29: listening on without her name (silence, noise and failures end it without a word)
     private long _echo;          // her own voice may still be in the room: only the filtered sound, which has it taken out
     private readonly List<SpeechSegment> _said = [];   // his words that ended in the sound kept from the check, while he still talks
+    // 25/12 «الإملاء بأي مكان»: his words for the field he is in, whole, pauses and all; not a request to her
+    private bool _dictating, _spoke;
+    private long _taken, _still;
+    private readonly List<short[]> _dictated = [];
     private VoiceStore? _store;
     private VoiceLexicon? _lexicon;
     private int _wakes, _groqSent, _localHeard = -1, _checks;
@@ -59,8 +63,8 @@ internal sealed class EarHost : IAsyncDisposable
         _mic.Heard += OnAudio;
     }
 
-    /// <summary>The wake word is on (the Mind stays up while it is).</summary>
-    public bool On => _wakeOn;
+    /// <summary>The wake word is on, or he is dictating (the Mind stays up while it is).</summary>
+    public bool On => _wakeOn || _dictating;
 
     private VoiceStore Store => _store ??= new VoiceStore(new SecretBox(MindPaths.Voice, KeyWrap.Default));
 
@@ -84,6 +88,7 @@ internal sealed class EarHost : IAsyncDisposable
             case "on": _wakeOn = true; StartWaiting(); break;
             case "off": _wakeOn = false; lock (_gate) if (_phase is EarPhase.Waiting or EarPhase.Missing or EarPhase.MicError || Following) Rest(); break;
             case "wake": Wake(); break;
+            case "dictate": Dictate(); break;
             case "follow":
                 lock (_gate)
                 {
@@ -173,6 +178,7 @@ internal sealed class EarHost : IAsyncDisposable
         if (_voice.Speaking) { _voice.Stop(); MindLog.Write("ear: stopped her talking (hotkey)"); return; }
         lock (_gate)
         {
+            if (_dictating) { if (_phase == EarPhase.Listening) EndDictation(); return; }   // his other key: the dictation ends, nothing goes to her
             if (_phase == EarPhase.Listening)
             {
                 bool nothing = _said.Count == 0 && !_listenVad.InSpeech;
@@ -187,6 +193,66 @@ internal sealed class EarHost : IAsyncDisposable
             if (!OpenMic()) { Phase(EarPhase.MicError); return; }
             Listen("hotkey");
         }
+    }
+
+    /// <summary>His dictation key: a press starts, a press ends and writes. What she was listening to for herself is dropped.</summary>
+    private void Dictate()
+    {
+        if (_voice.Speaking) _voice.Stop();
+        lock (_gate)
+        {
+            if (_dictating && _phase == EarPhase.Listening) { EndDictation(); return; }
+            if (_phase == EarPhase.Understanding) return;
+            if (!OpenMic()) { Phase(EarPhase.MicError); _send(new MindMsg { T = "heard", Op = "dictate", Ok = false, Error = "mic" }); return; }
+            Listen("dictate");
+            _dictated.Clear();
+            (_dictating, _spoke, _taken, _still) = (true, false, 0, 0);
+        }
+        _ = Task.Run(async () => { try { await _whisperBig.WarmAsync(_quit.Token); } catch (Exception e) { MindLog.Write($"ear: not ready ({e.GetType().Name})"); } });
+    }
+
+    /// <summary>One piece of his dictation. Under the gate.</summary>
+    private void TakeDown(short[] samples, short[]? raw)
+    {
+        _dictated.Add(raw ?? samples);
+        _taken += samples.Length;
+        bool speech = _listenVad.Feed(samples, raw).Count > 0 || _listenVad.InSpeech;
+        _spoke |= speech;
+        _still = speech ? 0 : _still + samples.Length;
+        static TimeSpan Time(long n) => TimeSpan.FromSeconds(n / (double)EnergyVad.Rate);
+        if (Dictation.After(Time(_taken), Time(_still), _spoke) != Dictation.Next.Go) EndDictation();   // nothing said: she tells him so
+    }
+
+    /// <summary>Under the gate.</summary>
+    private void EndDictation()
+    {
+        short[] all = _spoke ? [.. _dictated.SelectMany(p => p)] : [];
+        _dictated.Clear();
+        _listenVad.Reset();
+        Phase(EarPhase.Understanding, "dictate");
+        _ = Task.Run(() => WriteDownAsync(all));
+    }
+
+    /// <summary>His dictation becomes text on this PC and goes to the field he is in: no recording is kept, nothing is learned, no word reaches a log.</summary>
+    private async Task WriteDownAsync(short[] samples)
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            string? heard = null;
+            if (samples.Length > 0)
+            {
+                var wav = Wav.Write(samples);
+                int limit = 30 + samples.Length / EnergyVad.Rate * 2;
+                heard = await _whisperBig.TranscribeAsync(wav, null, null, _quit.Token, limitSeconds: limit) ?? await _whisper.TranscribeAsync(wav, null, null, _quit.Token, limitSeconds: limit);
+                if (heard is null) { MindLog.Write("ear: dictation failed"); _send(new MindMsg { T = "heard", Op = "dictate", Ok = false, Error = "failed" }); return; }
+            }
+            var text = Dictation.Written(heard is null ? null : Lexicon.Fix(heard));
+            MindLog.Write($"ear: dictation {(text is null ? "empty" : "written")} ({samples.Length / (EnergyVad.Rate / 10) / 10.0:0.0}s audio, {sw.ElapsedMilliseconds}ms)");
+            _send(new MindMsg { T = "heard", Op = "dictate", Ok = text is not null, Text = text, Error = text is null ? "empty" : null, Kind = "local" });
+        }
+        catch (Exception e) { MindLog.Write($"ear: dictation failed ({e.GetType().Name})"); _send(new MindMsg { T = "heard", Op = "dictate", Ok = false, Error = "failed" }); }
+        finally { lock (_gate) { _dictating = false; if (_phase == EarPhase.Understanding) Back(); } }
     }
 
     private void Listen(string why)
@@ -218,6 +284,7 @@ internal sealed class EarHost : IAsyncDisposable
                         if (_waiting.TakeLoudest() is > 90 and var loudest) MindLog.Write(FormattableString.Invariant($"ear: no piece in a minute (loudest {loudest:0}, floor {_waiting.Floor:0})"));
                     }
                     break;
+                case EarPhase.Listening when _dictating: TakeDown(samples, played ? null : raw); break;
                 case EarPhase.Listening:
                     if (_follow && _voice.Speaking) { Back(); break; }   // a reminder of hers started: she does not answer herself
                     if (_deaf > 0) { _deaf -= samples.Length; break; }   // the end of her own voice in the room

@@ -4,10 +4,11 @@ using Sahar.Engine.Diagnostics;
 namespace Sahar.Engine.Host;
 
 /// <summary>The card's global shortcut (spec §5; default Ctrl+Alt+S), registered on the tray window (id 1); 0.23: her
-/// listening shortcut (default Ctrl+Space) is a second one (id 2).</summary>
+/// listening shortcut (default Ctrl+Space) is a second one (id 2); 25/12: his dictation's (default Ctrl+Alt+D) a third.</summary>
 internal sealed class Hotkey(nint trayHwnd, int id = Hotkey.Id)
 {
-    public const int Id = 1, VoiceId = 2;
+    public const int Id = 1, VoiceId = 2, DictateId = 3;
+    private readonly string _name = id switch { VoiceId => "voice ", DictateId => "dictation ", _ => "" };
     private const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_SHIFT = 4, MOD_WIN = 8, MOD_NOREPEAT = 0x4000;
 
     public Shortcut? Current { get; private set; }
@@ -25,12 +26,12 @@ internal sealed class Hotkey(nint trayHwnd, int id = Hotkey.Id)
         if (Native.RegisterHotKey(trayHwnd, id, mods, (uint)s.Vk) == 0)
         {
             reason = Shortcuts.Taken;
-            Log.Write(id == VoiceId ? "hotkey: voice taken" : "hotkey: taken");   // never which keys someone else uses: only that it failed
+            Log.Write($"hotkey: {_name}taken");   // never which keys someone else uses: only that it failed
             return false;
         }
         Current = s;
         reason = null;
-        Log.Write(id == VoiceId ? $"hotkey: voice {s}" : $"hotkey: {s}");
+        Log.Write($"hotkey: {_name}{s}");
         return true;
     }
 

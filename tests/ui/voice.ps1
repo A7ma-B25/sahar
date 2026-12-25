@@ -25,12 +25,13 @@ function Vo-Feed([string]$file, [string]$kind) {
 function Vo-FeedDone([int]$ms = 120000) {
     Wait-Until { $s = (Vo-Voice).status; $s -and $s.test -and $s.test.feeding -eq $false } $ms 'the test file was not fed to the end'
 }
-function Vo-Key {
-    # A real Ctrl+Space through Windows' input (RegisterHotKey sees it whatever window is in front).
+function Vo-Key([byte[]]$keys = (0x11, 0x20)) {
+    # A real key press (Ctrl+Space unless said) through Windows' input (RegisterHotKey sees it whatever window is in front).
     Add-Type -TypeDefinition 'public static class VoKeys { [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, System.UIntPtr extra); }' -ErrorAction SilentlyContinue
-    [VoKeys]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero); [VoKeys]::keybd_event(0x20, 0, 0, [UIntPtr]::Zero)
+    foreach ($k in $keys) { [VoKeys]::keybd_event($k, 0, 0, [UIntPtr]::Zero) }
     Start-Sleep -Milliseconds 60
-    [VoKeys]::keybd_event(0x20, 0, 2, [UIntPtr]::Zero); [VoKeys]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+    [array]::Reverse($keys)
+    foreach ($k in $keys) { [VoKeys]::keybd_event($k, 0, 2, [UIntPtr]::Zero) }
 }
 function Vo-Her([string]$name) {
     $st = State
@@ -121,6 +122,32 @@ function Stage-Voice {
             Wait-Until { (Vo-Voice).ear -eq 'waiting' } 10000 'the second press did not close her ear'
             Wait-Until { (State).expression -ne 'notification' } 5000 'the listening face stayed'
             Vo-Her 'voice-waiting'
+        }
+        Step 'voice: dictation (a real Ctrl+Alt+D): his words are understood here and written where he is; no Groq, no recording, no turn, the clipboard as it was' {
+            Wait-Until { (Vo-Voice).ear -eq 'waiting' } 60000 'her ear is not waiting'
+            $groq = Vo-Count '/groq/audio/transcriptions'
+            $recs = @(Get-ChildItem (Join-Path $voHome 'voice') -Filter 'rec-*' -ErrorAction SilentlyContinue).Count
+            $sentences = (Vo-Voice).sentences
+            Set-Clipboard -Value 'his own clipboard'
+            Vo-Key 0x11, 0x12, 0x44
+            Wait-Until { (Vo-Voice).ear -eq 'listening' } 10000 'the dictation key did not open her ear'
+            Vo-Feed 'voice-noname.wav' 'none'
+            Start-Sleep -Seconds 1
+            Vo-FeedDone
+            if ((Vo-Voice).ear -ne 'listening') { throw "a pause ended his dictation: $((Vo-Voice).ear)" }
+            Vo-Key 0x11, 0x12, 0x44
+            Wait-Until { @(Vo-Hands | Where-Object { $_ -like 'dictate:*' }).Count -eq 1 } 90000 'his words were not written'
+            Wait-Until { (Vo-Voice).ear -eq 'waiting' } 10000 'her ear did not go back to waiting'
+            if ((Vo-Count '/groq/audio/transcriptions') -ne $groq) { throw 'his dictation went to Groq' }
+            if (@(Get-ChildItem (Join-Path $voHome 'voice') -Filter 'rec-*' -ErrorAction SilentlyContinue).Count -ne $recs) { throw 'his dictation was kept' }
+            if ((Vo-Voice).sentences -ne $sentences -or (Kv 'debug-autonomy').chatTurn -ne '-') { throw 'his dictation reached her as a request' }
+            if ((Get-Clipboard -Raw).Trim() -ne 'his own clipboard') { throw 'his clipboard was touched' }
+            # pressed and nothing said: she says so, and nothing is written
+            Vo-Key 0x11, 0x12, 0x44
+            Wait-Until { (Vo-Voice).ear -eq 'listening' } 10000 'the dictation key did not open her ear again'
+            Vo-Key 0x11, 0x12, 0x44
+            Wait-Until { (Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Raw) -match 'voice: dictation not written \(empty\)' } 20000 'an empty dictation was not told'
+            if (@(Vo-Hands | Where-Object { $_ -like 'dictate:*' }).Count -ne 1) { throw 'something was written for nothing said' }
         }
         Step 'voice: file.find → file.open opens the found file; an .exe she found is never opened' {
             Send '{"type":"cmd","name":"menu-open"}' | Out-Null
