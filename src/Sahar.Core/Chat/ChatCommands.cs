@@ -83,13 +83,13 @@ public static class ChatCommands
             || (w[i + 1] is "شايفه" && w[(i + 2)..].All(t => Filler.Contains(t) || Screen(t))));
         // the look verb sits right before the screen word («شوفي الشاشة», «طلعي عالشاشة»)
         bool Look(int i) => ScreenVerbs.Contains(w[i]) && i + 1 < w.Length && (At(i + 1) || (ScreenIn.Contains(w[i + 1]) && At(i + 2)));
-        int first = w[0] is "سحر" or "يا" ? Math.Min(1 + (w.Length > 1 && w[0] == "يا" ? 1 : 0), w.Length - 1) : 0;   // a search ask stays a search
+        int first = w[0] is HerName.Plain or "يا" ? Math.Min(1 + (w.Length > 1 && w[0] == "يا" ? 1 : 0), w.Length - 1) : 0;   // a search ask stays a search
         if (SearchVerbs.Contains(w[first])) return false;
         return Enumerable.Range(0, w.Length).Any(i => Ask(i) || Look(i));
     }
 
     private static readonly HashSet<string> SearchVerbs = ["دوري", "دوريلي", "دوريلنا", "فتشي", "فتشيلي", "ابحثي", "ابحثيلي", "search"];
-    private static readonly HashSet<string> Filler = ["هلق", "هون", "سحر", "يا", "الان"];
+    private static readonly HashSet<string> Filler = ["هلق", "هون", HerName.Plain, "يا", "الان"];
 
     private static readonly HashSet<string> OnlineWords = ["اونلاين", "بالنت", "بالانترنت", "online"];
 

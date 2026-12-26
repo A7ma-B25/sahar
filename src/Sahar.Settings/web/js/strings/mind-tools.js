@@ -1,4 +1,5 @@
 // 0.19 «الأدوات» (ar source, en pure mirror; spec 2026-11-28 §6, §8). Short, plain, Syrian.
+import { HER } from '../../browser/her-name.js';
 import { addStrings } from '../i18n.js';
 
 addStrings({
@@ -47,7 +48,7 @@ addStrings({
     tlRemoveSure: 'أكيد؟ شيله',
     tlNew: 'جديدة',
     tlChanged: 'بدها موافقة جديدة',
-    tlUnfit: 'هالأداة ما بتشتغل مع سحر بعد',
+    tlUnfit: `هالأداة ما بتشتغل مع ${HER.plain} بعد`,
     tlSensitive: 'حساسة: بسألك كل مرة',
     tlArgs: 'المدخلات: {list}',
     tlNoArgs: 'بلا مدخلات',
@@ -134,7 +135,7 @@ addStrings({
     tlRemoveSure: 'Sure? Remove',
     tlNew: 'New',
     tlChanged: 'Needs a new approval',
-    tlUnfit: 'This tool does not work with Sahar yet',
+    tlUnfit: `This tool does not work with ${HER.latin} yet`,
     tlSensitive: 'Sensitive: I ask every time',
     tlArgs: 'Inputs: {list}',
     tlNoArgs: 'No inputs',

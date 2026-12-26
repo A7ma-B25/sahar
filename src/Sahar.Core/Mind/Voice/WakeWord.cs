@@ -14,18 +14,12 @@ public static class WakeWord
 
     /// <summary>How the transcribers write her name (folded): the name itself, the Syrian way of saying the name, and
     /// Latin.</summary>
-    public static IReadOnlySet<string> Forms { get; } = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "سحر", "صحر", "سحرو", "سحره", "سحار", "ستحار", "استحار", "تحار", "سحارو", "سحوره", "sahar", "sahr", "sahara", "saher", "sahhar",
-    };
+    public static IReadOnlySet<string> Forms { get; } = new HashSet<string>(HerName.Heard, StringComparer.Ordinal);
 
-    // Too close to real words («ما تحار بشي»): they wake her only as the first word (after a call), like the glue rule.
-    private static readonly HashSet<string> OnlyFirst = new(StringComparer.Ordinal) { "تحار", "سحوره" };
+    // They wake her only as the first word (after a call), like the glue rule.
+    private static readonly HashSet<string> OnlyFirst = new(HerName.HeardFirstOnly, StringComparer.Ordinal);
 
     private static readonly HashSet<string> Calls = new(StringComparer.Ordinal) { "يا", "ya", "hey", "hi", "اي", "ايه", "اه" };
-
-    // Local whisper glues the name to the next word («ستحاركيفك»); «تحار» is left out: too close to real words.
-    private static readonly string[] GluedStarts = ["سحار", "ستحار", "استحار"];
 
     public sealed record Hit(bool Woke, string Rest);
 
@@ -43,7 +37,7 @@ public static class WakeWord
             var bare = w.StartsWith("يا", StringComparison.Ordinal) && w.Length > 3 ? w[2..] : w;   // «ياسحر»
             if ((Forms.Contains(w) || Forms.Contains(bare)) && (seen == 1 || !OnlyFirst.Contains(bare)))
                 return new(true, string.Join(' ', words.Skip(i + 1)).Trim().TrimStart('،', ',', '.', '!', '؟', '?', ':', '-', ' ').Trim());
-            if (seen == 1 && GluedStarts.FirstOrDefault(g => w.StartsWith(g, StringComparison.Ordinal) && w.Length - g.Length >= 2) is { } head)
+            if (seen == 1 && HerName.HeardGlued.FirstOrDefault(g => w.StartsWith(g, StringComparison.Ordinal) && w.Length - g.Length >= 2) is { } head)
                 return new(true, (w[head.Length..] + " " + string.Join(' ', words.Skip(i + 1))).Trim());
         }
         return new(false, "");

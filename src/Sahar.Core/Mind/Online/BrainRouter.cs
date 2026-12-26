@@ -158,7 +158,7 @@ public static partial class Intents
         .. Phrases.FoldAll(["دوريلي", "دوريلنا", "فتشيلي", "فتشيلنا", "شوفيلي عن", "شوفيلي شو", "اسألي هيرمز",
             "اعمليلي بحث", "اعملي بحث", "سويلي بحث", "research"]),
     ];
-    private static readonly string[] HerNames = Phrases.FoldAll(["يا سحر", "سحر", "سحوره", "يا سحوره"]);
+    private static readonly string[] HerNames = Phrases.FoldAll([$"يا {HerName.Plain}", HerName.Plain, HerName.Pet, $"يا {HerName.Pet}"]);
 
     private static readonly string[] DiaryWords = Phrases.FoldAll(["دفترك*", "دفتر", "دفاتر*", "يومياتك*", "مذكراتك*", "كتبتي", "diary", "journal"]);
 
@@ -213,7 +213,7 @@ public static partial class Intents
     private static readonly HashSet<string> TimeNouns = [.. Phrases.FoldAll(["الساعة", "الوقت"])];
     private static readonly HashSet<string> PrayerNouns = [.. Phrases.FoldAll(["الصلاة", "للصلاة", "الأذان", "للأذان"])];
     private static readonly HashSet<string> ClockFill = [.. Phrases.FoldAll([
-        "سحر", "سحورة", "يا", "هلق", "هلأ", "الآن", "صار", "صارت", "على", "لل", "قوليلي", "قليلي",
+        HerName.Plain, HerName.Pet, "يا", "هلق", "هلأ", "الآن", "صار", "صارت", "على", "لل", "قوليلي", "قليلي",
         "خبريني", "احكيلي", "بالله", "لو", "سمحتي",
     ])];
 

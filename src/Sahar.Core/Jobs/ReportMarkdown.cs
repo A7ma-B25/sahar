@@ -30,7 +30,7 @@ public static partial class ReportMarkdown
     public static string From(VerifiedReport r, string goal)
     {
         var b = new StringBuilder();
-        b.Append("# بحث سحر\n\n");
+        b.Append($"# بحث {HerName.Plain}\n\n");
         b.Append("**السؤال:** ").Append(Md(goal)).Append("\n\n");
         var confirmed = r.Options.Count(o => o.Confirmed);
         b.Append(confirmed > 0 ? ToolTemplates.ResearchConfirmed : ToolTemplates.ResearchUnverified).Append(": ")

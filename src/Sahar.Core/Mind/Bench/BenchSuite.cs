@@ -42,7 +42,7 @@ public static class BenchSuite
         while (r.ReadLine() is { } line)
         {
             if (line.Length == 0) continue;
-            using var d = JsonDocument.Parse(line);
+            using var d = JsonDocument.Parse(line.Replace("{her}", HerName.Plain, StringComparison.Ordinal));
             var e = d.RootElement;
             rows.Add(new BenchRow(e.GetProperty("id").GetString()!, e.GetProperty("kind").GetString()!, e.GetProperty("text").GetString()!,
                 e.TryGetProperty("tool", out var t) ? t.GetString() : null, e.TryGetProperty("args", out var a) ? a.Clone() : default,
@@ -54,7 +54,7 @@ public static class BenchSuite
 
     /// <summary>The benchmark's short system prompt: who she is, the reply shape, the tools (stable, so the cache works).</summary>
     public static string SystemPrompt(IReadOnlyList<ToolSpec> tools) =>
-        "إنتِ سحر، رفيقة صغيرة على شاشة الكمبيوتر. احكي شامي بسيط، قصير، ودافي. إذا انطلب منك شي من أدواتك، حطّيه بـ actions.\n" +
+        $"إنتِ {HerName.Plain}، رفيقة صغيرة على شاشة الكمبيوتر. احكي شامي بسيط، قصير، ودافي. إذا انطلب منك شي من أدواتك، حطّيه بـ actions.\n" +
         "رجّعي JSON بس: {\"say\": نص قصير, \"actions\": [{\"tool\": اسم, \"args\": {…}}]}.\nالأدوات:\n" +
         string.Join('\n', tools.Select(t => $"- {t.Name}: {t.DescriptionAr} ({string.Join(", ", t.Args.Select(a => a.Name + (a.Values is { } v ? "=" + string.Join('|', v) : "")))})"));
 }

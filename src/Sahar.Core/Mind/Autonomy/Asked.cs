@@ -16,8 +16,8 @@ internal static class Asked
     // ponytail: word lists; a request in words not listed here only costs him one question.
     internal static HashSet<string> Set(string words) => new(words.Split(' ').Select(w => ArabicFold.Fold(w)), StringComparer.Ordinal);
 
-    internal static readonly HashSet<string> Before = Set("سحر يا ياسحر طيب تمام اوكي اوك خلص يلا هلا هلق اي ايه حبيبتي بليز please ok okay hey sahar");
-    internal static readonly HashSet<string> After = Set("سحر يا هلا هلق الان حالا فورا بسرعة يلا شكرا حبيبتي بليز please now thanks sahar");
+    internal static readonly HashSet<string> Before = Set($"{HerName.Plain} يا يا{HerName.Plain} طيب تمام اوكي اوك خلص يلا هلا هلق اي ايه حبيبتي بليز please ok okay hey {HerName.Typed}");
+    internal static readonly HashSet<string> After = Set($"{HerName.Plain} يا هلا هلق الان حالا فورا بسرعة يلا شكرا حبيبتي بليز please now thanks {HerName.Typed}");
     private static readonly HashSet<string> Can = Set("فيكي فيك ممكن بدي بتقدري can could would");
     internal static readonly string[][] Please = [["لو", "سمحت"], ["لو", "سمحتي"], ["اذا", "سمحتي"], ["من", "فضلك"], ["الله", "يخليكي"]];
 

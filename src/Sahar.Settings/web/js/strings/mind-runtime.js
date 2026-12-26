@@ -1,4 +1,5 @@
 // 0.14 stream A: the words of «عقلي» and «النماذج» (ar source, en pure mirror; mockups PSettingsBrain/PSettingsModels).
+import { HER } from '../../browser/her-name.js';
 import { addStrings } from '../i18n.js';
 
 addStrings({
@@ -36,7 +37,7 @@ addStrings({
     groupVoice: 'صوتي',
     voiceLabel: 'كيف بحكي معك',
     voices: ['تكمّلني', 'بصوتك'],
-    voiceComplementary: 'أنا سحر: بعرف كيف أتعامل معك من شو فهمت عنك.',
+    voiceComplementary: `أنا ${HER.plain}: بعرف كيف أتعامل معك من شو فهمت عنك.`,
     voiceSelf: 'بكتبلك ردود بأسلوبك وإنت بتنسخها. أنا ما ببعت شي.',
     brainGroupDevice: 'الجهاز',
     unloadLabel: 'فرّغي عقلي بعد',
@@ -166,7 +167,7 @@ addStrings({
     groupVoice: 'My voice',
     voiceLabel: 'How I talk with you',
     voices: ['Complement me', 'In your voice'],
-    voiceComplementary: 'I am Sahar: I know how to be with you from what I understood about you.',
+    voiceComplementary: `I am ${HER.latin}: I know how to be with you from what I understood about you.`,
     voiceSelf: 'I draft replies in your style and you copy them. I never send anything.',
     brainGroupDevice: 'The PC',
     unloadLabel: 'Unload my brain after',

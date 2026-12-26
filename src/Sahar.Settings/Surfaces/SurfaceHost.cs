@@ -63,7 +63,7 @@ internal sealed class SurfaceHost
             VisualWindow.Register();
             var host = new SurfaceHost(options);
             var panel = new VisualWindow("panel", "Sahar", tool: true, topmost: true);
-            var chat = new VisualWindow("chat", "سحورة", tool: false, topmost: false);
+            var chat = new VisualWindow("chat", Sahar.Core.HerName.Pet, tool: false, topmost: false);
             ui.Hwnd = panel.Hwnd;
             host._s["panel"] = new Surface("panel", panel);
             host._s["chat"] = new Surface("chat", chat);

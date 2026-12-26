@@ -532,7 +532,7 @@ internal sealed class EngineTools
         var current = _m.Settings();
         var next = SettingsPatch.Apply(current, key, value, out var error);
         if (error is not null)
-            return ToolOutcome.Fail("invalid", error == SettingsPatch.NeedsCity ? "بدي اعرف مدينتك أول (من صفحة سحورة)." : ToolTemplates.Failed);
+            return ToolOutcome.Fail("invalid", error == SettingsPatch.NeedsCity ? $"بدي اعرف مدينتك أول (من صفحة {Sahar.Core.HerName.Pet})." : ToolTemplates.Failed);
         var old = Raw(current, key);
         if (!Apply(s => SettingsPatch.Apply(s, key, value, out _))) return ToolOutcome.Fail("failed", ToolTemplates.Failed);
         return Ok(c, "setting:" + key + "\n" + old + "\n" + Raw(next, key));

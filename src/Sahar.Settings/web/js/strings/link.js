@@ -1,4 +1,5 @@
 // 0.21 «باب Claude» (ar source, en pure mirror; spec 2026-11-29 §3, §4, §6). Short, plain, Syrian.
+import { HER } from '../../browser/her-name.js';
 import { addStrings } from '../i18n.js';
 
 addStrings({
@@ -15,7 +16,7 @@ addStrings({
     lkConnected: 'متصل هلق',
     lkWaiting: 'الباب مفتوح، Claude مو متصل',
     lkNever: 'شو ما بيقدر يعمل أبداً',
-    lkNeverList: 'يقرا أو يغيّر المفاتيح والأسرار|يضيف أو يشيل سيرفرات أو يعطي أدوات إذن|«محلي فقط»، التحديث، التثبيت أو الحذف|يغيّر الباب نفسه|يمسح أي شي|يقرا ذاكرتي أو محادثاتك التانية|يفتح أو يصوّر «سحورة» أو «الأدوات» أو «الصلاة» أو «عنك» أو «شو عملت اليوم»|يجاوب أسئلتي إلك، أو يفتح ملفات غير سجلّاتي، أو يشغّل أي برنامج',
+    lkNeverList: `يقرا أو يغيّر المفاتيح والأسرار|يضيف أو يشيل سيرفرات أو يعطي أدوات إذن|«محلي فقط»، التحديث، التثبيت أو الحذف|يغيّر الباب نفسه|يمسح أي شي|يقرا ذاكرتي أو محادثاتك التانية|يفتح أو يصوّر «${HER.pet}» أو «الأدوات» أو «الصلاة» أو «عنك» أو «شو عملت اليوم»|يجاوب أسئلتي إلك، أو يفتح ملفات غير سجلّاتي، أو يشغّل أي برنامج`,
     lkCapture: 'الصور بتزبط بس إذا «اسمح بتصويرها» شغّال بصفحة «الخصوصية».',
     lkNotApplied: 'انحفظ، بس ما وصلني هلق. إذا سكّرت الباب فهو مسكّر؛ إذا فتحته جرّب كمان مرة.',
     lkChatNote: 'حكيه بيروح لمحادثة اسمها «تجربة Claude 🔗» بتشوفها بقائمة المحادثات، وأنا ما بتعلّم منها شي.',
@@ -26,12 +27,12 @@ addStrings({
     lkCopied: 'نسخته ✓',
     lkNoExe: 'ما لقيت Sahar.Link.exe جنبي، فما في إعداد لتنسخه.',
     lkNoEngine: 'شغّلني أول لتفتح الباب.',
-    lkAdd: 'ضيف سحر لـ Claude',
+    lkAdd: `ضيف ${HER.plain} لـ Claude`,
     lkAdded: 'إذا فتح Claude نافذة التثبيت، اكبس Install فيها.',
     lkAddFailed: 'ما قدرت افتح الملف. جرّب تسحبو بإيدك.',
     lkDrag: 'أو اسحب الملف Sahar.mcpb لـ Claude ← الإعدادات ← Extensions',
     lkShow: 'ورجيني الملف',
-    lkDup: 'إذا كنت ضايف سحر بالطريقة اليدوية قبل، شيلها من ملف Claude لتجنّب نسختين',
+    lkDup: `إذا كنت ضايف ${HER.plain} بالطريقة اليدوية قبل، شيلها من ملف Claude لتجنّب نسختين`,
     lkManual: 'طريقة يدوية',
     lkNoMcpb: 'ما لقيت Sahar.mcpb جنبي، استعمل الطريقة اليدوية.',
   },
@@ -48,7 +49,7 @@ addStrings({
     lkConnected: 'Connected now',
     lkWaiting: 'The door is open; Claude is not connected',
     lkNever: 'What it can never do',
-    lkNeverList: 'Read or change keys and secrets|Add or remove servers, or allow tools|«Local only», updating, installing or removing|Change the door itself|Delete anything|Read my memory or your other conversations|Open or photograph «Sahar», «Tools», «Prayer», «About you» or «Today»|Answer my questions to you, open files other than my logs, or run any program',
+    lkNeverList: `Read or change keys and secrets|Add or remove servers, or allow tools|«Local only», updating, installing or removing|Change the door itself|Delete anything|Read my memory or your other conversations|Open or photograph «${HER.latin}», «Tools», «Prayer», «About you» or «Today»|Answer my questions to you, open files other than my logs, or run any program`,
     lkCapture: 'Pictures only work while «Allow screen capture» is on in «Privacy».',
     lkNotApplied: 'Saved, but it did not reach me now. If you closed the door it is closed; if you opened it, try again.',
     lkChatNote: 'What it says goes to a conversation called «تجربة Claude 🔗» you see in the chat list, and I learn nothing from it.',
@@ -59,12 +60,12 @@ addStrings({
     lkCopied: 'Copied ✓',
     lkNoExe: 'Sahar.Link.exe is not next to me, so there is nothing to copy.',
     lkNoEngine: 'Start me first to open the door.',
-    lkAdd: 'Add Sahar to Claude',
+    lkAdd: `Add ${HER.latin} to Claude`,
     lkAdded: 'If Claude opened its install window, click Install there.',
     lkAddFailed: 'I could not open the file. Try dragging it by hand.',
     lkDrag: 'Or drag the file Sahar.mcpb onto Claude → Settings → Extensions',
     lkShow: 'Show me the file',
-    lkDup: 'If you added Sahar by hand before, remove that entry from Claude\'s config file so there are not two of her',
+    lkDup: `If you added ${HER.latin} by hand before, remove that entry from Claude\'s config file so there are not two of her`,
     lkManual: 'The manual way',
     lkNoMcpb: 'Sahar.mcpb is not next to me; use the manual way.',
   },

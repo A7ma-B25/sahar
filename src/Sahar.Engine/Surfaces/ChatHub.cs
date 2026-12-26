@@ -642,9 +642,9 @@ internal sealed class ChatHub
     internal JModel Model()
     {
         var you = Address.ToYou;
-        var j = JModel.Of("chat").S("view", _view).S("conv", _conv ?? "").S("name", "سحورة").N("max", Max).T("typing", Row).S("partial", Row ? _partial : null);
+        var j = JModel.Of("chat").S("view", _view).S("conv", _conv ?? "").S("name", Sahar.Core.HerName.Pet).N("max", Max).T("typing", Row).S("partial", Row ? _partial : null);
         j.O("labels").S("all", "كل الحكي").S("new", "حكي جديد").S("close", "سكّر").S("typing", "عم تكتب…").S("send", you("ابعت"))
-            .S("composer", "احكي مع سحورة").S("placeholder", you("احكي معي…")).S("newBelow", "جديد").S("back", "رجوع").S("dialog", "الحكي مع سحورة").End();
+            .S("composer", $"احكي مع {Sahar.Core.HerName.Pet}").S("placeholder", you("احكي معي…")).S("newBelow", "جديد").S("back", "رجوع").S("dialog", $"الحكي مع {Sahar.Core.HerName.Pet}").End();
         if (_live is { } now) j.O("live").S("text", now.Text).S("stop", you("وقّف")).End();
         // 0.17 spec §8: the brain chip, only when online can answer (hidden, not disabled, otherwise).
         var st = _settings();

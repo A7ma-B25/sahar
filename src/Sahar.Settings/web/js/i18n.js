@@ -1,12 +1,13 @@
 // Every word on the page, in her voice, first person (plan 0.10c; the approved mockups' copy; owner rulings 2026-11-13).
 // Arabic is the source; English is a pure mirror. Arabic words to you go through toYou() at render (address.js).
+import { HER } from '../browser/her-name.js';
 
 export const strings = {
   ar: {
-    windowTitle: 'إعدادات سَحَر',
-    brand: 'سَحَر',
+    windowTitle: `إعدادات ${HER.shown}`,
+    brand: HER.shown,
     navLabel: 'أقسام الإعدادات',
-    pageSahar: 'سحورة',
+    pageSahar: HER.pet,
     pageMenu: 'القائمة',
     pageSounds: 'الأصوات',
     pagePrayer: 'الصلاة',
@@ -54,14 +55,14 @@ export const strings = {
     claudeUnlink: "افصلها",
     claudeInvalid: "ملف إعدادات Claude Code مو مفهوم، ما لمسته.",
     claudeFailed: "ما قدرت عدّل ملف Claude Code.",
-    claudeNoEngine: "ما لقيت سحر جنبي لاربطها.",
+    claudeNoEngine: `ما لقيت ${HER.plain} جنبي لاربطها.`,
     claudeNote: "بقلك لما Claude بدّه إذنك، والجواب بيضل من نافذته.",
     swShots: "اللقطات الجديدة كمان",
     swShotsHint: "من مجلد Screenshots تبع الويندوز",
     pageGeneral: 'عام',
     pagePrivacy: 'الخصوصية',
     pageClaude: 'باب Claude',
-    aboutTitle: 'عن سحر',
+    aboutTitle: `عن ${HER.plain}`,
     pageBrain: 'عقلي',
     pageOnline: 'العقل أونلاين',
     pageTools: 'الأدوات',
@@ -200,17 +201,17 @@ export const strings = {
     engineOff: 'شغّلني أول.',
 
     aboutSub: 'كل شي بيشتغل على جهازك.',
-    aboutName: 'سَحَر · سحورة',
+    aboutName: `${HER.shown} · ${HER.pet}`,
     testBuild: 'نسخة تجريبية',
     helpers: 'مين ساعدني',
     fontLabel: 'الخط',
     iconsLabel: 'الأيقونات',
   },
   en: {
-    windowTitle: 'Sahar’s settings',
-    brand: 'Sahar',
+    windowTitle: `${HER.latin}’s settings`,
+    brand: HER.latin,
     navLabel: 'Settings sections',
-    pageSahar: 'Sahar',
+    pageSahar: HER.latin,
     pageMenu: 'Menu',
     pageSounds: 'Sounds',
     pagePrayer: 'Prayer',
@@ -258,7 +259,7 @@ export const strings = {
     claudeUnlink: "Unlink",
     claudeInvalid: "Claude Code’s settings file is not readable, so I left it alone.",
     claudeFailed: "I could not change Claude Code’s file.",
-    claudeNoEngine: "I can’t find Sahar next to me to link it.",
+    claudeNoEngine: `I can’t find ${HER.latin} next to me to link it.`,
     claudeNote: "I tell you when Claude needs your permission; you answer in its own window.",
     swShots: "New screenshots too",
     swShotsHint: "From Windows’ Screenshots folder",
@@ -404,7 +405,7 @@ export const strings = {
     engineOff: 'Start me first.',
 
     aboutSub: 'Everything runs on your PC.',
-    aboutName: 'Sahar',
+    aboutName: HER.latin,
     testBuild: 'test build',
     helpers: 'Who helped me',
     fontLabel: 'Font',
