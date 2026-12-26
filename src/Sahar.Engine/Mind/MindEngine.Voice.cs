@@ -40,6 +40,7 @@ internal sealed partial class MindEngine
     private bool _following;                   // her ear is open without her name
     private Windows.System.DispatcherQueueTimer? _followWatch;
     private readonly TalkOn _talk = new();
+    private readonly MutedNote _mutedNote = new();
 
     partial void AttachVoice()
     {
@@ -69,6 +70,7 @@ internal sealed partial class MindEngine
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return new PipeReply(false, "voice-feed needs an existing path");
                 return new PipeReply(Send(new MindMsg { T = "ear", Op = "feed", Text = path, Kind = r.Args?.GetValueOrDefault("kind") }), "ok=true");
             });
+            Pipe.Register("voice-mute", r => new PipeReply(Send(new MindMsg { T = "ear", Op = "mute", Kind = r.Args?.GetValueOrDefault("state") }), "ok=true"));
             Pipe.Register("voice-hotkey", _ => { HotkeyPressed(); return new PipeReply(true, VoiceDescribe()); });
             Pipe.Register("debug-voice", _ => { SendIfRunning(new MindMsg { T = "ear", Op = "status" }); return new PipeReply(true, VoiceDescribe()); });
             // What her hands would have done (test mode records instead of acting): kind:target lines, for the stage only.
@@ -231,6 +233,11 @@ internal sealed partial class MindEngine
                 Log.Write($"voice: ear {phase}{(m.Error is { } why ? " (" + why + ")" : "")}");
                 EarChanged?.Invoke(phase);
                 break;
+            case "ear-mute":   // 26/12: she waits for «سحر» and Windows has his microphone muted (or open again)
+                if (!_mutedNote.Tell(m.Ok == true, QuietNow() || Idle.Away || SessionLocked() || Director.AskedHidden)) break;
+                Log.Write("voice: told him the microphone is muted");
+                Speech.Say(Address.ToYou(MutedNote.Line));
+                break;
             case "speaking":
                 Speaking = m.Phase == "on";
                 if (!Speaking && m.Ok == true) { _spokenId = m.Id; TalkOnNow(m.Id); }
@@ -251,7 +258,8 @@ internal sealed partial class MindEngine
                 else
                 {
                     Log.Write($"voice: not understood ({m.Error ?? "?"})");
-                    var line = Address.ToYou(m.Error == "empty" ? EarPhase.NoWords : EarPhase.CouldNot);
+                    if (m.Error == EarPhase.Muted) _mutedNote.Told();
+                    var line = Address.ToYou(m.Error switch { "empty" => EarPhase.NoWords, EarPhase.Muted => MutedNote.Line, _ => EarPhase.CouldNot });
                     Speech.Say(line);
                     if (m.Error is not ("offline" or "timeout" or "no-key")) SpeakLine(line);   // offline: text only, never a hang
                 }

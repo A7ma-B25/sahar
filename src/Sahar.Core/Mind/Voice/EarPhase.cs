@@ -9,6 +9,8 @@ namespace Sahar.Core.Mind.Voice;
 public static class EarPhase
 {
     public const string Off = "off", Missing = "missing", Waiting = "waiting", Listening = "listening", Understanding = "understanding", MicError = "mic-error";
+    /// <summary>26/12: Windows has the microphone muted: a reason (<see cref="MutedNote"/>) and what the settings page shows, never a state of her ear.</summary>
+    public const string Muted = "muted";
 
     /// <summary>Her honest line when she could not understand him (spec §3: never pretends).</summary>
     public const string CouldNot = "ما قدرت افهم، النت مقطوع؟";
