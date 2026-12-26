@@ -131,6 +131,7 @@ internal sealed partial class MindEngine
         _hq.Clear();
         _jobWatch = new JobWatch();
         _doneUnsaid = null;
+        Chat?.Live(null, null);
     }
 
     private DispatcherQueueTimer? _bootResume;   // held: a timer nobody holds may be collected before it fires

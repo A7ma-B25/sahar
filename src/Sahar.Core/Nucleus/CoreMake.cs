@@ -13,9 +13,9 @@ public static class CoreMake
 {
     private const string Sentence = "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"},\"from\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"text\",\"from\"],\"additionalProperties\":false}";
     private const string Cell = "{\"type\":\"object\",\"properties\":{\"column\":{\"type\":\"string\"},\"text\":{\"type\":\"string\"},\"from\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"column\",\"text\",\"from\"],\"additionalProperties\":false}";
-    private const string Table = "\"table\":{\"type\":\"object\",\"properties\":{\"columns\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":5,\"items\":{\"type\":\"string\"}}," +
+    private const string Table = "\"table\":{\"type\":\"object\",\"properties\":{\"each\":{\"type\":\"string\"},\"columns\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":5,\"items\":{\"type\":\"string\"}}," +
         "\"rows\":{\"type\":\"array\",\"maxItems\":12,\"items\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"from\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}," +
-        "\"cells\":{\"type\":\"array\",\"maxItems\":5,\"items\":" + Cell + "}},\"required\":[\"name\",\"from\",\"cells\"],\"additionalProperties\":false}}},\"required\":[\"columns\",\"rows\"],\"additionalProperties\":false},";
+        "\"cells\":{\"type\":\"array\",\"maxItems\":5,\"items\":" + Cell + "}},\"required\":[\"name\",\"from\",\"cells\"],\"additionalProperties\":false}}},\"required\":[\"each\",\"columns\",\"rows\"],\"additionalProperties\":false},";
 
     public static readonly Sampling Sampling = new(Temperature: 0.3, TopP: 0.9, TopK: 40, MaxTokens: 2500);
 
@@ -39,7 +39,7 @@ public static class CoreMake
                 "says is left out. Never write a number in brackets.\n" +
                 "- summary: 3 to 5 lines, the answer first.\n" +
                 (plan.Table
-                    ? "- table: 2 to 5 columns: the details he asked for first (also one no claim answers), then what helps him choose. The thing's own name is not a column. One row for each thing, its name as " +
+                    ? "- table: each = what one row is, in a word (المشروع). 2 to 5 columns: the details he asked for first (also one no claim answers), then what helps him choose. The thing's own name is not a column. One row for each thing, its name as " +
                       "the claims write it; each cell says its column, and a few words; no cell for what no claim says.\n"
                     : "") +
                 "- conclusion: what this means for him, one or two sentences.\n- missing: what he asked for and no claim answers, else [].\n" +

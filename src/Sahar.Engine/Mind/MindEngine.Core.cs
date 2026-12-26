@@ -24,26 +24,41 @@ internal sealed partial class MindEngine
             case "now": Chat?.Live(m.Id, CoreWords.Now(m.Phase)); break;
             case "ready":
                 var (caught, left) = CoreWire.Challenger(m.Error);
-                var line = CoreWords.Ready(caught, left);
+                var line = CoreWords.Ready(caught, left, file: m.Data is { Length: > 0 });
                 Chat?.TeamCard(line, new TeamCardData(m.Id!, (m.Text ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries), m.Data ?? "", Core: true));
                 Log.Write("core: card shown");
                 JobSay(line, chat: false);
                 Feel("task.done");
                 break;
             case "failed":
+                CardGone(m.Id!);
                 Log.Write("core: failed " + Code(m.Error));
                 JobSay(CoreWords.Failed(m.Error));
                 Feel("task.failed");
                 break;
-            case "stopped": JobSay(CoreWords.Stopped); break;
+            case "stopped": CardGone(m.Id!); JobSay(CoreWords.Stopped); break;
+        }
+    }
+
+    /// <summary>Its job ended while the card waited: the card goes with it, here and in «الصندوق», so no later yes promises what nobody does.</summary>
+    private void CardGone(string run)
+    {
+        foreach (var a in _approvals.Pending().Where(p => p.Tool == CoreWire.Go && p.Turn.TurnId == run))
+        {
+            _approvals.Settle(a.Id, ApprovalState.Dropped);
+            _ask.Withdraw(a.Id);
         }
     }
 
     private void CoreAsk(string run, CorePlan plan, string print)
     {
         var args = CoreWire.Args(run, print);
-        // her Mind started again and sends the plan once more: the card he has, or the one in «الصندوق», is that plan's
-        if (_approvals.Pending().Any(p => p.Tool == CoreWire.Go && p.Args == ApprovalPrint.Canonical(args))) return;
+        switch (CoreWire.Before(_approvals.Recent(), args))
+        {
+            case CardStep.Shown: return;   // the card he has, or the one in «الصندوق», is this plan's
+            case CardStep.Yes: Log.Write("core: said yes before"); Send(new MindMsg { T = "core-op", Op = "go", Id = run, Data = print }); return;
+            case CardStep.No: Log.Write("core: said no before"); Send(new MindMsg { T = "core-op", Op = "no", Id = run }); return;
+        }
         var text = CoreWords.Card(plan);
         var a = _approvals.Open(new ToolCall(CoreWire.Go, args), ApprovalKind.Wait, new ApprovalTurn(run, "core", ActSource.User, false, null, false), text);
         if (a is null) { Log.Write("core: card not kept"); JobSay(ToolTemplates.Failed); Send(new MindMsg { T = "core-op", Op = "no", Id = run }); return; }

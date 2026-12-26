@@ -73,7 +73,7 @@ internal sealed class MindHost : ITurnIO
         _tasks = new TaskRunner(_taskStore, () => DateTimeOffset.UtcNow, MindLog.Write);
         _research = new Hermes.ResearchHost(Settings, Send, _runtime, _registry, () => _lastUse = DateTimeOffset.UtcNow, testMode)
         {
-            HeTalks = () => TurnBusy,
+            HeTalks = () => TurnBusy || _primer is { Reading: true } || _swap.Asleep,
             ReadOther = () => _primer?.Forget(),
             Tasks = _taskStore,   // 2أ: each job is a task; «وقّف» reaches its follow-ups
             Voice = () => (_hello.Address ?? new MindAddress(Gender.Unknown, null), _hello.Lang == "en"),   // her line above the card

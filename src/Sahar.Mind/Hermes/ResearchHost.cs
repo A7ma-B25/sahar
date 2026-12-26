@@ -250,7 +250,7 @@ internal sealed partial class ResearchHost : IDisposable
     /// <summary>A job is being worked on (her brain stays up and loaded under it).</summary>
     public bool Busy
     {
-        get { lock (_gate) return _runner.Busy || !_pump.IsCompleted || Volatile.Read(ref _meeting) == 1; }
+        get { lock (_gate) return _runner.Busy || !_pump.IsCompleted || Volatile.Read(ref _meeting) == 1 || _core.Busy; }
     }
 
     /// <summary>Why her own brain may not be moved out now (a code for EyesWords.Failed), or null.</summary>
@@ -486,6 +486,7 @@ internal sealed partial class ResearchHost : IDisposable
             foreach (var j in _ledger.All().Where(j => j.Type != JobRunner.TeamType)) _send(JobMsg(j, withQuestion: true) with { Op = "list" });   // 2د: team sections are hidden
             // final fix wave F1: each open run (or the exam's) is one row — its id and a fixed label, so «شغلي»'s «وقّف» reaches it
             foreach (var r in _book.Read()?.Runs.Where(TeamRunner.Open) ?? []) _send(TeamRow.Msg(r.Id, r.Exam is not null, open: true) with { Op = "list" });
+            if (_core.Now().RunId is { } core) _send(TeamRow.Msg(core, false, open: true, TeamRow.Core) with { Op = "list" });
             if (_book.Read()?.Security is { } sec) _send(new MindMsg { T = "team", Op = "sec-score", Data = sec.Score.ToString(System.Globalization.CultureInfo.InvariantCulture) });   // «شغلي»'s last mark
             if (_book.Read()?.Memory is { } mem) _send(new MindMsg { T = "team", Op = "mem-score", Data = mem.Score.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             _send(new MindMsg { T = "job", Op = "list" });   // the end marker: an empty board is «no jobs» only after this

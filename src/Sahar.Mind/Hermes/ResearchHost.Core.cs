@@ -15,7 +15,7 @@ internal sealed partial class ResearchHost
     private CoreRunner _core = null!;
     private string? _coreNow;
 
-    /// <summary>A turn of his is running or waiting: the seven wait.</summary>
+    /// <summary>A turn of his is running or waiting, her instructions are being read, or he put her away: the seven wait.</summary>
     public Func<bool> HeTalks { get; init; } = () => false;
     /// <summary>Her server read something of theirs: her own instructions are made ready again before his next line.</summary>
     public Action ReadOther { get; init; } = () => { };
@@ -28,6 +28,7 @@ internal sealed partial class ResearchHost
         Recall = (job, _) => Task.FromResult(Known(job)),
         Log = MindLog.Write,
         Moved = CoreMoved,
+        Pending = (run, open) => _pending.Seen(run, open),
     };
 
     /// <summary>«team.take»: the request is taken and planned in the background, or why not (<c>busy</c>, <c>book</c>, or the department's reasons).</summary>
@@ -60,8 +61,8 @@ internal sealed partial class ResearchHost
     private IReadOnlyList<string> Known(string job) => Store is not { } store ? [] :
         [.. store().ForPrompt(job, 200).Where(i => i.Sensitive == Sensitivity.None).Take(5).Select(i => i.Text)];
 
-    private async Task<ILlm?> CoreBrainAsync(CancellationToken ct) =>
-        await LeaderAsync(ct) is { } llm ? new PoliteLlm(new UsedLlm(llm, _used), HeTalks, ReadOther, TimeSpan.FromMilliseconds(100)) : null;
+    private Task<ILlm?> CoreBrainAsync(CancellationToken _) => Task.FromResult<ILlm?>(new PoliteLlm(
+        async ct => await LeaderAsync(ct) is { } llm ? new UsedLlm(llm, _used) : null, HeTalks, ReadOther, TimeSpan.FromMilliseconds(100), TimeSpan.FromMinutes(5)));
 
     private static string? WriteCore(CoreRun run, TeamReport r)
     {
@@ -79,12 +80,12 @@ internal sealed partial class ResearchHost
     /// <summary>Who works now, once for each change: the live line, and later the world.</summary>
     private void CoreMoved()
     {
-        var open = _core.Now();
-        lock (_named)
+        lock (_named)   // read and sent in one hand: two moves together never leave the older line
         {
+            var open = _core.Now();
             if (open.Doing == _coreNow) return;
             _coreNow = open.Doing;
+            _send(new MindMsg { T = "core", Op = "now", Id = open.RunId, Phase = open.Doing });
         }
-        _send(new MindMsg { T = "core", Op = "now", Id = open.RunId, Phase = open.Doing });
     }
 }

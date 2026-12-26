@@ -810,14 +810,15 @@ function Stage-Jarvis {
             Wait-Until { (Jv-Count (Jv-Log) 'core: card asked') -ge 2 } 10000 'no second card'
             @($crMake, '{"parts":[]}') | Set-Content -Path $script_ -Encoding UTF8
             $starts = Jv-Count (Jv-MindLog) 'jobs: test hosts 1'
-            Jv-Restart -FreshDay
-            Wait-Until { (Jv-Count (Jv-MindLog) 'jobs: test hosts 1') -gt $starts } 20000 'her Mind did not start again'
+            Jv-Restart -FreshDay -NoWake   # review 27/12: her Mind sleeps, so his yes is what wakes her, and she sends the plan once more
             Wait-Until { $script:crBox = @((Box-List).pending | Where-Object { $_.tool -eq 'core.go' }); $crBox.Count -eq 1 } 10000 "the plan is not once in «الصندوق»: $($crBox.Count)"
-            Jv-ChatOpen
+            $cards = Jv-Count (Jv-Log) 'core: card asked'
             Jv-Hold $true
             try {
                 $r = Box-Answer $crBox[0].id 'true' $crBox[0].token
                 if ($r.ok -ne 'true') { throw "approvals-answer: $($r | ConvertTo-Json -Compress)" }
+                Wait-Until { (Jv-Count (Jv-MindLog) 'jobs: test hosts 1') -gt $starts } 20000 'her Mind did not start again'
+                Jv-ChatOpen
                 Wait-Until { Start-Sleep -Milliseconds 500; @(Dp-TeamRuns).Count -ge $runs + 2 } 90000 "the two questions are not out: $(Cr-Log)"
                 Wait-Until { "$(Jv-ChatJs "JSON.stringify((document.querySelector('.live') || {}).textContent || '')")" -match 'الباحث' } 10000 'the live line does not say who works'
                 Look-Shot 'chat-core-live' 'chat'
@@ -836,6 +837,7 @@ function Stage-Jarvis {
             if (@(Dp-TeamRuns).Count -ne $runs + 2) { throw "questions sent: $(@(Dp-TeamRuns).Count - $runs)" }
             if ((Jv-MindLog) -notmatch 'core: challenger caught=0 left=0' -or (Jv-MindLog) -notmatch 'core: ready sources=\d+ rows=2') { throw "the end: $(Cr-Log)" }
             if (@((Box-List).pending | Where-Object { $_.tool -eq 'core.go' }).Count) { throw 'the answered plan is still waiting' }
+            if ((Jv-Count (Jv-Log) 'core: card asked') -ne $cards) { throw 'he was asked again for a plan he had answered' }
             Wait-Until { "$(Jv-ChatJs "JSON.stringify(!!document.querySelector('.live'))")" -eq 'False' } 10000 'the live line stayed'
             foreach ($f in @((Join-Path $jvHome 'mind.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'))) {
                 $bad = @(Get-Content $f -Encoding utf8 | Where-Object { $_ -match "$dpLeaks|مايكات|المايك" })

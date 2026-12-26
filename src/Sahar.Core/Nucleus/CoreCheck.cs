@@ -67,9 +67,10 @@ public static class CoreCheck
     }
 
     /// <summary>After the one repair: what the file still says nothing about, as lines for him.</summary>
-    public static IReadOnlyList<string> Still(IReadOnlyList<string> missed, TeamReport r)
+    /// <param name="mended">The second file; null when there is none: then all of it is still missing.</param>
+    public static IReadOnlyList<string> Still(IReadOnlyList<string> missed, TeamReport? mended)
     {
-        var there = QuoteCheck.Normalize(Text(r));
+        var there = mended is null ? "" : QuoteCheck.Normalize(Text(mended));
         return [.. missed.Where(m => !there.Contains(QuoteCheck.Normalize(m), StringComparison.Ordinal)).Select(m => $"طلبت «{m}»، وما لقينا عنو شي مفحوص.")];
     }
 

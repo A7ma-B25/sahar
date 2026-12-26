@@ -22,7 +22,7 @@ public sealed class CoreMakeTests
     [Fact]
     public void ATableRow_StandsOnACheckedSource()
     {
-        var r = TeamCompose.Parse(Reply("""{"columns":["المشروع","السعر","الرخصة"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"الرخصة","text":"MIT","from":["1-1"]},{"column":"السعر","text":"مجاني","from":["1-1"]}]},{"name":"Beta","from":["1-2"],"cells":[{"column":"السعر","text":"20 دولار","from":["1-2"]},{"column":"الرخصة","text":"GPL","from":[]}]},{"name":"Gamma","from":["1-3"],"cells":[{"column":"السعر","text":"مفتوح","from":[]}]}]}"""), Parts)!;
+        var r = TeamCompose.Parse(Reply("""{"each":"المشروع","columns":["المشروع","السعر","الرخصة"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"الرخصة","text":"MIT","from":["1-1"]},{"column":"السعر","text":"مجاني","from":["1-1"]}]},{"name":"Beta","from":["1-2"],"cells":[{"column":"السعر","text":"20 دولار","from":["1-2"]},{"column":"الرخصة","text":"GPL","from":[]}]},{"name":"Gamma","from":["1-3"],"cells":[{"column":"السعر","text":"مفتوح","from":[]}]}]}"""), Parts)!;
         Assert.Equal(["السعر", "الرخصة"], r.Table!.Columns);   // a cell stands under the column it names; the things' own column is their names
         Assert.Equal("MIT", r.Table.Rows[0].Cells[1]!.Text);
         Assert.Equal(["Alpha", "Beta"], r.Table.Rows.Select(x => x.Name.Text));   // Gamma's page never opened: no row
@@ -46,6 +46,19 @@ public sealed class CoreMakeTests
         Assert.Equal(["السعر"], r.Table!.Columns);
         Assert.Equal(["المؤسس"], r.Table.NotFound);
         Assert.Contains(CoreCheck.ByCode(Plan with { Count = 0 }, r), x => x.Contains("المؤسس"));
+    }
+
+    /// <summary>Review 27/12: a cell without a source is nobody's word; the first detail he asked for is told too when nobody found it; a column said twice is one.</summary>
+    [Fact]
+    public void ACellWithNoSource_IsNotShown_AndTheFirstDetailIsNotLost()
+    {
+        var r = TeamCompose.Parse(Reply("""{"each":"المشروع","columns":["السعر","الرخصة","الرخصة"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"السعر","text":"مجاني","from":[]},{"column":"الرخصة","text":"MIT","from":["1-1"]}]}]}"""), Parts)!;
+        Assert.Equal(["الرخصة"], r.Table!.Columns);
+        Assert.Equal(["السعر"], r.Table.NotFound);
+        r = TeamCompose.Parse(Reply("""{"each":"المشروع","columns":["السعر","الرخصة"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"الرخصة","text":"MIT","from":["1-1"]}]}]}"""), Parts)!;
+        Assert.Equal(["السعر"], r.Table!.NotFound);   // no cell at all, in the first place
+        r = TeamCompose.Parse(Reply("""{"each":"مشروع","columns":["اسم المشروع","الرخصة"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"الرخصة","text":"MIT","from":["1-1"]}]}]}"""), Parts)!;
+        Assert.Empty(r.Table!.NotFound);   // what each row is: its name, not a detail
     }
 
     [Theory]
