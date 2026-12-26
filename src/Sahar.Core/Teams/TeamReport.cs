@@ -101,10 +101,9 @@ public static class TeamCompose
     {
         if (!root.TryGetProperty("table", out var t) || t.ValueKind != JsonValueKind.Object || !t.TryGetProperty("columns", out var cs) || cs.ValueKind != JsonValueKind.Array
             || !t.TryGetProperty("rows", out var rs) || rs.ValueKind != JsonValueKind.Array) return null;
-        var columns = cs.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => TeamText.Plain(c.GetString())).Where(c => c.Length > 0).Take(MaxColumns).ToList();
+        var columns = cs.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => TeamText.Plain(c.GetString())).Where(c => c.Length > 0).Distinct().Take(MaxColumns).ToList();
         if (columns.Count == 0) return null;
         var rows = new List<(TeamSentence Name, TeamSentence?[] Cells)>();
-        var spoken = new HashSet<int>();   // the columns some cell was written for
         foreach (var r in rs.EnumerateArray())
         {
             if (rows.Count == MaxRows) break;
@@ -115,18 +114,18 @@ public static class TeamCompose
                 foreach (var c in ce.EnumerateArray())
                     // each cell says which column it is for: by order alone her brain put the price under the name
                     if (c.ValueKind == JsonValueKind.Object && columns.IndexOf(TeamText.Plain(ResearchReport.Str(c, "column"))) is var at and >= 0)
-                    {
-                        spoken.Add(at);
-                        if (Line(c, m) is { } cell && !NotSaid.Contains(cell.Text)) cells[at] ??= cell;
-                    }
+                        if (Line(c, m) is { Cites.Count: > 0 } cell && !NotSaid.Contains(cell.Text)) cells[at] ??= cell;
             rows.Add((name, cells));
         }
         if (rows.Count == 0) return null;
         var found = Enumerable.Range(0, columns.Count).Where(i => rows.Any(r => r.Cells[i] is not null)).ToList();
-        // a first column nothing was written for is the things themselves («المشروع»): their names, not a detail nobody found
-        var none = Enumerable.Range(0, columns.Count).Where(i => !found.Contains(i) && (i > 0 || spoken.Contains(i))).Select(i => columns[i]).ToList();
+        // an empty column for what each row is («المشروع», «اسم المشروع») is their names, not a detail nobody found
+        var each = Bare(TeamText.Plain(ResearchReport.Str(t, "each")));
+        var none = Enumerable.Range(0, columns.Count).Where(i => !found.Contains(i) && !(each.Length > 0 && Bare(columns[i]).Contains(each, StringComparison.Ordinal))).Select(i => columns[i]).ToList();
         return found.Count == 0 ? null : new TeamTable([.. found.Select(i => columns[i])], [.. rows.Select(r => new TeamTableRow(r.Name, [.. found.Select(i => r.Cells[i])]))], none);
     }
+
+    private static string Bare(string? word) => string.Join(' ', QuoteCheck.Normalize(word ?? "").Split(' ').Select(w => w.Length > 4 && w.StartsWith("ال", StringComparison.Ordinal) ? w[2..] : w));
 
     private static readonly HashSet<string> NotSaid = ["غير محدد", "غير معروف", "غير مذكور", "ما في", "لا يوجد", "—", "-"];
 

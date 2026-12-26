@@ -222,7 +222,7 @@ internal sealed partial class MindEngine
                 if (ReferenceEquals(_outbox, outbox)) { _outbox = null; }
             }
             try { pipe.Dispose(); } catch (Exception) { }
-            Ui.TryEnqueue(() => { _phase = "none"; ThinkingFace(false); Log.Write("mind: gone"); Safe(TurnsGone); Safe(EarBack); });   // 0.17: her focus face never outlives the Mind
+            Ui.TryEnqueue(() => { _phase = "none"; ThinkingFace(false); Log.Write("mind: gone"); Safe(TurnsGone); Safe(EarBack); Safe(() => Chat?.Live(null, null)); });   // 0.17: her focus face never outlives the Mind
         });
     }
 

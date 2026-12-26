@@ -24,6 +24,8 @@ public sealed class CoreRunnerTests : IDisposable
     private readonly List<bool> _leaves = [];
     private readonly List<CoreEvent> _told = [];
     private readonly List<TeamReport> _written = [];
+    private readonly Dictionary<string, bool> _pending = [];
+    private int _moved;
     private readonly List<LlmRequest> _asked = [];
     private readonly Queue<string?> _replies = new();
     private Func<Task> _beforeReply = () => Task.CompletedTask;
@@ -45,6 +47,8 @@ public sealed class CoreRunnerTests : IDisposable
     {
         Recall = (_, _) => Task.FromResult<IReadOnlyList<string>>(["قال: بيشتغل على ويندوز"]),
         Log = _logs.Add,
+        Pending = (id, open) => _pending[id] = open,
+        Moved = () => _moved++,
     };
 
     private sealed class Brain(CoreRunnerTests t) : ILlm
@@ -156,6 +160,16 @@ public sealed class CoreRunnerTests : IDisposable
         Assert.Single(r.Table!.Rows);
         Assert.Contains(r.Missing, x => x.Contains("مشاريع سنجابميك"));
         Assert.Contains(r.Missing, x => x.Contains("طلبت 2"));
+        Assert.Equal(2, _told[^1].Left);
+    }
+
+    /// <summary>Review 27/12: nothing was mended, so nothing he missed is «fixed» because its name is a column.</summary>
+    [Fact]
+    public async Task NothingMended_NothingIsCalledMended()
+    {
+        await WorkedAsync(File(2), """{"parts":[{"his":"السعر","answer":""}]}""", null);
+        Assert.Equal((1, 1), (_told[^1].Caught, _told[^1].Left));
+        Assert.Contains(Assert.Single(_written).Missing, x => x.Contains("السعر"));
     }
 
     [Fact]
@@ -251,8 +265,94 @@ public sealed class CoreRunnerTests : IDisposable
     [Fact]
     public async Task OneJobAtATime()
     {
-        var (r, _) = await AskedAsync(PlanReply);
+        var (r, id) = await AskedAsync(PlanReply);
+        Assert.Equal("asking", r.Take("شغلة تانية").Code);   // it waits for his own answer: she says that, not «we are working»
+        await r.GoAsync(id, Run(id).Print!, default);
         Assert.Equal("busy", r.Take("شغلة تانية").Code);
+    }
+
+    /// <summary>Review 27/12: her Mind wakes on his yes, so the resume and the yes run together; and a resume finds a run whose questions are half out.</summary>
+    [Fact]
+    public async Task HisYes_AndAResume_AtOnce_SendEachQuestionOnce()
+    {
+        for (int n = 0; n < 30; n++)
+        {
+            _started.Clear();
+            var (r, id) = await AskedAsync(PlanReply);
+            var print = Run(id).Print!;
+            using var gate = new Barrier(2);
+            await Task.WhenAll(Task.Run(() => { gate.SignalAndWait(); return r.GoAsync(id, print, default); }), Task.Run(() => { gate.SignalAndWait(); return r.ResumeAsync(default); }));
+            Assert.Equal(2, _started.Count);
+            r.Stop(id);
+        }
+    }
+
+    /// <summary>The marker that wakes her after a restart: there while the seven have work, not while the plan waits for him.</summary>
+    [Fact]
+    public async Task WorkLeft_IsMarked_SoAClosedLaptopGoesOn()
+    {
+        foreach (var x in new[] { PlanReply, File(2), NothingMissing }) _replies.Enqueue(x);
+        var r = Runner();
+        var id = r.Take(Job).RunId!;
+        Assert.True(_pending[id]);
+        await r.PlanAsync(id, default);
+        Assert.False(_pending[id]);
+        await r.GoAsync(id, Run(id).Print!, default);
+        Assert.True(_pending[id]);
+        _pending.Clear();   // the laptop was closed: the marker is counted anew at her start
+        _moved = 0;
+        var next = Runner();
+        await next.ResumeAsync(default);
+        Assert.True(_pending[id]);
+        Assert.True(_moved > 0);   // and the live line comes back, with its «وقّف»
+        Ready("job1");
+        Ready("job2");
+        await next.JobChangedAsync(_jobs["job2"], default);
+        Assert.False(_pending[id]);
+    }
+
+    /// <summary>The whole work is not lost because the disk is full: he gets the short answer, and is told.</summary>
+    [Fact]
+    public async Task AFileThatCannotBeWritten_StillBringsTheAnswer()
+    {
+        foreach (var x in new[] { PlanReply, File(2), NothingMissing }) _replies.Enqueue(x);
+        var r = Runner(fileName: null);
+        var id = r.Take(Job).RunId!;
+        await r.PlanAsync(id, default);
+        await r.GoAsync(id, Run(id).Print!, default);
+        Ready("job1");
+        Ready("job2");
+        await r.JobChangedAsync(_jobs["job2"], default);
+        Assert.Equal((CoreState.Done, "file"), (Run(id).State, Run(id).Code));
+        Assert.Equal(("ready", null), (_told[^1].Op, _told[^1].File));
+        Assert.Equal(["لقينا مشاريع"], _told[^1].Summary);
+    }
+
+    /// <summary>The box cannot be written: he is told, and the next request is not «busy» for good.</summary>
+    [Fact]
+    public async Task ABookThatCannotBeWritten_IsTold_AndHoldsNothing()
+    {
+        _replies.Enqueue(PlanReply);
+        var r = Runner();
+        var id = r.Take(Job).RunId!;
+        var box = Path.Combine(_root, "jobs");
+        FileStream? held = null;
+        _beforeReply = () => { held = new FileStream(Directory.GetFiles(box, "core*").Single(), FileMode.Open, FileAccess.Read, FileShare.Read); return Task.CompletedTask; };
+        await r.PlanAsync(id, default);
+        Assert.Equal(("failed", "book"), (_told[^1].Op, _told[^1].Code));
+        held!.Dispose();
+        Assert.Equal("ok", r.Take("شغلة تانية").Code);
+    }
+
+    /// <summary>What he left for a day is a no after a restart too: the card does not come back.</summary>
+    [Fact]
+    public async Task ACardLeftForADay_IsNotAskedAgainAfterARestart()
+    {
+        var (_, id) = await AskedAsync(PlanReply);
+        _told.Clear();
+        await new CoreRunner(Book(), (_, _) => null, _ => { }, _ => null, _ => Task.FromResult<ILlm?>(null), (_, _) => null, _told.Add, () => Now + CoreRunner.CardLives + TimeSpan.FromMinutes(1)).ResumeAsync(default);
+        Assert.Empty(_told);
+        Assert.Equal(CoreState.Refused, Run(id).State);
     }
 
     [Fact]

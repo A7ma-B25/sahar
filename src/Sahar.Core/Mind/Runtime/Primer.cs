@@ -27,6 +27,9 @@ public sealed class Primer(Func<object?> server, Func<string, CancellationToken,
         }
     }
 
+    /// <summary>27/12: they are being read, or kept on disk, this moment: nothing else may go to the server in between, or it is kept with them.</summary>
+    public bool Reading { get { lock (_gate) return !_reading.IsCompleted; } }
+
     /// <summary>26/12: the server read something else since: his next question has her instructions made ready again.</summary>
     public void Forget() { lock (_gate) if (_reading.IsCompleted) (_server, _system) = (null, null); }
 

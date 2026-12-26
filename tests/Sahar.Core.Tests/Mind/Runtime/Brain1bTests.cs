@@ -55,8 +55,10 @@ public sealed class Brain1bTests
         var r = new Reads { Work = () => gate.Task };
         var first = r.Primer.ReadyAsync("HER", TestContext.Current.CancellationToken);
         r.Primer.Forget();   // her own reading is under way: it counts
+        Assert.True(r.Primer.Reading);   // the seven wait for it: what the server reads meanwhile would be kept with it
         gate.SetResult();
         await first;
+        Assert.False(r.Primer.Reading);
         await r.Primer.ReadyAsync("HER", TestContext.Current.CancellationToken);
         Assert.Equal(["HER"], r.Asked);
         r.Primer.Forget();

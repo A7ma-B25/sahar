@@ -7,10 +7,10 @@ using Sahar.Core.Teams;
 
 namespace Sahar.Core.Nucleus;
 
-/// <summary><c>ok</c> with the run, or why it did not start: <c>busy</c> (one job at a time) | <c>book</c>.</summary>
+/// <summary><c>ok</c> with the run, or why it did not start: <c>busy</c> (one job at a time) | <c>asking</c> (the one before waits for his answer) | <c>book</c>.</summary>
 public sealed record CoreTake(string? RunId, string Code);
 
-/// <summary>To the engine: <c>ask</c> (the plan for his card, with its print) | <c>ready</c> (the file, the summary, what the challenger caught) |
+/// <summary>To the engine: <c>ask</c> (the plan for his card, with its print) | <c>ready</c> (the file, null when it could not be written; the summary, what the challenger caught) |
 /// <c>failed</c> (Code) | <c>stopped</c>.</summary>
 public sealed record CoreEvent(string Op, string RunId, CorePlan? Plan = null, string? Print = null, string? File = null, IReadOnlyList<string>? Summary = null,
     string? Code = null, int Caught = 0, int Left = 0);
@@ -31,12 +31,18 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
     public Action<string>? Log { get; init; }
     /// <summary>Somebody began or ended his part, or the job moved: what the world and the live line show.</summary>
     public Action? Moved { get; init; }
+    /// <summary>A run has work left (true) or none (false; also while it waits for his answer): what wakes her Mind after a restart.</summary>
+    public Action<string, bool>? Pending { get; init; }
     /// <summary>A card he left this long is a no.</summary>
     public static readonly TimeSpan CardLives = Mind.Approvals.ApprovalBook.Wait;
-    public TimeSpan CallLimit { get; init; } = TimeSpan.FromMinutes(5);
 
     private readonly object _gate = new();
     private readonly Dictionary<string, (string Doing, CancellationTokenSource Stop)> _busy = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _sending = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _lost = new(StringComparer.Ordinal);   // ended, but the book could not be told: they hold nobody up
+
+    /// <summary>One of them is at work this moment (her brain stays up under it).</summary>
+    public bool Busy { get { lock (_gate) return _busy.Count > 0; } }
 
     /// <summary>Who really works on it this moment: <c>recall</c> | <c>plan</c> | <c>make</c> | <c>check</c> | <c>mend</c>; null: nobody (it waits for him, or the researchers are at it).</summary>
     public string? Doing(string runId) { lock (_gate) return _busy.TryGetValue(runId, out var b) ? b.Doing : null; }
@@ -52,9 +58,10 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
         if (book.Read() is not { } all) return new(null, "book");
         foreach (var old in all.Where(r => r.State == CoreState.Asking && now() - r.Started > CardLives)) Refuse(old.Id);
         all = book.Read() ?? all;
-        if (all.Any(Open)) return new(null, "busy");
+        lock (_gate) all = [.. all.Where(r => Open(r) && !_lost.Contains(r.Id))];
+        if (all.Count > 0) return new(null, all[0].State == CoreState.Asking ? "asking" : "busy");
         var id = Guid.NewGuid().ToString("N")[..12];
-        if (book.Change(id, _ => new CoreRun(id, request, CoreState.Planning, now())) is null) return new(null, "book");
+        if (Change(id, _ => new CoreRun(id, request, CoreState.Planning, now())) is null) return new(null, "book");
         Log?.Invoke("core: start");
         return new(id, "ok");
     }
@@ -70,6 +77,7 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
         var (plan, code) = CorePlan.Parse(reply, run.Job);
         Log?.Invoke(FormattableString.Invariant($"core: plan n={plan.Asks.Count} table={(plan.Table ? 1 : 0)} code={code}"));
         if (Move(id, CoreState.Planning, r => r with { State = CoreState.Asking, Plan = plan, Print = PrintOf(id, plan) }) is { } asking) Ask(asking);
+        else End(id, CoreState.Failed, "book");   // his stop came (then this does nothing), or the box cannot be written
     }, ct);
 
     private void Ask(CoreRun r) => told(new CoreEvent("ask", r.Id, r.Plan, r.Print));
@@ -84,12 +92,20 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
         await SendAsync(id, plan, ct);
     }
 
-    /// <summary>The questions that are not out yet.</summary>
+    /// <summary>The questions that are not out yet; one hand at a time, as his yes and a resume may come together.</summary>
     private async Task SendAsync(string id, CorePlan plan, CancellationToken ct)
+    {
+        lock (_gate) if (!_sending.Add(id)) return;
+        try { if (!Sent(id, plan)) return; }
+        finally { lock (_gate) _sending.Remove(id); }
+        await SettleAsync(id, ct);
+    }
+
+    private bool Sent(string id, CorePlan plan)
     {
         foreach (var ask in plan.Asks)
         {
-            if (Run(id) is not { State: CoreState.Working } r) return;   // stopped meanwhile
+            if (Run(id) is not { State: CoreState.Working } r) return false;   // stopped meanwhile
             if (r.Parts!.Any(p => p.Ask == ask)) continue;
             string? jobId;
             try { jobId = startJob(ask, true); }
@@ -99,11 +115,11 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
                 if (jobId is not null) stopJob(jobId);
                 foreach (var p in r.Parts!) stopJob(p.JobId);
                 End(id, CoreState.Failed, "queue");
-                return;
+                return false;
             }
         }
         Log?.Invoke(FormattableString.Invariant($"core: work n={plan.Asks.Count}"));
-        await SettleAsync(id, ct);
+        return true;
     }
 
     public void Refuse(string id)
@@ -143,14 +159,15 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
         var code = CoreCheck.ByCode(plan, file);
         var his = CoreCheck.Parse(await AskAsync(new LlmRequest(CoreCheck.Prompt(run.Job, file), CoreCheck.Schema, CoreCheck.Sampling), stop), run.Job, file);
         int caught = code.Count + his.Count;
+        bool mended = false;
         if (caught > 0)
         {
             Now(id, "mend");
             // the second file is taken only when code finds no more wrong with it than with the first
-            if (await MadeAsync(run, plan, parts, [.. code, .. his], stop) is { } second && CoreCheck.ByCode(plan, second).Count <= code.Count) file = second;
+            if (await MadeAsync(run, plan, parts, [.. code, .. his], stop) is { } second && CoreCheck.ByCode(plan, second).Count <= code.Count) (file, mended) = (second, true);
             code = CoreCheck.ByCode(plan, file);
         }
-        var still = CoreCheck.Still(his, file);
+        var still = CoreCheck.Still(his, mended ? file : null);
         int left = code.Count + still.Count;
         file = file with { Missing = [.. file.Missing, .. code.Select(ToHim), .. still] };
         Log?.Invoke(FormattableString.Invariant($"core: challenger caught={caught} left={left}"));
@@ -159,9 +176,8 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
         string? name;
         try { name = writeFile(run, file); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { name = null; }
-        if (name is null) { End(id, CoreState.Failed, "file"); return; }
-        if (book.Change(id, r => r is not null && Open(r) ? r with { State = CoreState.Done, File = name, Ended = now(), Caught = caught, Left = left } : null) is null) Log?.Invoke("core: book failed");
-        Log?.Invoke(FormattableString.Invariant($"core: ready sources={file.Sources.Count} rows={file.Table?.Rows.Count ?? 0}"));
+        if (Change(id, r => r is not null && Open(r) ? r with { State = CoreState.Done, File = name, Code = name is null ? "file" : null, Ended = now(), Caught = caught, Left = left } : null) is null) Log?.Invoke("core: book failed");
+        Log?.Invoke(FormattableString.Invariant($"core: ready sources={file.Sources.Count} rows={file.Table?.Rows.Count ?? 0}{(name is null ? " nofile" : "")}"));
         Moved?.Invoke();
         told(new CoreEvent("ready", id, File: name, Summary: [.. file.Summary.Select(s => s.Text)], Caught: caught, Left: left));
     }, ct);
@@ -181,13 +197,17 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
         foreach (var p in Run(run.Id)?.Parts ?? []) stopJob(p.JobId);
     }
 
-    /// <summary>After a restart: each open job goes on from where the book has it. A card he has not answered is sent again.</summary>
+    /// <summary>After a restart: each open job goes on from where the book has it. A card he has not answered is sent again, for its day.</summary>
     public async Task ResumeAsync(CancellationToken ct)
     {
-        foreach (var r in book.Read()?.Where(Open).ToList() ?? [])
+        var open = book.Read()?.Where(Open).ToList() ?? [];
+        foreach (var r in open) Pending?.Invoke(r.Id, Works(r));
+        Moved?.Invoke();
+        foreach (var r in open)
             switch (r.State)
             {
                 case CoreState.Planning: await PlanAsync(r.Id, ct); break;
+                case CoreState.Asking when now() - r.Started > CardLives: Refuse(r.Id); break;
                 case CoreState.Asking: Ask(r); break;
                 case CoreState.Working: await SendAsync(r.Id, r.Plan!, ct); break;
                 default: await MakeAsync(r.Id, ct); break;
@@ -198,16 +218,29 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
 
     private CoreRun? Run(string id) => book.Read()?.FirstOrDefault(r => r.Id == id);
 
+    private static bool Works(CoreRun r) => Open(r) && r.State != CoreState.Asking;
+
+    private CoreRun? Change(string id, Func<CoreRun?, CoreRun?> edit)
+    {
+        var r = book.Change(id, edit);
+        if (r is not null) Pending?.Invoke(id, Works(r));
+        return r;
+    }
+
     private CoreRun? Move(string id, CoreState from, Func<CoreRun, CoreRun> to)
     {
-        var moved = book.Change(id, r => r is not null && r.State == from ? to(r) : null);
+        var moved = Change(id, r => r is not null && r.State == from ? to(r) : null);
         Moved?.Invoke();
         return moved;
     }
 
     private void End(string id, CoreState state, string? code)
     {
-        if (book.Change(id, r => r is not null && Open(r) ? r with { State = state, Code = code, Ended = now() } : null) is null) return;
+        if (Change(id, r => r is not null && Open(r) ? r with { State = state, Code = code, Ended = now() } : null) is null)
+        {
+            if (Run(id) is not { } r || !Open(r)) return;   // it had ended
+            lock (_gate) if (!_lost.Add(id)) return;
+        }
         Log?.Invoke($"core: {(state == CoreState.Stopped ? "stopped" : "failed " + code)}");
         Moved?.Invoke();
         told(new CoreEvent(state == CoreState.Stopped ? "stopped" : "failed", id, Code: code));
@@ -237,12 +270,10 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
         }
     }
 
-    /// <summary>Her brain's answer, or null when it is not there, fails or is late. Only a stop throws.</summary>
+    /// <summary>Her brain's answer, or null when it is not there, fails or is late (<see cref="PoliteLlm"/> holds the limit). Only a stop throws.</summary>
     private async Task<string?> AskAsync(LlmRequest request, CancellationToken stop)
     {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        limit.CancelAfter(CallLimit);
-        try { return await brain(limit.Token) is { } llm ? (await llm.CompleteAsync(request, null, limit.Token)).Text : null; }
+        try { return await brain(stop) is { } llm ? (await llm.CompleteAsync(request, null, stop)).Text : null; }
         catch (Exception) when (!stop.IsCancellationRequested) { Log?.Invoke("core: no answer"); return null; }
     }
 }
