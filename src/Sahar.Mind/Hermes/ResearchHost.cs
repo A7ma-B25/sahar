@@ -117,8 +117,8 @@ internal sealed partial class ResearchHost : IDisposable
             Pending = (run, open) => { _pending.Seen(run, open); _send(TeamRow.Msg(run, open && IsExam(run), open)); _hq!.Tell(); },
             Moved = () => _hq!.Tell(),
         };
-        MakeCore(box);
         _hq = new HqTeller(_book, Get, _team.Leading, line => _send(new MindMsg { T = "hq", Data = line }), () => DateTimeOffset.UtcNow) { Log = MindLog.Write };
+        MakeCore(box);
     }
 
     private async Task<string> WakeAsync(CancellationToken ct)
