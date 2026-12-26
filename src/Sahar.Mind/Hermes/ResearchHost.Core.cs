@@ -36,7 +36,11 @@ internal sealed partial class ResearchHost
         if (NotWorking(true) is { } why) return why;
         if (QuotaShort(true) is { } quota) return quota;
         var t = _core.Take(job);
-        if (t.RunId is { } id) _ = TeamAsync(ct => _core.PlanAsync(id, ct));
+        if (t.RunId is { } id)
+        {
+            _send(TeamRow.Msg(id, false, open: true, TeamRow.Core));   // one «شغلي» row, so his «وقّف» reaches it
+            _ = TeamAsync(ct => _core.PlanAsync(id, ct));
+        }
         return t.Code;
     }
 
@@ -45,7 +49,11 @@ internal sealed partial class ResearchHost
     {
         if (m.Id is not { } id) return;
         if (m.Op == "go" && m.Data is { } print) _ = TeamAsync(ct => _core.GoAsync(id, print, ct));
-        else if (m.Op == "no") _core.Refuse(id);
+        else if (m.Op == "no")
+        {
+            _core.Refuse(id);
+            _send(TeamRow.Msg(id, false, open: false));
+        }
     }
 
     /// <summary>What he confirmed about himself that the request needs: never what is sensitive, as a question may carry it online (he reads each on the card).</summary>
@@ -62,7 +70,11 @@ internal sealed partial class ResearchHost
             TeamHtml.Core(r, run.Plan!.Title, run.Job, at), "core", "core", MindLog.Write);
     }
 
-    private void CoreTold(CoreEvent e) => _send(CoreWire.Msg(e));
+    private void CoreTold(CoreEvent e)
+    {
+        _send(CoreWire.Msg(e));
+        _send(TeamRow.Msg(e.RunId, false, open: e.Op == "ask", TeamRow.Core));
+    }
 
     /// <summary>Who works now, once for each change: the live line, and later the world.</summary>
     private void CoreMoved()

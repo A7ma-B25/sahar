@@ -170,6 +170,7 @@ internal sealed class ChatHub
                 case "research" when e.Value is { } rv: ResearchEvent(rv); break;
                 case "find" when e.Value is { } fv: FindEvent(fv); break;
                 case "team" when e.Value is { } tv: TeamEvent(tv); break;
+                case "live-stop" when _live is { } live: LiveStop?.Invoke(live.Run); break;
                 case "brain" when e.Value is "online" or "local":
                     SetBrain?.Invoke(e.Value);
                     Log.Write($"chat: brain {e.Value}");
@@ -406,6 +407,18 @@ internal sealed class ChatHub
         if (_open) Push();
     }
 
+    private (string Run, string Text)? _live;
+
+    /// <summary>«القلب»: who of the seven works now, above where he writes; null: nobody. Not kept with the chat.</summary>
+    public void Live(string? run, string? text)
+    {
+        _live = run is not null && text is not null ? (run, text) : null;
+        if (_open) Push();
+    }
+
+    /// <summary>His «وقّف» beside the live line (the run's id, the engine's own).</summary>
+    public Action<string>? LiveStop { get; set; }
+
     private void TeamEvent(string value)
     {
         // m<index>:<action>:<arg> — the run and the file come from the stored card, never the page
@@ -632,6 +645,7 @@ internal sealed class ChatHub
         var j = JModel.Of("chat").S("view", _view).S("conv", _conv ?? "").S("name", "سحورة").N("max", Max).T("typing", Row).S("partial", Row ? _partial : null);
         j.O("labels").S("all", "كل الحكي").S("new", "حكي جديد").S("close", "سكّر").S("typing", "عم تكتب…").S("send", you("ابعت"))
             .S("composer", "احكي مع سحورة").S("placeholder", you("احكي معي…")).S("newBelow", "جديد").S("back", "رجوع").S("dialog", "الحكي مع سحورة").End();
+        if (_live is { } now) j.O("live").S("text", now.Text).S("stop", you("وقّف")).End();
         // 0.17 spec §8: the brain chip, only when online can answer (hidden, not disabled, otherwise).
         var st = _settings();
         bool chip = Sahar.Core.Mind.Online.OnlineChain.Usable(st);

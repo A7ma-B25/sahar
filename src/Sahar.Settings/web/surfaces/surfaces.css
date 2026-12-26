@@ -230,6 +230,12 @@ header .brainchip.online{background:var(--soft);color:var(--softInk)}
 .mediacard.voice{padding:8px 10px}
 .typingdots{align-self:flex-start;height:36px;padding:0 14px;border-radius:6px 16px 16px 16px;background:var(--tint);display:flex;align-items:center;gap:5px}
 .newchip{position:sticky;bottom:8px;align-self:center;height:30px;padding:0 12px;border-radius:15px;background:var(--accent);color:var(--onAccent);font-size:13px;display:flex;align-items:center;gap:4px;box-shadow:var(--shadow)}
+.chat .live{display:flex;align-items:center;gap:8px;padding:0 6px 8px;font-size:13px;color:var(--softInk)}
+.chat .live .grow{flex:1;min-width:0}
+.chat .live .dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.chat .live .sec{height:28px;padding:0 10px;border-radius:9px;font-size:12px}
+@media (prefers-reduced-motion:no-preference){.chat .live .dot{animation:livedot 1.8s ease-in-out infinite}}
+@keyframes livedot{50%{opacity:.3}}
 .chat footer{flex:none;padding:10px 10px 12px;background:var(--bg)}
 .composer{display:flex;align-items:flex-end;gap:4px;min-height:46px;box-sizing:border-box;padding:3px 5px;border-radius:14px;background:var(--menu)}
 .composer textarea{flex:1;min-width:0;min-height:40px;max-height:120px;padding:9px 9px;font-size:15px;line-height:1.45;box-sizing:border-box}

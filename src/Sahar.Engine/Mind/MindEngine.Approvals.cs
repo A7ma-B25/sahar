@@ -32,6 +32,7 @@ internal sealed partial class MindEngine
         {
             if (yes) { RunLate(a); return; }
             Log.Write("approval: no late");
+            if (a.Tool == Sahar.Core.Nucleus.CoreWire.Go) { CoreAnswered(a, false); return; }
             using var args = JsonDocument.Parse(a.Args);
             Append(a.Tool, new ToolCall(a.Tool, args.RootElement.Clone()), a.Turn.Source, a.Turn.Line, ActionOutcome.AskedNo, null, "سألتك: " + a.Question);
             SayLate(ToolTemplates.AskedNo);
@@ -235,6 +236,7 @@ internal sealed partial class MindEngine
     private void RunLate(Approval a)
     {
         if (a.Kind == ApprovalKind.Question) return;   // second wall: a question never runs
+        if (a.Tool == Sahar.Core.Nucleus.CoreWire.Go) { CoreAnswered(a, true); return; }   // «القلب»: no tool; his yes goes to the seven with the print he saw
         var call = ApprovalRules.Unpin(a, DateTimeOffset.Now, WatchIndexOf);
         if (call is null)
         {

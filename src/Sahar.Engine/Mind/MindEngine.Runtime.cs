@@ -284,6 +284,7 @@ internal sealed partial class MindEngine
             case "progress" when m.Progress is { } p: Progress(p); break;
             case "job": JobSeen(m); break;           // 0.27 Jarvis: a research job changed (MindEngine.Jobs.cs)
             case "job-result": JobEnded(m); break;   // 0.27: a job ended (ready → the card)
+            case "core": CoreSeen(m); break;         // 26/12 «القلب»: the seven (MindEngine.Core.cs)
             case "team": TeamSeen(m); break;         // 2د: the research department (MindEngine.Team.cs)
             case "hq": _hq.Seen(m.Data); break;      // «المقر»: what the department does now (MindEngine.Jobs.cs)
             case "hermes-status": _hermes = m.Data; break;   // 0.27 Task 19: the «هيرمز» page's facts (codes and numbers)
