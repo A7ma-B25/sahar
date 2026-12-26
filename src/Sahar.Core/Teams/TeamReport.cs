@@ -22,8 +22,13 @@ public sealed record TeamSourceOut(int N, string Url, string Quote);
 /// <summary>A source that was not verified: shown with its badge, never numbered.</summary>
 public sealed record TeamUnchecked(string Url, SourceCheck Check);
 
+/// <summary>«القلب»: a comparison. Every row is a thing a checked source stands behind; a cell nothing checked says is null, never a guess.</summary>
+public sealed record TeamTable(IReadOnlyList<string> Columns, IReadOnlyList<TeamTableRow> Rows);
+
+public sealed record TeamTableRow(TeamSentence Name, IReadOnlyList<TeamSentence?> Cells);
+
 public sealed record TeamReport(IReadOnlyList<TeamSentence> Summary, IReadOnlyList<TeamSectionOut> Sections, TeamSentence? Conclusion,
-    IReadOnlyList<string> Missing, IReadOnlyList<TeamSourceOut> Sources, IReadOnlyList<TeamUnchecked> Unchecked, bool Composed);
+    IReadOnlyList<string> Missing, IReadOnlyList<TeamSourceOut> Sources, IReadOnlyList<TeamUnchecked> Unchecked, bool Composed, TeamTable? Table = null);
 
 /// <summary>
 /// 2د spec §2 / §4.3 steps 5–6: the leader writes the report only from checked material. He sees the verified claims alone, each
@@ -57,14 +62,7 @@ public static class TeamCompose
     /// <summary>His question and the verified claims, each as quoted data; the rules and the answer shape. No tools are offered.</summary>
     public static IReadOnlyList<ChatMessage> Prompt(string question, IReadOnlyList<TeamSectionIn> parts)
     {
-        var m = Read(parts);
-        var data = new StringBuilder();
-        for (var p = 0; p < parts.Count; p++)
-        {
-            if (m.Claims[p].Count == 0) continue;
-            data.Append("part ").Append(p + 1).Append(": ").Append(PromptBuilder.Quote(TeamText.Plain(parts[p].Ask))).Append('\n');
-            foreach (var c in m.Claims[p]) data.Append(c.Ref).Append(": ").Append(PromptBuilder.Quote(c.Sentence.Text)).Append('\n');
-        }
+        var data = Checked(parts);
         return
         [
             new ChatMessage("system",
@@ -79,6 +77,41 @@ public static class TeamCompose
             new ChatMessage("user",
                 TeamPlan.Open + "\n" + PromptBuilder.Quote(question) + "\n" + TeamPlan.Close + "\n" + Open + "\n" + data + Close),
         ];
+    }
+
+    /// <summary>The checked claims alone, each with its ref, as quoted lines.</summary>
+    internal static string Checked(IReadOnlyList<TeamSectionIn> parts)
+    {
+        var m = Read(parts);
+        var data = new StringBuilder();
+        for (var p = 0; p < parts.Count; p++)
+        {
+            if (m.Claims[p].Count == 0) continue;
+            data.Append("part ").Append(p + 1).Append(": ").Append(PromptBuilder.Quote(TeamText.Plain(parts[p].Ask))).Append('\n');
+            foreach (var c in m.Claims[p]) data.Append(c.Ref).Append(": ").Append(PromptBuilder.Quote(c.Sentence.Text)).Append('\n');
+        }
+        return data.ToString();
+    }
+
+    public const int MaxColumns = 5, MaxRows = 12;
+
+    /// <summary>The table, or null when there is no real one: each row's name needs a checked source, the same thing comes once.</summary>
+    private static TeamTable? Table(JsonElement root, Material m)
+    {
+        if (!root.TryGetProperty("table", out var t) || t.ValueKind != JsonValueKind.Object || !t.TryGetProperty("columns", out var cs) || cs.ValueKind != JsonValueKind.Array
+            || !t.TryGetProperty("rows", out var rs) || rs.ValueKind != JsonValueKind.Array) return null;
+        var columns = cs.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => TeamText.Plain(c.GetString())).Where(c => c.Length > 0).Take(MaxColumns).ToList();
+        if (columns.Count == 0) return null;
+        var rows = new List<TeamTableRow>();
+        foreach (var r in rs.EnumerateArray())
+        {
+            if (rows.Count == MaxRows) break;
+            if (r.ValueKind != JsonValueKind.Object || Line(r, m, "name") is not { Cites.Count: > 0 } name
+                || rows.Any(x => string.Equals(QuoteCheck.Normalize(x.Name.Text), QuoteCheck.Normalize(name.Text), StringComparison.Ordinal))) continue;
+            var said = r.TryGetProperty("cells", out var ce) && ce.ValueKind == JsonValueKind.Array ? ce.EnumerateArray().Select(c => Line(c, m)).ToList() : [];
+            rows.Add(new TeamTableRow(name, [.. Enumerable.Range(0, columns.Count).Select(i => i < said.Count ? said[i] : null)]));
+        }
+        return rows.Count == 0 ? null : new TeamTable(columns, rows);
     }
 
     /// <summary>The report from the leader's reply, or null when it is not the JSON object or no summary line survives.</summary>
@@ -116,7 +149,7 @@ public static class TeamCompose
             if (root.TryGetProperty("missing", out var me) && me.ValueKind == JsonValueKind.Array)
                 foreach (var x in me.EnumerateArray())
                     if (x.ValueKind == JsonValueKind.String && Kept(x.GetString()) is { } line) missing.Add(line);
-            return new TeamReport(summary, sections, conclusion, missing, m.Sources, m.Unchecked, true);
+            return new TeamReport(summary, sections, conclusion, missing, m.Sources, m.Unchecked, true, Table(root, m));
         }
         catch (JsonException) { return null; }
     }
@@ -192,10 +225,10 @@ public static class TeamCompose
     }
 
     /// <summary>A <c>{"text","from"}</c> line: its known refs become numbers; with none it stands only without a digit or a Latin word.</summary>
-    private static TeamSentence? Line(JsonElement e, Material m)
+    private static TeamSentence? Line(JsonElement e, Material m, string field = "text")
     {
         if (e.ValueKind != JsonValueKind.Object) return null;
-        var text = TeamText.Plain(ResearchReport.Str(e, "text"));
+        var text = TeamText.Plain(ResearchReport.Str(e, field));
         if (text.Length == 0) return null;
         var cites = new SortedSet<int>();
         if (e.TryGetProperty("from", out var from) && from.ValueKind == JsonValueKind.Array)

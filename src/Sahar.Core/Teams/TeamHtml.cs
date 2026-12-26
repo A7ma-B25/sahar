@@ -38,12 +38,33 @@ public static partial class TeamHtml
 
     public static string Report(TeamReport r, string question, DateTime local)
     {
+        return Written(r, "تقرير قسم البحث", "السؤال", question, local);
+    }
+
+    /// <summary>«القلب»: what the seven made, through the same shell; the table right after the summary.</summary>
+    public static string Core(TeamReport r, string title, string job, DateTime local) => Written(r, title, "طلبك", job, local);
+
+    private static string Written(TeamReport r, string title, string asked, string question, DateTime local)
+    {
         var b = new StringBuilder();
-        b.Append("<h1>تقرير قسم البحث</h1>\n<p class=\"q\"><b>السؤال:</b> ").Append(E(question)).Append("</p>\n<p class=\"d\">")
+        b.Append("<h1>").Append(E(title)).Append("</h1>\n<p class=\"q\"><b>").Append(asked).Append(":</b> ").Append(E(question)).Append("</p>\n<p class=\"d\">")
             .Append(E(local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture))).Append("</p>\n");
         b.Append("<h2>الملخص</h2>\n<ul>\n");
         foreach (var s in r.Summary) b.Append("<li>").Append(Said(s)).Append("</li>\n");
         b.Append("</ul>\n");
+        if (r.Table is { } t)
+        {
+            b.Append("<h2>المقارنة</h2>\n<table>\n<tr><th></th>");
+            foreach (var name in t.Columns) b.Append("<th>").Append(E(name)).Append("</th>");
+            b.Append("</tr>\n");
+            foreach (var row in t.Rows)
+            {
+                b.Append("<tr><th>").Append(Said(row.Name)).Append("</th>");
+                foreach (var cell in row.Cells) b.Append(cell is null ? "<td class=\"no\">ما لقينا" : "<td>" + Said(cell)).Append("</td>");
+                b.Append("</tr>\n");
+            }
+            b.Append("</table>\n");
+        }
         foreach (var sec in r.Sections)
         {
             b.Append("<h2>").Append(E(sec.Title)).Append("</h2>\n<p>");
@@ -71,7 +92,7 @@ public static partial class TeamHtml
             foreach (var u in r.Unchecked) b.Append("<li>").Append(E(ReportMarkdown.Badge(u.Check))).Append(": ").Append(Link(u.Url)).Append("</li>\n");
             b.Append("</ul>\n");
         }
-        return Page("تقرير قسم البحث", b.ToString());
+        return Page(title, b.ToString());
     }
 
     /// <summary>2د spec §4.6: the meeting's page through the same shell: the research numbers and summary (both absent without Hermes),
@@ -138,6 +159,7 @@ public static partial class TeamHtml
     private const string Style =
         "body{font-family:'Segoe UI',Tahoma,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;line-height:1.8;color:#222;background:#fdfcfa}\n" +
         "h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2rem;border-bottom:1px solid #ddd}\n" +
+        "table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:.4rem .6rem;text-align:right;vertical-align:top}.no{color:#999}\n" +
         ".q{font-size:1.1rem}.d{color:#777}a{color:#1a5fb4}ul.refs{list-style:none;padding:0}\n" +
         "blockquote{margin:.3rem 1.5rem;color:#555;border-right:3px solid #ccc;padding-right:.7rem}\n";
 
