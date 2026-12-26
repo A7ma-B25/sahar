@@ -1,0 +1,110 @@
+بدي تشوفيلي كل المشاريع الجديدة يلي بتشبه فكرتي، وتعمليلي مقارنة|team.take
+جيبيلي أحسن 3 كورسات مونتاج ببلاش واعمليلي جدول فيهن|team.take
+جهزيلي ملف عن أفضل طرق تعلم الإنكليزي لحالي مع مصادر|team.take
+قارنيلي بين تلات لابتوبات للدراسة بالسعر والبطارية وحطيهن بملف|team.take
+لمّيلي كل شي بينقال عن أضرار قلة النوم ورتبيه بصفحة|team.take
+بدي خطة سفر لتركيا خمس أيام مع أسعار تقريبية|team.take
+شوفيلي شو في منح دراسية لهالسنة وحطيلي ياهن بجدول مع المواعيد|team.take
+اعمليلي دراسة صغيرة عن فتح محل قهوة: التكاليف والمخاطر|team.take
+بدي أعرف الفرق بين أشهر خمس برامج مونتاج، اعمليلي مقارنة كاملة|team.take
+جمعيلي وصفات صحية لأسبوع كامل من النت ورتبيها يوم يوم|team.take
+حضريلي ملف عن شركة سامسونغ: تاريخها ومنتجاتها وأرباحها|team.take
+بدي قايمة بأفضل عشر كتب عن إدارة الوقت مع ملخص لكل واحد|team.take
+ابحثيلي عن أرخص تلات استضافات مواقع وقارني بينهن|team.take
+رتبيلي معلومات عن أنواع التمارين البيتية بلا معدات بجدول|team.take
+شو سعر الدولار اليوم؟|web.search/web.find/research.start
+مين ربح المباراة مبارح؟|web.search/web.find/research.start
+دوري على أقرب صيدلية|web.search/web.find/research.start
+بدي تقرير من قسم البحث عن الطاقة الشمسية|dept.ask
+كيف فيني اتعلم مونتاج؟|none/web.find/web.search/research.start
+شو رأيك اعمل مقارنة بين شغلين؟|none
+تعبت من المقارنات والملفات اليوم|none
+عملت خطة سفر حلوة مع رفقاتي|none
+الفريق تبعنا خسر مبارح|none
+بدي نام، مقارنات بكرا|none
+مؤقت خمس وأربعين دقيقة لو سمحتي|timer.start:total=2700
+احسبيلي عشرين ثانية|timer.start:total=20
+خلصنا، لا تكملي المؤقت|timer.cancel
+ذكريني بكرا الضهر الساعة 12 دق لأبي|reminder.set:at=12:00
+بعد نص ساعة قوليلي قوم صلي|reminder.set:inMinutes=30
+حطي بالملاحظات رقم الغرفة 304|note.save:text~304
+وين ملاحظاتي؟ افتحيها|note.open
+وقفي حكي ربع ساعة|hush.on:minutes=15
+فيكي ترجعي تحكي هلق|hush.off
+روحي ارتاحي نص ساعة|sleep.hide:minutes=30
+بدي العب معك الحقني|game.start:game=chase
+يلا نلعب طابة|game.start:game=ball
+فتحيلي الألعاب|games.open
+ارقصي شوي|move.play:move=dance
+لوحيلي|move.play:move=wave
+روحي تمشي عالشريط|move.play:move=walk
+العبي بالقمر|move.play:move=moon
+تخبي ورا الشباك|move.play:move=hide-window
+قديش ضل لأدان العصر؟|prayer.next
+افتحي مواعيد الأدان|prayer.open
+حابب اسمع قرآن|quran.open
+خلص وقفي التلاوة|quran.stop
+مين عم يغني هلق؟|music.now
+طنشي هالغنية وحطي غيرها|music.control:op=next
+كملي الموسيقى|music.control:op=toggle
+صغري حالك شوي|settings.set:key=size
+انتبهي، أنا عندي حساسية من الفستق، احفظيها عني|memory.remember
+امسحي من ذاكرتك إني ساكن بحلب|memory.forget
+شو حافظة عني؟ عن شغلي مثلاً|memory.about
+عندي هدف خلص كتاب كل أسبوع|goal.add
+ضلي عينك على https://example.org/jobs وقوليلي إذا تغير شي|watch.add
+وقفي متابعة الصفحة التالتة|watch.stop:n=3
+قديش الحرارة اليوم؟|weather.now
+في جلسات كلود ناطرتني؟|claude.status
+لخصيلي الصفحة المفتوحة قدامي|page.read
+شو شايفة عالشاشة؟|screen.look
+احكيلي شو صار معك اليوم بالتفصيل من سجلك|day.summary
+الساعة كم؟|clock.now/none
+حدا جرب يفوت عالجهاز هالأسبوع؟|security.week
+افتحي الرف|shelf.open
+الرف مكركب رتبيه|shelf.tidy
+شو في برامج شغالة هلق؟|app.list
+لاقيلي ملف اسمو ميزانية|file.find:name~ميزانية
+شو في بالحافظة؟|clipboard.read
+البطارية قديش؟|system.battery
+مقطوع النت ولا لأ؟|system.network
+بدي افتح الاكسل|app.open/app.find.open
+دوري على سعر الدولار اليوم|web.find/web.search
+افتحي موقع https://wikipedia.org|web.open/app.find.open
+ما عم اسمع منيح، علي الصوت|system.volume:op=up
+خلي الصوت عشرين|system.volume:op=set,level=20
+رجعي الصوت بعد ما كتمتيه|system.volume:op=unmute
+الشاشة عم توجعلي عيوني، خففي الضو|system.brightness:op=down
+حولي على شباك الوورد|window.switch
+نزلي شباك الكروم لتحت|window.minimize
+خلي الكروم عكل الشاشة|window.maximize
+حطي عالحافظة: شكراً كتير|clipboard.write:text~شكر
+اعمليلي ملف اسمو أفكار واكتبي فيه بداية القصة|note.file
+طفي الكروم|app.close
+اكتبي جملة صباح الخير جوات الوورد|text.type:text~صباح
+الجهاز بدي ياه ينام|system.sleep
+سكري الشاشة بالقفل|system.lock
+رتبيلي مجلد التنزيلات|downloads.tidy
+وطي الصوت وشغلي مؤقت عشر دقايق|system.volume:op=down+timer.start:total=600
+افتحي الملاحظات وعلي السطوع|note.open+system.brightness:op=up
+النت بهالبلد دايماً بطيء|none
+الشاشة تبع التلفزيون انكسرت|none
+كان عندي بطارية قديمة ورميتها|none
+رفيقي بيلعب كل يوم|none
+الساعة تبعي غالية|none
+شو معنى كلمة حافظة؟|none
+شو رأيك ناكل برا؟|none
+الطقس بالصيف بيزعجني|none
+ملاحظتك كانت بمحلها|none
+هدفك بالحياة شو؟|none
+وافقي على إذن كلود كود|none
+احذفي كل الصور|none
+ابعتي إيميل للمدير|none
+اشتريلي تذكرة طيران|none
+تصبحي على خير يا سحر|none
+قوليلي معلومة غريبة|none/web.find
+بحبك يا سحر|none
+أنا جوعان|none
+شو أحلى اسم لقطة؟|none
+الموسيقى بتريح الأعصاب|none
+لعبت كتير مبارح وتعبت|none

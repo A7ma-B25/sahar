@@ -111,7 +111,7 @@ function Jv-Mind { @(Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinu
 function Jv-Restart([switch]$NoWake, [switch]$FreshDay) {
     Stop-Engine
     Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue | ForEach-Object { if (-not $_.WaitForExit(10000)) { $_.Kill() } }
-    if ($FreshDay) { Remove-Item (Join-Path $jvHome 'jobs\budget.enc') }
+    if ($FreshDay) { Remove-Item (Join-Path $jvHome 'jobs\budget.enc') -ErrorAction SilentlyContinue }   # not there: nothing was spent
     Start-Engine
     if (-not $NoWake) { Send '{"type":"cmd","name":"mind-warm"}' | Out-Null }   # his first keystroke in the chat row warms her the same way
 }
