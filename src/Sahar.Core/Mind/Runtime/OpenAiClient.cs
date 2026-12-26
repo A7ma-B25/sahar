@@ -56,6 +56,20 @@ public sealed class OpenAiClient : ILlm, IDisposable
         catch (HttpRequestException) { return false; }
     }
 
+    /// <summary>26/12: llama-server's one slot saved to, or restored from, a file in its own folder (<see cref="PrimedFile"/>). False: it did not
+    /// happen, and nothing is lost.</summary>
+    public async Task<bool> SlotAsync(string action, string file, CancellationToken ct)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"../slots/0?action={action}") { Content = new StringContent($$"""{"filename":"{{JsonEncodedText.Encode(file)}}"}""", Encoding.UTF8, "application/json") };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _key);
+            using var r = await _http.SendAsync(req, ct);
+            return r.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException) { return false; }
+    }
+
     public async Task<LlmReply> CompleteAsync(LlmRequest request, Action<string>? partial, CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();

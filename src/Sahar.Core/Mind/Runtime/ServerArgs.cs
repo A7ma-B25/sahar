@@ -13,7 +13,8 @@ public static class ServerArgs
     /// <param name="projector">0.24 her eyes: the pinned vision projector (Gemma 4's mmproj) while her eyes are on; null =
     /// no picture support (the command line as before). It stays on the CPU unless the GPU has 8 GB or more (his 6 GB
     /// card keeps every text layer), and a picture takes at most 400 tokens.</param>
-    public static IReadOnlyList<string> For(TierPlan plan, string modelPath, int port, string apiKey, int threads, string? device = null, string? projector = null)
+    /// <param name="slots">26/12: the folder where the server may keep what it read of her instructions (<see cref="PrimedFile"/>).</param>
+    public static IReadOnlyList<string> For(TierPlan plan, string modelPath, int port, string apiKey, int threads, string? device = null, string? projector = null, string? slots = null)
     {
         var a = new List<string>
         {
@@ -39,6 +40,7 @@ public static class ServerArgs
             a.AddRange(["--mmproj", projector, "--image-max-tokens", ImageMaxTokens.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
             if (plan.Tier != Tier.Gpu8 || plan.Backend == Backend.Cpu || plan.Offload == Offload.None) a.Add("--no-mmproj-offload");
         }
+        if (slots is { Length: > 0 }) a.AddRange(["--slot-save-path", slots]);
         return a;
     }
 
