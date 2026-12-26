@@ -121,7 +121,8 @@ public static class TeamCompose
         var found = Enumerable.Range(0, columns.Count).Where(i => rows.Any(r => r.Cells[i] is not null)).ToList();
         // an empty column for what each row is («المشروع», «اسم المشروع») is their names, not a detail nobody found
         var each = Bare(TeamText.Plain(ResearchReport.Str(t, "each")));
-        var none = Enumerable.Range(0, columns.Count).Where(i => !found.Contains(i) && !(each.Length > 0 && Bare(columns[i]).Contains(each, StringComparison.Ordinal))).Select(i => columns[i]).ToList();
+        var none = Enumerable.Range(0, columns.Count).Where(i => !found.Contains(i) && !Names(columns[i])).Select(i => columns[i]).ToList();
+        bool Names(string column) => Bare(column) is var c && (c == "اسم" || each.Length > 0 && c.Contains(each, StringComparison.Ordinal));
         return found.Count == 0 ? null : new TeamTable([.. found.Select(i => columns[i])], [.. rows.Select(r => new TeamTableRow(r.Name, [.. found.Select(i => r.Cells[i])]))], none);
     }
 

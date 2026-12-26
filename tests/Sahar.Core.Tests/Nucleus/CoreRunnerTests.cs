@@ -102,7 +102,25 @@ public sealed class CoreRunnerTests : IDisposable
         Assert.Equal(("ask", id), (ask.Op, ask.RunId));
         Assert.Equal(["مشاريع أول", "مشاريع تاني"], ask.Plan!.Asks);
         Assert.Equal(Run(id).Print, ask.Print);
-        Assert.Contains("قال: بيشتغل على ويندوز", _asked[0].Messages[1].Content);
+        Assert.DoesNotContain("قال: بيشتغل على ويندوز", Assert.Single(_asked).Messages[1].Content);   // his words needed nothing of him: nothing of him is near a question
+    }
+
+    [Fact]
+    public async Task HisWordsNeedHim_ThePlannerIsReminded_Once()
+    {
+        const string knowing = """{"him":"مشاريع سنجابميك","title":"أول","asks":["x"],"make":"b","table":false,"count":0}""";
+        var (_, id) = await AskedAsync(knowing, PlanReply);
+        Assert.Equal(2, _asked.Count);
+        Assert.DoesNotContain("بيشتغل على ويندوز", _asked[0].Messages[1].Content);
+        Assert.Contains("قال: بيشتغل على ويندوز", _asked[1].Messages[1].Content);
+        Assert.Equal(["مشاريع أول", "مشاريع تاني"], Run(id).Plan!.Asks);
+    }
+
+    [Fact]
+    public async Task TheSecondPlanIsNoPlan_TheFirstStands()
+    {
+        var (_, id) = await AskedAsync("""{"him":"مشاريع سنجابميك","title":"أول","asks":["x"],"make":"b","table":false,"count":0}""", null);
+        Assert.Equal(["x"], Run(id).Plan!.Asks);
     }
 
     [Fact]
@@ -163,11 +181,20 @@ public sealed class CoreRunnerTests : IDisposable
         Assert.Equal(2, _told[^1].Left);
     }
 
-    /// <summary>Review 27/12: nothing was mended, so nothing he missed is «fixed» because its name is a column.</summary>
+    /// <summary>His real brain, 27/12: it called «السعر» missing with the prices in the table; that cost a second writing and a line that was not true.</summary>
+    [Fact]
+    public async Task WhatStandsInTheFile_IsNotCalledMissing()
+    {
+        await WorkedAsync(File(2), """{"parts":[{"his":"السعر","answer":""},{"his":"2 مشاريع سنجابميك","answer":"لقينا مشاريع: الأول، مجاني"}]}""");
+        Assert.Equal((0, 0), (_told[^1].Caught, _told[^1].Left));
+        Assert.Equal(3, _asked.Count);
+    }
+
+    /// <summary>Review 27/12: nothing was mended, so nothing is called mended.</summary>
     [Fact]
     public async Task NothingMended_NothingIsCalledMended()
     {
-        await WorkedAsync(File(2), """{"parts":[{"his":"السعر","answer":""}]}""", null);
+        await WorkedAsync(File(2), """{"parts":[{"his":"مع السعر","answer":""}]}""", null);
         Assert.Equal((1, 1), (_told[^1].Caught, _told[^1].Left));
         Assert.Contains(Assert.Single(_written).Missing, x => x.Contains("السعر"));
     }

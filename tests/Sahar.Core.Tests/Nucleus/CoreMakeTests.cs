@@ -59,6 +59,8 @@ public sealed class CoreMakeTests
         Assert.Equal(["السعر"], r.Table!.NotFound);   // no cell at all, in the first place
         r = TeamCompose.Parse(Reply("""{"each":"مشروع","columns":["اسم المشروع","الرخصة"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"الرخصة","text":"MIT","from":["1-1"]}]}]}"""), Parts)!;
         Assert.Empty(r.Table!.NotFound);   // what each row is: its name, not a detail
+        r = TeamCompose.Parse(Reply("""{"each":"مشروع","columns":["الاسم","الرخصة"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"الرخصة","text":"MIT","from":["1-1"]}]}]}"""), Parts)!;
+        Assert.Empty(r.Table!.NotFound);
     }
 
     [Theory]
