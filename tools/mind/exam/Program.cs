@@ -1,5 +1,5 @@
 // Her real local brain on this PC, hidden: which tool she picks for his lines, and what the seven make of a job. Prints to its own console only;
-// nothing here is his data. run: dotnet run -c Release --project tools/mind/exam -- <model.gguf> <llama-server.exe> pick|core [bare: without team.take] [near: the first 24 lines]
+// nothing here is his data. run: dotnet run -c Release --project tools/mind/exam -- <model.gguf> <llama-server.exe> pick|core [bare: without team.take] [near: the first 44 lines]
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -17,7 +17,7 @@ using Sahar.Core.Teams;
 
 Console.OutputEncoding = Encoding.UTF8;
 string model = args[0], exe = args[1], mode = args[2];
-bool bare = args.Contains("bare"), near = args.Contains("near");   // near: only the big jobs and the lines closest to them (the first 24)
+bool bare = args.Contains("bare"), near = args.Contains("near");   // near: only the big jobs and the lines closest to them (the first 44)
 const int port = 48732;
 var probe = new HardwareProbe(32_510, [new Gpu(Gpu.Intel, 128, false), new Gpu(Gpu.Nvidia, 6_012, false)], true, 200_000);
 var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
@@ -54,20 +54,22 @@ async Task Pick(ILlm llm)
     var registry = new ToolRegistry(offered);
     var schema = registry.DecisionSchema();
     int big = 0, bigN = 0, rest = 0, restN = 0;
-    foreach (var row in File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "lines.txt")).Where(l => l.Contains('|')).Take(near ? 24 : int.MaxValue))
+    foreach (var row in File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "lines.txt")).Where(l => l.Contains('|')).Take(near ? 44 : int.MaxValue))
     {
         int i = row.LastIndexOf('|');
         string line = row[..i], want = row[(i + 1)..];
-        if (bare && want == CoreTool.Name) continue;
+        if (bare && want.StartsWith(CoreTool.Name)) continue;
         var said = new StringBuilder();
         using var cut = new CancellationTokenSource();
         try { await llm.CompleteAsync(new LlmRequest(PromptBuilder.Build(prefix, [], "", new Situation("09:10", "wed", TimerMinutesLeft: want == "timer.cancel" ? 5 : null), "chat", line), schema, Sampling.Chat), x => { said.Append(x); if (said.ToString().Contains("\"next\"")) cut.Cancel(); }, cut.Token); }
         catch (OperationCanceledException) { }
         catch (MindRuntimeException e) { said.Append("ERR ").Append(e.Code); }
         var acts = Acts(said.ToString());
+        bool asked = acts.Count == 0;   // as in a real turn: she did nothing, so the short question about his line alone is asked
+        if (asked && await WhichTool.Asked(llm, line, offered, default) is { } w) acts.Add(new ToolCall(w.Name, JsonDocument.Parse("{}").RootElement));
         bool ok = want.Split('/').Any(w => w == "none" ? acts.Count == 0 : w.Split('+') is var parts && parts.Length == acts.Count && parts.All(p => acts.Any(a => One(p, a))));
-        if (want == CoreTool.Name) { bigN++; if (ok) big++; } else { restN++; if (ok) rest++; }
-        if (!ok || want == CoreTool.Name) Console.WriteLine($"{(ok ? "ok  " : "MISS")} {line} | want {want} | got {string.Join(" + ", acts.Select(a => a.Tool))}");
+        if (want.StartsWith(CoreTool.Name)) { bigN++; if (ok) big++; } else { restN++; if (ok) rest++; }
+        if (!ok || want.StartsWith(CoreTool.Name)) Console.WriteLine($"{(ok ? "ok  " : "MISS")} {line} | want {want} | got {string.Join(" + ", acts.Select(a => a.Tool))}{(asked ? " (second look)" : "")}");
     }
     Console.WriteLine($"team.take {big}/{bigN}, the rest {rest}/{restN}");
 }
