@@ -26,6 +26,7 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
     private Seat? _seat;
     private sealed record Seat(Uri Endpoint, string Key, string ModelId);
     private RuntimeReady? _ready;
+    private (IReadOnlyList<string> Args, long Bytes) _started = ([], 0);   // 26/12: what her read instructions belong to
     private int _vramMB;
     private int _bufferMB;   // llama.cpp's "buffer size" lines (hidden at b12207's default verbosity)
     private bool _gpu;
@@ -198,7 +199,8 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
             RedirectStandardError = true, RedirectStandardOutput = true,
         };
         var projector = Projector(model);
-        var args = ServerArgs.For(plan, path, port, key, ServerArgs.Threads(Environment.ProcessorCount, 0), device?.Id, projector);
+        var args = ServerArgs.For(plan, path, port, key, ServerArgs.Threads(Environment.ProcessorCount, 0), device?.Id, projector, PrimedFolder());
+        _started = (args, bytes);
         foreach (var a in args) psi.ArgumentList.Add(a);
         // 0.17.2: the CPU side as launched (numbers only), for «ابعت سجلّي».
         string Flag(string f) => args.ToList().IndexOf(f) is var i && i >= 0 && i + 1 < args.Count ? args[i + 1] : "-";
@@ -251,6 +253,33 @@ internal sealed partial class RuntimeHost(ModelRegistry registry, Func<SaharSett
         _ready = new RuntimeReady(model.Name, model.Quant, plan.Tier, plan.Backend, (int)loadMs, _vramMB, ram);
         MindLog.Write(FormattableString.Invariant($"runtime: ready model={model.Name} {model.Quant} offload={plan.Offload} backend={plan.Backend} device={device?.Name ?? (plan.Backend == Backend.Cpu ? "cpu" : "default")} tier={plan.Tier} load={loadMs}ms vram={_vramMB}MB ({source}) ram={ram}MB{(Vision ? " eyes" : "")}"));
         return _ready;
+    }
+
+    /// <summary>26/12: made here, as llama-server ends when its slot folder is not there; null: it keeps nothing this time.</summary>
+    private static string? PrimedFolder()
+    {
+        try { return Directory.CreateDirectory(MindPaths.Primed).FullName; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private string Primed(string system) => PrimedFile.Name(_started.Args, RuntimePins.Load().Build + "/" + _ready?.Backend, _started.Bytes, system);
+
+    /// <summary>26/12: what an earlier server read of these instructions is given to this one. False: they are to be read.</summary>
+    public async Task<bool> RestoreAsync(string system, CancellationToken ct)
+    {
+        var file = Primed(system);
+        return _client is { } c && File.Exists(Path.Combine(MindPaths.Primed, file)) && await c.SlotAsync("restore", file, ct);
+    }
+
+    /// <summary>26/12: right after the instructions were read, before a word of his: kept for the next server.</summary>
+    public async Task<bool> KeepAsync(string system, CancellationToken ct)
+    {
+        string file = Primed(system), half = file + PrimedFile.Half;
+        if (_client is not { } c || !await c.SlotAsync("save", half, ct)) return false;
+        try { File.Move(Path.Combine(MindPaths.Primed, half), Path.Combine(MindPaths.Primed, file), overwrite: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        PrimedFile.Tidy(MindPaths.Primed);
+        return true;
     }
 
     private static string CudaPath() => Path.Combine(MindPaths.Runtime, "cudart") + ";" + Environment.GetEnvironmentVariable("PATH");

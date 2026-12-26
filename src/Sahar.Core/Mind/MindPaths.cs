@@ -49,6 +49,8 @@ public static class MindPaths
     /// local Hermes profile holds a copy): %LocalAppData%\Sahar\relay, beside the models.</summary>
     public static string Relay => Home is { } h ? Path.Combine(h, "relay")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sahar", "relay");
+    /// <summary>26/12: what her server read of her instructions, kept for its next start (<see cref="Sahar.Core.Mind.Runtime.PrimedFile"/>).</summary>
+    public static string Primed => Path.Combine(Home ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sahar"), Sahar.Core.Mind.Runtime.PrimedFile.Folder);
     /// <summary>0.23 her ear's model files (not personal; downloaded on first use): %LocalAppData%\Sahar\ear.</summary>
     public static string Ear => Home is { } h ? Path.Combine(h, "ear")
         : BigFrom(Pointer) is { } big ? Path.Combine(big, "ear")

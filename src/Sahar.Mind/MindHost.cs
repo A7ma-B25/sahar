@@ -665,9 +665,14 @@ internal sealed class MindHost : ITurnIO
     private async Task ReadPrefixAsync(string system, CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();
+        var host = _runtime as RuntimeHost;
+        if (host is not null && await host.RestoreAsync(system, ct)) { MindLog.Write($"runtime: her instructions restored {sw.ElapsedMilliseconds}ms"); return; }
         try { await _runtime.Llm.CompleteAsync(new LlmRequest([new ChatMessage("system", system), new ChatMessage("user", "مرحبا")], null, Sampling.Chat with { MaxTokens = 1 }), null, ct); }
         catch (MindRuntimeException e) when (e.Code is "bad-output" or "thinking") { }   // one token is no answer: they were read all the same
         MindLog.Write($"runtime: her instructions read {sw.ElapsedMilliseconds}ms");
+        if (host is null) return;
+        sw.Restart();
+        MindLog.Write($"runtime: her instructions {(await host.KeepAsync(system, ct) ? "kept" : "not kept")} {sw.ElapsedMilliseconds}ms");
     }
 
     private async Task Unload()

@@ -168,6 +168,24 @@ function Stage-MindRuntime {
             Wait-Until { (Mind-Procs 'llama-server') -eq 0 } 120000 'llama-server still running after the idle minute'
             if ((Get-Content (Join-Path $home0 'mind.log') -Raw) -notmatch 'runtime: unloaded') { throw 'mind.log does not say unloaded' }
         }
+        Step 'mind: her next brain does not read her instructions again: they were kept on disk, and she answers as before' {
+            $log = Join-Path $home0 'mind.log'
+            $n = { param($what) ([regex]::Matches((Get-Content $log -Raw), "runtime: her instructions $what \d+ms")).Count }
+            if ((& $n 'kept') -lt 1) { throw 'the first reading was not kept' }
+            $files = @(Get-ChildItem (Join-Path $home0 'primed') -File)
+            Write-Host "    kept: $($files.Count) file(s), $([math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)) MB"
+            if ($files.Count -lt 1 -or $files.Count -gt 2 -or @($files | Where-Object { $_.Name -notmatch '^primed-[0-9a-f]{32}\.bin$' }).Count) { throw 'the kept files are not as they should be' }
+            $read = & $n 'read'; $restored = & $n 'restored'
+            Send '{"type":"cmd","name":"mind-warm"}' | Out-Null
+            Wait-Until { (& $n 'restored') -gt $restored } 120000 'her instructions were not restored'
+            if ((& $n 'read') -ne $read) { throw 'they were read again' }
+            $turns = ([regex]::Matches((Get-Content $log -Raw), 'turn: chat')).Count
+            Send '{"type":"cmd","name":"menu-open"}' | Out-Null
+            Send ('{"type":"cmd","name":"menu-chat","args":{"text64":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('كيفك')) + '"}}') | Out-Null
+            Wait-Until { ([regex]::Matches((Get-Content $log -Raw), 'turn: chat')).Count -gt $turns } 120000 'no turn after the restore'
+            Send '{"type":"cmd","name":"menu-close"}' | Out-Null
+            Get-Content $log | Select-String 'her instructions|turn: chat' | Select-Object -Last 6 | ForEach-Object { Write-Host "    $($_.Line)" }
+        }
         Step 'mind: logs hold no typed text' {
             $t = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('SENTINELWORDS بدي احكي معك'))
             Send '{"type":"cmd","name":"menu-open"}' | Out-Null

@@ -182,7 +182,7 @@ public static class DataEraser
 
     /// <summary>The activities' local data (0.13): screen time (usage), the shelf's saved images and list, the lyrics
     /// cache; and the trials folder; in <c>%LOCALAPPDATA%\Sahar</c>, next to the log, which stays.</summary>
-    public static IReadOnlyList<string> ActivityEntries { get; } = ["usage", "Shelf", "lyrics", "shelf.json", "shelf.json.bad", "shelf.json.tmp", BrowserFolder, DiagFolder];
+    public static IReadOnlyList<string> ActivityEntries { get; } = ["usage", "Shelf", "lyrics", "shelf.json", "shelf.json.bad", "shelf.json.tmp", BrowserFolder, DiagFolder, Sahar.Core.Mind.Runtime.PrimedFile.Folder];
 
     /// <summary>0.32.1: her own search window's WebView2 folder in <c>%LOCALAPPDATA%\Sahar</c> (cookies, cache). Nothing of his.</summary>
     public const string BrowserFolder = "Browser.WebView2";
