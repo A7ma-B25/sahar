@@ -10,7 +10,7 @@ const keys = (lang) => Object.keys(strings[lang]).filter((k) => k.startsWith('vo
 test('voice: every word in both languages, none empty; her ear\'s phases all named', () => {
   assert.deepEqual(keys('ar'), keys('en'));
   for (const l of ['ar', 'en']) for (const k of keys(l)) assert.ok(typeof strings[l][k] === 'string' && strings[l][k].length > 0, `${l}.${k}`);
-  for (const p of ['off', 'missing', 'waiting', 'listening', 'understanding', 'mic_error']) assert.ok(strings.ar[`voiceEar_${p}`], p);
+  for (const p of ['off', 'missing', 'waiting', 'listening', 'understanding', 'mic_error', 'muted']) assert.ok(strings.ar[`voiceEar_${p}`], p);
   assert.equal(strings.ar.voiceClear, 'امسح التسجيلات');
   assert.equal(strings.ar.voiceEar_listening, 'عم اسمع');
   assert.match(strings.ar.voiceClearSure, /بيروح الصوت بس/);   // the learning stays

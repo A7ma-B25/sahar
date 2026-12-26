@@ -40,10 +40,12 @@ internal sealed partial class MindEngine
         _dictateInto = 0;
         if (m.Ok == true && m.Text is { Length: > 0 } text) { WriteHere(into, text); return; }
         Log.Write($"voice: dictation not written ({m.Error ?? "?"})");
+        if (m.Error == EarPhase.Muted) _mutedNote.Told();
         Speech.Say(Address.ToYou(m.Error switch
         {
             "empty" => EarPhase.NoWords,
             "mic" => "ما قدرت افتح الميكروفون.",
+            EarPhase.Muted => MutedNote.Line,
             "busy" => "لحظة، لسا عم افهم يلي قبلها. اكبس مرة تانية.",
             "model" => "عم نزّل ملف السمع أول (190 ميغا). بس يخلص، اكبس مرة تانية.",
             _ => "ما قدرت اكتب يلي حكيته. شوف أذني من «صوتي وسمعي» بالإعدادات.",

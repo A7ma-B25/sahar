@@ -55,12 +55,18 @@ internal sealed unsafe partial class Mic : IDisposable
         return list;
     }
 
+    private static uint Device(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && List().ToList().FindIndex(m => string.Equals(m, name, StringComparison.Ordinal)) is var i and >= 0 ? (uint)i : WAVE_MAPPER;
+
+    /// <summary>26/12: Windows has the named microphone (or its default one) muted. Asked without opening it; not known counts as open.</summary>
+    public static bool Muted(string? name) =>
+        SoundDevices.Muted(Device(name) is var device && device == WAVE_MAPPER ? SoundDevices.Default(SoundDevices.Capture) : SoundDevices.OfWaveIn(device));
+
     /// <summary>Opens the named microphone (or Windows' default one) and starts reading; false when there is none.</summary>
     public bool Start(string? name)
     {
         if (Running) return true;
-        uint device = WAVE_MAPPER;
-        if (!string.IsNullOrWhiteSpace(name) && List().ToList().FindIndex(m => string.Equals(m, name, StringComparison.Ordinal)) is var i and >= 0) device = (uint)i;
+        uint device = Device(name);
         var fmt = new WAVEFORMATEX { Tag = 1, Channels = 1, Rate = 16000, BytesPerSec = 32000, Align = 2, Bits = 16, Extra = 0 };
         nint done = CreateEvent(0, 0, 0, 0), wave;
         if (waveInOpen(&wave, device, &fmt, done, 0, CALLBACK_EVENT) != 0) { CloseHandle(done); return false; }
@@ -187,6 +193,19 @@ internal static unsafe partial class SoundDevices
             return hr < 0 ? hr : ((delegate* unmanaged[Stdcall]<nint, Guid*, uint, void*, nint*, int>)Slot(endpoint, 3))(endpoint, &iid, 0x17, null, got);
         }
         finally { Release(ref endpoint); Release(ref enumerator); }
+    }
+
+    /// <summary>The device is muted, or its level stands at zero (IAudioEndpointVolume).</summary>
+    public static bool Muted(string? id)
+    {
+        nint volume = 0;
+        if (id is null || Activate(id, new("5CDF2C82-841E-4546-9722-0CF74078229A"), &volume) < 0) return false;
+        int muted = 0;
+        float level = 1;
+        ((delegate* unmanaged[Stdcall]<nint, int*, int>)Slot(volume, 15))(volume, &muted);     // GetMute
+        ((delegate* unmanaged[Stdcall]<nint, float*, int>)Slot(volume, 9))(volume, &level);     // GetMasterVolumeLevelScalar
+        Release(ref volume);
+        return muted != 0 || level <= 0;
     }
 
     private static int Enumerator(nint* got)
