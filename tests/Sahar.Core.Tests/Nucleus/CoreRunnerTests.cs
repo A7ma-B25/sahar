@@ -14,9 +14,9 @@ public sealed class CoreRunnerTests : IDisposable
     private static readonly DateTimeOffset Now = new(2026, 12, 26, 21, 0, 0, TimeSpan.Zero);
     private const string PlanReply = """{"title":"مقارنة","asks":["مشاريع أول","مشاريع تاني"],"make":"مقارنة مع السعر","table":true,"count":2}""";
     private static string File(int rows) => """{"summary":[{"text":"لقينا مشاريع","from":["1-1"]}],"table":{"columns":["السعر"],"rows":[""" +
-        string.Join(",", Enumerable.Range(1, rows).Select(i => $$"""{"name":"مشروع {{(char)('أ' + i)}}","from":["1-1"],"cells":[{"text":"مجاني","from":["1-1"]}]}""")) +
+        string.Join(",", Enumerable.Range(1, rows).Select(i => $$"""{"name":"مشروع {{(char)('أ' + i)}}","from":["1-1"],"cells":[{"column":"السعر","text":"مجاني","from":["1-1"]}]}""")) +
         """]},"conclusion":{"text":"الأول أحسن","from":["1-1"]},"missing":[]}""";
-    private const string NothingMissing = """{"missing":[]}""";
+    private const string NothingMissing = """{"parts":[{"his":"السعر","answer":"مجاني"}]}""";
 
     private readonly string _root = Directory.CreateTempSubdirectory("sahar-core-").FullName;
     private readonly ConcurrentDictionary<string, Job> _jobs = new();
@@ -151,7 +151,7 @@ public sealed class CoreRunnerTests : IDisposable
     [Fact]
     public async Task WhatStaysMissing_IsToldToHim_AndAWorseSecondFileIsNotTaken()
     {
-        await WorkedAsync(File(1), """{"missing":[{"his":"مشاريع سنجابميك"}]}""", null);   // the repair gave nothing
+        await WorkedAsync(File(1), """{"parts":[{"his":"مشاريع سنجابميك","answer":""}]}""", null);   // the repair gave nothing
         var r = Assert.Single(_written);
         Assert.Single(r.Table!.Rows);
         Assert.Contains(r.Missing, x => x.Contains("مشاريع سنجابميك"));

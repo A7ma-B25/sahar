@@ -8,6 +8,6 @@ public static class CoreTool
     public const int JobMax = 500;
 
     public static ToolSpec Spec { get; } = new(Name,
-        "شغلة كبيرة بدها أكتر من خطوة ونتيجتها ملف: بحث ومقارنة، تجميع معلومات، تحضير خطة من شي موجود عالنت. الفريق بيشتغلها بالخلفية بعد ما يوافق",
+        "شي جاهز بدو ياه من النت، مو جواب: مقارنة، جدول، ملف، صفحة مرتبة، قايمة أحسن كذا، خطة، دراسة. الفريق بيبحث وبيكتبو كلو بعد ما يوافق (job = طلبو كامل بكلماتو)",
         [new("job", ArgType.String, MaxLength: JobMax)], ActionClass.Read, ReadOnly: true, Source: ToolSource.Hermes, Grant: ToolGrant.Read);
 }

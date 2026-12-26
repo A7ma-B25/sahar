@@ -97,7 +97,7 @@ public sealed class AbilitiesTests : IDisposable
         Assert.EndsWith(Abilities.Close, b);
         Assert.Contains("ما بقدر هلق", b);
         Assert.Contains("عقلي هلق", b);
-        Assert.Equal(980, Abilities.MaxChars);   // 2هـ-2: أنسى شغلة، شو بعرف عنك; 2هـ-1: أرقام الأمن; 0.23: her hands joined the list; 0.24: her eyes; 0.30: watching; 0.27: research's own line; 0.32.1: open and find
+        Assert.Equal(1020, Abilities.MaxChars);   // 2هـ-2: أنسى شغلة، شو بعرف عنك; 2هـ-1: أرقام الأمن; 0.23: her hands joined the list; 0.24: her eyes; 0.30: watching; 0.27: research's own line; 0.32.1: open and find; 26/12: the department and the seven
     }
 
     /// <summary>0.27 live bug 4: research has its own line, and with everything on (the longest block) nothing is cut.</summary>
@@ -115,6 +115,24 @@ public sealed class AbilitiesTests : IDisposable
         Assert.DoesNotContain("…\n" + Abilities.Close, b);
         Assert.True(b.Length <= Abilities.MaxChars, b.Length.ToString());
         Assert.DoesNotContain("هيرمز", Abilities.Block(new Abilities(ToolCatalog.All, online), her));   // not offered: never named
+    }
+
+    /// <summary>26/12 «القلب»: a thing to be made from the web is the seven's, said once for them and the department; with everything on nothing is cut.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Block_TheSeven_AreNamed_AndNothingIsCut(bool her)
+    {
+        var dept = DeptTools.For([Sahar.Core.Teams.StaffRegistry.Research])!;
+        List<ToolSpec> all = [.. ToolCatalog.All, MediaTools.Image, MediaTools.Voice, ResearchTool.Spec, dept];
+        string Block(params ToolSpec[] more) => Abilities.Block(new Abilities([.. all, .. more], "OpenRouter") { EyesReady = true, EyesOn = true }, her);
+        var b = Block(CoreTool.Spec);
+        Assert.Contains(b.Split('\n'), l => l.Contains("team.take") && l.Contains("dept.ask"));
+        Assert.DoesNotContain("…\n" + Abilities.Close, b);
+        Assert.True(b.Length <= Abilities.MaxChars, b.Length.ToString());
+        Assert.DoesNotContain("team.take", Block());
+        Assert.DoesNotContain("…\n" + Abilities.Close, Block());   // it was cut: 995 of 980
+        Assert.Contains("dept.ask", Block());
     }
 
     /// <summary>0.23: «شو بقدر هلق» names her hands (what she just does, and what asks him every time); deleting stays a can't.</summary>

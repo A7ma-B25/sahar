@@ -141,7 +141,7 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
         Move(id, CoreState.Making, r => r with { State = CoreState.Checking });
         Now(id, "check");
         var code = CoreCheck.ByCode(plan, file);
-        var his = CoreCheck.Parse(await AskAsync(new LlmRequest(CoreCheck.Prompt(run.Job, file), CoreCheck.Schema, CoreCheck.Sampling), stop), run.Job);
+        var his = CoreCheck.Parse(await AskAsync(new LlmRequest(CoreCheck.Prompt(run.Job, file), CoreCheck.Schema, CoreCheck.Sampling), stop), run.Job, file);
         int caught = code.Count + his.Count;
         if (caught > 0)
         {

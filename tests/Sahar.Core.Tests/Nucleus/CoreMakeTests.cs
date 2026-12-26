@@ -22,8 +22,9 @@ public sealed class CoreMakeTests
     [Fact]
     public void ATableRow_StandsOnACheckedSource()
     {
-        var r = TeamCompose.Parse(Reply("""{"columns":["السعر","الرخصة"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"text":"مجاني","from":["1-1"]},{"text":"MIT","from":["1-1"]}]},{"name":"Beta","from":["1-2"],"cells":[{"text":"20 دولار","from":["1-2"]},{"text":"GPL","from":[]}]},{"name":"Gamma","from":["1-3"],"cells":[{"text":"مفتوح","from":[]},{"text":"","from":[]}]}]}"""), Parts)!;
-        Assert.Equal(["السعر", "الرخصة"], r.Table!.Columns);
+        var r = TeamCompose.Parse(Reply("""{"columns":["المشروع","السعر","الرخصة"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"الرخصة","text":"MIT","from":["1-1"]},{"column":"السعر","text":"مجاني","from":["1-1"]}]},{"name":"Beta","from":["1-2"],"cells":[{"column":"السعر","text":"20 دولار","from":["1-2"]},{"column":"الرخصة","text":"GPL","from":[]}]},{"name":"Gamma","from":["1-3"],"cells":[{"column":"السعر","text":"مفتوح","from":[]}]}]}"""), Parts)!;
+        Assert.Equal(["السعر", "الرخصة"], r.Table!.Columns);   // a cell stands under the column it names; the things' own column is their names
+        Assert.Equal("MIT", r.Table.Rows[0].Cells[1]!.Text);
         Assert.Equal(["Alpha", "Beta"], r.Table.Rows.Select(x => x.Name.Text));   // Gamma's page never opened: no row
         Assert.Equal("20 دولار", r.Table.Rows[1].Cells[0]!.Text);
         Assert.Null(r.Table.Rows[1].Cells[1]);   // a licence nobody checked stays empty, never guessed
@@ -32,9 +33,19 @@ public sealed class CoreMakeTests
     [Fact]
     public void TheSameThingTwice_IsOneRow_AndRowsFitTheColumns()
     {
-        var r = TeamCompose.Parse(Reply("""{"columns":["السعر"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"text":"مجاني","from":["1-1"]},{"text":"زيادة","from":["1-1"]}]},{"name":" alpha ","from":["1-1"],"cells":[]}]}"""), Parts)!;
+        var r = TeamCompose.Parse(Reply("""{"columns":["السعر"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"السعر","text":"مجاني","from":["1-1"]},{"column":"غيرو","text":"زيادة","from":["1-1"]}]},{"name":" alpha ","from":["1-1"],"cells":[]}]}"""), Parts)!;
         var row = Assert.Single(r.Table!.Rows);
         Assert.Single(row.Cells);
+    }
+
+    /// <summary>His real brain, 26/12: «غير محدد» in a cell is nothing found, not a finding; a detail nobody found is told, not shown as an empty column.</summary>
+    [Fact]
+    public void WhatNobodyFound_IsSaidOnce()
+    {
+        var r = TeamCompose.Parse(Reply("""{"columns":["السعر","المؤسس"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"السعر","text":"مجاني","from":["1-1"]},{"column":"المؤسس","text":"غير محدد","from":["1-1"]}]}]}"""), Parts)!;
+        Assert.Equal(["السعر"], r.Table!.Columns);
+        Assert.Equal(["المؤسس"], r.Table.NotFound);
+        Assert.Contains(CoreCheck.ByCode(Plan with { Count = 0 }, r), x => x.Contains("المؤسس"));
     }
 
     [Theory]
@@ -59,7 +70,7 @@ public sealed class CoreMakeTests
     [Fact]
     public void ThePage_ShowsTheTable_Encoded_WithItsSources()
     {
-        var r = TeamCompose.Parse(Reply("""{"columns":["<b>السعر"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"text":"<script>","from":["1-1"]}]},{"name":"Beta","from":["1-2"],"cells":[]}]}"""), Parts)!;
+        var r = TeamCompose.Parse(Reply("""{"columns":["<b>السعر"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"<b>السعر","text":"<script>","from":["1-1"]}]},{"name":"Beta","from":["1-2"],"cells":[]}]}"""), Parts)!;
         var html = TeamHtml.Core(r, "مقارنة <x>", Job, new DateTime(2026, 12, 26, 22, 0, 0));
         Assert.Contains("<table>", html);
         Assert.Contains("&lt;script&gt; <a href=\"#s1\">[1]</a>", html);

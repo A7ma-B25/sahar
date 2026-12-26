@@ -12,7 +12,7 @@ public sealed class CoreCheckTests
 
     private static TeamSentence S(string text, params int[] cites) => new(text, cites);
     private static TeamReport Report(int rows, bool cited = true, bool table = true, bool composed = true) => new([cited ? S("هدول أحسن شي", 1) : S("ما في شي")], [], null, [],
-        [new TeamSourceOut(1, "https://a.org", "q")], [], composed, table ? new TeamTable(["المدة"], [.. Enumerable.Range(1, rows).Select(i => new TeamTableRow(S($"كورس {i}", 1), [S("ساعتين", 1)]))]) : null);
+        [new TeamSourceOut(1, "https://a.org", "q")], [], composed, table ? new TeamTable(["المدة"], [.. Enumerable.Range(1, rows).Select(i => new TeamTableRow(S($"كورس {i}", 1), [S("ساعتين", 1)]))], []) : null);
 
     [Fact]
     public void AGoodFile_HasNothingAgainstIt() => Assert.Empty(CoreCheck.ByCode(Plan, Report(3)));
@@ -32,22 +32,30 @@ public sealed class CoreCheckTests
     [Fact]
     public void WhatHeSaysIsMissing_MustBeInHisRequest()
     {
-        var m = CoreCheck.Parse("""{"missing":[{"his":"مدة كل واحد"},{"his":"السعر بالدولار"},{"his":" مدة كل  واحد "},{"his":"و"}]}""", Job);
+        var m = CoreCheck.Parse("""{"parts":[{"his":"مدة كل واحد","answer":""},{"his":"السعر بالدولار","answer":""},{"his":" مدة كل  واحد ","answer":""},{"his":"و","answer":""}]}""", Job, Report(3));
         Assert.Equal(["مدة كل واحد"], m);
+    }
+
+    /// <summary>His real brain, 26/12: it called «السعر» missing with the prices in front of it. What is there must be pointed at, and code looks.</summary>
+    [Fact]
+    public void WhatIsThere_IsNotMissing_AndAnAnswerThatIsNotInTheFile_IsNone()
+    {
+        Assert.Empty(CoreCheck.Parse("""{"parts":[{"his":"مدة كل واحد","answer":"ساعتين"},{"his":"كورسات مونتاج","answer":"كورس 1"}]}""", Job, Report(3)));
+        Assert.Equal(["مدة كل واحد"], CoreCheck.Parse("""{"parts":[{"his":"مدة كل واحد","answer":"خمس ساعات"}]}""", Job, Report(3)));
     }
 
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("""{"missing":"كلو"}""")]
-    [InlineData("""{"missing":[{"why":"x"}]}""")]
-    [InlineData("""{"missing":[]}""")]
-    public void NothingHeCanShow_IsNothing(string? reply) => Assert.Empty(CoreCheck.Parse(reply, Job));
+    [InlineData("""{"parts":"كلو"}""")]
+    [InlineData("""{"parts":[{"why":"x"}]}""")]
+    [InlineData("""{"parts":[]}""")]
+    public void NothingHeCanShow_IsNothing(string? reply) => Assert.Empty(CoreCheck.Parse(reply, Job, Report(3)));
 
     [Fact]
     public void AtMostThree()
     {
-        var m = CoreCheck.Parse("""{"missing":[{"his":"أحسن 3"},{"his":"كورسات مونتاج"},{"his":"مونتاج ببلاش"},{"his":"مدة كل واحد"}]}""", Job);
+        var m = CoreCheck.Parse("""{"parts":[{"his":"أحسن 3","answer":""},{"his":"كورسات مونتاج","answer":""},{"his":"مونتاج ببلاش","answer":""},{"his":"مدة كل واحد","answer":""}]}""", Job, Report(3));
         Assert.Equal(3, m.Count);
     }
 

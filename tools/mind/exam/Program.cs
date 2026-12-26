@@ -1,5 +1,5 @@
 // Her real local brain on this PC, hidden: which tool she picks for his lines, and what the seven make of a job. Prints to its own console only;
-// nothing here is his data. run: dotnet run -c Release --project tools/mind/exam -- <model.gguf> <llama-server.exe> pick|core [without team.take: "bare"]
+// nothing here is his data. run: dotnet run -c Release --project tools/mind/exam -- <model.gguf> <llama-server.exe> pick|core [bare: without team.take] [near: the first 24 lines]
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -17,7 +17,7 @@ using Sahar.Core.Teams;
 
 Console.OutputEncoding = Encoding.UTF8;
 string model = args[0], exe = args[1], mode = args[2];
-bool bare = args.Length > 3 && args[3] == "bare";
+bool bare = args.Contains("bare"), near = args.Contains("near");   // near: only the big jobs and the lines closest to them (the first 24)
 const int port = 48732;
 var probe = new HardwareProbe(32_510, [new Gpu(Gpu.Intel, 128, false), new Gpu(Gpu.Nvidia, 6_012, false)], true, 200_000);
 var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
@@ -54,7 +54,7 @@ async Task Pick(ILlm llm)
     var registry = new ToolRegistry(offered);
     var schema = registry.DecisionSchema();
     int big = 0, bigN = 0, rest = 0, restN = 0;
-    foreach (var row in File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "lines.txt")).Where(l => l.Contains('|')))
+    foreach (var row in File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "lines.txt")).Where(l => l.Contains('|')).Take(near ? 24 : int.MaxValue))
     {
         int i = row.LastIndexOf('|');
         string line = row[..i], want = row[(i + 1)..];
@@ -137,7 +137,7 @@ async Task Core(ILlm llm)
         if (made is null) { Console.WriteLine("NOT WRITTEN"); continue; }
         Print(made);
         sw.Restart();
-        var his = CoreCheck.Parse((await llm.CompleteAsync(new LlmRequest(CoreCheck.Prompt(job, made), CoreCheck.Schema, CoreCheck.Sampling), null, default)).Text, job);
+        var his = CoreCheck.Parse((await llm.CompleteAsync(new LlmRequest(CoreCheck.Prompt(job, made), CoreCheck.Schema, CoreCheck.Sampling), null, default)).Text, job, made);
         var bad = CoreCheck.ByCode(pl, made);
         Console.WriteLine($"-- challenger {sw.Elapsed.TotalSeconds:0.0}s: by code [{string.Join(" | ", bad)}], his words [{string.Join(" | ", his)}]");
     }
@@ -152,6 +152,7 @@ static void Print(TeamReport r)
         foreach (var x in t.Rows) Console.WriteLine($" {x.Name.Text} | {string.Join(" | ", x.Cells.Select(c => c?.Text ?? "—"))}");
     }
     if (r.Conclusion is { } c) Console.WriteLine($" => {c.Text}");
+    if (r.Table is { NotFound.Count: > 0 } n) Console.WriteLine($" not found: {string.Join("، ", n.NotFound)}");
     foreach (var m in r.Missing) Console.WriteLine($" ? {m}");
 }
 

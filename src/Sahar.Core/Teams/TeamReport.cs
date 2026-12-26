@@ -22,8 +22,9 @@ public sealed record TeamSourceOut(int N, string Url, string Quote);
 /// <summary>A source that was not verified: shown with its badge, never numbered.</summary>
 public sealed record TeamUnchecked(string Url, SourceCheck Check);
 
-/// <summary>«القلب»: a comparison. Every row is a thing a checked source stands behind; a cell nothing checked says is null, never a guess.</summary>
-public sealed record TeamTable(IReadOnlyList<string> Columns, IReadOnlyList<TeamTableRow> Rows);
+/// <summary>«القلب»: a comparison. Every row is a thing a checked source stands behind; a cell nothing checked says is null, never a guess;
+/// a detail no source had for any row is in <see cref="NotFound"/>, not a column.</summary>
+public sealed record TeamTable(IReadOnlyList<string> Columns, IReadOnlyList<TeamTableRow> Rows, IReadOnlyList<string> NotFound);
 
 public sealed record TeamTableRow(TeamSentence Name, IReadOnlyList<TeamSentence?> Cells);
 
@@ -102,17 +103,32 @@ public static class TeamCompose
             || !t.TryGetProperty("rows", out var rs) || rs.ValueKind != JsonValueKind.Array) return null;
         var columns = cs.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => TeamText.Plain(c.GetString())).Where(c => c.Length > 0).Take(MaxColumns).ToList();
         if (columns.Count == 0) return null;
-        var rows = new List<TeamTableRow>();
+        var rows = new List<(TeamSentence Name, TeamSentence?[] Cells)>();
+        var spoken = new HashSet<int>();   // the columns some cell was written for
         foreach (var r in rs.EnumerateArray())
         {
             if (rows.Count == MaxRows) break;
             if (r.ValueKind != JsonValueKind.Object || Line(r, m, "name") is not { Cites.Count: > 0 } name
                 || rows.Any(x => string.Equals(QuoteCheck.Normalize(x.Name.Text), QuoteCheck.Normalize(name.Text), StringComparison.Ordinal))) continue;
-            var said = r.TryGetProperty("cells", out var ce) && ce.ValueKind == JsonValueKind.Array ? ce.EnumerateArray().Select(c => Line(c, m)).ToList() : [];
-            rows.Add(new TeamTableRow(name, [.. Enumerable.Range(0, columns.Count).Select(i => i < said.Count ? said[i] : null)]));
+            var cells = new TeamSentence?[columns.Count];
+            if (r.TryGetProperty("cells", out var ce) && ce.ValueKind == JsonValueKind.Array)
+                foreach (var c in ce.EnumerateArray())
+                    // each cell says which column it is for: by order alone her brain put the price under the name
+                    if (c.ValueKind == JsonValueKind.Object && columns.IndexOf(TeamText.Plain(ResearchReport.Str(c, "column"))) is var at and >= 0)
+                    {
+                        spoken.Add(at);
+                        if (Line(c, m) is { } cell && !NotSaid.Contains(cell.Text)) cells[at] ??= cell;
+                    }
+            rows.Add((name, cells));
         }
-        return rows.Count == 0 ? null : new TeamTable(columns, rows);
+        if (rows.Count == 0) return null;
+        var found = Enumerable.Range(0, columns.Count).Where(i => rows.Any(r => r.Cells[i] is not null)).ToList();
+        // a first column nothing was written for is the things themselves («المشروع»): their names, not a detail nobody found
+        var none = Enumerable.Range(0, columns.Count).Where(i => !found.Contains(i) && (i > 0 || spoken.Contains(i))).Select(i => columns[i]).ToList();
+        return found.Count == 0 ? null : new TeamTable([.. found.Select(i => columns[i])], [.. rows.Select(r => new TeamTableRow(r.Name, [.. found.Select(i => r.Cells[i])]))], none);
     }
+
+    private static readonly HashSet<string> NotSaid = ["غير محدد", "غير معروف", "غير مذكور", "ما في", "لا يوجد", "—", "-"];
 
     /// <summary>The report from the leader's reply, or null when it is not the JSON object or no summary line survives.</summary>
     public static TeamReport? Parse(string? reply, IReadOnlyList<TeamSectionIn> parts)

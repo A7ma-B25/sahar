@@ -121,7 +121,7 @@ public sealed class ToolCallerTests
     /// the model's own «خلص» from before anything ran (the 0.27 bug class).</summary>
     private sealed class DeptMindTools(string line) : IMindTools
     {
-        public IReadOnlyList<ToolSpec> Announced { get; } = [DeptTools.For([Sahar.Core.Teams.StaffRegistry.Research])!, DeptTools.Exam];
+        public IReadOnlyList<ToolSpec> Announced { get; } = [DeptTools.For([Sahar.Core.Teams.StaffRegistry.Research])!, DeptTools.Exam, CoreTool.Spec];
         public Task<MindToolResult> RunAsync(ToolCall call, Action<string> progress, CancellationToken ct) =>
             Task.FromResult(new MindToolResult(true, "none", line));
     }
@@ -129,6 +129,7 @@ public sealed class ToolCallerTests
     [Theory]
     [InlineData(DeptTools.Name, "{\"dept\":\"البحث\",\"ask\":\"شو أحسن مايك؟\"}")]
     [InlineData(DeptTools.ExamName, "{\"dept\":\"البحث\"}")]
+    [InlineData(CoreTool.Name, "{\"job\":\"قارني بين تلات كورسات\"}")]   // «القلب»: nothing is written before his yes on the card
     public async Task DeptTools_HerFixedLineIsTheFinal(string tool, string args)
     {
         var line = tool == DeptTools.Name ? ToolTemplates.DeptStarted(ToolTemplates.Span(40)) : ToolTemplates.ExamStarted;

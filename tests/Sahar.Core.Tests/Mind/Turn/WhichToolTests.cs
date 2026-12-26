@@ -102,6 +102,8 @@ public sealed class WhichToolTests
         Assert.DoesNotContain("system.battery", string.Concat(q.Select(m => m.Content)));
         Assert.Contains("timer.start", q[^1].Content);
         Assert.Equal(q.Select(m => m.Content), WhichTool.Question(few).Select(m => m.Content));
+        Assert.DoesNotContain("team.take", string.Concat(q.Select(m => m.Content)));
+        Assert.Contains(WhichTool.Question([.. few, CoreTool.Spec]), m => m.Role == "assistant" && m.Content.Contains("team.take"));   // 26/12 «القلب»
     }
 
     /// <summary>Spoken words cannot be taken back: in a voice turn the question comes first, and an answer from her head is never streamed.</summary>

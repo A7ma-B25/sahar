@@ -24,7 +24,7 @@ public sealed class CorePlanTests
     [InlineData("", "shape")]
     [InlineData("مرحبا", "shape")]
     [InlineData("""{"title":"a","asks":[],"make":"b","table":false,"count":0}""", "none")]
-    [InlineData("""{"title":"a","asks":["1","2","3","4","5"],"make":"b","table":false,"count":0}""", "too-many")]
+    [InlineData("""{"title":"a","asks":["1","2","3","4"],"make":"b","table":false,"count":0}""", "too-many")]
     [InlineData("""{"title":"a","asks":["x"],"make":"b","table":false,"count":0,"tool":"app.open"}""", "shape")]
     [InlineData("""{"title":"a","asks":["x"],"make":"","table":false,"count":0}""", "shape")]
     [InlineData("""{"title":"a","asks":["x"],"make":"b","table":false,"count":40}""", "shape")]

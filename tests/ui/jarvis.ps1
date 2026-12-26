@@ -782,8 +782,8 @@ function Stage-Jarvis {
             $script:crJob = "بدي تشوفيلي مايكات البث $dpMarker وتعمليلي مقارنة بين 2"
             $turn = '{"actions":[{"tool":"team.take","args":{"job":"' + $crJob + '"},"why":"طلب"}],"next":"done","say":"","mood":null,"remember":[]}'
             $plan = '{"title":"مقارنة مايكات","asks":["شو أحسن مايكات البث","أسعار مايكات البث"],"make":"مقارنة بين 2","table":true,"count":2}'
-            $script:crMake = '{"summary":[{"text":"المايك الأول أوضح وأرخص","from":["1-1"]}],"table":{"columns":["الصوت"],"rows":[{"name":"الأول","from":["1-1"],"cells":[{"text":"واضح","from":["1-1"]}]},' +
-                '{"name":"التاني","from":["2-2"],"cells":[{"text":"","from":[]}]}]},"conclusion":{"text":"الأول بيناسبك","from":["1-1"]},"missing":[]}'
+            $script:crMake = '{"summary":[{"text":"المايك الأول أوضح وأرخص","from":["1-1"]}],"table":{"columns":["الصوت"],"rows":[{"name":"الأول","from":["1-1"],"cells":[{"column":"الصوت","text":"واضح","from":["1-1"]}]},' +
+                '{"name":"التاني","from":["2-2"],"cells":[]}]},"conclusion":{"text":"الأول بيناسبك","from":["1-1"]},"missing":[]}'
             @($turn, $plan, $turn, $plan) | Set-Content -Path $script_ -Encoding UTF8
             $starts = Jv-Count (Jv-MindLog) 'jobs: test hosts 1'
             Jv-Restart -FreshDay
@@ -808,7 +808,7 @@ function Stage-Jarvis {
             Window-Line $crJob
             Wait-Until { (Jv-Count (Jv-MindLog) 'core: plan n=2 table=1 code=ok') -ge 2 } 30000 "no second plan: $(Cr-Log)"
             Wait-Until { (Jv-Count (Jv-Log) 'core: card asked') -ge 2 } 10000 'no second card'
-            @($crMake, '{"missing":[]}') | Set-Content -Path $script_ -Encoding UTF8
+            @($crMake, '{"parts":[]}') | Set-Content -Path $script_ -Encoding UTF8
             $starts = Jv-Count (Jv-MindLog) 'jobs: test hosts 1'
             Jv-Restart -FreshDay
             Wait-Until { (Jv-Count (Jv-MindLog) 'jobs: test hosts 1') -gt $starts } 20000 'her Mind did not start again'

@@ -5672,6 +5672,8 @@ function Stage-Install {
     function Ask-Again {
         Send '{"type":"cmd","name":"tray-pick","args":{"item":"update"}}' | Out-Null
         Wait-Update { param($u) $u.status -eq 'asked' -and $u.step -eq 'Ask' } 25 'the tray item did not ask' | Out-Null
+        Start-Sleep -Milliseconds 300   # 26/12: a question still open is closed by the new one; its «later» must not answer the new one
+        Wait-Update { param($u) $u.status -eq 'asked' } 2 'the question before it answered the new one' | Out-Null
     }
 
     Step 'fake GitHub up (tests/ui/fake_github.py on 127.0.0.1), signed with a throwaway key' {
