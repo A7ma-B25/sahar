@@ -10,24 +10,26 @@ public sealed class CorePlanTests
     [Fact]
     public void AGoodPlan_IsTakenAsItIs()
     {
-        var (p, code) = CorePlan.Parse("""{"title":"مشاريع بتشبه فكرتك","asks":["مساعدات شخصية على ويندوز 2026","local AI companions with a team of agents"],"make":"مقارنة بين المشاريع","table":true}""", Job);
+        var (p, code) = CorePlan.Parse("""{"title":"مشاريع بتشبه فكرتك","asks":["مساعدات شخصية على ويندوز 2026","local AI companions with a team of agents"],"make":"مقارنة بين المشاريع","table":true,"count":3}""", Job);
         Assert.Equal("ok", code);
         Assert.Equal("مشاريع بتشبه فكرتك", p.Title);
         Assert.Equal(["مساعدات شخصية على ويندوز 2026", "local AI companions with a team of agents"], p.Asks);
         Assert.Equal("مقارنة بين المشاريع", p.Make);
         Assert.True(p.Table);
+        Assert.Equal(3, p.Count);
     }
 
     [Theory]
     [InlineData(null, "shape")]
     [InlineData("", "shape")]
     [InlineData("مرحبا", "shape")]
-    [InlineData("""{"title":"a","asks":[],"make":"b","table":false}""", "none")]
-    [InlineData("""{"title":"a","asks":["1","2","3","4","5"],"make":"b","table":false}""", "too-many")]
-    [InlineData("""{"title":"a","asks":["x"],"make":"b","table":false,"tool":"app.open"}""", "shape")]
-    [InlineData("""{"title":"a","asks":["x"],"make":"","table":false}""", "shape")]
-    [InlineData("""{"title":"a","asks":["  "],"make":"b","table":false}""", "shape")]
-    [InlineData("""{"title":"a","asks":["x"],"make":"b","table":"yes"}""", "shape")]
+    [InlineData("""{"title":"a","asks":[],"make":"b","table":false,"count":0}""", "none")]
+    [InlineData("""{"title":"a","asks":["1","2","3","4","5"],"make":"b","table":false,"count":0}""", "too-many")]
+    [InlineData("""{"title":"a","asks":["x"],"make":"b","table":false,"count":0,"tool":"app.open"}""", "shape")]
+    [InlineData("""{"title":"a","asks":["x"],"make":"","table":false,"count":0}""", "shape")]
+    [InlineData("""{"title":"a","asks":["x"],"make":"b","table":false,"count":40}""", "shape")]
+    [InlineData("""{"title":"a","asks":["  "],"make":"b","table":false,"count":0}""", "shape")]
+    [InlineData("""{"title":"a","asks":["x"],"make":"b","table":"yes","count":0}""", "shape")]
     public void AnythingElse_IsHisWholeRequestAsOneQuestion(string? reply, string why)
     {
         var (p, code) = CorePlan.Parse(reply, Job);
@@ -39,7 +41,7 @@ public sealed class CorePlanTests
     [Fact]
     public void TheSameQuestionTwice_IsAskedOnce()
     {
-        var (p, _) = CorePlan.Parse("""{"title":"a","asks":["نفس الشي"," نفس الشي ","غيرو"],"make":"b","table":false}""", Job);
+        var (p, _) = CorePlan.Parse("""{"title":"a","asks":["نفس الشي"," نفس الشي ","غيرو"],"make":"b","table":false,"count":0}""", Job);
         Assert.Equal(["نفس الشي", "غيرو"], p.Asks);
     }
 
@@ -47,7 +49,7 @@ public sealed class CorePlanTests
     [Fact]
     public void WhatHeSees_IsWhatIsSent()
     {
-        var (p, code) = CorePlan.Parse("{\"title\":\"a\\nb\",\"asks\":[\"سؤال\\u202e\\n تاني\"],\"make\":\"b\",\"table\":false}", Job);
+        var (p, code) = CorePlan.Parse("{\"title\":\"a\\nb\",\"asks\":[\"سؤال\\u202e\\n تاني\"],\"make\":\"b\",\"table\":false,\"count\":0}", Job);
         Assert.Equal("ok", code);
         Assert.Equal("a b", p.Title);
         Assert.Equal(["سؤال تاني"], p.Asks);
