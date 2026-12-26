@@ -40,6 +40,7 @@ addStrings({
     "voiceEar_missing": "عم جهّز سمعي",
     "voiceEar_off": "مسكّر",
     "voiceEar_mic_error": "ما لقيت مايك",
+    "voiceEar_muted": "المايك مكتوم من ويندوز",
     "voiceEarNow": "سمعي هلق"
   },
   "en": {
@@ -80,6 +81,7 @@ addStrings({
     "voiceEar_missing": "Getting my hearing ready",
     "voiceEar_off": "Off",
     "voiceEar_mic_error": "No microphone found",
+    "voiceEar_muted": "The microphone is muted in Windows",
     "voiceEarNow": "My hearing now"
   }
 });

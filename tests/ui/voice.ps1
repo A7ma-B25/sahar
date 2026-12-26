@@ -158,6 +158,37 @@ function Stage-Voice {
             Wait-Until { (Get-Content (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log') -Raw) -match 'voice: dictation not written \(empty\)' } 20000 'an empty dictation was not told'
             if (@(Vo-Hands | Where-Object { $_ -like 'dictate:*' }).Count -ne 1) { throw 'something was written for nothing said' }
         }
+        Step 'voice: a microphone muted in Windows — told once while she waits for «سحر», at once at both keys; open again, she listens' {
+            $log = Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'
+            $told = { @(Select-String -Path $log -Pattern 'voice: told him the microphone is muted').Count }
+            # 61 s of silence, as a muted microphone gives: 16 kHz mono PCM16
+            $quiet = Join-Path $voHome 'quiet.wav'
+            $n = 61 * 32000
+            $head = [Text.Encoding]::ASCII.GetBytes('RIFF') + [BitConverter]::GetBytes([int](36 + $n)) + [Text.Encoding]::ASCII.GetBytes('WAVEfmt ') + [BitConverter]::GetBytes([int]16) +
+                [BitConverter]::GetBytes([int16]1) + [BitConverter]::GetBytes([int16]1) + [BitConverter]::GetBytes([int]16000) + [BitConverter]::GetBytes([int]32000) + [BitConverter]::GetBytes([int16]2) + [BitConverter]::GetBytes([int16]16) +
+                [Text.Encoding]::ASCII.GetBytes('data') + [BitConverter]::GetBytes([int]$n)
+            [IO.File]::WriteAllBytes($quiet, [byte[]]($head + (New-Object byte[] $n)))
+            $feed = { Send ('{"type":"cmd","name":"voice-feed","args":{"path":' + ($quiet | ConvertTo-Json) + ',"kind":"none"}}') | Out-Null; Start-Sleep -Seconds 1; Vo-FeedDone }
+            Wait-Until { (Vo-Voice).ear -eq 'waiting' } 60000 'her ear is not waiting'
+            & $feed
+            if ((& $told) -ne 0) { throw 'an open microphone was called muted' }
+            Send '{"type":"cmd","name":"voice-mute","args":{"state":"on"}}' | Out-Null
+            & $feed
+            Wait-Until { (& $told) -eq 1 } 10000 'she did not say that the microphone is muted'
+            Wait-Until { (Vo-Voice).status.phase -eq 'muted' } 10000 'the settings page would not show it'
+            & $feed
+            if ((& $told) -ne 1) { throw 'she said it again' }
+            Vo-Key 0x11, 0x12, 0x44
+            Wait-Until { (Get-Content $log -Raw) -match 'voice: dictation not written \(muted\)' } 10000 'dictation: not told at once'
+            Vo-Key
+            Wait-Until { (Get-Content $log -Raw) -match 'voice: not understood \(muted\)' } 10000 'the listening key: not told at once'
+            if ((Vo-Voice).ear -ne 'waiting') { throw "her ear opened on a muted microphone: $((Vo-Voice).ear)" }
+            Send '{"type":"cmd","name":"voice-mute","args":{"state":"off"}}' | Out-Null
+            Vo-Key
+            Wait-Until { (Vo-Voice).ear -eq 'listening' } 10000 'her ear did not open once the microphone was open again'
+            Vo-Key
+            Wait-Until { (Vo-Voice).ear -eq 'waiting' } 10000 'the second press did not close her ear'
+        }
         Step 'voice: his dictation is really typed into another program, letter for letter; a password box and another window get nothing' {
             $type = { param([string]$text, [string]$more = '') (Send ('{"type":"cmd","name":"hands-type","args":{"text64":"' + (T64 $text) + '"' + $more + '}}')).error }
             $said = 'مرحبا، كيفك اليوم؟ بدي نتلاقى بكرا الساعة 5:30 بالضيعة، وجيب معك الأوراق كلها 😊 ok?'
