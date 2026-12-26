@@ -53,6 +53,8 @@ internal sealed class EarHost : IAsyncDisposable
     private bool _dictating, _spoke;
     private long _taken, _still;
     private readonly List<short[]> _dictated = [];
+    private bool _testMuted, _wasMuted;
+    private long _sinceMuteLook;
     private VoiceStore? _store;
     private VoiceLexicon? _lexicon;
     private int _wakes, _groqSent, _localHeard = -1, _checks;
@@ -116,6 +118,7 @@ internal sealed class EarHost : IAsyncDisposable
                 break;
             case "config": lock (_gate) if (_mic.Running) { _mic.Stop(); OpenMic(); } break;
             case "feed" when _testMode && m.Text is { } path: Feed(path, m.Kind); break;
+            case "mute" when _testMode: _testMuted = m.Kind == "on"; break;
         }
     }
 
@@ -150,6 +153,26 @@ internal sealed class EarHost : IAsyncDisposable
 
     /// <summary>The real microphone (never in test mode: the test pipe feeds a file).</summary>
     private bool OpenMic() => _testMode || _mic.Running || _mic.Start(_settings().VoiceMic);
+
+    private bool Muted => _testMode ? _testMuted : Mic.Muted(_settings().VoiceMic);
+
+    /// <summary>26/12: once a minute while she waits for «سحر», away from the microphone's thread: a muted one gives silence, not an error.
+    /// The engine decides when he is told.</summary>
+    private void LookAtMute()
+    {
+        try
+        {
+            bool muted = Muted;
+            lock (_gate)
+            {
+                if (_phase != EarPhase.Waiting || (!muted && !_wasMuted)) return;
+                if (muted != _wasMuted) MindLog.Write($"ear: the microphone is {(muted ? "muted" : "open again")} in Windows");
+                _wasMuted = muted;
+                _send(new MindMsg { T = "ear-mute", Ok = muted });
+            }
+        }
+        catch (Exception e) { MindLog.Write($"ear: mute not read ({e.GetType().Name})"); }
+    }
 
     /// <summary>No listening any more: the mic closes (wake word off).</summary>
     private void Rest()
@@ -188,6 +211,7 @@ internal sealed class EarHost : IAsyncDisposable
                 return;
             }
             if (_phase == EarPhase.Understanding) return;
+            if (Muted) { MindLog.Write("ear: hotkey, but the microphone is muted"); _send(new MindMsg { T = "heard", Ok = false, Error = EarPhase.Muted }); return; }
             if (!OpenMic()) { Phase(EarPhase.MicError); return; }
             Listen("hotkey");
         }
@@ -204,6 +228,7 @@ internal sealed class EarHost : IAsyncDisposable
             if (_phase == EarPhase.Understanding) { if (!_dictating) NotNow("busy"); return; }   // his own dictation on its way: one press too many
             if (!_testMode && !_whisper.RuntimeReady) { NotNow("failed"); return; }
             if (!_testMode && !_whisper.ModelReady) { FetchModel(); NotNow("model"); return; }
+            if (Muted) { NotNow(EarPhase.Muted); return; }
             if (!OpenMic()) { Phase(EarPhase.MicError); NotNow("mic"); return; }
             Listen("dictate");
             _dictated.Clear();
@@ -301,6 +326,7 @@ internal sealed class EarHost : IAsyncDisposable
                     _waiting.Hear(samples, hers: _voice.Speaking, raw, played);
                     _quietSamples += samples.Length;
                     CheckNext();
+                    if ((_sinceMuteLook += samples.Length) >= 60 * EnergyVad.Rate) { _sinceMuteLook = 0; _ = Task.Run(LookAtMute); }
                     // a voice too quiet to be cut as speech leaves this trace (numbers only, at most once a minute)
                     if (_quietSamples >= 60 * EnergyVad.Rate)
                     {
@@ -509,7 +535,9 @@ internal sealed class EarHost : IAsyncDisposable
         try { recs = Store.Recordings().Count; bytes = Store.Bytes(); words = Lexicon.Data.Words.Count; } catch (Exception) { }
         IReadOnlyList<string> mics = [];
         try { if (!_testMode) mics = Mic.List(); } catch (Exception) { }
-        var s = new VoiceStatus(_phase, _whisper.ModelReady && _whisper.RuntimeReady, _whisper.ModelBytes, _whisper.ModelReady ? _whisper.ModelBytes : _whisper.ModelDone,
+        bool muted = false;
+        try { muted = _phase == EarPhase.Waiting && Muted; } catch (Exception) { }
+        var s = new VoiceStatus(muted ? EarPhase.Muted : _phase, _whisper.ModelReady && _whisper.RuntimeReady, _whisper.ModelBytes, _whisper.ModelReady ? _whisper.ModelBytes : _whisper.ModelDone,
             _whisper.ModelReady ? "done" : _whisper.DownloadState, recs, bytes, words, mics, _key() is not null);
         var json = JsonSerializer.Serialize(s, VoiceJson.Default.VoiceStatus);
         // test mode: the counters a stage checks (never text): wakes, pieces checked, sent to Groq, local text length

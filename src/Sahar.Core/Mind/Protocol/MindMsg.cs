@@ -172,6 +172,8 @@ public static class MindTypes
         "browse", "find-card",
         // 0.23 voice: where her ear is (phase), what he said after «سحر» (text only, never audio), her talking (phase), the page's facts.
         "ear-state", "heard", "speaking", "voice-status",
+        // 26/12: once a minute while she waits for «سحر» and Windows has his microphone muted (Ok = true), and once when it is open again.
+        "ear-mute",
         // 0.24 eyes: what a look understood (kind, stuck, the private note or the deep words), and the page's facts.
         "seen", "eyes-status",
         // 0.26: a life job's end — Ok; Error budget | busy | bad-output | model | cancelled; Text = the ideas (JSON array of
