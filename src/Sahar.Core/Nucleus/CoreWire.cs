@@ -63,6 +63,7 @@ public static class CoreWords
 {
     public const string Took = "فهمت عليك. عطيني لحظة رتّبها مع الفريق، وبفرجيك شو رح نعمل قبل ما نبلّش.";
     public const string Busy = "لسا عم نشتغل على الشغلة يلي قبلها. بس تخلص، قلّي ياها.";
+    public const string NoQuota = "حصة البحث الأونلاين خلصت لليوم. قلّي ياها بكرا ومنبلّش فيها دغري.";
     public const string Went = "تمام، بلّشنا. كمّل شغلك، وبرجعلك لما نخلص.";
     public const string Refused = "ماشي، ما منعملها.";
     public const string Stopped = "وقّفنا الشغلة.";
@@ -103,6 +104,6 @@ public static class CoreWords
 
     /// <summary>Every line, for the check that none names anybody.</summary>
     public static IReadOnlyList<string> Every(CorePlan p) =>
-        [Took, Busy, Went, Refused, Stopped, ToBox, Card(p), Ready(0, 0), Ready(1, 0), Ready(1, 1), .. new[] { "nothing", "queue", "file", "x" }.Select(Failed),
+        [Took, Busy, NoQuota, Went, Refused, Stopped, ToBox, Card(p), Ready(0, 0), Ready(1, 0), Ready(1, 1), .. new[] { "nothing", "queue", "file", "x" }.Select(Failed),
          .. new[] { "recall", "plan", "search", "make", "check", "mend" }.Select(d => Now(d)!)];
 }

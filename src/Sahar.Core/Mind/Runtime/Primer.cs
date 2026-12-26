@@ -27,6 +27,9 @@ public sealed class Primer(Func<object?> server, Func<string, CancellationToken,
         }
     }
 
+    /// <summary>26/12: the server read something else since: his next question has her instructions made ready again.</summary>
+    public void Forget() { lock (_gate) if (_reading.IsCompleted) (_server, _system) = (null, null); }
+
     private async Task ReadAsync(object now, string system)
     {
         try

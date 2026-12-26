@@ -47,6 +47,23 @@ public sealed class Brain1bTests
         Assert.Equal(["HER", "HER", "HER 2"], r.Asked);
     }
 
+    /// <summary>26/12: the seven used her server in between.</summary>
+    [Fact]
+    public async Task Primer_AfterSomethingElseWasRead_ReadsAgain_ButNotInTheMiddle()
+    {
+        var gate = new TaskCompletionSource();
+        var r = new Reads { Work = () => gate.Task };
+        var first = r.Primer.ReadyAsync("HER", TestContext.Current.CancellationToken);
+        r.Primer.Forget();   // her own reading is under way: it counts
+        gate.SetResult();
+        await first;
+        await r.Primer.ReadyAsync("HER", TestContext.Current.CancellationToken);
+        Assert.Equal(["HER"], r.Asked);
+        r.Primer.Forget();
+        await r.Primer.ReadyAsync("HER", TestContext.Current.CancellationToken);
+        Assert.Equal(["HER", "HER"], r.Asked);
+    }
+
     [Fact]
     public async Task Primer_ACancelledWait_LeavesTheReadingForTheNext()
     {

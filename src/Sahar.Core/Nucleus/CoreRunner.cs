@@ -26,11 +26,13 @@ public sealed record CoreEvent(string Op, string RunId, CorePlan? Plan = null, s
 public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJob, Action<string> stopJob, Func<string, Job?> job,
     Func<CancellationToken, Task<ILlm?>> brain, Func<CoreRun, TeamReport, string?> writeFile, Action<CoreEvent> told, Func<DateTimeOffset> now)
 {
-    /// <summary>What she knows about him that the request needs, each with where it came from (<c>قال</c> | <c>استنتجت</c>).</summary>
+    /// <summary>What he confirmed about himself that the request needs.</summary>
     public Func<string, CancellationToken, Task<IReadOnlyList<string>>> Recall { get; init; } = (_, _) => Task.FromResult<IReadOnlyList<string>>([]);
     public Action<string>? Log { get; init; }
     /// <summary>Somebody began or ended his part, or the job moved: what the world and the live line show.</summary>
     public Action? Moved { get; init; }
+    /// <summary>A card he left this long is a no.</summary>
+    public static readonly TimeSpan CardLives = Mind.Approvals.ApprovalBook.Wait;
     public TimeSpan CallLimit { get; init; } = TimeSpan.FromMinutes(5);
 
     private readonly object _gate = new();
@@ -39,11 +41,17 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
     /// <summary>Who really works on it this moment: <c>recall</c> | <c>plan</c> | <c>make</c> | <c>check</c> | <c>mend</c>; null: nobody (it waits for him, or the researchers are at it).</summary>
     public string? Doing(string runId) { lock (_gate) return _busy.TryGetValue(runId, out var b) ? b.Doing : null; }
 
+    /// <summary>The open job and who is at it: as <see cref="Doing"/>, or <c>search</c> while the researchers are; all null when there is none.</summary>
+    public (string? RunId, string? Doing) Now() =>
+        book.Read()?.FirstOrDefault(Open) is { } r ? (r.Id, Doing(r.Id) ?? (r.State == CoreState.Working ? "search" : null)) : (null, null);
+
     public static bool Open(CoreRun r) => r.State <= CoreState.Checking;
 
     public CoreTake Take(string request)
     {
         if (book.Read() is not { } all) return new(null, "book");
+        foreach (var old in all.Where(r => r.State == CoreState.Asking && now() - r.Started > CardLives)) Refuse(old.Id);
+        all = book.Read() ?? all;
         if (all.Any(Open)) return new(null, "busy");
         var id = Guid.NewGuid().ToString("N")[..12];
         if (book.Change(id, _ => new CoreRun(id, request, CoreState.Planning, now())) is null) return new(null, "book");

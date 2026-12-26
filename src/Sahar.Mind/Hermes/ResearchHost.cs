@@ -26,7 +26,7 @@ namespace Sahar.Mind.Hermes;
 /// a pending job: <see cref="JobsPending"/>, kept here) and every 2 minutes while a job waits (Hermes down, the switch off). Sends <c>job</c> on every change and <c>job-result</c> when a job ends. Logs job ids,
 /// states, counts and codes only.
 /// </summary>
-internal sealed class ResearchHost : IDisposable
+internal sealed partial class ResearchHost : IDisposable
 {
     private static readonly TimeSpan WaitingEvery = TimeSpan.FromMinutes(2);
 
@@ -117,6 +117,7 @@ internal sealed class ResearchHost : IDisposable
             Pending = (run, open) => { _pending.Seen(run, open); _send(TeamRow.Msg(run, open && IsExam(run), open)); _hq!.Tell(); },
             Moved = () => _hq!.Tell(),
         };
+        MakeCore(box);
         _hq = new HqTeller(_book, Get, _team.Leading, line => _send(new MindMsg { T = "hq", Data = line }), () => DateTimeOffset.UtcNow) { Log = MindLog.Write };
     }
 
@@ -281,6 +282,7 @@ internal sealed class ResearchHost : IDisposable
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: pending not read ({e.GetType().Name})"); }
         _hq.Tell();   // «المقر»: his last request, before anything moves
+        _ = TeamAsync(_core.ResumeAsync);
         _ = TeamAsync(_team.ResumeAsync);   // 2د: after the seed (it counts the runs again); a run or the exam goes on where it was
         _ = ReachAsync();
         ResendReady();   // ruling 3: a result the engine may not have shown before the restart
@@ -325,6 +327,7 @@ internal sealed class ResearchHost : IDisposable
             case "stop" when m.Id is { } id:
                 foreach (var x in Family(id)) _runner.Stop(x);   // 2أ: its follow-ups stop too
                 _team.Stop(id);   // 2د: a run's id or any part's: the whole run stops
+                _core.Stop(id);
                 break;
             case "finish" when m.Id is { } id: _runner.Finish(id); break;
             case "decide" when m.Id is { } id && m.Data is { Length: > 0 } option: _runner.Decide(id, option); break;
@@ -505,6 +508,7 @@ internal sealed class ResearchHost : IDisposable
             if (j.State == JobState.Verifying || j.State == JobState.Running && j.RunId is not null) _used();
             _hq.Tell();
             _ = TeamAsync(ct => _team.JobChangedAsync(j, ct));
+            _ = TeamAsync(ct => _core.JobChangedAsync(j, ct));
             return;
         }
         Tracked(() => Tasks?.Track(j, _ledger));

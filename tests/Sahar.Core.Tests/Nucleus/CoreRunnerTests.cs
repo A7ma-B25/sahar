@@ -268,4 +268,25 @@ public sealed class CoreRunnerTests : IDisposable
         Assert.Equal("plan", during);
         Assert.Null(r.Doing(id));   // it waits for him: nobody works
     }
+
+    [Fact]
+    public async Task TheLiveLine_FollowsWhoIsReallyAtIt()
+    {
+        var (r, id) = await AskedAsync(PlanReply);
+        Assert.Equal((id, null), r.Now());
+        await r.GoAsync(id, Run(id).Print!, default);
+        Assert.Equal((id, "search"), r.Now());
+        r.Stop(id);
+        Assert.Equal((null, null), r.Now());
+    }
+
+    /// <summary>A plan he never answered does not keep the seven busy for good.</summary>
+    [Fact]
+    public async Task ACardLeftForADay_IsANo()
+    {
+        var (_, id) = await AskedAsync(PlanReply);
+        var tomorrow = new CoreRunner(Book(), (_, _) => null, _ => { }, _ => null, _ => Task.FromResult<ILlm?>(null), (_, _) => null, _told.Add, () => Now + CoreRunner.CardLives + TimeSpan.FromMinutes(1));
+        Assert.Equal("ok", tomorrow.Take("شغلة تانية").Code);
+        Assert.Equal(CoreState.Refused, Run(id).State);
+    }
 }
