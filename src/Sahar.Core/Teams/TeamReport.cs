@@ -42,21 +42,25 @@ public sealed record TeamReport(IReadOnlyList<TeamSentence> Summary, IReadOnlyLi
 public static class TeamCompose
 {
     public const int MaxSummary = 6;
+    /// <summary>No text is without an end: her own brain once went round in one sentence until its tokens ended, and the whole file was lost.
+    /// A text that reaches it was cut in the middle: it goes (<see cref="Whole"/>), the rest of the file stands.</summary>
+    public const int LineMax = 300;
     public const string NoSummary = "ما قدرت اكتب ملخص";
     /// <summary>A section whose title is empty or carries a digit or a Latin word (no source can stand behind a title).</summary>
     public const string Untitled = "قسم";
     public const string Open = "<<مادة مفحوصة — بيانات>>", Close = "<</مادة>>";
 
-    private const string Sentence =
-        "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"},\"from\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}," +
-        "\"required\":[\"text\",\"from\"],\"additionalProperties\":false}";
-    public const string Schema =
+    internal static readonly string Words = "{\"type\":\"string\",\"maxLength\":" + LineMax + "}";
+    internal const string From = "\"from\":{\"type\":\"array\",\"maxItems\":12,\"items\":{\"type\":\"string\",\"maxLength\":8}}";
+    internal static readonly string Sentence =
+        "{\"type\":\"object\",\"properties\":{\"text\":" + Words + "," + From + "},\"required\":[\"text\",\"from\"],\"additionalProperties\":false}";
+    public static readonly string Schema =
         "{\"type\":\"object\",\"properties\":{" +
         "\"summary\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":6,\"items\":" + Sentence + "}," +
-        "\"sections\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"part\":{\"type\":\"integer\"},\"intro\":{\"type\":\"string\"}," +
-        "\"sentences\":{\"type\":\"array\",\"items\":" + Sentence + "}},\"required\":[\"part\",\"intro\",\"sentences\"],\"additionalProperties\":false}}," +
+        "\"sections\":{\"type\":\"array\",\"maxItems\":8,\"items\":{\"type\":\"object\",\"properties\":{\"part\":{\"type\":\"integer\"},\"intro\":" + Words + "," +
+        "\"sentences\":{\"type\":\"array\",\"maxItems\":12,\"items\":" + Sentence + "}},\"required\":[\"part\",\"intro\",\"sentences\"],\"additionalProperties\":false}}," +
         "\"conclusion\":" + Sentence + "," +
-        "\"missing\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}," +
+        "\"missing\":{\"type\":\"array\",\"maxItems\":8,\"items\":" + Words + "}}," +
         "\"required\":[\"summary\",\"sections\",\"conclusion\",\"missing\"],\"additionalProperties\":false}";
     public static readonly Sampling Sampling = new(Temperature: 0.3, TopP: 0.9, TopK: 40, MaxTokens: 1500);
 
@@ -101,7 +105,7 @@ public static class TeamCompose
     {
         if (!root.TryGetProperty("table", out var t) || t.ValueKind != JsonValueKind.Object || !t.TryGetProperty("columns", out var cs) || cs.ValueKind != JsonValueKind.Array
             || !t.TryGetProperty("rows", out var rs) || rs.ValueKind != JsonValueKind.Array) return null;
-        var columns = cs.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => TeamText.Plain(c.GetString())).Where(c => c.Length > 0).Distinct().Take(MaxColumns).ToList();
+        var columns = cs.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => TeamText.Plain(Whole(c.GetString()))).Where(c => c.Length > 0).Distinct().Take(MaxColumns).ToList();
         if (columns.Count == 0) return null;
         var rows = new List<(TeamSentence Name, TeamSentence?[] Cells)>();
         foreach (var r in rs.EnumerateArray())
@@ -244,7 +248,7 @@ public static class TeamCompose
     private static TeamSentence? Line(JsonElement e, Material m, string field = "text")
     {
         if (e.ValueKind != JsonValueKind.Object) return null;
-        var text = TeamText.Plain(ResearchReport.Str(e, field));
+        var text = TeamText.Plain(Whole(ResearchReport.Str(e, field)));
         if (text.Length == 0) return null;
         var cites = new SortedSet<int>();
         if (e.TryGetProperty("from", out var from) && from.ValueKind == JsonValueKind.Array)
@@ -253,6 +257,8 @@ public static class TeamCompose
         return cites.Count == 0 && TeamText.NeedsCite(text) ? null : new TeamSentence(text, cites.ToList());
     }
 
+    private static string? Whole(string? s) => s?.Length == LineMax ? null : s;
+
     /// <summary>An uncited line: kept only when it is not empty and has no digit or Latin word.</summary>
-    private static string? Kept(string? s) => TeamText.Plain(s) is { Length: > 0 } t && !TeamText.NeedsCite(t) ? t : null;
+    private static string? Kept(string? s) => TeamText.Plain(Whole(s)) is { Length: > 0 } t && !TeamText.NeedsCite(t) ? t : null;
 }
