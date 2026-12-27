@@ -60,10 +60,11 @@ public sealed class PrimedFileTests : IDisposable
         var his = At("notes.txt", 0);
         var newer = At("primed-" + new string('b', 32) + ".bin", 2);
         var newest = At("primed-" + new string('c', 32) + ".bin", 3);
+        var last = At("primed-" + new string('e', 32) + ".bin", 4);   // 28/12: his chat, his chat with her eyes open, a line of her own
         PrimedFile.Tidy(_dir);
         Assert.False(File.Exists(old));
         Assert.False(File.Exists(half));
-        Assert.True(File.Exists(newer) && File.Exists(newest) && File.Exists(his));
+        Assert.True(File.Exists(newer) && File.Exists(newest) && File.Exists(last) && File.Exists(his));
         PrimedFile.Tidy(Path.Combine(_dir, "nowhere"));
     }
 

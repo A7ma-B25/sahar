@@ -14,8 +14,9 @@ public static partial class PrimedFile
     /// <summary>In <c>%LOCALAPPDATA%\Sahar</c>; «امسح كل شي عني» takes it (his name is in her instructions).</summary>
     public const string Folder = "primed";
 
-    /// <summary>With her eyes open and without, with a page and without: her instructions come in a few kinds.</summary>
-    public const int Keep = 2;
+    /// <summary>With her eyes open and without, with a page and without, and for a line of her own (28/12): her instructions come in a few kinds.
+    /// Each is some 300 MB for the big brain.</summary>
+    public const int Keep = 3;
 
     /// <summary>A save under way: a cut one never looks like a whole one.</summary>
     public const string Half = ".tmp";

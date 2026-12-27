@@ -158,4 +158,14 @@ public sealed class Brain1bTests
 
     [Fact]
     public void SmallForNow_HerLine_SaysWhy() => Assert.Contains("رام", RuntimeText.SmallForNow);
+
+    /// <summary>28/12: 60 of her 157 own lines were cut at 45 s: a brain that had been asleep read her instructions (33 s) inside that time.</summary>
+    [Theory]
+    [InlineData("chat", true)]
+    [InlineData("voice", true)]
+    [InlineData("initiative", true)]
+    [InlineData("reflect", false)]   // ten minutes of its own
+    [InlineData("draft", false)]     // other instructions
+    public void WhoseInstructions_AreReadBeforeTheClock(string source, bool first) => Assert.Equal(first, Primer.First(source));
+
 }

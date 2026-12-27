@@ -8,6 +8,10 @@ namespace Sahar.Core.Mind.Runtime;
 public sealed class Primer(Func<object?> server, Func<string, CancellationToken, Task> read, Action<string> log)
 {
     public static readonly TimeSpan Longest = TimeSpan.FromMinutes(2);
+    /// <summary>Whose instructions are read before the turn's clock starts. 28/12: a line of her own too: it mostly finds her brain asleep, and the
+    /// reading (33 s for the big one) ate its 45 s, so half of what she had to say was cut before the first word.</summary>
+    public static bool First(string source) => source is "chat" or "voice" or "initiative";
+
     private readonly Lock _gate = new();
     private object? _server;
     private string? _system;
