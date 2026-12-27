@@ -36,6 +36,19 @@ public sealed class CoreCheckTests
         Assert.Equal(["مدة كل واحد"], m);
     }
 
+    /// <summary>27/12: «بتشبه فكرتي» says which things he wants, it is no detail to find in the file: it cost a second file each time and left him a line
+    /// that says nothing.</summary>
+    [Theory]
+    [InlineData("فكرتي")]
+    [InlineData("يلي بتشبه فكرتي")]
+    public void WordsThatNeedKnowingHim_AreNotADetailOfTheFile(string him)
+    {
+        const string job = "بدي كل المشاريع يلي بتشبه فكرتي مع السعر", reply = """{"parts":[{"his":"تشبه فكرتي","answer":""},{"his":"السعر","answer":""}]}""";
+        Assert.Equal(["السعر"], CoreCheck.Parse(reply, job, Report(3), him));
+        Assert.Equal(["تشبه فكرتي", "السعر"], CoreCheck.Parse(reply, job, Report(3)));
+        Assert.Equal(["تشبه فكرتي", "السعر"], CoreCheck.Parse(reply, job, Report(3), job));   // the whole request is not such words: nothing would be checked
+    }
+
     /// <summary>His real brain, 26/12: it called «السعر» missing with the prices in front of it. What is there must be pointed at, and code looks.</summary>
     [Fact]
     public void WhatIsThere_IsNotMissing_AndAnAnswerThatIsNotInTheFile_IsNone()

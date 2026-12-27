@@ -48,7 +48,8 @@ public static class CoreCheck
     ];
 
     /// <summary>His own words that the file leaves without an answer; anything that is not in his request is dropped.</summary>
-    public static IReadOnlyList<string> Parse(string? reply, string job, TeamReport r)
+    /// <param name="him"><see cref="CorePlan.Him"/>: words like «بتشبه فكرتي» say which things he wants, they are no detail to find in the file.</param>
+    public static IReadOnlyList<string> Parse(string? reply, string job, TeamReport r, string? him = null)
     {
         if (string.IsNullOrWhiteSpace(reply)) return [];
         try
@@ -57,10 +58,12 @@ public static class CoreCheck
             if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("parts", out var list) || list.ValueKind != JsonValueKind.Array) return [];
             string asked = QuoteCheck.Normalize(job), file = QuoteCheck.Normalize(Text(r));
             var found = new List<string>();
+            var which = QuoteCheck.Normalize(him ?? "") is { Length: > 1 } h && h.Length * 2 <= asked.Length ? h : null;   // more is his request itself, not a few words of it
             foreach (var x in list.EnumerateArray())
                 if (x.ValueKind == JsonValueKind.Object && ResearchReport.Str(x, "his") is { } his && string.Join(' ', his.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) is { Length: >= 4 } words
                     && asked.Contains(QuoteCheck.Normalize(words), StringComparison.Ordinal) && !found.Contains(words)
-                    && !file.Contains(QuoteCheck.Normalize(words), StringComparison.Ordinal) && !Answers(ResearchReport.Str(x, "answer"))) found.Add(words);
+                    && !file.Contains(QuoteCheck.Normalize(words), StringComparison.Ordinal) && !Answers(ResearchReport.Str(x, "answer"))
+                    && (which is null || !which.Contains(QuoteCheck.Normalize(words), StringComparison.Ordinal) && !QuoteCheck.Normalize(words).Contains(which, StringComparison.Ordinal))) found.Add(words);
             return [.. found.Take(Most)];
 
             // he gathers an answer from several cells: each of its words must stand in the file, not all of them side by side

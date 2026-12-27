@@ -73,14 +73,14 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
             AskAsync(new LlmRequest(CorePlan.Prompt(run.Job, notes, DateOnly.FromDateTime(now().LocalDateTime)), CorePlan.Schema, CorePlan.Sampling), stop);
         var reply = await Planned([]);
         var (plan, code) = CorePlan.Parse(reply, run.Job);
-        if (CorePlan.Needs(reply, run.Job))
+        if (plan.Him is not null)
         {
             Now(id, "recall");
             IReadOnlyList<string> notes;
             try { notes = await Recall(run.Job, stop); }
             catch (Exception) when (!stop.IsCancellationRequested) { notes = []; }
             Now(id, "plan");
-            if (notes.Count > 0 && CorePlan.Parse(await Planned(notes), run.Job) is (var knowing, "ok")) plan = knowing;
+            if (notes.Count > 0 && CorePlan.Parse(await Planned(notes), run.Job) is (var knowing, "ok")) plan = knowing with { Him = plan.Him };
         }
         Log?.Invoke(FormattableString.Invariant($"core: plan n={plan.Asks.Count} table={(plan.Table ? 1 : 0)} code={code}"));
         if (Move(id, CoreState.Planning, r => r with { State = CoreState.Asking, Plan = plan, Print = PrintOf(id, plan) }) is { } asking) Ask(asking);
@@ -164,7 +164,7 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
         Move(id, CoreState.Making, r => r with { State = CoreState.Checking });
         Now(id, "check");
         var code = CoreCheck.ByCode(plan, file);
-        var his = CoreCheck.Parse(await AskAsync(new LlmRequest(CoreCheck.Prompt(run.Job, file), CoreCheck.Schema, CoreCheck.Sampling), stop), run.Job, file);
+        var his = CoreCheck.Parse(await AskAsync(new LlmRequest(CoreCheck.Prompt(run.Job, file), CoreCheck.Schema, CoreCheck.Sampling), stop), run.Job, file, plan.Him);
         int caught = code.Count + his.Count;
         if (caught > 0)
         {

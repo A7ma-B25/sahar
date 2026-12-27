@@ -122,10 +122,13 @@ public static class TeamCompose
             rows.Add((name, cells));
         }
         if (rows.Count == 0) return null;
-        var found = Enumerable.Range(0, columns.Count).Where(i => rows.Any(r => r.Cells[i] is not null)).ToList();
+        // a column that only says the rows' names again is no detail
+        var again = Enumerable.Range(0, columns.Count).Where(i => rows.Any(r => r.Cells[i] is not null)
+            && rows.All(r => r.Cells[i] is not { } c || QuoteCheck.Normalize(c.Text) == QuoteCheck.Normalize(r.Name.Text))).ToList();
+        var found = Enumerable.Range(0, columns.Count).Where(i => !again.Contains(i) && rows.Any(r => r.Cells[i] is not null)).ToList();
         // an empty column for what each row is («المشروع», «اسم المشروع») is their names, not a detail nobody found
         var each = Bare(TeamText.Plain(ResearchReport.Str(t, "each")));
-        var none = Enumerable.Range(0, columns.Count).Where(i => !found.Contains(i) && !Names(columns[i])).Select(i => columns[i]).ToList();
+        var none = Enumerable.Range(0, columns.Count).Where(i => !found.Contains(i) && !again.Contains(i) && !Names(columns[i])).Select(i => columns[i]).ToList();
         bool Names(string column) => Bare(column) is var c && (c == "اسم" || each.Length > 0 && c.Contains(each, StringComparison.Ordinal));
         return found.Count == 0 ? null : new TeamTable([.. found.Select(i => columns[i])], [.. rows.Select(r => new TeamTableRow(r.Name, [.. found.Select(i => r.Cells[i])]))], none);
     }

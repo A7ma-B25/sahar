@@ -116,6 +116,20 @@ public sealed class CoreRunnerTests : IDisposable
         Assert.Equal(["مشاريع أول", "مشاريع تاني"], Run(id).Plan!.Asks);
     }
 
+    /// <summary>His words that need knowing him reach the challenger, also after the second plan: no second file, no line about them.</summary>
+    [Fact]
+    public async Task WordsThatNeedHim_AreNeverMissingFromHisFile()
+    {
+        var (r, id) = await AskedAsync("""{"him":"مشاريع سنجابميك","title":"أول","asks":["x"],"make":"b","table":false,"count":0}""", PlanReply);
+        await r.GoAsync(id, Run(id).Print!, default);
+        Ready("job1");
+        Ready("job2");
+        foreach (var x in new[] { File(2), """{"parts":[{"his":"مشاريع سنجابميك","answer":""}]}""" }) _replies.Enqueue(x);
+        await r.JobChangedAsync(_jobs["job2"], default);
+        Assert.Equal(4, _asked.Count);   // two plans, the maker, the challenger: nothing to mend
+        Assert.DoesNotContain(Assert.Single(_written).Missing, x => x.Contains("سنجابميك"));
+    }
+
     [Fact]
     public async Task TheSecondPlanIsNoPlan_TheFirstStands()
     {
