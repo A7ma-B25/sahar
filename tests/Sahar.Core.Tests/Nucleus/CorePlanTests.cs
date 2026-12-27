@@ -67,6 +67,27 @@ public sealed class CorePlanTests
         Assert.DoesNotContain("2026", m[0].Content);   // the opening is the same every day: her server keeps it read
     }
 
+    /// <summary>27/12: what she knows of him goes to the planner only when his own words need it («فكرتي»): his real brain put video editing into «بدي اشتري تلفزيون».</summary>
+    [Theory]
+    [InlineData("فكرتي", true)]
+    [InlineData(" فكرتي ", true)]
+    [InlineData("", false)]
+    [InlineData("المونتاج", false)]   // not his words
+    [InlineData(null, false)]
+    public void HisWordsSayWhetherHeMustBeKnown(string? him, bool needs)
+    {
+        var reply = $$"""{{{(him is null ? "" : $"\"him\":\"{him}\",")}}"title":"a","asks":["x"],"make":"b","table":false,"count":0}""";
+        Assert.Equal(needs, CorePlan.Needs(reply, Job));
+        Assert.Equal("ok", CorePlan.Parse(reply, Job).Code);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("مرحبا")]
+    [InlineData("[]")]
+    [InlineData("""{"him":7}""")]
+    public void NoAnswer_NeedsNothing(string? reply) => Assert.False(CorePlan.Needs(reply, Job));
+
     [Fact]
     public void ALongRequest_FitsOneQuestion()
     {

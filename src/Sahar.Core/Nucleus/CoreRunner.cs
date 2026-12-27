@@ -66,15 +66,22 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
         return new(id, "ok");
     }
 
-    public Task PlanAsync(string id, CancellationToken ct) => HoldingAsync(id, "recall", async stop =>
+    public Task PlanAsync(string id, CancellationToken ct) => HoldingAsync(id, "plan", async stop =>
     {
         if (Run(id) is not { State: CoreState.Planning } run) return;
-        IReadOnlyList<string> notes;
-        try { notes = await Recall(run.Job, stop); }
-        catch (Exception) when (!stop.IsCancellationRequested) { notes = []; }
-        Now(id, "plan");
-        var reply = await AskAsync(new LlmRequest(CorePlan.Prompt(run.Job, notes, DateOnly.FromDateTime(now().LocalDateTime)), CorePlan.Schema, CorePlan.Sampling), stop);
+        Task<string?> Planned(IReadOnlyList<string> notes) =>
+            AskAsync(new LlmRequest(CorePlan.Prompt(run.Job, notes, DateOnly.FromDateTime(now().LocalDateTime)), CorePlan.Schema, CorePlan.Sampling), stop);
+        var reply = await Planned([]);
         var (plan, code) = CorePlan.Parse(reply, run.Job);
+        if (CorePlan.Needs(reply, run.Job))
+        {
+            Now(id, "recall");
+            IReadOnlyList<string> notes;
+            try { notes = await Recall(run.Job, stop); }
+            catch (Exception) when (!stop.IsCancellationRequested) { notes = []; }
+            Now(id, "plan");
+            if (notes.Count > 0 && CorePlan.Parse(await Planned(notes), run.Job) is (var knowing, "ok")) plan = knowing;
+        }
         Log?.Invoke(FormattableString.Invariant($"core: plan n={plan.Asks.Count} table={(plan.Table ? 1 : 0)} code={code}"));
         if (Move(id, CoreState.Planning, r => r with { State = CoreState.Asking, Plan = plan, Print = PrintOf(id, plan) }) is { } asking) Ask(asking);
         else End(id, CoreState.Failed, "book");   // his stop came (then this does nothing), or the box cannot be written
@@ -159,15 +166,14 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
         var code = CoreCheck.ByCode(plan, file);
         var his = CoreCheck.Parse(await AskAsync(new LlmRequest(CoreCheck.Prompt(run.Job, file), CoreCheck.Schema, CoreCheck.Sampling), stop), run.Job, file);
         int caught = code.Count + his.Count;
-        bool mended = false;
         if (caught > 0)
         {
             Now(id, "mend");
             // the second file is taken only when code finds no more wrong with it than with the first
-            if (await MadeAsync(run, plan, parts, [.. code, .. his], stop) is { } second && CoreCheck.ByCode(plan, second).Count <= code.Count) (file, mended) = (second, true);
+            if (await MadeAsync(run, plan, parts, [.. code, .. his], stop) is { } second && CoreCheck.ByCode(plan, second).Count <= code.Count) file = second;
             code = CoreCheck.ByCode(plan, file);
         }
-        var still = CoreCheck.Still(his, mended ? file : null);
+        var still = CoreCheck.Still(his, file);
         int left = code.Count + still.Count;
         file = file with { Missing = [.. file.Missing, .. code.Select(ToHim), .. still] };
         Log?.Invoke(FormattableString.Invariant($"core: challenger caught={caught} left={left}"));

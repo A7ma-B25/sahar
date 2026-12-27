@@ -60,17 +60,20 @@ public static class CoreCheck
             foreach (var x in list.EnumerateArray())
                 if (x.ValueKind == JsonValueKind.Object && ResearchReport.Str(x, "his") is { } his && string.Join(' ', his.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) is { Length: >= 4 } words
                     && asked.Contains(QuoteCheck.Normalize(words), StringComparison.Ordinal) && !found.Contains(words)
-                    && (QuoteCheck.Normalize(ResearchReport.Str(x, "answer") ?? "") is not { Length: > 0 } answer || !file.Contains(answer, StringComparison.Ordinal))) found.Add(words);
+                    && !file.Contains(QuoteCheck.Normalize(words), StringComparison.Ordinal) && !Answers(ResearchReport.Str(x, "answer"))) found.Add(words);
             return [.. found.Take(Most)];
+
+            // he gathers an answer from several cells: each of its words must stand in the file, not all of them side by side
+            bool Answers(string? answer) => QuoteCheck.Normalize(answer ?? "").Split([' ', '،', ',', ':', '|', '.', '؛'], StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } said
+                && said.All(w => file.Contains(w, StringComparison.Ordinal));
         }
         catch (JsonException) { return []; }
     }
 
     /// <summary>After the one repair: what the file still says nothing about, as lines for him.</summary>
-    /// <param name="mended">The second file; null when there is none: then all of it is still missing.</param>
-    public static IReadOnlyList<string> Still(IReadOnlyList<string> missed, TeamReport? mended)
+    public static IReadOnlyList<string> Still(IReadOnlyList<string> missed, TeamReport r)
     {
-        var there = mended is null ? "" : QuoteCheck.Normalize(Text(mended));
+        var there = QuoteCheck.Normalize(Text(r));
         return [.. missed.Where(m => !there.Contains(QuoteCheck.Normalize(m), StringComparison.Ordinal)).Select(m => $"طلبت «{m}»، وما لقينا عنو شي مفحوص.")];
     }
 

@@ -1,5 +1,5 @@
 // Her real local brain on this PC, hidden: which tool she picks for his lines, and what the seven make of a job. Prints to its own console only;
-// nothing here is his data. run: dotnet run -c Release --project tools/mind/exam -- <model.gguf> <llama-server.exe> pick|core [bare: without team.take] [near: the first 44 lines]
+// nothing here is his data. run: dotnet run -c Release --project tools/mind/exam -- <model.gguf> <llama-server.exe> pick|core|make (the maker three times) [bare: without team.take] [near: the first 44 lines]
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -110,17 +110,21 @@ async Task Core(ILlm llm)
 {
     string[] notes = ["عم يعمل كيان بيعيش على ويندوز: مساعدة شخصية عندها فريق شخصيات جوّا عقلها، بلا دفع وبتشتغل بلا نت", "بيشتغل بالمونتاج"];
     var jobs = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "lines.txt")).Where(l => l.EndsWith("|" + CoreTool.Name)).Select(l => l[..l.LastIndexOf('|')]).ToList();
+    if (mode == "make") jobs = jobs[..1];
     var sw = Stopwatch.StartNew();
     int shaped = 0;
     CorePlan? first = null;
     foreach (var job in jobs)
     {
         sw.Restart();
-        var r = await llm.CompleteAsync(new LlmRequest(CorePlan.Prompt(job, notes, DateOnly.FromDateTime(DateTime.Now)), CorePlan.Schema, CorePlan.Sampling), null, default);
+        async Task<LlmReply> Ask(IReadOnlyList<string> known) => await llm.CompleteAsync(new LlmRequest(CorePlan.Prompt(job, known, DateOnly.FromDateTime(DateTime.Now)), CorePlan.Schema, CorePlan.Sampling), null, default);
+        var r = await Ask([]);
+        bool needs = CorePlan.Needs(r.Text, job);   // as CoreRunner: what she knows of him only when his words need it
+        if (needs) r = await Ask(notes);
         var (p, code) = CorePlan.Parse(r.Text, job);
         if (code == "ok") shaped++;
         first ??= p;
-        Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0.0}s {code}] {job}\n   {p.Title} | table={p.Table} count={p.Count}\n   make: {p.Make}{string.Concat(p.Asks.Select(a => "\n   ? " + a))}");
+        Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0.0}s {code}] {job}{(needs ? " (knowing him)" : "")}\n   {p.Title} | table={p.Table} count={p.Count}\n   make: {p.Make}{string.Concat(p.Asks.Select(a => "\n   ? " + a))}");
     }
     Console.WriteLine($"plans {shaped}/{jobs.Count}");
 
@@ -129,14 +133,15 @@ async Task Core(ILlm llm)
     (string Name, string Said)[] a2 = [("OpenClaw", "OpenClaw مفتوح المصدر برخصة MIT"), ("OpenClaw", "OpenClaw شال ترتيب الذاكرة الليلي بـ 17 كانون الأول"), ("nanoMuse", "nanoMuse رخصتو GPL-3.0 وفيه تلات مستويات أمان"), ("dots", "dots من أوبن إيه آي بيشتغل بالسحابة ومع اشتراك Plus")];
     TeamSectionIn Part(string ask, (string Name, string Said)[] c) => new(1, ask, new VerifiedReport([.. c.Select((x, i) => new VerifiedOption(new ReportOption($"o{i}", x.Name, x.Said, [], [], [new ReportSource($"https://e{i}.org/{x.Name}", x.Said)]), [SourceCheck.Verified], true))], null, null, []), null);
     TeamSectionIn[] parts = [Part("local agent teams 2026", a1), Part("personal agents 2026", a2)];
-    var plan = first! with { Table = true };
-    foreach (var (job, count) in new[] { (jobs[0], 0), ("بدي مقارنة بين 5 مساعدات شخصية: السعر والرخصة وإذا بتشتغل على ويندوز ومين أسسها", 5) })
+    var plan = (first ?? new CorePlan("مقارنة", ["x"], "x", true)) with { Table = true };
+    foreach (var (job, count) in Enumerable.Repeat(new[] { (jobs[0], 0), ("بدي مقارنة بين 5 مساعدات شخصية: السعر والرخصة وإذا بتشتغل على ويندوز ومين أسسها", 5) }, mode == "make" ? 3 : 1).SelectMany(x => x))
     {
         var pl = plan with { Count = count, Make = job };
         sw.Restart();
-        var made = TeamCompose.Parse((await llm.CompleteAsync(new LlmRequest(CoreMake.Prompt(job, pl, parts, []), CoreMake.Schema(true), CoreMake.Sampling), null, default)).Text, parts);
+        var reply = (await llm.CompleteAsync(new LlmRequest(CoreMake.Prompt(job, pl, parts, []), CoreMake.Schema(true), CoreMake.Sampling), null, default)).Text;
+        var made = TeamCompose.Parse(reply, parts);
         Console.WriteLine($"\n== made in {sw.Elapsed.TotalSeconds:0.0}s: {job}");
-        if (made is null) { Console.WriteLine("NOT WRITTEN"); continue; }
+        if (made is null) { Console.WriteLine($"NOT WRITTEN: {reply.Length} letters\n{reply[..Math.Min(1500, reply.Length)]}\n…\n{reply[^Math.Min(500, reply.Length)..]}"); continue; }
         Print(made);
         sw.Restart();
         var his = CoreCheck.Parse((await llm.CompleteAsync(new LlmRequest(CoreCheck.Prompt(job, made), CoreCheck.Schema, CoreCheck.Sampling), null, default)).Text, job, made);
