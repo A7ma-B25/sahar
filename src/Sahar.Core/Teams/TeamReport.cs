@@ -101,11 +101,13 @@ public static class TeamCompose
     public const int MaxColumns = 5, MaxRows = 12;
 
     /// <summary>The table, or null when there is no real one: each row's name needs a checked source, the same thing comes once.</summary>
-    private static TeamTable? Table(JsonElement root, Material m)
+    /// <param name="set">The columns, when the plan has them; else the maker's own.</param>
+    private static TeamTable? Table(JsonElement root, Material m, IReadOnlyList<string>? set)
     {
-        if (!root.TryGetProperty("table", out var t) || t.ValueKind != JsonValueKind.Object || !t.TryGetProperty("columns", out var cs) || cs.ValueKind != JsonValueKind.Array
-            || !t.TryGetProperty("rows", out var rs) || rs.ValueKind != JsonValueKind.Array) return null;
-        var columns = cs.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => TeamText.Plain(Whole(c.GetString()))).Where(c => c.Length > 0).Distinct().Take(MaxColumns).ToList();
+        if (!root.TryGetProperty("table", out var t) || t.ValueKind != JsonValueKind.Object || !t.TryGetProperty("rows", out var rs) || rs.ValueKind != JsonValueKind.Array) return null;
+        JsonElement cs = default;
+        if (set is null && (!t.TryGetProperty("columns", out cs) || cs.ValueKind != JsonValueKind.Array)) return null;
+        var columns = set?.ToList() ?? cs.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => TeamText.Plain(Whole(c.GetString()))).Where(c => c.Length > 0).Distinct().Take(MaxColumns).ToList();
         if (columns.Count == 0) return null;
         var rows = new List<(TeamSentence Name, TeamSentence?[] Cells)>();
         foreach (var r in rs.EnumerateArray())
@@ -138,7 +140,7 @@ public static class TeamCompose
     private static readonly HashSet<string> NotSaid = ["غير محدد", "غير معروف", "غير مذكور", "ما في", "لا يوجد", "—", "-"];
 
     /// <summary>The report from the leader's reply, or null when it is not the JSON object or no summary line survives.</summary>
-    public static TeamReport? Parse(string? reply, IReadOnlyList<TeamSectionIn> parts)
+    public static TeamReport? Parse(string? reply, IReadOnlyList<TeamSectionIn> parts, IReadOnlyList<string>? columns = null)
     {
         if (string.IsNullOrWhiteSpace(reply)) return null;
         try
@@ -172,7 +174,7 @@ public static class TeamCompose
             if (root.TryGetProperty("missing", out var me) && me.ValueKind == JsonValueKind.Array)
                 foreach (var x in me.EnumerateArray())
                     if (x.ValueKind == JsonValueKind.String && Kept(x.GetString()) is { } line) missing.Add(line);
-            return new TeamReport(summary, sections, conclusion, missing, m.Sources, m.Unchecked, true, Table(root, m));
+            return new TeamReport(summary, sections, conclusion, missing, m.Sources, m.Unchecked, true, Table(root, m, columns));
         }
         catch (JsonException) { return null; }
     }

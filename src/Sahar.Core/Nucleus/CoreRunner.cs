@@ -192,7 +192,7 @@ public sealed class CoreRunner(CoreBook book, Func<string, bool, string?> startJ
     private static string ToHim(string line) => line.StartsWith("طلب ", StringComparison.Ordinal) ? "طلبت " + line[4..] : line;
 
     private async Task<TeamReport?> MadeAsync(CoreRun run, CorePlan plan, IReadOnlyList<TeamSectionIn> parts, IReadOnlyList<string> missed, CancellationToken stop) =>
-        TeamCompose.Parse(await AskAsync(new LlmRequest(CoreMake.Prompt(run.Job, plan, parts, missed), CoreMake.Schema(plan.Table), CoreMake.Sampling), stop), parts);
+        TeamCompose.Parse(await AskAsync(new LlmRequest(CoreMake.Prompt(run.Job, plan, parts, missed), CoreMake.Schema(plan.Table, plan.Details), CoreMake.Sampling), stop), parts, plan.Details);
 
     /// <summary>His stop, by the run's id or any part's job id.</summary>
     public void Stop(string anyId)

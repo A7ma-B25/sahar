@@ -90,7 +90,7 @@ public sealed class CoreMakeTests
     [Fact]
     public void NoText_AndNoList_IsWithoutAnEnd()
     {
-        foreach (var schema in new[] { CoreMake.Schema(true), CoreMake.Schema(false), TeamCompose.Schema })
+        foreach (var schema in new[] { CoreMake.Schema(true), CoreMake.Schema(true, ["السعر", "الوزن"]), CoreMake.Schema(false), TeamCompose.Schema })
         {
             using var doc = System.Text.Json.JsonDocument.Parse(schema);
             Walk(doc.RootElement);
@@ -101,7 +101,7 @@ public sealed class CoreMakeTests
             if (e.ValueKind != System.Text.Json.JsonValueKind.Object) return;
             if (e.TryGetProperty("type", out var t) && t.ValueKind == System.Text.Json.JsonValueKind.String)
             {
-                if (t.GetString() == "string") Assert.True(e.TryGetProperty("maxLength", out _), e.GetRawText());
+                if (t.GetString() == "string") Assert.True(e.TryGetProperty("maxLength", out _) || e.TryGetProperty("enum", out _), e.GetRawText());
                 if (t.GetString() == "array") Assert.True(e.TryGetProperty("maxItems", out _), e.GetRawText());
             }
             foreach (var p in e.EnumerateObject()) Walk(p.Value);
@@ -134,6 +134,21 @@ public sealed class CoreMakeTests
         Assert.Contains("مقارنة &lt;x&gt;", html);
     }
 
+    /// <summary>The columns are the plan's: nothing the maker writes can add one, and one that nobody answered is told.</summary>
+    [Fact]
+    public void HisDetails_AreTheColumns()
+    {
+        string[] his = ["الرخصة", "السعر \"كاش\"", "الوزن"];
+        var r = TeamCompose.Parse(Reply("""{"each":"المشروع","columns":["غيرو"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"الرخصة","text":"MIT","from":["1-1"]},{"column":"غيرو","text":"شي","from":["1-1"]},{"column":"السعر \"كاش\"","text":"ببلاش","from":["1-1"]}]}]}"""), Parts, his)!;
+        Assert.Equal(his[..2], r.Table!.Columns);
+        Assert.Equal(["الوزن"], r.Table.NotFound);
+        using var doc = System.Text.Json.JsonDocument.Parse(CoreMake.Schema(true, his));
+        var table = doc.RootElement.GetProperty("properties").GetProperty("table").GetProperty("properties");
+        Assert.False(table.TryGetProperty("columns", out _));
+        Assert.Equal(his, table.GetProperty("rows").GetProperty("items").GetProperty("properties").GetProperty("cells").GetProperty("items").GetProperty("properties").GetProperty("column").GetProperty("enum").EnumerateArray().Select(x => x.GetString()));
+        Assert.Contains("الأعمدة: الرخصة | السعر", CoreMake.Prompt(Job, Plan with { Details = his }, Parts, [])[1].Content);
+    }
+
     /// <summary>His first real job, 28/12: under the table stood the researcher's sentences again, formal and untitled.</summary>
     [Fact]
     public void UnderATable_TheResearchersSentences_AreNotSaidAgain()
@@ -146,10 +161,13 @@ public sealed class CoreMakeTests
         Assert.Contains("<h2>", TeamHtml.Core(TeamCompose.Fallback(Parts), "مقارنة", Job, new DateTime(2026, 12, 28)));
     }
 
-    /// <summary>The same job: the columns were the words of the instructions («the details he asked for», «what helps him choose»).</summary>
+    /// <summary>Her brain writes in the order of the shape: the table is made before anything is said about it.</summary>
     [Fact]
-    public void TheInstructions_NameNoColumnHeCouldBeShown() =>
-        Assert.DoesNotContain("what helps him choose", CoreMake.Prompt(Job, Plan, Parts, [])[0].Content);
+    public void TheTable_IsWrittenBeforeWhatIsSaidOfIt()
+    {
+        string s = CoreMake.Schema(true, ["السعر", "الوزن"]);
+        Assert.True(s.IndexOf("\"table\":{", StringComparison.Ordinal) is var at and > 0 && at < s.IndexOf("\"summary\":{", StringComparison.Ordinal));
+    }
 
     [Fact]
     public void ADepartmentReport_IsAsBefore()

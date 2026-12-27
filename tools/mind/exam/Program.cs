@@ -1,6 +1,6 @@
 // Her real local brain on this PC, hidden: which tool she picks for his lines, and what the seven make of a job. Prints to its own console only;
 // nothing here is his data. run: dotnet run -c Release --project tools/mind/exam -- <model.gguf> <llama-server.exe> pick|core|make (the maker three times) [bare: without team.take] [near: the first 44 lines]
-// or: file <cases.json> [times]: the maker alone on kept claims, [{"job","make","claims":[["title","said"],…]},…]; cases from a real job stay on the PC they came from.
+// or: file <cases.json> [times]: the maker alone on kept claims, [{"job","claims":[["title","said"],…]},…]; the planner runs first, as in a real job; cases from a real job stay on the PC they came from.
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -121,9 +121,12 @@ async Task Files(ILlm llm)
             new ReportOption($"o{i}", x[0].GetString()!, x[1].GetString()!, [], [], [new ReportSource($"https://e{i}.org/p", x[1].GetString()!)]), [SourceCheck.Verified], true))], null, null, []), null)];
         for (int again = 0; again < times; again++)
         {
+            var plan = CorePlan.Parse((await llm.CompleteAsync(new LlmRequest(CorePlan.Prompt(job, [], DateOnly.FromDateTime(DateTime.Now)), CorePlan.Schema, CorePlan.Sampling), null, default)).Text, job).Plan;
+            Console.WriteLine($"\n-- plan: table={plan.Table} details=[{string.Join(" | ", plan.Details ?? [])}]\n   make: {plan.Make}{string.Concat(plan.Asks.Select(a => "\n   ? " + a))}");
+            plan = plan with { Table = true };
             var sw = Stopwatch.StartNew();
-            var said = await llm.CompleteAsync(new LlmRequest(CoreMake.Prompt(job, new CorePlan("مقارنة", [job], c.GetProperty("make").GetString()!, true), parts, []), CoreMake.Schema(true), CoreMake.Sampling), null, default);
-            if (TeamCompose.Parse(said.Text, parts) is not { } made) { Console.WriteLine($"\n== case {k}.{again + 1}: NOT WRITTEN"); continue; }
+            var said = await llm.CompleteAsync(new LlmRequest(CoreMake.Prompt(job, plan, parts, []), CoreMake.Schema(true, plan.Details), CoreMake.Sampling), null, default);
+            if (TeamCompose.Parse(said.Text, parts, plan.Details) is not { } made) { Console.WriteLine($"\n== case {k}.{again + 1}: NOT WRITTEN"); continue; }
             var words = string.Join(' ', [.. made.Summary.Select(s => s.Text), made.Conclusion?.Text ?? "", .. made.Table?.Rows.SelectMany(x => x.Cells).Select(x => x?.Text ?? "") ?? []]).Split([' ', '،', '.', ':'], StringSplitOptions.RemoveEmptyEntries);
             int cells = made.Table is { } t ? t.Rows.Count * t.Columns.Count : 0, full = made.Table?.Rows.Sum(x => x.Cells.Count(y => y is not null)) ?? 0;
             Console.WriteLine($"\n== case {k}.{again + 1} in {sw.Elapsed.TotalSeconds:0.0}s: rows={made.Table?.Rows.Count ?? 0} columns=[{string.Join(" | ", made.Table?.Columns ?? [])}] filled={full}/{cells} formal={words.Count(formal.Contains)}/{words.Length}");

@@ -38,6 +38,24 @@ public sealed class CorePlanTests
         Assert.Equal(Job, p.Make);
     }
 
+    /// <summary>28/12, his first real job: the maker chose the columns, and they were the words of its instructions. Now the plan has them from his request.</summary>
+    [Theory]
+    [InlineData("""["السعر","علامة مائية"]""", "السعر|علامة مائية")]
+    [InlineData("""["اسم المطعم","نوع الأكل","السعر"]""", "نوع الأكل|السعر")]   // the names are the rows
+    [InlineData("""["السعر","السعر"]""", null)]   // one is no comparison: the maker chooses
+    [InlineData("[]", null)]
+    [InlineData("""[3,"السعر",null," الوزن\n"]""", "السعر|الوزن")]
+    [InlineData("""["أ1","ب1","ج1","د1","هـ1","و1"]""", "أ1|ب1|ج1|د1|هـ1")]
+    [InlineData("\"السعر\"", null)]
+    public void TheDetails_AreTheColumns(string details, string? want)
+    {
+        string reply = """{"him":"","title":"a","asks":["x"],"make":"b","table":true,"details":""" + details + ""","count":0}""";
+        var (p, code) = CorePlan.Parse(reply, Job);
+        Assert.Equal("ok", code);
+        Assert.Equal(want, p.Details is null ? null : string.Join('|', p.Details));
+        Assert.Null(CorePlan.Parse(reply.Replace("true", "false"), Job).Plan.Details);   // no table, no columns
+    }
+
     [Fact]
     public void TheSameQuestionTwice_IsAskedOnce()
     {
