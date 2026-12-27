@@ -78,7 +78,7 @@ public sealed class VoiceLexicon(LexiconData? data = null)
     /// <see cref="PromptMax"/> characters.</summary>
     public string Prompt()
     {
-        var parts = new List<string> { "سحر" };
+        var parts = new List<string> { HerName.Plain };
         void Add(string w)
         {
             if (w.Length == 0 || parts.Contains(w, StringComparer.Ordinal)) return;

@@ -73,6 +73,8 @@ internal sealed class MindHost : ITurnIO
         _tasks = new TaskRunner(_taskStore, () => DateTimeOffset.UtcNow, MindLog.Write);
         _research = new Hermes.ResearchHost(Settings, Send, _runtime, _registry, () => _lastUse = DateTimeOffset.UtcNow, testMode)
         {
+            HeTalks = () => TurnBusy || _primer is { Reading: true } || _swap.Asleep,
+            ReadOther = () => _primer?.Forget(),
             Tasks = _taskStore,   // 2أ: each job is a task; «وقّف» reaches its follow-ups
             Voice = () => (_hello.Address ?? new MindAddress(Gender.Unknown, null), _hello.Lang == "en"),   // her line above the card
             Outside = OutsideAsync,   // 0.30
@@ -83,7 +85,7 @@ internal sealed class MindHost : ITurnIO
         _online = new OnlineHost(Settings, Send);
         _find = new Find.FindHost(Settings, this, _runtime, _online, () => _tier, () => _research.Busy || Volatile.Read(ref _busy) > 0, testMode);
         _tools = new Tools.McpHost(Settings, Send, () => _online.GroqKey, (q, m, leave) => _research.Start(q, m, onlineOk: leave), leave => _research.QuotaShort(leave),   // 0.27: research.start
-            _research.Dept, _research.Exam) { Security = () => Tally, OnlineLeave = () => _research.NeedsLeave };   // 2د: dept.ask, dept.exam; 2هـ-1: descriptions and hidden marks counted
+            _research.Dept, _research.Exam, _research.Core) { Security = () => Tally, OnlineLeave = () => _research.NeedsLeave };   // 2د: dept.ask, dept.exam; 2هـ-1: descriptions and hidden marks counted
         _voice = new Voice.VoiceHost(() => _online.GroqKey, Send);
         _ear = new Voice.EarHost(Settings, Send, () => _online.GroqKey, _voice, testMode, () => _runtime is RuntimeHost r ? r.CardAsync() : Task.FromResult<string?>(null));
         _eyes = new Eyes.EyesHost(Settings, Send, _runtime, _registry, _online, () => TurnBusy, () => _hello, testMode);
@@ -304,6 +306,7 @@ internal sealed class MindHost : ITurnIO
                 _research.Handle(m);
                 if (m.Op is "key" or "refresh") _tools.SendStatus();
                 break;
+            case "core-op": _lastUse = DateTimeOffset.UtcNow; _research.HandleCore(m); break;   // 26/12 «القلب»: his answer on the card
             case "team-op": _lastUse = DateTimeOffset.UtcNow; _research.HandleTeam(m); break;   // 2د: his «غلط», the exam
             case "learn" when m.Op == "poke": _lastUse = DateTimeOffset.UtcNow; _study.Poke(); break;   // 0.28
             case "reach" when m.Text is { Length: > 0 } outText: _research.ReachOut(outText); break;   // 0.30: a line of hers to him out there

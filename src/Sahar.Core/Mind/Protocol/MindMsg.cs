@@ -162,6 +162,8 @@ public static class MindTypes
         // 2د a department run — Op wrong (Id = the run, Text = his why or none: a correction) | exam (the ten questions; answered by
         // a "team" Op exam, Error = the code) | meet (the leaders' meeting).
         "team-op",
+        // 26/12 «القلب»: his answer to the plan — Op go (Data = the print he saw) | no; Id = the run (Nucleus.CoreWire).
+        "core-op",
     };
     public static readonly IReadOnlySet<string> ToEngine = new HashSet<string>
     {
@@ -171,6 +173,8 @@ public static class MindTypes
         // The answer card — Id, Data = FindCardView.Card (shown under her final say; a Chrome card is not learned from).
         "browse", "find-card",
         // 0.23 voice: where her ear is (phase), what he said after «سحر» (text only, never audio), her talking (phase), the page's facts.
+        // 26/12 «القلب»: the seven — ask | now | ready | failed | stopped (Nucleus.CoreWire; the plan and the words never logged).
+        "core",
         "ear-state", "heard", "speaking", "voice-status",
         // 26/12: once a minute while she waits for «سحر» and Windows has his microphone muted (Ok = true), and once when it is open again.
         "ear-mute",

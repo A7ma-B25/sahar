@@ -336,7 +336,7 @@ public static class ShelfThings
 
     public static string Label(string path) => Path.GetFileNameWithoutExtension(path.Replace('\\', '/').Split('/')[^1]);
 
-    public static string ZipName(IReadOnlyList<string> paths) => paths.Count == 1 ? Label(paths[0]) + ".zip" : "رف سحر.zip";
+    public static string ZipName(IReadOnlyList<string> paths) => paths.Count == 1 ? Label(paths[0]) + ".zip" : $"رف {HerName.Plain}.zip";
 
     /// <summary>Zips <paramref name="files"/> into <paramref name="target"/> through a ".part" file: all or nothing.</summary>
     public static bool Zip(IReadOnlyList<string> files, string target)

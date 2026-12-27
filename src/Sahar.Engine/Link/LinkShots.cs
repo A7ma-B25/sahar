@@ -13,7 +13,7 @@ namespace Sahar.Engine.Link;
 internal static unsafe partial class LinkShots
 {
     private const uint PW_RENDERFULLCONTENT = 0x2;
-    public const string SurfaceClass = "SaharSurface", SettingsClass = "SaharSettingsWindow", ChatTitle = "سحورة";
+    public const string SurfaceClass = "SaharSurface", SettingsClass = "SaharSettingsWindow", ChatTitle = Sahar.Core.HerName.Pet;
 
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PrintWindow(nint hwnd, nint hdc, uint flags);
     [LibraryImport("gdi32.dll")] private static partial nint CreateCompatibleDC(nint hdc);

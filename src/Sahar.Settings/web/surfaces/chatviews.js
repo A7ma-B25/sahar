@@ -86,7 +86,7 @@ function teamCard(x, emit) {
     h('ul', { cls: 'tsum' }, (t.summary || []).map((s) => h('li', null, s))),
     h('div', { cls: 'row2' },
       t.nofile ? null : h('button', { cls: 'pri', 'data-id': `open-${x.id}`, on: { click: go('open', '-') } }, icon('note', 15), L.open),   // F5: no file, no «افتح»
-      t.wrong ? null : h('button', { cls: 'sec', 'data-id': `wrong-${x.id}`, on: { click: go('wrong', '-') } }, L.wrong)),
+      t.wrong || t.core ? null : h('button', { cls: 'sec', 'data-id': `wrong-${x.id}`, on: { click: go('wrong', '-') } }, L.wrong)),
     t.wrong ? h('span', { cls: 'receipt' }, h('span', { style: 'display:flex' }, icon('check', 15)), L.noted) : null,
     t.wrong && !t.whySent ? h('div', { cls: 'row2' },
       h('input', { 'data-id': `why-${x.id}`, placeholder: L.why, 'aria-label': L.why, maxlength: t.whyMax || 300, value: whys.get(t.run) ?? '', on: { input: (e) => { whys.set(t.run, e.target.value); } } }),
@@ -170,7 +170,9 @@ export function emptyView(m, st, emit) {
 
 export function composer(m, st, emit) {
   const v = st.draft || '';
-  return h('footer', null, h('div', { cls: 'composer' },
+  // «القلب»: who of the seven works now, and his «وقّف»
+  const live = m.live ? h('div', { cls: 'live', role: 'status' }, h('span', { cls: 'dot' }), h('span', { cls: 'grow' }, m.live.text), h('button', { cls: 'sec', 'data-id': 'live-stop', on: { click: () => emit('live-stop', '') } }, m.live.stop)) : null;
+  return h('footer', null, live, h('div', { cls: 'composer' },
     h('textarea', { rows: 1, 'aria-label': m.labels.composer, placeholder: m.labels.placeholder, maxlength: m.max || 500, 'data-id': 'composer', value: v, spellcheck: 'false' }),
     h('button', { cls: `ib send ${v.trim() ? 'on' : ''}`, 'aria-label': m.labels.send, 'data-id': 'send', disabled: v.trim() ? null : true,
       on: { click: () => emit('send', v) } }, icon('send', 20))));

@@ -1,9 +1,10 @@
 // 0.16 «شخصية سحر» (owner ruling 8): the page's words (ar source, en pure mirror), added once on import.
+import { HER } from '../../browser/her-name.js';
 import { addStrings } from '../i18n.js';
 
 addStrings({
   ar: {
-    personaTitle: 'شخصية سحر',
+    personaTitle: `شخصية ${HER.plain}`,
     personaSub: 'هيك بحكي وهيك بتصرّف. غيّر يلي بدك ياه، ومن أول حكي جاي بصير متلو.',
     personaLabel: 'شخصيتي',
     personaHint: 'كلمة بتتغيّر إذا عم احكي مع شب أو بنت؟ اكتبها هيك: {بدو|بدها}',
@@ -32,7 +33,7 @@ addStrings({
     personaRuleClaudeHint: 'هي إلك إنت بس.',
   },
   en: {
-    personaTitle: "Sahar's personality",
+    personaTitle: `${HER.latin}'s personality`,
     personaSub: 'This is how I talk and behave. Change what you like, and I follow it from the next chat on.',
     personaLabel: 'My personality',
     personaHint: 'A word that changes for a man or a woman? Write it like this: {his|her}',

@@ -111,7 +111,7 @@ function Jv-Mind { @(Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinu
 function Jv-Restart([switch]$NoWake, [switch]$FreshDay) {
     Stop-Engine
     Get-Process -Name 'Sahar.Mind' -ErrorAction SilentlyContinue | ForEach-Object { if (-not $_.WaitForExit(10000)) { $_.Kill() } }
-    if ($FreshDay) { Remove-Item (Join-Path $jvHome 'jobs\budget.enc') }
+    if ($FreshDay) { Remove-Item (Join-Path $jvHome 'jobs\budget.enc') -ErrorAction SilentlyContinue }   # not there: nothing was spent
     Start-Engine
     if (-not $NoWake) { Send '{"type":"cmd","name":"mind-warm"}' | Out-Null }   # his first keystroke in the chat row warms her the same way
 }
@@ -154,6 +154,7 @@ function Dp-Setting([string]$name, $value) {
 # «المقر»: what the live island's page is told, from her engine's memory; one of the seven as «state/doing»
 function Hq-Now { Text64 (Kva 'hq' '{}').json64 | ConvertFrom-Json }
 function Hq-Who($hq, [int]$id) { $s = @($hq.staff | Where-Object { $_.id -eq $id })[0]; "$($s.state)/$($s.doing)" }
+function Cr-Log { (([regex]::Matches((Jv-MindLog), '(core|tool|team): [^\r\n]*') | Select-Object -Last 8 | ForEach-Object Value) -join '; ') + ' / ' + (([regex]::Matches((Jv-Log), 'core: [^\r\n]*') | Select-Object -Last 4 | ForEach-Object Value) -join '; ') }
 function Dp-Team { ([regex]::Matches((Jv-MindLog), '(team|meet|tool): [^\r\n]*') | Select-Object -Last 8 | ForEach-Object Value) -join '; ' }
 # 2هـ-1 Task 9: a number of the meeting report's «الأمن» section («نصوص انفحصت: 3»); numbers only, never a word of any text
 function Dp-SecNum([string]$html, [string]$label) {
@@ -773,6 +774,73 @@ function Stage-Jarvis {
         Step 'jarvis 2د logs: engine and Mind logs hold no question, no staff name, no host, no .html' {
             foreach ($f in @((Join-Path $jvHome 'mind.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'))) {
                 $bad = @(Get-Content $f -Encoding utf8 | Where-Object { $_ -match $dpLeaks })
+                if ($bad.Count) { throw "$(Split-Path $f -Leaf): $($bad[0].Substring(0, [Math]::Min(100, $bad[0].Length)))" }
+            }
+        }
+        # ---- 26/12 «القلب»: the seven, one request of his from start to end ----
+        Step 'jarvis core: his big request → the plan on one card with every question; «لا» → nothing left his PC, nothing was written' {
+            $script:crJob = "بدي تشوفيلي مايكات البث $dpMarker وتعمليلي مقارنة بين 2"
+            $turn = '{"actions":[{"tool":"team.take","args":{"job":"' + $crJob + '"},"why":"طلب"}],"next":"done","say":"","mood":null,"remember":[]}'
+            $plan = '{"title":"مقارنة مايكات","asks":["شو أحسن مايكات البث","أسعار مايكات البث"],"make":"مقارنة بين 2","table":true,"count":2}'
+            $script:crMake = '{"summary":[{"text":"المايك الأول أوضح وأرخص","from":["1-1"]}],"table":{"columns":["الصوت"],"rows":[{"name":"الأول","from":["1-1"],"cells":[{"column":"الصوت","text":"واضح","from":["1-1"]}]},' +
+                '{"name":"التاني","from":["2-2"],"cells":[]}]},"conclusion":{"text":"الأول بيناسبك","from":["1-1"]},"missing":[]}'
+            @($turn, $plan, $turn, $plan) | Set-Content -Path $script_ -Encoding UTF8
+            $starts = Jv-Count (Jv-MindLog) 'jobs: test hosts 1'
+            Jv-Restart -FreshDay
+            Wait-Until { (Jv-Count (Jv-MindLog) 'jobs: test hosts 1') -gt $starts } 20000 'her Mind did not start again'
+            $script:crFiles = Dp-Files 'بحث'
+            $runs = @((Jv-Stats).runs).Count
+            Jv-ChatOpen
+            Window-Line $crJob
+            Wait-Until { (Jv-HerCount 'منبلّش؟') -ge 1 } 30000 "no card: $((Jv-Her) -join ' | ') — $(Cr-Log)"
+            $card = @(Jv-Her | Where-Object { $_ -match 'منبلّش؟' })[-1]
+            foreach ($need in 'مقارنة مايكات', 'شو أحسن مايكات البث', 'أسعار مايكات البث', 'أونلاين', 'المستندات') { if ($card -notmatch $need) { throw "the card does not say «$need»: $card" } }
+            Look-Shot 'chat-core-card' 'chat'
+            if (@((Jv-Stats).runs).Count -ne $runs) { throw 'a question went out before his yes' }
+            Jv-ChatJs "(() => { const b = [...document.querySelectorAll('.askbtns button')]; b[b.length - 1].click(); return JSON.stringify(true); })()" | Out-Null
+            Wait-Until { (Jv-HerCount 'ما منعملها') -ge 1 } 10000 "his «لا» was not taken: $(Cr-Log)"
+            Start-Sleep -Seconds 2
+            if (@((Jv-Stats).runs).Count -ne $runs) { throw 'a question went out after his «لا»' }
+            if (@(Dp-Files 'بحث' | Where-Object { $crFiles -notcontains $_ }).Count) { throw 'a file was written after his «لا»' }
+        }
+        Step 'jarvis core: asked again, she is closed and opened: the card waits in «الصندوق»; his yes there → two questions side by side, the live line, one file with the table, once' {
+            $runs = @(Dp-TeamRuns).Count
+            Window-Line $crJob
+            Wait-Until { (Jv-Count (Jv-MindLog) 'core: plan n=2 table=1 code=ok') -ge 2 } 30000 "no second plan: $(Cr-Log)"
+            Wait-Until { (Jv-Count (Jv-Log) 'core: card asked') -ge 2 } 10000 'no second card'
+            @($crMake, '{"parts":[]}') | Set-Content -Path $script_ -Encoding UTF8
+            $starts = Jv-Count (Jv-MindLog) 'jobs: test hosts 1'
+            Jv-Restart -FreshDay -NoWake   # review 27/12: her Mind sleeps, so his yes is what wakes her, and she sends the plan once more
+            Wait-Until { $script:crBox = @((Box-List).pending | Where-Object { $_.tool -eq 'core.go' }); $crBox.Count -eq 1 } 10000 "the plan is not once in «الصندوق»: $($crBox.Count)"
+            $cards = Jv-Count (Jv-Log) 'core: card asked'
+            Jv-Hold $true
+            try {
+                $r = Box-Answer $crBox[0].id 'true' $crBox[0].token
+                if ($r.ok -ne 'true') { throw "approvals-answer: $($r | ConvertTo-Json -Compress)" }
+                Wait-Until { (Jv-Count (Jv-MindLog) 'jobs: test hosts 1') -gt $starts } 20000 'her Mind did not start again'
+                Jv-ChatOpen
+                Wait-Until { Start-Sleep -Milliseconds 500; @(Dp-TeamRuns).Count -ge $runs + 2 } 90000 "the two questions are not out: $(Cr-Log)"
+                Wait-Until { "$(Jv-ChatJs "JSON.stringify((document.querySelector('.live') || {}).textContent || '')")" -match 'الباحث' } 10000 'the live line does not say who works'
+                Look-Shot 'chat-core-live' 'chat'
+            }
+            finally { Jv-Hold $false }
+            Wait-Until { Start-Sleep -Milliseconds 500; @(Dp-Cards | Where-Object { $_.head -like 'خلصنا*' }).Count -ge 1 } 120000 "no card with the file: $(Cr-Log)"
+            $c = @(Dp-Cards | Where-Object { $_.head -like 'خلصنا*' })[-1]
+            Write-Host "    card: $($c | ConvertTo-Json -Compress)"
+            if ($c.open -notmatch 'افتح الملف' -or @($c.sum) -notcontains 'المايك الأول أوضح وأرخص') { throw 'the card does not hold the file and its summary' }
+            Look-Shot 'chat-core-done' 'chat'
+            $new = @(Dp-Files 'بحث' | Where-Object { $crFiles -notcontains $_ })
+            if ($new.Count -ne 1) { throw "files: $($new.Count)" }
+            $html = Get-Content $new[0] -Raw -Encoding utf8
+            foreach ($need in 'dir="rtl"', '<table>', 'ما لقينا', 'http-equiv="Content-Security-Policy"') { if ($html -notmatch [regex]::Escape($need)) { throw "the file lacks $need" } }
+            if ($html -match '<script') { throw 'the file holds a <script' }
+            if (@(Dp-TeamRuns).Count -ne $runs + 2) { throw "questions sent: $(@(Dp-TeamRuns).Count - $runs)" }
+            if ((Jv-MindLog) -notmatch 'core: challenger caught=0 left=0' -or (Jv-MindLog) -notmatch 'core: ready sources=\d+ rows=2') { throw "the end: $(Cr-Log)" }
+            if (@((Box-List).pending | Where-Object { $_.tool -eq 'core.go' }).Count) { throw 'the answered plan is still waiting' }
+            if ((Jv-Count (Jv-Log) 'core: card asked') -ne $cards) { throw 'he was asked again for a plan he had answered' }
+            Wait-Until { "$(Jv-ChatJs "JSON.stringify(!!document.querySelector('.live'))")" -eq 'False' } 10000 'the live line stayed'
+            foreach ($f in @((Join-Path $jvHome 'mind.log'), (Join-Path $env:LOCALAPPDATA 'Sahar\engine.log'))) {
+                $bad = @(Get-Content $f -Encoding utf8 | Where-Object { $_ -match "$dpLeaks|مايكات|المايك" })
                 if ($bad.Count) { throw "$(Split-Path $f -Leaf): $($bad[0].Substring(0, [Math]::Min(100, $bad[0].Length)))" }
             }
         }

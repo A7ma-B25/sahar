@@ -1,4 +1,5 @@
 // 0.31 «استقلاليتي»: ar source, en pure mirror. Keys are unique to this file.
+import { HER } from '../../browser/her-name.js';
 import { addStrings } from '../i18n.js';
 
 addStrings({
@@ -12,7 +13,7 @@ addStrings({
     freeMusic: 'الموسيقى',
     freeMusicHint: 'بشغّلها أو بوقّفها، ولما تبلّش مكالمة بوقّفها. وعلى «بسألك» ما بقرّب عليها بأول المكالمة.',
     freePlay: 'حركات وألعاب',
-    freePlayHint: 'بتحرّك، وببلّش لعبة، وبغيّر شكلي أو قدّيش بتحرّك. وحركاتي الصغيرة كل يوم بتلحق «العب لحالي» بصفحة «سحورة».',
+    freePlayHint: `بتحرّك، وببلّش لعبة، وبغيّر شكلي أو قدّيش بتحرّك. وحركاتي الصغيرة كل يوم بتلحق «العب لحالي» بصفحة «${HER.pet}».`,
     freeNotes: 'ملاحظات ورف',
     freeNotesHint: 'بحفظ ملاحظة، وبرتّب الرف.',
     freeOff: 'هلق ما بعمل شي لحالي، لأن المفتاح يلي فوق مطفي.',
@@ -40,7 +41,7 @@ addStrings({
     freeMusic: 'Music',
     freeMusicHint: 'I play or pause it, and pause it when a call starts. On “I ask” I leave it alone as a call starts.',
     freePlay: 'Moves and games',
-    freePlayHint: 'I move, start a game, and change my look or how active I am. My small everyday moves follow “Play by myself” on the “Sahar” page.',
+    freePlayHint: `I move, start a game, and change my look or how active I am. My small everyday moves follow “Play by myself” on the “${HER.latin}” page.`,
     freeNotes: 'Notes and shelf',
     freeNotesHint: 'I save a note and tidy the shelf.',
     freeOff: 'Right now I do nothing by myself, because the switch above is off.',

@@ -10,7 +10,7 @@ namespace Sahar.Settings;
 internal sealed unsafe class HostWindow
 {
     public const string ClassName = "SaharSettingsWindow";
-    public const string Title = "إعدادات سَحَر";
+    public const string Title = $"إعدادات {Sahar.Core.HerName.Shown}";
     public const int WidthDip = 960, HeightDip = 680, MinWidthDip = 720, MinHeightDip = 520;
 
     private const int AppIconId = 32512;   // the .NET SDK's resource id for ApplicationIcon

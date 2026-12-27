@@ -51,11 +51,11 @@ public sealed class LinkReviewTests
     [Fact]
     public void LinkTurn_NoDepartmentTools()
     {
-        IReadOnlyList<ToolSpec> all = [ResearchTool.Spec, DeptTools.For([Sahar.Core.Teams.StaffRegistry.Research])!, DeptTools.Exam];
+        IReadOnlyList<ToolSpec> all = [ResearchTool.Spec, DeptTools.For([Sahar.Core.Teams.StaffRegistry.Research])!, DeptTools.Exam, CoreTool.Spec];
         var tools = LinkTurns.Tools(all, link: true);
-        Assert.DoesNotContain(tools, t => t.Name is DeptTools.Name or DeptTools.ExamName);
+        Assert.DoesNotContain(tools, t => t.Name is DeptTools.Name or DeptTools.ExamName or CoreTool.Name);   // 26/12 «القلب»: the seven work for him only
         Assert.Contains(tools, t => t.Name == ResearchTool.Name);
-        Assert.Equal(3, LinkTurns.Tools(all, link: false).Count);
+        Assert.Equal(4, LinkTurns.Tools(all, link: false).Count);
     }
 
     [Fact]

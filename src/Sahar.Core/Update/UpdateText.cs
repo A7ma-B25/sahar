@@ -49,7 +49,7 @@ public static class UpdateFailures
 /// </summary>
 public static class UpdateText
 {
-    public const string TrayName = "سَحَر · Sahar";
+    public const string TrayName = $"{HerName.Shown} · {HerName.Latin}";
     public const string Checking = "لحظة، عم دوّر على تحديث… 🔎";
     public const string StillChecking = "لسا عم دوّر، لحظة…";
     public const string Retrying = "النت تقيل شوي، عم حاول كمان مرة…";
@@ -59,7 +59,7 @@ public static class UpdateText
     /// <summary>Downloaded and checked: the silent setup closes her and starts her again.</summary>
     public const string Ready = "نزّلتها وتأكّدت منها. عم ثبّت، ورح ارجع بعد شوي 💜";
     /// <summary>A portable her: the wizard, and where she lives afterwards.</summary>
-    public const string ReadyPortable = "رح يطلعلك المثبّت ✨ بعدو بسكن بقائمة ابدأ: «سحر»";
+    public const string ReadyPortable = $"رح يطلعلك المثبّت ✨ بعدو بسكن بقائمة ابدأ: «{HerName.Plain}»";
     public const string NotStarted = "ما قدرت شغّل المثبّت هلق، بجرّب بكرا";
     public const string VpnHint = "جرّب تطفي الـVPN أو تشغّله";
 

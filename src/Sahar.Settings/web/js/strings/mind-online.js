@@ -1,4 +1,5 @@
 // 0.17 «العقل أونلاين» (ar source, en pure mirror; spec 2026-11-27 §9). Short, plain, Syrian.
+import { HER } from '../../browser/her-name.js';
 import { addStrings } from '../i18n.js';
 
 addStrings({
@@ -39,7 +40,7 @@ addStrings({
     onTodayCount: 'اليوم: {used}',
     onOut: 'خلصت طلبات اليوم',
     onKeyNote: 'المفتاح بيضل على هالجهاز بس، مقفول عحسابك بالويندوز. ما بينكتب بالإعدادات ولا بالسجل.',
-    onEngineOff: 'سحر مو شغّالة هلق. شغّلها وارجع.',
+    onEngineOff: `${HER.plain} مو شغّالة هلق. شغّلها وارجع.`,
     onBadUrl: 'هالرابط ما بيزبط. لازم يبلّش بـ \u2066https://\u2069',
     onGroupBench: 'جرّب عقلي',
     onBenchHint: 'خمس أسئلة قصيرة للمزوّد الأول. بتاخد 5 من طلبات اليوم.',
@@ -86,7 +87,7 @@ addStrings({
     onTodayCount: 'Today: {used}',
     onOut: 'No requests left today',
     onKeyNote: 'The key stays on this PC only, locked to your Windows account. It is never written to the settings or the log.',
-    onEngineOff: 'Sahar is not running. Start her and come back.',
+    onEngineOff: `${HER.latin} is not running. Start her and come back.`,
     onBadUrl: 'That URL does not work. It must start with https://',
     onGroupBench: 'Try my brain',
     onBenchHint: 'Five short questions to the first provider. It uses 5 of today\'s requests.',

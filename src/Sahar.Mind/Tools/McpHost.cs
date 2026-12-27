@@ -27,7 +27,7 @@ namespace Sahar.Mind.Tools;
 /// <param name="exam">2د: <c>dept.exam</c> (the ten questions).</param>
 internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindMsg> send, Func<string?> groqKey,
     Func<string, int, bool, string?>? research = null, Func<bool, string?>? researchShort = null,
-    Func<string, string, bool, Sahar.Core.Teams.TeamStart>? dept = null, Func<Sahar.Core.Teams.TeamStart>? exam = null) : IMindTools, IAsyncDisposable
+    Func<string, string, bool, Sahar.Core.Teams.TeamStart>? dept = null, Func<Sahar.Core.Teams.TeamStart>? exam = null, Func<string, string>? core = null) : IMindTools, IAsyncDisposable
 {
     public static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(30), ConnectLimit = TimeSpan.FromSeconds(20);
 
@@ -100,6 +100,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
             bool leave = NeedsLeave;   // 25/12: the engine asks him before either goes online
             if (ResearchOffered) list = [.. list, ResearchTool.Spec with { AsksOnline = leave }];
             if (dept is not null && DeptTools.For([Sahar.Core.Teams.StaffRegistry.Research]) is { } ask) list = [.. list, ask with { AsksOnline = leave }];
+            if (core is not null && ResearchOffered) list = [.. list, CoreTool.Spec];
             return exam is not null ? [.. list, DeptTools.Exam] : list;
         }
     }
@@ -508,6 +509,7 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
     {
         if (call.Tool == ResearchTool.Name) return Research(call);
         if (call.Tool == DeptTools.Name) return Dept(call);
+        if (call.Tool == CoreTool.Name) return Core(call);
         if (call.Tool == DeptTools.ExamName) return Exam();
         if (call.Tool == MediaTools.Image.Name)
             return Learn("image", await _media.ImageAsync(Str(call, "prompt_en") ?? "", save: true, progress, ct));
@@ -619,6 +621,16 @@ internal sealed partial class McpHost(Func<SaharSettings> settings, Action<MindM
         var s = dept(d, ask, call.OnlineOk);
         MindLog.Write($"tool: dept {s.Code}");
         return s.Code == "ok" ? new(true, "none", ToolTemplates.DeptStarted(ToolTemplates.Span(s.Minutes))) : DeptRefused(s.Code);
+    }
+
+    /// <summary>«القلب»: the seven take his request and plan it; she says so at once. Logs the code only.</summary>
+    private MindToolResult Core(ToolCall call)
+    {
+        if (core is null || Str(call, "job")?.Trim() is not { Length: > 0 } job) return new(false, "none", ToolTemplates.BadOutput, Error: "invalid");
+        var code = core(job);
+        MindLog.Write($"tool: core {code}");
+        return new(code == "ok", "none", Sahar.Core.Nucleus.CoreWords.Why(code) ?? ToolTemplates.DeptWhy(code) ?? (code == Sahar.Core.Jobs.BrainChooser.NoBrain ? ToolTemplates.ResearchNoBrain : Sahar.Core.Nucleus.CoreWords.NoQuota),
+            Error: code == "ok" ? null : code);
     }
 
     /// <summary>2د spec §4.4: the ten questions start (he said yes to the tool), or one runs already, or the department is not working.</summary>

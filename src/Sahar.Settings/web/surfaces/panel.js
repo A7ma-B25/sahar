@@ -1,6 +1,7 @@
 // The panel page: one warm WebView2 for pickers, input cards, ask bubbles, the tray menu and «الدرج». The host sends
 // {t:'show'|'update'|'place'|'hide'|'theme'}; the page answers {t:'ready'|'measured'|'shown'|'event'|'hidden'}.
 import { mount } from './h.js';
+import { HER } from '../browser/her-name.js';
 import { VIEWS, visibleRows, askAccepts } from './views.js';
 
 const web = window.chrome && window.chrome.webview;
@@ -9,6 +10,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Tab' || e.key.start
 document.addEventListener('mousedown', () => document.documentElement.classList.remove('kb'), true);
 const post = (m) => web && web.postMessage(m);
 const stage = document.getElementById('stage');
+document.title = HER.pet;
 
 let cur = null;
 let liveTimer = 0;   // { seq, kind, model, st, margin }

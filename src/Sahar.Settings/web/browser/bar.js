@@ -1,7 +1,9 @@
 // 0.32.1 her browser window's bar: our own page, apart from the page she reads. It says what she does and holds «وقّفي».
+import { HER } from './her-name.js';
+
 export const strings = {
-  ar: { title: 'سحر عم تدوّر', stop: 'وقّفي' },
-  en: { title: 'Sahar is searching', stop: 'Stop' },
+  ar: { title: `${HER.plain} عم تدوّر`, stop: 'وقّفي' },
+  en: { title: `${HER.latin} is searching`, stop: 'Stop' },
 };
 
 function apply(lang, dark) {

@@ -1066,7 +1066,7 @@
       "type": "function",
       "function": {
         "name": "web__find",
-        "description": "دوري بالنت وجاوبيه مع روابط (question = سؤالو بكلماتو؛ chrome = true بس إذا طلب بكرومو)",
+        "description": "دوري بالنت على جواب قصير لسؤال واحد، مع روابط (question = سؤالو بكلماتو؛ chrome = true بس إذا طلب بكرومو)",
         "parameters": {
           "type": "object",
           "properties": {

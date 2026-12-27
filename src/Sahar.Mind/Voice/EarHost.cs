@@ -389,7 +389,7 @@ internal sealed class EarHost : IAsyncDisposable
             Interlocked.Increment(ref _checks);
             var head = seg.Head(WakeWindow);
             string? text = null;
-            if (!force || localTest) text = await _whisper.TranscribeAsync(Wav.Write(head), "سحر", (int)WakeWindow.TotalMilliseconds + seg.Before * 1000 / EnergyVad.Rate, _quit.Token);
+            if (!force || localTest) text = await _whisper.TranscribeAsync(Wav.Write(head), Sahar.Core.HerName.Plain, (int)WakeWindow.TotalMilliseconds + seg.Before * 1000 / EnergyVad.Rate, _quit.Token);
             if (localTest) _localHeard = text?.Length ?? -1;
             var hit = force ? new WakeWord.Hit(true, "") : WakeWord.Match(text);
             int waiting;
@@ -398,7 +398,7 @@ internal sealed class EarHost : IAsyncDisposable
             MindLog.Write(FormattableString.Invariant($"ear: checked (level {EnergyVad.Rms(seg.Samples):0}, {seg.Length.TotalSeconds:0.0}s, {sw.ElapsedMilliseconds}ms, {(hit.Woke ? "her name" : text is null ? "no text" : "other")}, {waiting} waiting)"));
             if (!hit.Woke || stale) return;
             Interlocked.Increment(ref _wakes);
-            MindLog.Write($"ear: «سحر» heard locally ({sw.ElapsedMilliseconds}ms)");
+            MindLog.Write($"ear: «{Sahar.Core.HerName.Plain}» heard locally ({sw.ElapsedMilliseconds}ms)");
             _voice.Stop();   // barge-in: her name stops her talking
             lock (_gate)
             {

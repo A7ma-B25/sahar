@@ -11,7 +11,7 @@ public static class FindTools
 
     private static readonly IReadOnlyList<ToolSpec> Both =
     [
-        new(Find, "دوري بالنت وجاوبيه مع روابط (question = سؤالو بكلماتو؛ chrome = true بس إذا طلب بكرومو)",
+        new(Find, "دوري بالنت على جواب قصير لسؤال واحد، مع روابط (question = سؤالو بكلماتو؛ chrome = true بس إذا طلب بكرومو)",
             [new("question", ArgType.String, MaxLength: Hands.HandsCatalog.QueryMax), new("chrome", ArgType.Bool, Required: false)], ActionClass.A),
         new(Open, "افتحي برنامج أو موقع بالاسم يلي قالو", [new("name", ArgType.String, MaxLength: Hands.HandsCatalog.NameMax)], ActionClass.A),
     ];

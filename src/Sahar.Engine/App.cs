@@ -471,7 +471,7 @@ internal sealed unsafe class App
         {
             Log.Write("hello: asking who you are");
             helloFace();
-            speech.Say("أهلين! أنا سَحَر 🌙");
+            speech.Say($"أهلين! أنا {Sahar.Core.HerName.Shown} 🌙");
             Sahar.Engine.Surfaces.Cards.Hello(panel, (name, you) => ui.TryEnqueue(() => Safe(() => FinishHello(name, you))));
         }
 

@@ -1,7 +1,9 @@
 // The pages (spec §6; 0.13 adds النشاطات; 0.14 adds her brain's four as their own group, mockups «الإصدار 14 —
 // الذكاء»; 0.16 adds «شخصية سحر» after عقلي; 0.17 «العقل أونلاين» after شخصية سحر; 0.19 «الأدوات» after it; 0.27 «شغلي» after «الأدوات»), grouped by spacing; two stay hidden until they work (plan Ruling 1). Group 5 is the foot (about).
+import { HER } from '../../browser/her-name.js';
+
 export const pages = [
-  { id: 'sahar', group: 1, icon: 'sparkle', available: true, title: 'pageSahar', fallback: { ar: 'سحورة', en: 'Sahar' } },
+  { id: 'sahar', group: 1, icon: 'sparkle', available: true, title: 'pageSahar', fallback: { ar: HER.pet, en: HER.latin } },
   { id: 'menu', group: 1, icon: 'squares-four', available: true, title: 'pageMenu', fallback: { ar: 'القائمة', en: 'Menu' } },
   { id: 'brain', group: 2, icon: 'brain', available: true, title: 'pageBrain', fallback: { ar: 'عقلي', en: 'Mind' } },
   { id: 'persona', group: 2, icon: 'smiley', available: true, title: 'pagePersona', fallback: { ar: 'شخصيتي', en: 'My personality' } },
@@ -24,7 +26,7 @@ export const pages = [
   { id: 'general', group: 4, icon: 'sliders-horizontal', available: true, title: 'pageGeneral', fallback: { ar: 'عام', en: 'General' } },
   { id: 'privacy', group: 4, icon: 'shield-check', available: true, title: 'pagePrivacy', fallback: { ar: 'الخصوصية', en: 'Privacy' } },
   { id: 'claude', group: 4, icon: 'terminal-window', available: true, title: 'pageClaude', fallback: { ar: 'باب Claude', en: 'Claude door' } },   // 0.21 «باب Claude»
-  { id: 'about', group: 5, icon: 'info', available: true, title: 'aboutTitle', fallback: { ar: 'عن سحر', en: 'About' } },
+  { id: 'about', group: 5, icon: 'info', available: true, title: 'aboutTitle', fallback: { ar: `عن ${HER.plain}`, en: 'About' } },
 ];
 
 /** A page's sidebar title: its string when the tables have it, else its own fallback — never the raw key

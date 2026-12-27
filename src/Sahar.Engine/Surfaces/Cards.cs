@@ -111,7 +111,7 @@ internal static class Cards
         bool answered = false;
         panel.Show(new PanelSpec
         {
-            Kind = "input", Name = "name", Title = "أهلين! أنا سَحَر.", Sub = "شو بدك ناديك؟", FieldIcon = "user", Placeholder = "اسمك أو شو بتحب",
+            Kind = "input", Name = "name", Title = $"أهلين! أنا {Sahar.Core.HerName.Shown}.", Sub = "شو بدك ناديك؟", FieldIcon = "user", Placeholder = "اسمك أو شو بتحب",
             Helper = "بس أنا بشوفه، وبتغيّره من الإعدادات.", Max = 40, Primary = new PickAction("go", "تمام"), Secondary = new PickAction("skip", "تخطّى"),
         }, e =>
         {

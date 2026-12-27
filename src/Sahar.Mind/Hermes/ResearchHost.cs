@@ -26,7 +26,7 @@ namespace Sahar.Mind.Hermes;
 /// a pending job: <see cref="JobsPending"/>, kept here) and every 2 minutes while a job waits (Hermes down, the switch off). Sends <c>job</c> on every change and <c>job-result</c> when a job ends. Logs job ids,
 /// states, counts and codes only.
 /// </summary>
-internal sealed class ResearchHost : IDisposable
+internal sealed partial class ResearchHost : IDisposable
 {
     private static readonly TimeSpan WaitingEvery = TimeSpan.FromMinutes(2);
 
@@ -118,6 +118,7 @@ internal sealed class ResearchHost : IDisposable
             Moved = () => _hq!.Tell(),
         };
         _hq = new HqTeller(_book, Get, _team.Leading, line => _send(new MindMsg { T = "hq", Data = line }), () => DateTimeOffset.UtcNow) { Log = MindLog.Write };
+        MakeCore(box);
     }
 
     private async Task<string> WakeAsync(CancellationToken ct)
@@ -249,7 +250,7 @@ internal sealed class ResearchHost : IDisposable
     /// <summary>A job is being worked on (her brain stays up and loaded under it).</summary>
     public bool Busy
     {
-        get { lock (_gate) return _runner.Busy || !_pump.IsCompleted || Volatile.Read(ref _meeting) == 1; }
+        get { lock (_gate) return _runner.Busy || !_pump.IsCompleted || Volatile.Read(ref _meeting) == 1 || _core.Busy; }
     }
 
     /// <summary>Why her own brain may not be moved out now (a code for EyesWords.Failed), or null.</summary>
@@ -281,6 +282,7 @@ internal sealed class ResearchHost : IDisposable
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MindLog.Write($"jobs: pending not read ({e.GetType().Name})"); }
         _hq.Tell();   // «المقر»: his last request, before anything moves
+        _ = TeamAsync(_core.ResumeAsync);
         _ = TeamAsync(_team.ResumeAsync);   // 2د: after the seed (it counts the runs again); a run or the exam goes on where it was
         _ = ReachAsync();
         ResendReady();   // ruling 3: a result the engine may not have shown before the restart
@@ -325,6 +327,7 @@ internal sealed class ResearchHost : IDisposable
             case "stop" when m.Id is { } id:
                 foreach (var x in Family(id)) _runner.Stop(x);   // 2أ: its follow-ups stop too
                 _team.Stop(id);   // 2د: a run's id or any part's: the whole run stops
+                _core.Stop(id);
                 break;
             case "finish" when m.Id is { } id: _runner.Finish(id); break;
             case "decide" when m.Id is { } id && m.Data is { Length: > 0 } option: _runner.Decide(id, option); break;
@@ -483,6 +486,7 @@ internal sealed class ResearchHost : IDisposable
             foreach (var j in _ledger.All().Where(j => j.Type != JobRunner.TeamType)) _send(JobMsg(j, withQuestion: true) with { Op = "list" });   // 2د: team sections are hidden
             // final fix wave F1: each open run (or the exam's) is one row — its id and a fixed label, so «شغلي»'s «وقّف» reaches it
             foreach (var r in _book.Read()?.Runs.Where(TeamRunner.Open) ?? []) _send(TeamRow.Msg(r.Id, r.Exam is not null, open: true) with { Op = "list" });
+            if (_core.Now().RunId is { } core) _send(TeamRow.Msg(core, false, open: true, TeamRow.Core) with { Op = "list" });
             if (_book.Read()?.Security is { } sec) _send(new MindMsg { T = "team", Op = "sec-score", Data = sec.Score.ToString(System.Globalization.CultureInfo.InvariantCulture) });   // «شغلي»'s last mark
             if (_book.Read()?.Memory is { } mem) _send(new MindMsg { T = "team", Op = "mem-score", Data = mem.Score.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             _send(new MindMsg { T = "job", Op = "list" });   // the end marker: an empty board is «no jobs» only after this
@@ -505,6 +509,7 @@ internal sealed class ResearchHost : IDisposable
             if (j.State == JobState.Verifying || j.State == JobState.Running && j.RunId is not null) _used();
             _hq.Tell();
             _ = TeamAsync(ct => _team.JobChangedAsync(j, ct));
+            _ = TeamAsync(ct => _core.JobChangedAsync(j, ct));
             return;
         }
         Tracked(() => Tasks?.Track(j, _ledger));

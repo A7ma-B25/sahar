@@ -350,7 +350,7 @@ public sealed class MindStore(SecretBox box, Func<DateTimeOffset> now, Func<Lear
         {
             w.WriteStartObject();
             w.WriteString("exportedAt", now());
-            w.WriteString("note", "ذاكرة سحر عنك. هالملف مش مقفول: خليه بمكان أمين.");
+            w.WriteString("note", $"ذاكرة {HerName.Plain} عنك. هالملف مش مقفول: خليه بمكان أمين.");
             w.WriteStartArray("profile");
             foreach (var i in d.Profile.Select(r => r.Item))
             {

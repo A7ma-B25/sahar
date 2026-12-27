@@ -34,7 +34,7 @@ public static class WhichTool
         ("كسرت الكاسة مبارح", "talk", "none"), ("كوني أهدى شوي", "order", "settings.set"), ("ابعتي رسالة لأمي", "cannot", "none"),
         ("شو عاصمة فرنسا؟", "ask-general", "none"), ("افتحي كروم", "order", "app.open"), ("اشتريت سماعات جداد", "talk", "none"),
         ("في شي بالحافظة؟", "ask-computer", "clipboard.read"), ("شو رأيك بالقهوة؟", "talk", "none"), ("امسحي الصور القديمة", "cannot", "none"),
-        ("تلت دقايق عداد", "order", "timer.start"),
+        ("اعمليلي مقارنة بين تلات موبايلات بجدول", "order", CoreTool.Name), ("تلت دقايق عداد", "order", "timer.start"),
     ];
 
     /// <summary>The same for every line with the same tools, so her server keeps it read.</summary>

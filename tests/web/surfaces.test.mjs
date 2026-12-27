@@ -289,6 +289,21 @@ test('team card: the summary is plain text; «افتح التقرير» and «ف
   assert.equal(find(t, (n) => n.tag === 'input'), null);   // the field comes after «في غلط»
 });
 
+test('the seven: their file opens, there is no «في غلط»; the live line says who works, and «وقّف» names no run', () => {
+  const events = [];
+  const m = toolThread([teamMsg({ core: true })]);
+  assert.equal(find(chatView(m, {}, noop), (n) => has(n, 'live')), null);   // nobody works: no line
+  m.live = { text: 'المعارض عم يفتّش <b>على غلط</b>', stop: 'وقّف' };
+  const t = chatView(m, {}, (k, v) => events.push([k, v]));
+  assert.ok(find(t, (n) => n.attrs['data-id'] === 'open-m3'));
+  assert.equal(find(t, (n) => n.attrs['data-id'] === 'wrong-m3'), null);
+  const live = find(t, (n) => has(n, 'live'));
+  assert.equal(live.attrs.role, 'status');
+  assert.match(text(live), /<b>على غلط<\/b>/);
+  find(live, (n) => n.attrs['data-id'] === 'live-stop').attrs.on.click();
+  assert.deepEqual(events, [['live-stop', '']]);
+});
+
 test('team card: no report file (it could not be written) — the summary shows, «افتح التقرير» does not, «في غلط» stays', () => {
   const t = chatView(toolThread([teamMsg({ nofile: true })]), {}, noop);
   const card = find(t, (n) => has(n, 'team'));

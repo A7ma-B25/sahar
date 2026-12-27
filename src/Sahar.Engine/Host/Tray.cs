@@ -11,7 +11,7 @@ namespace Sahar.Engine.Host;
 /// </summary>
 internal sealed unsafe class Tray : IWindowHandler, IDisposable
 {
-    public const string Tip = "سَحَر · Sahar";
+    public const string Tip = $"{Sahar.Core.HerName.Shown} · {Sahar.Core.HerName.Latin}";
     private const uint CallbackMessage = 0x8001;          // WM_APP + 1
     private const uint WM_POWERBROADCAST = 0x0218, WM_WTSSESSION_CHANGE = 0x02B1, WM_INPUT = 0x00FF,
         WM_QUERYENDSESSION = 0x0011, WM_ENDSESSION = 0x0016, RIDEV_INPUTSINK = 0x100;
@@ -226,7 +226,7 @@ internal sealed unsafe class Tray : IWindowHandler, IDisposable
         var items = new List<(string, string)>();
         if (SettingsAvailable()) items.Add(("settings", english ? "Settings" : Sahar.Core.Settings.Address.ToYou("إعداداتي")));
         items.Add(("hide", english ? "Hide for an hour" : Sahar.Core.Settings.Address.ToYou("خبّيني ساعة")));
-        items.Add(("quit", english ? "Quit Sahar" : "سكّري سحورة"));
+        items.Add(("quit", english ? $"Quit {Sahar.Core.HerName.Latin}" : $"سكّري {Sahar.Core.HerName.Pet}"));
         return items;
     }
 

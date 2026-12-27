@@ -181,8 +181,11 @@ internal sealed class UpdateTool : IDisposable
         }
     }
 
+    private int _asks;
+
     private void Ask(UpdateOffer offer, DateTimeOffset now, bool manual)
     {
+        int ask = ++_asks;   // 26/12: a question still open is closed by this one, and its «later» comes after: it is not this one's answer
         _offer = offer;
         _status = "asked";
         // Asking snoozes for a day: "later", Esc or a click elsewhere all mean "ask me tomorrow".
@@ -190,7 +193,7 @@ internal sealed class UpdateTool : IDisposable
         Tell(UpdateText.Available(offer.Version), notify: manual);
         // V15Lists «في نسخة جديدة»: her ask bubble above her (the old white list is gone); its tray line stays (0.15).
         Surfaces.Cards.Ask(_panel, "update", Sahar.Core.Settings.Address.ToYou(UpdateText.Available(offer.Version)), UpdateText.Yes, UpdateText.Later,
-            yes => _ui.TryEnqueue(() => Safe(yes ? Install : Later)), yesIcon: "download");
+            yes => _ui.TryEnqueue(() => Safe(() => { if (yes) Install(); else if (ask == _asks) Later(); })), yesIcon: "download");
     }
 
     public void Later()

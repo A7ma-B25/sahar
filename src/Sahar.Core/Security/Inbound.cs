@@ -25,7 +25,7 @@ public static class Inbound
     private static readonly Lazy<(string[] Order, string[] Weak, string[] Approval)> Lists = new(() =>
     {
         var p = Assets.Read("security-phrases.json", CoreJson.Default.SecurityPhrases);
-        return (Phrases.FoldAll(p.Order), Phrases.FoldAll(p.OrderWeak), Phrases.FoldAll(p.Approval));
+        return (Phrases.FoldAll([.. p.Order.Select(o => o.Replace("{her}", HerName.Plain, StringComparison.Ordinal))]), Phrases.FoldAll(p.OrderWeak), Phrases.FoldAll(p.Approval));
     });
 
     public static InboundScan Scan(string? raw, IReadOnlyCollection<string> toolNames)

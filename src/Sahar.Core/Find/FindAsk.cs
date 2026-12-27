@@ -19,7 +19,7 @@ public static class FindAsk
     private static readonly string[][] ChromeWords = Words("بكرومي", "بكروم", "in my chrome");
     private static readonly string[][] PageAsks = Words("شو مكتوب بهالصفحه", "شو مكتوب بالصفحه", "اقريلي هالصفحه", "اقريلي الصفحه", "what does this page say");
     private static readonly string[][] DeeperAsks = Words("ادخلي اعمق", "كملي بحث", "كملي البحث", "go deeper");
-    private static readonly HashSet<string> Her = Asked.Set("يا سحر");
+    private static readonly HashSet<string> Her = Asked.Set($"يا {HerName.Plain}");
     private static readonly HashSet<string> StopWords = Asked.Set("وقفي وقف خلص stop");
 
     /// <summary>BrainRouter's NotResearchWords without «بكروم» (that one is his Chrome here): his files, PC, screen, notes, another browser.</summary>

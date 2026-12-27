@@ -131,6 +131,7 @@ internal sealed partial class MindEngine
         _hq.Clear();
         _jobWatch = new JobWatch();
         _doneUnsaid = null;
+        Chat?.Live(null, null);
     }
 
     private DispatcherQueueTimer? _bootResume;   // held: a timer nobody holds may be collected before it fires
@@ -160,6 +161,7 @@ internal sealed partial class MindEngine
         if (Chat is not { } hub) return;
         hub.ResearchAction = c => Safe(() => ResearchClicked(c));
         hub.TeamAction = c => Safe(() => TeamClicked(c));
+        hub.LiveStop = run => Safe(() => Send(new MindMsg { T = "job-op", Op = "stop", Id = run }));
         var opened = hub.Opened;
         hub.Opened = () => { _doneUnsaid = null; opened?.Invoke(); };   // he opened the chat: the card is in front of him
     }

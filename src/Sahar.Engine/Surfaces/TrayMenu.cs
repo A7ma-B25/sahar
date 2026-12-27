@@ -31,7 +31,7 @@ internal static class TrayMenu
         bool en = language == UiLanguage.English;
         string L(string ar, string e) => en ? e : Address.ToYou(ar);
         string levelWord = level switch { ActivityLevel.Calm => L("هادية", "calm"), ActivityLevel.Lively => L("نشيطة", "lively"), _ => L("متوسطة", "medium") };
-        var j = JModel.Of("tray").S("name", en ? "Sahar" : "سحورة")
+        var j = JModel.Of("tray").S("name", en ? Sahar.Core.HerName.Latin : Sahar.Core.HerName.Pet)
             .S("status", en ? (hidden ? "Hidden" : "Awake") + ", " + levelWord : (hidden ? "مخبّاية" : "صاحية") + "، و" + levelWord);
         j.O("seg").S("label", L("نشاطها", "Activity")).S("value", level switch { ActivityLevel.Calm => "calm", ActivityLevel.Lively => "lively", _ => "medium" }).A("options")
             .Item().S("id", "calm").S("label", L("هادية", "Calm")).End()
@@ -51,8 +51,8 @@ internal static class TrayMenu
             rows.Add(new PickRow(id, label));
         }
         j.End();
-        j.O("quit").S("id", "quit").S("label", L("سكّري سحورة", "Quit Sahar")).End();
-        rows.Add(new PickRow("quit", L("سكّري سحورة", "Quit Sahar")));
-        return new PanelSpec { Kind = "tray", Name = "tray", Title = en ? "Sahar" : "سحورة", Rows = rows, Raw = j };
+        j.O("quit").S("id", "quit").S("label", L($"سكّري {Sahar.Core.HerName.Pet}", $"Quit {Sahar.Core.HerName.Latin}")).End();
+        rows.Add(new PickRow("quit", L($"سكّري {Sahar.Core.HerName.Pet}", $"Quit {Sahar.Core.HerName.Latin}")));
+        return new PanelSpec { Kind = "tray", Name = "tray", Title = en ? Sahar.Core.HerName.Latin : Sahar.Core.HerName.Pet, Rows = rows, Raw = j };
     }
 }

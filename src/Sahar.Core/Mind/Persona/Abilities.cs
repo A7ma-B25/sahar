@@ -14,7 +14,7 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
 {
     /// <summary>0.23: 350 → 520 (her hands joined the list); 0.24: 600 (her eyes); 0.27: 680 (research's own line);
     /// 0.32.1: 900 («افتحي ودوّري»'s line); 2هـ-1: 920 (أرقام الأمن); 2هـ-2: 980 (أنسى شغلة، شو بعرف عنك).</summary>
-    public const int MaxChars = 980;
+    public const int MaxChars = 1020;
 
     /// <summary>0.24 Mark I-b: her eyes can see (the projector is on this PC and her brain fits it): «شو عالشاشة؟».</summary>
     public bool EyesReady { get; init; }
@@ -90,7 +90,8 @@ public sealed record Abilities(IReadOnlyList<ToolSpec> Tools, string? Online)
             if (hands.Count > 0) b.Append("- ").Append(string.Join("، ", hands)).Append('\n');
             if (names.Contains("app.open")) b.Append(Find).Append('\n');   // 0.32.1 «افتحي ودوّري»: the engine's, with her hands
             if (names.Contains(ResearchTool.Name)) b.Append("- بحث موثّق بهيرمز لسؤال كبير (بياخد دقايق)، والنتيجة بطاقة بعدين\n");   // 0.27 live bug 4; 0.32.1 (spec §12, review I5): «ابحثيلي» is the quick search, «ادخلي أعمق» her own dig
-            if (names.Contains(DeptTools.Name)) b.Append("- تقرير مرتّب بمصادر من قسم البحث لسؤال كبير: dept.ask، والسؤال السريع بيضل research.start\n");
+            if (names.Contains(CoreTool.Name)) b.Append("- شي جاهز من النت (مقارنة، جدول، ملف، قايمة، خطة): فريقي، team.take. تقرير من قسم البحث إذا سمّاه: dept.ask\n");   // 26/12 «القلب»
+            else if (names.Contains(DeptTools.Name)) b.Append("- تقرير مرتّب بمصادر من قسم البحث لسؤال كبير: dept.ask، والسؤال السريع بيضل research.start\n");
             if (askHands.Count > 0) b.Append("- ").Append(her ? "بس بطلبها: " : "بس بطلبه: ").Append(string.Join("، ", askHands)).Append('\n');
             if (media.Count > 0) b.Append("- ").Append(string.Join("، ", media)).Append(asks ? (her ? " (بعد موافقتها)" : " (بعد موافقته)") : "").Append('\n');
             if (servers.Count > 0 && keepServers > 0)

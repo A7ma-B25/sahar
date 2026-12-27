@@ -199,7 +199,7 @@ public static class LinkPipe
 /// <summary>Her words on the link (Arabic; Claude reads them as they are).</summary>
 public static class LinkWords
 {
-    public const string Closed = "الباب مسكّر — افتحو من إعدادات سحر ← باب Claude";
+    public const string Closed = $"الباب مسكّر — افتحو من إعدادات {HerName.Plain} ← باب Claude";
     public const string NeedsTry = "هالشي بدو «يشوف ويجرّب» من باب Claude";
     public const string Unknown = "ما في هيك أداة";
     public const string Waiting = "عم تستنى موافقتو عالشاشة";
@@ -214,14 +214,14 @@ public static class LinkWords
     public const string TooSoon = "شوي شوي، جرّب كمان 3 ثواني";
     public const string HisOnly = "هالشي إلو هو، مو للتجربة";
     public const string Done = "تمام";
-    public const string Tooltip = "Claude متصل بسحر";
+    public const string Tooltip = $"Claude متصل ب{HerName.Plain}";
     public const string Connected = "Claude فات من الباب، عم يجرّبني 🔗";
     public const string Disconnected = "Claude طلع.";
     public const string TryEnded = "خلصت الساعتين: Claude صار بس يشوف.";
     public const string ConversationTitle = "تجربة Claude 🔗";
     /// <summary>0.21.1: another connection holds the pipe (the engine gives it to the newest one: the next call gets it).</summary>
     public const string DoorBusy = "في اتصال تاني ماسك الباب، عم جرّب…";
-    public const string Untrusted = "اللي فاتح الباب مو سحر: البرنامج ورا الباب مو Sahar.Engine.exe من مجلّد تثبيتها، فما حكيت معو.";
+    public const string Untrusted = $"اللي فاتح الباب مو {HerName.Plain}: البرنامج ورا الباب مو Sahar.Engine.exe من مجلّد تثبيتها، فما حكيت معو.";
 
     /// <summary>0.21.1: truthful words for a pipe that did not answer: «مسكّر» only when there is no pipe.</summary>
     public static string For(LinkDial d) => d switch { LinkDial.Busy => DoorBusy, LinkDial.Untrusted => Untrusted, _ => Closed };

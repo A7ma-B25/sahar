@@ -1,6 +1,7 @@
 // The chat window page (V15Chat): the engine sends the whole model on every change; the page keeps only what he is
 // typing, the scroll position and the list's little menus. Nothing here is logged or sent anywhere but the host.
 import { mount } from './h.js';
+import { HER } from '../browser/her-name.js';
 import { chatView, afterRender, mergePartial, typedDue } from './chatviews.js';
 
 const web = window.chrome && window.chrome.webview;
@@ -9,6 +10,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Tab' || e.key.start
 document.addEventListener('mousedown', () => document.documentElement.classList.remove('kb'), true);
 const post = (m) => web && web.postMessage(m);
 const stage = document.getElementById('stage');
+document.title = HER.pet;
 let model = null;
 let margin = { l: 24, t: 20 };
 const st = { draft: '', newBelow: false };
