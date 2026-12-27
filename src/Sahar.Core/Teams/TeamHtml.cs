@@ -41,8 +41,9 @@ public static partial class TeamHtml
         return Written(r, "تقرير قسم البحث", "السؤال", question, local);
     }
 
-    /// <summary>«القلب»: what the seven made, through the same shell; the table right after the summary.</summary>
-    public static string Core(TeamReport r, string title, string job, DateTime local) => Written(r, title, "طلبك", job, local);
+    /// <summary>«القلب»: what the seven made, through the same shell; the table right after the summary. With a table the researcher's own sentences are
+    /// not said again under it (28/12: a wall of formal Arabic called «قسم»); every quote still stands among the sources.</summary>
+    public static string Core(TeamReport r, string title, string job, DateTime local) => Written(r is { Composed: true, Table: not null } ? r with { Sections = [] } : r, title, "طلبك", job, local);
 
     private static string Written(TeamReport r, string title, string asked, string question, DateTime local)
     {

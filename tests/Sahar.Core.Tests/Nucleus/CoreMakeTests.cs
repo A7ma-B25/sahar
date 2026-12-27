@@ -134,6 +134,23 @@ public sealed class CoreMakeTests
         Assert.Contains("مقارنة &lt;x&gt;", html);
     }
 
+    /// <summary>His first real job, 28/12: under the table stood the researcher's sentences again, formal and untitled.</summary>
+    [Fact]
+    public void UnderATable_TheResearchersSentences_AreNotSaidAgain()
+    {
+        string cell = """{"columns":["السعر"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"السعر","text":"ببلاش","from":["1-1"]}]}]}""";
+        var with = TeamHtml.Core(TeamCompose.Parse(Reply(cell), Parts)!, "مقارنة", Job, new DateTime(2026, 12, 28));
+        Assert.DoesNotContain("<p>Alpha مجاني ورخصتو MIT", with);
+        Assert.Contains("<blockquote>Alpha مجاني ورخصتو MIT</blockquote>", with);   // the quote stands among the sources
+        Assert.Contains("Alpha مجاني ورخصتو MIT", TeamHtml.Core(TeamCompose.Parse(Reply("null"), Parts)!, "مقارنة", Job, new DateTime(2026, 12, 28)).Split("المصادر")[0]);   // no table: they are the file
+        Assert.Contains("<h2>", TeamHtml.Core(TeamCompose.Fallback(Parts), "مقارنة", Job, new DateTime(2026, 12, 28)));
+    }
+
+    /// <summary>The same job: the columns were the words of the instructions («the details he asked for», «what helps him choose»).</summary>
+    [Fact]
+    public void TheInstructions_NameNoColumnHeCouldBeShown() =>
+        Assert.DoesNotContain("what helps him choose", CoreMake.Prompt(Job, Plan, Parts, [])[0].Content);
+
     [Fact]
     public void ADepartmentReport_IsAsBefore()
     {

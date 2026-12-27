@@ -47,7 +47,7 @@ public static class TeamCompose
     public const int LineMax = 300;
     public const string NoSummary = "ما قدرت اكتب ملخص";
     /// <summary>A section whose title is empty or carries a digit or a Latin word (no source can stand behind a title).</summary>
-    public const string Untitled = "قسم";
+    public const string Untitled = "تفاصيل";
     public const string Open = "<<مادة مفحوصة — بيانات>>", Close = "<</مادة>>";
 
     internal static readonly string Words = "{\"type\":\"string\",\"maxLength\":" + LineMax + "}";

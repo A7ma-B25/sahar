@@ -1,5 +1,6 @@
 // Her real local brain on this PC, hidden: which tool she picks for his lines, and what the seven make of a job. Prints to its own console only;
 // nothing here is his data. run: dotnet run -c Release --project tools/mind/exam -- <model.gguf> <llama-server.exe> pick|core|make (the maker three times) [bare: without team.take] [near: the first 44 lines]
+// or: file <cases.json> [times]: the maker alone on kept claims, [{"job","make","claims":[["title","said"],…]},…]; cases from a real job stay on the PC they came from.
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -37,7 +38,7 @@ try
         if (server.HasExited) { Console.WriteLine("server ended"); return; }
         await Task.Delay(250);
     }
-    if (mode == "pick") await Pick(llm); else await Core(llm);
+    if (mode == "pick") await Pick(llm); else if (mode == "file") await Files(llm); else await Core(llm);
 }
 finally
 {
@@ -104,6 +105,31 @@ static bool One(string p, ToolCall a)
         if (kv[i] == '=' ? s != v : !s.Contains(v)) return false;
     }
     return true;
+}
+
+// Claims as a research really brings them (formal words, not the same facts for each thing); the marks beside each file are for the reader, never a pass by themselves.
+async Task Files(ILlm llm)
+{
+    string[] formal = ["هذا", "هذه", "الذي", "التي", "يعمل", "تعمل", "يوجد", "يمكن", "ليس", "لديه", "لديها", "حيث", "توصف", "يوصف", "بواسطة", "جيد", "يتيح", "تتيح", "يدعم", "تدعم"];
+    using var doc = JsonDocument.Parse(File.ReadAllText(args[3]));
+    int times = args.Length > 4 && int.TryParse(args[4], out var n) ? n : 1, k = 0;
+    foreach (var c in doc.RootElement.EnumerateArray())
+    {
+        k++;
+        string job = c.GetProperty("job").GetString()!;
+        TeamSectionIn[] parts = [new(1, job, new VerifiedReport([.. c.GetProperty("claims").EnumerateArray().Select((x, i) => new VerifiedOption(
+            new ReportOption($"o{i}", x[0].GetString()!, x[1].GetString()!, [], [], [new ReportSource($"https://e{i}.org/p", x[1].GetString()!)]), [SourceCheck.Verified], true))], null, null, []), null)];
+        for (int again = 0; again < times; again++)
+        {
+            var sw = Stopwatch.StartNew();
+            var said = await llm.CompleteAsync(new LlmRequest(CoreMake.Prompt(job, new CorePlan("مقارنة", [job], c.GetProperty("make").GetString()!, true), parts, []), CoreMake.Schema(true), CoreMake.Sampling), null, default);
+            if (TeamCompose.Parse(said.Text, parts) is not { } made) { Console.WriteLine($"\n== case {k}.{again + 1}: NOT WRITTEN"); continue; }
+            var words = string.Join(' ', [.. made.Summary.Select(s => s.Text), made.Conclusion?.Text ?? "", .. made.Table?.Rows.SelectMany(x => x.Cells).Select(x => x?.Text ?? "") ?? []]).Split([' ', '،', '.', ':'], StringSplitOptions.RemoveEmptyEntries);
+            int cells = made.Table is { } t ? t.Rows.Count * t.Columns.Count : 0, full = made.Table?.Rows.Sum(x => x.Cells.Count(y => y is not null)) ?? 0;
+            Console.WriteLine($"\n== case {k}.{again + 1} in {sw.Elapsed.TotalSeconds:0.0}s: rows={made.Table?.Rows.Count ?? 0} columns=[{string.Join(" | ", made.Table?.Columns ?? [])}] filled={full}/{cells} formal={words.Count(formal.Contains)}/{words.Length}");
+            Print(made);
+        }
+    }
 }
 
 async Task Core(ILlm llm)
