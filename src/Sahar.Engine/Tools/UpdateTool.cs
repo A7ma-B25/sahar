@@ -36,6 +36,8 @@ internal sealed class UpdateTool : IDisposable
     private readonly DispatcherQueueTimer _timer;
     private readonly UpdateSchedule _schedule = new(DateTimeOffset.Now);
     private UpdateOffer? _offer;
+    /// <summary>The newer version she knows of, or null.</summary>
+    public string? Newer => _offer?.Version.ToString();
     private UpdateStep? _last;
     private string _status = "idle";
     /// <summary>0.14.1 (review follow-up): Windows is ending the session or she is quitting — a setup is never started

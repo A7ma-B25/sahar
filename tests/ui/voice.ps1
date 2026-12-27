@@ -183,11 +183,20 @@ function Stage-Voice {
             Vo-Key
             Wait-Until { (Get-Content $log -Raw) -match 'voice: not understood \(muted\)' } 10000 'the listening key: not told at once'
             if ((Vo-Voice).ear -ne 'waiting') { throw "her ear opened on a muted microphone: $((Vo-Voice).ear)" }
+            # 27/12 «افحصي حالك» from her tray menu: her chat opens with the fault and what he does about it
+            Send '{"type":"cmd","name":"tray-pick","args":{"item":"check"}}' | Out-Null
+            Wait-Until { (Get-Content $log -Raw) -match 'self: good=\d+ .* bad=(\S+,)?ear' } 15000 'her check did not find the muted microphone'
+            Wait-Until { @(Chat-Her)[-1] -match 'المايك مكتوم من ويندوز\. ' } 10000 "her chat does not say it: $(@(Chat-Her)[-1])"
+            Send '{"type":"cmd","name":"chat-close"}' | Out-Null
             Send '{"type":"cmd","name":"voice-mute","args":{"state":"off"}}' | Out-Null
             Vo-Key
             Wait-Until { (Vo-Voice).ear -eq 'listening' } 10000 'her ear did not open once the microphone was open again'
             Vo-Key
             Wait-Until { (Vo-Voice).ear -eq 'waiting' } 10000 'the second press did not close her ear'
+            Send '{"type":"cmd","name":"tray-pick","args":{"item":"check"}}' | Out-Null
+            Wait-Until { @(Select-String -Path $log -Pattern 'self: good=').Count -eq 2 } 15000 'no second check'
+            if (@(Select-String -Path $log -Pattern 'self: good=')[-1].Line -match 'bad=(\S+,)?ear') { throw 'an open microphone was still called broken' }
+            Send '{"type":"cmd","name":"chat-close"}' | Out-Null
         }
         Step 'voice: his dictation is really typed into another program, letter for letter; a password box and another window get nothing' {
             $type = { param([string]$text, [string]$more = '') (Send ('{"type":"cmd","name":"hands-type","args":{"text64":"' + (T64 $text) + '"' + $more + '}}')).error }

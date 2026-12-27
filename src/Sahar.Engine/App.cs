@@ -1087,6 +1087,8 @@ internal sealed unsafe class App
             MoveToChat = text => ui.TryEnqueue(() => Safe(() => { menu.Close(); chat.Open(); chat.Mine(text); ChatLine(text, window: true); })),
         };
         mind.Feel = ev => Safe(() => lifeDirector.Feel(ev));   // 0.22 heart
+        mind.NewerVersion = () => updates.Newer;
+        tray.SelfCheck += () => Safe(() => { chat.Open(); mind?.SelfCheckHere(); });   // 27/12 «افحصي حالك»
         // ---- 0.32.1 «دوّري»: her own browser window (lane C) and his Chrome read aloud (lane D) ----
         using var browser = new Sahar.Engine.Browser.BrowserClient(_options.TestMode)
         {
