@@ -77,8 +77,9 @@ public sealed class CorePlanTests
     public void HisWordsSayWhetherHeMustBeKnown(string? him, bool needs)
     {
         var reply = $$"""{{{(him is null ? "" : $"\"him\":\"{him}\",")}}"title":"a","asks":["x"],"make":"b","table":false,"count":0}""";
-        Assert.Equal(needs, CorePlan.Needs(reply, Job));
-        Assert.Equal("ok", CorePlan.Parse(reply, Job).Code);
+        var (plan, code) = CorePlan.Parse(reply, Job);
+        Assert.Equal(needs ? "فكرتي" : null, plan.Him);
+        Assert.Equal("ok", code);
     }
 
     [Theory]
@@ -86,7 +87,7 @@ public sealed class CorePlanTests
     [InlineData("مرحبا")]
     [InlineData("[]")]
     [InlineData("""{"him":7}""")]
-    public void NoAnswer_NeedsNothing(string? reply) => Assert.False(CorePlan.Needs(reply, Job));
+    public void NoAnswer_NeedsNothing(string? reply) => Assert.Null(CorePlan.Parse(reply, Job).Plan.Him);
 
     [Fact]
     public void ALongRequest_FitsOneQuestion()

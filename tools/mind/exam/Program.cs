@@ -119,9 +119,9 @@ async Task Core(ILlm llm)
         sw.Restart();
         async Task<LlmReply> Ask(IReadOnlyList<string> known) => await llm.CompleteAsync(new LlmRequest(CorePlan.Prompt(job, known, DateOnly.FromDateTime(DateTime.Now)), CorePlan.Schema, CorePlan.Sampling), null, default);
         var r = await Ask([]);
-        bool needs = CorePlan.Needs(r.Text, job);   // as CoreRunner: what she knows of him only when his words need it
-        if (needs) r = await Ask(notes);
         var (p, code) = CorePlan.Parse(r.Text, job);
+        bool needs = p.Him is not null;   // as CoreRunner: what she knows of him only when his words need it
+        if (needs) { var him = p.Him; (p, code) = CorePlan.Parse((await Ask(notes)).Text, job); p = p with { Him = him }; }
         if (code == "ok") shaped++;
         first ??= p;
         Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0.0}s {code}] {job}{(needs ? " (knowing him)" : "")}\n   {p.Title} | table={p.Table} count={p.Count}\n   make: {p.Make}{string.Concat(p.Asks.Select(a => "\n   ? " + a))}");
@@ -144,7 +144,7 @@ async Task Core(ILlm llm)
         if (made is null) { Console.WriteLine($"NOT WRITTEN: {reply.Length} letters\n{reply[..Math.Min(1500, reply.Length)]}\n…\n{reply[^Math.Min(500, reply.Length)..]}"); continue; }
         Print(made);
         sw.Restart();
-        var his = CoreCheck.Parse((await llm.CompleteAsync(new LlmRequest(CoreCheck.Prompt(job, made), CoreCheck.Schema, CoreCheck.Sampling), null, default)).Text, job, made);
+        var his = CoreCheck.Parse((await llm.CompleteAsync(new LlmRequest(CoreCheck.Prompt(job, made), CoreCheck.Schema, CoreCheck.Sampling), null, default)).Text, job, made, job == jobs[0] ? first?.Him : null);
         var bad = CoreCheck.ByCode(pl, made);
         Console.WriteLine($"-- challenger {sw.Elapsed.TotalSeconds:0.0}s: by code [{string.Join(" | ", bad)}], his words [{string.Join(" | ", his)}]");
     }

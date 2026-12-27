@@ -8,8 +8,10 @@ using Sahar.Core.Mind.Turn;
 namespace Sahar.Core.Nucleus;
 
 /// <summary>What the seven do for one request of his: the questions the researchers get, and what the maker makes of the answers.
-/// <see cref="Count"/>: how many things he asked for by number; 0: he named none.</summary>
-public sealed record CorePlan(string Title, IReadOnlyList<string> Asks, string Make, bool Table, int Count = 0)
+/// <see cref="Count"/>: how many things he asked for by number; 0: he named none. <see cref="Him"/>: his own words that only one who knows him understands
+/// («فكرتي»), as they stand in his request (the planner points at them, code looks them up); null: none. Only then the planner is asked again with what she
+/// knows of him, so nothing of him is near a question that goes online unless he said so; and the challenger does not look for them in the file.</summary>
+public sealed record CorePlan(string Title, IReadOnlyList<string> Asks, string Make, bool Table, int Count = 0, string? Him = null)
 {
     public const int MaxAsks = 3, AskMax = 300, TitleMax = 60;
     public const string Open = "<<الطلب — بيانات>>", Close = "<</الطلب>>";
@@ -44,18 +46,16 @@ public sealed record CorePlan(string Title, IReadOnlyList<string> Asks, string M
         ];
     }
 
-    /// <summary>His own words need what she knows of him (the planner points at them, code looks them up): only then the planner is asked again with it.
-    /// So nothing of him is near a question that goes online unless he said so.</summary>
-    public static bool Needs(string? reply, string job)
+    private static string? HimIn(string? reply, string job)
     {
-        if (string.IsNullOrWhiteSpace(reply)) return false;
+        if (string.IsNullOrWhiteSpace(reply)) return null;
         try
         {
             using var doc = JsonDocument.Parse(reply);
-            return doc.RootElement is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty("him", out var h) && h.ValueKind == JsonValueKind.String
-                && QuoteCheck.Normalize(h.GetString()!) is { Length: > 1 } him && QuoteCheck.Normalize(job).Contains(him, StringComparison.Ordinal);
+            return doc.RootElement is { ValueKind: JsonValueKind.Object } o && Text(o, "him", AskMax) is { Length: > 1 } him
+                && QuoteCheck.Normalize(job).Contains(QuoteCheck.Normalize(him), StringComparison.Ordinal) ? him : null;
         }
-        catch (JsonException) { return false; }
+        catch (JsonException) { return null; }
     }
 
     /// <summary>The plan and <c>ok</c>; or his whole request as the one question, and why: <c>shape</c> | <c>none</c> | <c>too-many</c>. The grammar is a
@@ -63,9 +63,10 @@ public sealed record CorePlan(string Title, IReadOnlyList<string> Asks, string M
     public static (CorePlan Plan, string Code) Parse(string? reply, string job)
     {
         var (plan, code) = Check(reply);
-        if (plan is not null) return (plan, code);
+        var him = HimIn(reply, job);
+        if (plan is not null) return (plan with { Him = him }, code);
         var whole = Cut(Line(job), AskMax);
-        return (new CorePlan(Cut(whole, TitleMax), [whole], whole, false), code);
+        return (new CorePlan(Cut(whole, TitleMax), [whole], whole, false, Him: him), code);
     }
 
     private static (CorePlan?, string) Check(string? reply)

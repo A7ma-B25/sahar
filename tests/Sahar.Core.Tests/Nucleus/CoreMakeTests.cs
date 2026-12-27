@@ -61,6 +61,10 @@ public sealed class CoreMakeTests
         Assert.Empty(r.Table!.NotFound);   // what each row is: its name, not a detail
         r = TeamCompose.Parse(Reply("""{"each":"مشروع","columns":["الاسم","الرخصة"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"الرخصة","text":"MIT","from":["1-1"]}]}]}"""), Parts)!;
         Assert.Empty(r.Table!.NotFound);
+        // and when she writes the names there again, they are not said twice
+        r = TeamCompose.Parse(Reply("""{"each":"مشروع","columns":["الاسم","الرخصة"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"الاسم","text":"alpha","from":["1-1"]},{"column":"الرخصة","text":"MIT","from":["1-1"]}]},{"name":"Beta","from":["1-2"],"cells":[{"column":"الاسم","text":"Beta","from":["1-2"]}]}]}"""), Parts)!;
+        Assert.Equal(["الرخصة"], r.Table!.Columns);
+        Assert.Empty(r.Table.NotFound);
     }
 
     [Theory]
