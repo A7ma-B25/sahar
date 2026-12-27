@@ -98,11 +98,13 @@ internal sealed partial class MindEngine
         AttachReach();   // 0.30 «بتوصلني من برا»
         AttachWork();    // 0.30 the morning line, the open decision
         AttachWatch();   // 0.30 the pages she watches
+        AttachSelf();    // 27/12 «افحصي حالك»
     }
 
     partial void AttachReach();
     partial void AttachWork();
     partial void AttachWatch();
+    partial void AttachSelf();
     partial void AttachLife();
     partial void AttachJobs();
     partial void AttachLearn();

@@ -88,6 +88,7 @@ public static class ToolCatalog
         new("screen.look", "شوفي الشباك يلي قدامه هلق", [], ActionClass.Read, ReadOnly: true, HisContent: true),
         new("day.summary", "شو عملتي اليوم (من سجلّك)", [], ActionClass.Read, ReadOnly: true, HisContent: true),
         new("clock.now", "قديش الساعة وشو اليوم", [], ActionClass.Read, ReadOnly: true),
+        new("self.check", "افحصي حالك: شو شغّال فيكي وشو خربان (المايك، صوتك، عقلك، النت، ذاكرتك)", [], ActionClass.Read, ReadOnly: true),
         new("shelf.open", "افتحي رفّي", [], ActionClass.A),
         new("shelf.tidy", "رتّبي رفّي", [], ActionClass.A, Waits: true),
         new("shelf.clear", "فضّي رفّي", [], ActionClass.B, Waits: true),

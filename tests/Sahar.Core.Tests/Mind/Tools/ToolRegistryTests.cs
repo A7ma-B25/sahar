@@ -88,6 +88,7 @@ public sealed class ToolRegistryTests
         { "screen.look", """{}""", true },
         { "day.summary", """{}""", true },
         { "clock.now", """{}""", true },
+        { "self.check", """{}""", true },
         { "clock.now", """{"x":1}""", false },
         { "shelf.open", """{}""", true },
         { "shelf.tidy", """{}""", true },

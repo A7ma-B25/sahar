@@ -201,6 +201,7 @@ internal sealed class EngineTools
         Add("screen.look", c => ToolOutcome.Fail("failed"), runAsync: _ => _m.ScreenToolAsync());
         Add("day.summary", _ => DayTools.Day(_m.ActionLog, DateTimeOffset.Now));
         Add("clock.now", _ => DayTools.Clock(DateTimeOffset.Now));
+        Add("self.check", c => ToolOutcome.Fail("failed"), runAsync: _ => _m.SelfToolAsync());
         // 0.23 Mark I-a «الإيدين»: each hand with its level from Core (HandsCatalog); nothing here deletes anything.
         if (m.Hands is { } h)
         {

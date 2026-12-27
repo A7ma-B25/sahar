@@ -128,3 +128,10 @@
 شو أحلى اسم لقطة؟|none
 الموسيقى بتريح الأعصاب|none
 لعبت كتير مبارح وتعبت|none
+افحصي حالك|self.check
+شو في خربان عندك؟|self.check
+ليش ما عم تسمعيني لما احكي؟|self.check
+كلشي شغّال فيكي منيح؟|self.check
+في شي معطّل عندك اليوم؟|self.check
+كيفك اليوم؟|none
+افحصي هالرابط إذا آمن|web.search/web.find/research.start/none

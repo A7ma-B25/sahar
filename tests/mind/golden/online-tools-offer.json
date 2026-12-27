@@ -626,6 +626,19 @@
     {
       "type": "function",
       "function": {
+        "name": "self__check",
+        "description": "افحصي حالك: شو شغّال فيكي وشو خربان (المايك، صوتك، عقلك، النت، ذاكرتك)",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
         "name": "shelf__open",
         "description": "افتحي رفّي",
         "parameters": {

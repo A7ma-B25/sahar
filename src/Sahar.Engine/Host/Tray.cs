@@ -64,6 +64,8 @@ internal sealed unsafe class Tray : IWindowHandler, IDisposable
     public Func<bool> SettingsAvailable { get; set; } = () => false;
     /// <summary>"مين أنا؟": she asks your name and whether you are a man or a woman again.</summary>
     public event Action? WhoAmI;
+    /// <summary>27/12 «افحصي حالك».</summary>
+    public event Action? SelfCheck;
     /// <summary>«دوّر على تحديث»: look for a newer version now.</summary>
     public event Action? CheckUpdate;
     /// <summary>0.15 T7 «ابعت سجلّي»: her logs in a zip on the Desktop.</summary>
@@ -266,6 +268,7 @@ internal sealed unsafe class Tray : IWindowHandler, IDisposable
             case "show": ShowToggled?.Invoke(); return true;
             case "weather": WeatherClicked?.Invoke(); return true;
             case "who": WhoAmI?.Invoke(); return true;
+            case "check": SelfCheck?.Invoke(); return true;
             case "update": CheckUpdate?.Invoke(); return true;
             case "chat": ChatClicked?.Invoke(); return true;
             case "drawer": DrawerClicked?.Invoke(); return true;
