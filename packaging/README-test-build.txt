@@ -1,5 +1,19 @@
-سَحَر · Sahar — نسخة تجريبية 0.44.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.45.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.45.0 — فريق من سبعة جوّا عقلها، وبتجاوب أسرع بعد ما تفيق 🫀
+-------------------------------------------------
+- السبعة: قلّها شغلة كبيرة بكلامك العادي، بلا كلمة أمر، متل «بدي مقارنة بين …» أو «اجمعيلي كل شي عن …». بتجيك بطاقة وحدة فيها كل سؤال رح يطلع
+  على النت بالحرف. إذا قلت «إي» بيبلّشوا: واحد بيدوّر، واحد بيكتب، وواحد بيفتّش على الغلط. وإذا قلت «لا» ما بيطلع شي.
+  وانت عم تشتغل بتشوف سطر مين عم يشتغل هلق، وبالآخر بيجيك ملف واحد بمجلد المستندات، كل معلومة فيه معها مصدرها. ويلي ما لقوه بيقولوه وما بيخترعوه.
+- إذا سكّرتها بنص الشغل بيكمّلوا لما ترجع. وفيك تجاوب على البطاقة من «الصندوق» بعدين. وانت دايماً أول: إذا حكيت معها بيوقفوا لتخلص.
+- يلي بتعرفو عنك ما بينحط بسؤال إلا إذا كلامك بدو ياه، متل «بتشبه فكرتي»، والسؤال بتشوفو قبل ما يطلع.
+- أسرع بعد ما تفيق: العقل الكبير كان يقرا تعليماتو من أول وجديد قبل أول جواب، 29 ثانية. هلق محفوظة على القرص، وبترجع بأقل من ثانيتين.
+  أول مرة بعد كل تحديث بتضل بطيئة.
+- المايك المكتوم من ويندوز: بتقلّك إنو مكتوم، بدل ما تقول ما سمعت.
+- سؤال التحديث: إذا قلت «بعدين» على سؤال قديم، ما عاد يسكّر السؤال الجديد.
+- على 24 طلب كبير، 21 وصلوا للسبعة والباقي جاوبت عليهم بطريقة تانية. وكتابة الملف بتاخد بين دقيقة ودقيقتين ونص، فوق وقت البحث.
+- لسا ما جرّبناه على لابتوب حقيقي: طلب كامل من كلامك للنت للملف.
 
 شو الجديد بـ 0.44.0 — إملاء بأي برنامج، وسمع أسرع، وعقل محلي أقوى 🎙️
 -------------------------------------------------
@@ -518,7 +532,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.44.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.45.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -552,7 +566,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  1. ثبّتها من Sahar-Setup-0.44.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  1. ثبّتها من Sahar-Setup-0.45.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   2. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   3. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   4. افتح «النماذج» وكبّس «نزّليه» (≈ 5 غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -708,12 +722,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.44.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.45.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.44.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.45.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -768,8 +782,22 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.44.0 (Windows)
+Sahar — test build 0.45.0 (Windows)
 ==================================
+
+What's new in 0.45.0 — a team of seven inside her mind, and faster answers after she wakes 🫀
+-------------------------------------------------
+- The seven: tell her a big job in your own words, with no command word, like «بدي مقارنة بين …». One card comes with every question that will go online,
+  word for word. On your yes they start: one searches, one writes, one looks for mistakes. On your no, nothing leaves this PC. A line says who works now,
+  and one file arrives in your documents folder, each fact with its source. What they did not find is said, never made up.
+- Close her in the middle and they go on when you come back. The card can be answered later from the box. You always come first: they wait while you talk to her.
+- What she knows of you is put near a question only when your words need it («بتشبه فكرتي»), and you see the question before it goes.
+- Faster after she wakes: the big brain read its instructions again before the first answer, 29 seconds. They are kept on disk now and come back in under 2.
+  The first time after each update stays slow.
+- A microphone muted in Windows: she tells you it is muted instead of saying she heard nothing.
+- The update question: «later» on an old question no longer closes the new one.
+- Of 24 big jobs, 21 reached the seven; the rest she answered another way. Writing the file takes one to two and a half minutes, on top of the search.
+- Not tried on a real laptop yet: a whole job, from your words to the web to the file.
 
 What's new in 0.44.0 — dictation in any program, faster hearing and a stronger local brain 🎙️
 -------------------------------------------------
@@ -1293,7 +1321,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.44.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.45.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -1453,11 +1481,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.44.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.45.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.44.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.45.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".
