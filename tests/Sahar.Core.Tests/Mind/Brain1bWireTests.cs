@@ -175,6 +175,7 @@ public sealed class Brain1bWireTests
         var turn = Part(mind, "private void StartTurn(MindMsg turn)", "private bool TurnBusy");
         Assert.True(turn.IndexOf("_primer.ReadyAsync(Runner.Prefix(turn, Hello, lib.Any), ct)", StringComparison.Ordinal) is var at and > 0
             && at < turn.IndexOf("await tr.RunAsync(", StringComparison.Ordinal));
+        Assert.Contains("if (!direct && Primer.First(source) && ", turn);   // 28/12: a line of her own too
     }
 
     [Fact]

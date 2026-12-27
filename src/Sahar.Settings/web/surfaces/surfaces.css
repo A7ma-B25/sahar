@@ -145,7 +145,7 @@ svg.i{flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:ro
 .drow .txt{flex:1;min-width:0;display:flex;flex-direction:column}
 .drow .txt span{font-size:12px;color:var(--t3)}
 .drow .meta{font-size:13px;color:var(--t3);flex:none}
-.live{width:6px;height:6px;border-radius:50%;background:var(--goldDot);display:inline-block;margin-inline-start:6px;animation:v5-breath 2.4s ease-in-out infinite}
+.txt .live{width:6px;height:6px;border-radius:50%;background:var(--goldDot);display:inline-block;margin-inline-start:6px;animation:v5-breath 2.4s ease-in-out infinite}
 @keyframes v5-breath{0%,100%{opacity:1}50%{opacity:.45}}
 
 /* chat window (V15Chat): he on the left (menu colour), she on the right (tint) — owner ruling 1 */

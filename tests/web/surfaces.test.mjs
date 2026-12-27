@@ -1,6 +1,7 @@
 // 0.16 surfaces: the panel and chat views are pure trees; fold.js agrees with Sahar.Core.Text.ArabicFold.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fold, matches } from '../../src/Sahar.Settings/web/surfaces/fold.js';
 import { text, find, findAll, has } from '../../src/Sahar.Settings/web/surfaces/h.js';
 import { listView, inputView, askView, trayView, drawerView, visibleRows, askAccepts, ASK_GUARD_MS } from '../../src/Sahar.Settings/web/surfaces/views.js';
@@ -364,4 +365,11 @@ test('research card: the quota question has its two buttons, then shows his answ
   const done = chatView(toolThread([{ ...m, research: { ...m.research, ask: { ...ask, answer: 'tomorrow', answerText: 'تمام، ببلّش فيها بكرا الصبح.' } } }]), {}, noop);
   assert.equal(find(done, (n) => n.attrs['data-id'] === 'tomorrow-m6'), null);
   assert.match(text(done), /ببلّش فيها بكرا/);
+});
+
+// 28/12: the menu's running dot and the chat's «who works now» line share the word «live»; the dot's 6 px width was the line's too, one word a row.
+test('the dot of a running row never sizes the chat line that says who works', () => {
+  const css = readFileSync(new URL('../../src/Sahar.Settings/web/surfaces/surfaces.css', import.meta.url), 'utf8');
+  const sized = [...css.matchAll(/(?:^|\})\s*([^{}]*\.live)\{([^}]*)\}/g)].filter((m) => /(?:^|;)width:/.test(m[2])).map((m) => m[1].trim());
+  assert.deepEqual(sized, ['.txt .live']);
 });

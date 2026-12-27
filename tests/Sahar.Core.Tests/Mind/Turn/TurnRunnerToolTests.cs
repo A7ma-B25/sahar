@@ -222,6 +222,19 @@ public sealed class TurnRunnerToolTests
         Assert.Empty(_tools.Calls);
     }
 
+    /// <summary>What is read ahead for a line of her own is what that line then sends, to the letter: else it is read twice, inside her 45 s.</summary>
+    [Theory]
+    [InlineData("chat")]
+    [InlineData("initiative")]
+    public async Task WhatIsReadAhead_IsWhatTheTurnSends(string source)
+    {
+        _llm.Reply(Decision(say: "شو رأيك؟"));
+        var r = new TurnRunner(_llm, new FakePrompts(), new FakeStore()) { MindTools = _tools };
+        var turn = new MindMsg { T = "turn", Id = "t1", Source = source, Text = source == "chat" ? "شلونك" : null, Situation = new Sahar.Core.Mind.Situation("10:12", "fri") };
+        await r.RunAsync(turn, Hello(), _io, default);
+        Assert.Equal(r.Prefix(turn, Hello(), false), _llm.Requests[0].Messages[0].Content);
+    }
+
     [Fact]
     public async Task Chat_AnnouncesMindToolsInPrompt()
     {

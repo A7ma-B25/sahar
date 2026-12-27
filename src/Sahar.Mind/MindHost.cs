@@ -468,7 +468,7 @@ internal sealed class MindHost : ITurnIO
                 if (!direct && turn.Window == true && _runtime is RuntimeHost small && small.TellSmall())   // 1ب: only the chat window shows a note beside an answer
                     Send(new MindMsg { T = "say", Id = id, Text = RuntimeText.SmallForNow, Final = false, Kind = "note", Brain = "local" });
                 // 1ب: read here, outside her chat budget (a cold big model needs its 20 seconds once). A distress cue waits for nothing.
-                if (!direct && source is "chat" or "voice" && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is null)
+                if (!direct && Primer.First(source) && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is null)
                     await _primer.ReadyAsync(Runner.Prefix(turn, Hello, lib.Any), ct);
                 if (source == "draft" && MindParts.PromptParts(Store).Distress(turn.Text ?? "") is { } hurt)
                 {
