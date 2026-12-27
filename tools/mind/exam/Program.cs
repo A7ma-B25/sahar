@@ -138,9 +138,9 @@ async Task Core(ILlm llm)
     {
         var pl = plan with { Count = count, Make = job };
         sw.Restart();
-        var reply = (await llm.CompleteAsync(new LlmRequest(CoreMake.Prompt(job, pl, parts, []), CoreMake.Schema(true), CoreMake.Sampling), null, default)).Text;
+        var said = await llm.CompleteAsync(new LlmRequest(CoreMake.Prompt(job, pl, parts, []), CoreMake.Schema(true), CoreMake.Sampling), null, default); var reply = said.Text;
         var made = TeamCompose.Parse(reply, parts);
-        Console.WriteLine($"\n== made in {sw.Elapsed.TotalSeconds:0.0}s: {job}");
+        Console.WriteLine($"\n== made in {sw.Elapsed.TotalSeconds:0.0}s, {said.OutputTokens} of {CoreMake.Sampling.MaxTokens} tokens, {reply.Length} letters: {job}");
         if (made is null) { Console.WriteLine($"NOT WRITTEN: {reply.Length} letters\n{reply[..Math.Min(1500, reply.Length)]}\n…\n{reply[^Math.Min(500, reply.Length)..]}"); continue; }
         Print(made);
         sw.Restart();

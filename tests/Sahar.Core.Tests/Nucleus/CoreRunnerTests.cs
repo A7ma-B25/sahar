@@ -362,12 +362,11 @@ public sealed class CoreRunnerTests : IDisposable
         _replies.Enqueue(PlanReply);
         var r = Runner();
         var id = r.Take(Job).RunId!;
-        var box = Path.Combine(_root, "jobs");
-        FileStream? held = null;
-        _beforeReply = () => { held = new FileStream(Directory.GetFiles(box, "core*").Single(), FileMode.Open, FileAccess.Read, FileShare.Read); return Task.CompletedTask; };
+        string tmp = Path.Combine(_root, "jobs", CoreBook.File + ".enc.tmp");
+        _beforeReply = () => { Directory.CreateDirectory(tmp); return Task.CompletedTask; };   // the write cannot make its temp file, on any system
         await r.PlanAsync(id, default);
         Assert.Equal(("failed", "book"), (_told[^1].Op, _told[^1].Code));
-        held!.Dispose();
+        Directory.Delete(tmp);
         Assert.Equal("ok", r.Take("شغلة تانية").Code);
     }
 

@@ -82,6 +82,42 @@ public sealed class CoreMakeTests
         Assert.DoesNotContain("\"table\"", CoreMake.Schema(table: false));
     }
 
+    /// <summary>Her brain once went round in one sentence until its tokens ended, and his whole file was lost: no text and no list is without an end.</summary>
+    [Fact]
+    public void NoText_AndNoList_IsWithoutAnEnd()
+    {
+        foreach (var schema in new[] { CoreMake.Schema(true), CoreMake.Schema(false), TeamCompose.Schema })
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(schema);
+            Walk(doc.RootElement);
+        }
+
+        static void Walk(System.Text.Json.JsonElement e)
+        {
+            if (e.ValueKind != System.Text.Json.JsonValueKind.Object) return;
+            if (e.TryGetProperty("type", out var t) && t.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                if (t.GetString() == "string") Assert.True(e.TryGetProperty("maxLength", out _), e.GetRawText());
+                if (t.GetString() == "array") Assert.True(e.TryGetProperty("maxItems", out _), e.GetRawText());
+            }
+            foreach (var p in e.EnumerateObject()) Walk(p.Value);
+        }
+    }
+
+    /// <summary>A text that reached its end was cut in the middle: it goes, the rest of his file stands.</summary>
+    [Fact]
+    public void ATextCutAtItsEnd_Goes_TheFileStands()
+    {
+        string round = string.Concat(Enumerable.Repeat("ألفا مجاني، ", 200))[..TeamCompose.LineMax];
+        var r = TeamCompose.Parse(
+            """{"summary":[{"text":"في مشروعين مفحوصين","from":["1-1"]},{"text":"@","from":["1-1"]}],"table":{"each":"المشروع","columns":["السعر","الرخصة"],"rows":[{"name":"Alpha","from":["1-1"],"cells":[{"column":"السعر","text":"مجاني","from":["1-1"]},{"column":"الرخصة","text":"@","from":["1-1"]}]}]},"conclusion":{"text":"@","from":["1-1"]},"missing":["@"]}"""
+                .Replace("@", round), Parts)!;
+        Assert.Equal(["في مشروعين مفحوصين"], r.Summary.Select(s => s.Text));
+        Assert.Equal(["السعر"], r.Table!.Columns);
+        Assert.Null(r.Conclusion);
+        Assert.DoesNotContain(r.Missing, m => m.Contains("ألفا مجاني"));
+    }
+
     [Fact]
     public void ThePage_ShowsTheTable_Encoded_WithItsSources()
     {
