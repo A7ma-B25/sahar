@@ -6229,7 +6229,9 @@ function Stage-Persona {
             SClick '#heart-calm'
             Wait-Until { (SText '#heart-status') -match 'روّقت' } 3000 'the calm line'
             $k = Kv 'heart'
-            if ($k.heartFace -ne '-' -or $k.reasons -notmatch 'calm$') { throw "after «روقي»: face=$($k.heartFace) reasons=$($k.reasons)" }
+            # from 23:00 to 5:00 she is sleepy, and calming her does not take the night away
+            $rests = $k.heartFace -eq '-' -or ($k.heartFace -eq 'sleep' -and $k.dominant -eq 'sleepy')
+            if (-not $rests -or $k.reasons -notmatch 'calm$') { throw "after «روقي»: face=$($k.heartFace) reasons=$($k.reasons)" }
             Wait-Until { (Kv 'heart').expression -eq 'idle' } 3000 'her idle face did not come back'
             SOk 'emulate' '{"theme":"light"}'
             Start-Sleep -Milliseconds 500
