@@ -161,6 +161,15 @@ public sealed class CoreMakeTests
         Assert.Contains("<h2>", TeamHtml.Core(TeamCompose.Fallback(Parts), "مقارنة", Job, new DateTime(2026, 12, 28)));
     }
 
+    /// <summary>Her brain wrote the refs into the cells too, «(1-1)»: a ref we gave is no word for him; a range that is none of ours stays.</summary>
+    [Fact]
+    public void ARefInTheText_IsTakenOut()
+    {
+        var r = TeamCompose.Parse(Reply("""{"rows":[{"name":"Alpha (1-1)","from":["1-1"],"cells":[{"column":"السعر","text":"ببلاش (1-1، 1-2) لهلق","from":["1-1"]},{"column":"الوزن","text":"بين (8-10) كيلو","from":["1-1"]}]}]}"""), Parts, ["السعر", "الوزن"])!;
+        Assert.Equal("Alpha", r.Table!.Rows[0].Name.Text);
+        Assert.Equal(["ببلاش لهلق", "بين (8-10) كيلو"], r.Table.Rows[0].Cells.Select(c => c!.Text));
+    }
+
     /// <summary>Her brain writes in the order of the shape: the table is made before anything is said about it.</summary>
     [Fact]
     public void TheTable_IsWrittenBeforeWhatIsSaidOfIt()

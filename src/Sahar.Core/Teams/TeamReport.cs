@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Sahar.Core.Jobs;
 using Sahar.Core.Mind.Runtime;
 using Sahar.Core.Mind.Tools;
@@ -39,7 +40,7 @@ public sealed record TeamReport(IReadOnlyList<TeamSentence> Summary, IReadOnlyLi
 /// digit or a Latin word and no source is dropped (<see cref="TeamText.NeedsCite"/>). Unverified sources are listed with their
 /// badge, never numbered. Pure.
 /// </summary>
-public static class TeamCompose
+public static partial class TeamCompose
 {
     public const int MaxSummary = 6;
     /// <summary>No text is without an end: her own brain once went round in one sentence until its tokens ended, and the whole file was lost.
@@ -253,7 +254,7 @@ public static class TeamCompose
     private static TeamSentence? Line(JsonElement e, Material m, string field = "text")
     {
         if (e.ValueKind != JsonValueKind.Object) return null;
-        var text = TeamText.Plain(Whole(ResearchReport.Str(e, field)));
+        var text = TeamText.Plain(Refs().Replace(Whole(ResearchReport.Str(e, field)) ?? "", x => x.Groups[1].Captures.All(c => m.Refs.ContainsKey(c.Value)) ? "" : x.Value));
         if (text.Length == 0) return null;
         var cites = new SortedSet<int>();
         if (e.TryGetProperty("from", out var from) && from.ValueKind == JsonValueKind.Array)
@@ -261,6 +262,9 @@ public static class TeamCompose
                 if (r.ValueKind == JsonValueKind.String && m.Refs.TryGetValue(r.GetString()!.Trim(), out var ns)) cites.UnionWith(ns);
         return cites.Count == 0 && TeamText.NeedsCite(text) ? null : new TeamSentence(text, cites.ToList());
     }
+
+    [GeneratedRegex(@"\s*\((?:(\d+-\d+)(?:\s*[,،]\s*)?)+\)")]
+    private static partial Regex Refs();
 
     private static string? Whole(string? s) => s?.Length == LineMax ? null : s;
 
