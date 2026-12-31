@@ -6,6 +6,7 @@ namespace Sahar.Engine.Senses;
 /// <summary>One monitor: its handle, full and work rects (screen pixels) and DPI scale (1.0 = 96 DPI).</summary>
 internal readonly record struct MonitorInfo(nint Handle, RectI Bounds, RectI Work, float DpiScale)
 {
+    public RectF BoundsF => new(Bounds.Left, Bounds.Top, Bounds.Right - Bounds.Left, Bounds.Bottom - Bounds.Top);
     public RectF WorkF => new(Work.Left, Work.Top, Work.Right - Work.Left, Work.Bottom - Work.Top);
 }
 

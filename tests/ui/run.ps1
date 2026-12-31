@@ -1,7 +1,7 @@
 # UI tests for the engine on a real Windows desktop (GitHub windows-latest).
 # Stages build on each other; later plans add stages after "smoke".
 param(
-    [ValidateSet('smoke', 'idle', 'gallery', 'motion', 'events', 'perf', 'life', 'menu', 'senses', 'prayer', 'games', 'shell', 'face', 'settings', 'activities', 'mind', 'install', 'look', 'diag', 'bubble', 'persona', 'quranbar', 'voice', 'eyes', 'journal', 'jarvis', 'learn', 'reach', 'find', 'mindeval')][string[]]$Stage = @('smoke'),
+    [ValidateSet('smoke', 'idle', 'gallery', 'motion', 'events', 'perf', 'life', 'menu', 'senses', 'prayer', 'games', 'shell', 'face', 'settings', 'activities', 'mind', 'install', 'look', 'diag', 'bubble', 'persona', 'quranbar', 'voice', 'eyes', 'journal', 'jarvis', 'learn', 'reach', 'find', 'door', 'mindeval')][string[]]$Stage = @('smoke'),
     [string]$Exe = "$PSScriptRoot\..\..\artifacts\engine\Sahar.Engine.exe",
     [string]$Out = "$PSScriptRoot\..\..\artifacts\ui",
     [string]$Setup = "$PSScriptRoot\..\..\artifacts\installer"
@@ -5370,6 +5370,7 @@ function Stage-Activities {
 . (Join-Path $PSScriptRoot 'mind-tools.ps1')   # 0.19: her tools against a fake MCP program and fake services on 127.0.0.1
 . (Join-Path $PSScriptRoot 'mind-link.ps1')   # 0.21: «باب Claude» — Sahar.Link.exe started by an MCP client, as Claude would
 . (Join-Path $PSScriptRoot 'mind-eval.ps1')   # 0.14.1: opt-in, mind-eval.yml only
+. (Join-Path $PSScriptRoot 'door.ps1')   # the first scene: a visit inside her, and the way back
 . (Join-Path $PSScriptRoot 'look.ps1')   # 0.16: the new surfaces, light and dark
 . (Join-Path $PSScriptRoot 'voice.ps1')   # 0.23 Mark I-a: her ear, her voice, her hands (a WAV in place of the mic, fake Groq)
 . (Join-Path $PSScriptRoot 'eyes.ps1')    # 0.24 Mark I-b: her eyes (the fake brain answers pictures, fake OpenRouter vision)
@@ -6489,6 +6490,7 @@ try {
             'mind' { Stage-Mind }
             'install' { Stage-Install }
             'look' { Stage-Look }
+            'door' { Stage-Door }
             'diag' { Stage-Diag }
             'mindeval' { Stage-MindEval }
             'bubble' { Stage-Bubble }

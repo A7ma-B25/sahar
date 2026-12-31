@@ -63,7 +63,8 @@ class UiStagesTests(unittest.TestCase):
         self.assertIn("function Stage-Eyes", read("tests", "ui", "eyes.ps1"))   # 0.24
         self.assertIn("function Stage-Journal", read("tests", "ui", "journal.ps1"))   # 0.26
         self.assertIn("function Stage-Jarvis", read("tests", "ui", "jarvis.ps1"))     # 0.27
-        self.assertEqual(set(ALL) - {"look", "voice", "eyes", "journal", "jarvis", "learn", "reach", "find"}, names)
+        self.assertIn("function Stage-Door", read("tests", "ui", "door.ps1"))   # the first scene
+        self.assertEqual(set(ALL) - {"look", "voice", "eyes", "journal", "jarvis", "learn", "reach", "find", "door"}, names)
 
     def test_reach_owns_the_outside_door(self):
         # 0.30 «بتوصلني من برا»
