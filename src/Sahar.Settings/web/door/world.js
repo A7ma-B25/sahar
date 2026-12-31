@@ -3,13 +3,13 @@
 import * as T from '../vendor/three/three.module.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { dress, finish } from '../hq/look.js';
-import { lens } from './logic.js';
+import { clamp, lens, smooth } from './logic.js';
 
 const K = 2.4;   // one unit of her drawing
 const PALACE = { at: [0, -112, 20], tilt: 0.1349, size: 1.7 }, HEART = [0, -96, 10];
 const RIVERS = [[[-84, 100, -10], '#ff8cc6'], [[84, 100, -10], '#4fd9c8'], [[0, -27, 20], '#ff8a8a'], [[-128, -56, 0], '#ffc145'], [[-206, 22, 0], '#a6db6a'], [[206, 22, 0], '#9d86ff'], [[-108, -150, 30], '#9fd0ff'], [[108, -150, 30], '#ff9cf0'], [[130, -52, 0], '#ffb27a']];
 const SKIN = ['#f6f0ff', '#dccbff', '#b79bff', '#8f78ff', '#6f68ff', '#8a62f5'].map((c) => new T.Color(c));
-const LIFT = 2.4;
+const LIFT = 2.4, AIRY = new Set(['env', 's_mist', 'beam', 'sky']);   // clouds and light: nobody stands on them
 const LIGHT = 'min( exp2( t * 15.5 - 11. ), vec3( 2.2 ) )';   // the pictures are kept in stops of light, over look.js's own range
 
 let seed = 11;
@@ -71,15 +71,17 @@ export async function openWorld(canvas, base, g, alive = () => true) {
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'low-power' });
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(50, 1.6, 1, 1500), time = { value: 0 }, px = { value: 1 };
   let last = null, env = null, over = false;
+  const lives = {};   // id -> { model, env, fade }
   const close = () => {
     if (over) return;
     over = true;
+    for (const it of Object.values(lives)) it.env?.dispose();
     scene.traverse((o) => { if (o.isLight) o.dispose(); o.geometry?.dispose(); if (o.material) { o.material.uniforms?.map?.value?.dispose(); o.material.dispose(); } });
     env?.dispose(); last?.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
   try {
     const json = (n) => fetch(base + n).then((r) => r.json());
-    const [palace, far, sheet, air, { scene: model }] = await Promise.all([json('palace.json'), json('far.json'), picture(base + 'far.webp'), picture(base + 'sky.webp'), new GLTFLoader().loadAsync(base + 'palace.glb')]);
+    const [palace, places, sheet, air, { scene: model }] = await Promise.all([json('palace.json'), json('places.json'), picture(base + 'far.webp'), picture(base + 'sky.webp'), new GLTFLoader().loadAsync(base + 'palace.glb')]);
     if (!alive()) { close(); return null; }
     last = finish(T, renderer, palace.look);
     env = dress(T, renderer, scene, model, palace.look);
@@ -105,26 +107,85 @@ export async function openWorld(canvas, base, g, alive = () => true) {
     'varying vec3 col; void main() { vec2 d = gl_PointCoord * 2. - 1.; float r = dot( d, d ); if ( r > 1. ) discard; gl_FragColor = vec4( col * ( 1. - r * .8 ), 1. ); }',
     { time, px }, { blending: T.AdditiveBlending, transparent: false }));
     dots.renderOrder = -2; dots.frustumCulled = false;
-    // the other islands: pictures, each turned to the middle of his way
-    const islands = texture(sheet), n = far.length, at = new Float32Array(n * 12), uv = new Float32Array(n * 8), ix = [], v = new T.Vector3(), eye = new T.Vector3(39, -70, 174), turn = new T.Matrix4(), up = new T.Vector3(0, 1, 0);
-    far.forEach((d, i) => {
-      const mid = new T.Vector3(...d.at); turn.lookAt(eye, mid, up);
-      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], j) => { v.set((a * d.w) / 2, (b * d.h) / 2, 0).applyMatrix4(turn).add(mid); at.set(v.toArray(), (i * 4 + j) * 3); uv.set([d.uv[a < 0 ? 0 : 2], d.uv[b < 0 ? 1 : 3]], (i * 4 + j) * 2); });
-      ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+    // the other islands: pictures, each turned to the middle of his way, each with its own veil (`fade`) for when it comes to life
+    const sheetMap = texture(sheet), eye = new T.Vector3(39, -70, 174), cards = new T.Group(), far = {};
+    sheetMap.minFilter = T.LinearFilter; sheetMap.generateMipmaps = false;
+    Object.entries(places).filter(([, p]) => p.uv).forEach(([id, p], i) => {
+      const g = new T.PlaneGeometry(p.w, p.h), uv = g.attributes.uv;
+      for (let k = 0; k < 4; k++) uv.setXY(k, p.uv[uv.getX(k) ? 2 : 0], p.uv[uv.getY(k) ? 3 : 1]);
+      const card = new T.Mesh(g, own('varying vec2 at; uniform float time, shift; void main() { at = uv; vec4 w = modelMatrix * vec4( position, 1. ); w.y += .9 * sin( time * .5 + shift ); gl_Position = projectionMatrix * viewMatrix * w; }',
+        `uniform sampler2D map; uniform float fade; varying vec2 at; void main() { vec4 m = texture2D( map, at ); if ( m.a < .01 ) discard; vec3 t = m.rgb; gl_FragColor = vec4( ${LIGHT}, pow( m.a, 1.9 ) * fade ); }`,
+        { map: { value: sheetMap }, time, fade: { value: 1 }, shift: { value: i * 1.7 } }, { transparent: false, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, side: T.DoubleSide }));
+      card.position.set(...p.at); card.lookAt(eye); card.renderOrder = -1; card.frustumCulled = false; cards.add(card); far[id] = card;
     });
-    islands.minFilter = T.LinearFilter; islands.generateMipmaps = false;
-    const cards = new T.BufferGeometry(); cards.setAttribute('position', new T.BufferAttribute(at, 3)); cards.setAttribute('uv', new T.BufferAttribute(uv, 2)); cards.setIndex(ix);
-    const isles = new T.Mesh(cards, own('varying vec2 at; uniform float time; void main() { at = uv; vec3 p = position; p.y += .9 * sin( time * .5 + floor( float( gl_VertexID ) / 4. ) * 1.7 ); gl_Position = projectionMatrix * modelViewMatrix * vec4( p, 1. ); }',
-      `uniform sampler2D map; varying vec2 at; void main() { vec4 m = texture2D( map, at ); if ( m.a < .01 ) discard; vec3 t = m.rgb; gl_FragColor = vec4( ${LIGHT}, pow( m.a, 1.9 ) ); }`, { map: { value: islands }, time }, { transparent: false, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, side: T.DoubleSide }));
-    isles.renderOrder = -1; isles.frustumCulled = false;
-    scene.add(dome, dots, isles);
+    scene.add(dome, dots, cards);
     camera.position.set(46, -80, 236); camera.lookAt(-6, 20, -40);
     renderer.setSize(2, 2, false); last.size(2, 2);
     await last.ready(scene, camera);
     if (!alive()) { close(); return null; }
     last.render(scene, camera);   // everything goes to the chip now, before anyone sees it
+    // ---- one island at a time comes to life; the others stay pictures ----
+    const ray = new T.Raycaster(), point = new T.Vector2();   // id -> { model, env, fade } or a promise
+    const forget = (id) => {
+      const it = lives[id]; delete lives[id];
+      if (far[id]) { far[id].visible = true; far[id].material.uniforms.fade.value = 1; far[id].material.depthTest = true; far[id].renderOrder = -1; far[id].material.uniforms.shift.value %= 100; }
+      if (!it?.model) return;
+      scene.remove(it.model); it.model.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); it.env.dispose();
+    };
+    /** The island `id` is read, dressed and set exactly where its picture is; its shaders are ready before it is seen. */
+    async function wake(id) {
+      const p = places[id];
+      if (!p?.live || !p.matrix || lives[id]) return;
+      const mark = lives[id] = {}, info = await json(p.live), { scene: m } = await new GLTFLoader().loadAsync(new URL(info.file, new URL(p.live, base)).href);
+      if (over || lives[id] !== mark) { m.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); return; }
+      const room = new T.Scene(), made = dress(T, renderer, room, m, info.look), lift = p.lift ?? 1;
+      m.getObjectByName('sky')?.removeFromParent();
+      m.traverse(({ material: x }) => { if (!x) return; if (x.isMeshStandardMaterial) { x.envMap = made.texture; x.envMapIntensity = lift; } else if (x.name === 'baked') x.color.multiplyScalar(lift); });
+      for (const s of info.staff ?? []) {   // they are there, at rest: nobody here plays at work
+        const node = m.getObjectByName(s.node), work = m.getObjectByName(s.work), lamp = m.getObjectByName(s.lamp);
+        node?.position.set(...s.rest.pos); node?.rotation.set(0, s.rest.yaw, 0, 'YXZ'); if (work) work.visible = false;
+        const mirror = m.getObjectByName(`mirror_${s.id}`), body = m.getObjectByName(`body_${s.id}`); if (mirror && body && node) mirror.position.y = -2 * node.position.y - body.position.y;
+        lamp?.traverse((o) => { if (o.material?.emissive?.getHex()) { o.material = o.material.clone(); o.material.emissiveIntensity *= 0.25; } });
+      }
+      m.matrixAutoUpdate = false; m.matrix.fromArray(p.matrix); m.visible = false; scene.add(m); m.updateMatrixWorld(true);
+      await last.ready(scene, camera);
+      if (over || lives[id] !== mark) { scene.remove(m); return; }
+      Object.assign(mark, { model: m, env: made, fade: 0 }); m.visible = true;
+      const card = far[id]; card.material.depthTest = false; card.renderOrder = 9;   // the picture lies over it and melts
+      card.material.uniforms.shift.value += -time.value * 0.5 - card.material.uniforms.shift.value;   // it holds still while it does
+    }
     return {
-      camera, renderer,
+      camera, renderer, places,
+      /** This island lives, every other one is a picture again. */
+      only(id) { for (const k of Object.keys(lives)) if (k !== id) forget(k); return wake(id); },
+      awake: (id) => !!lives[id]?.model,
+      melt(dt) { for (const [id, it] of Object.entries(lives)) if (it.model && it.fade < 1) { it.fade = Math.min(1, it.fade + dt / 0.9); far[id].material.uniforms.fade.value = 1 - smooth(0, 1, it.fade); far[id].material.uniforms.shift.value -= dt * 0.5; if (it.fade === 1) far[id].visible = false; } },
+      /** The place under a point of the window (-1 to 1), nearest first, or null. */
+      placeAt(x, y, not) {
+        let best = null, close = Infinity; const v = new T.Vector3();
+        for (const [id, p] of Object.entries(places)) {
+          if (id === not) continue;
+          v.set(...p.at).applyMatrix4(camera.matrixWorldInverse); const deep = -v.z; if (deep < 5) continue;
+          v.applyMatrix4(camera.projectionMatrix); const s = 1 / (deep * Math.tan((camera.fov * Math.PI) / 360));
+          const wide = Math.max(0.04, p.w * 0.42 * s / camera.aspect), high = Math.max(0.05, p.h * 0.45 * s);
+          if (((x - v.x) / wide) ** 2 + ((y - v.y) / high) ** 2 < 1 && deep < close) { best = id; close = deep; }
+        }
+        return best;
+      },
+      /** Ground he can stand on under a point of the window, or null. Walls between him and it stop him before them. */
+      groundAt(x, y) {
+        const bodies = [model, ...Object.values(lives).map((a) => a.model).filter(Boolean)], n = new T.Vector3();
+        ray.setFromCamera(point.set(x, y), camera); ray.far = 400;
+        const hit = ray.intersectObjects(bodies, true).find((h) => !AIRY.has(h.object.material.name));
+        if (!hit?.face || n.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y < 0.75) return null;
+        return hit.point.toArray();
+      },
+      /** Walking from `a` to `b` (his eye): how far he can go, 0 to 1. */
+      free(a, b) {
+        const bodies = [model, ...Object.values(lives).map((q) => q.model).filter(Boolean)], d = new T.Vector3(...b).sub(new T.Vector3(...a)), len = d.length();
+        ray.set(new T.Vector3(...a), d.normalize()); ray.far = len + 1.2; const hit = ray.intersectObjects(bodies, true).find((h) => !AIRY.has(h.object.material.name));
+        return hit ? clamp((hit.distance - 1.2) / len) : 1;
+      },
       size(w, h, ratio) {
         renderer.setPixelRatio(1); renderer.setSize(Math.round(w * ratio), Math.round(h * ratio), false);
         last.size(Math.round(w * ratio), Math.round(h * ratio));

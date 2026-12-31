@@ -154,6 +154,8 @@ internal sealed unsafe class LifeDirector : IDisposable
     /// <summary>The Quran is playing: she stays still (small things only, no dance, no drawing your eye).</summary>
     public Func<bool> QuranOn { get; set; } = () => false;
 
+    /// <summary>Her heart's own word for how she is now (the door: what she does inside follows it).</summary>
+    public string MoodWord => _heart.View().Tint.Mood.ToString().ToLowerInvariant();
     /// <summary>Her menu is open (or a show is running): no own actions.</summary>
     public bool Paused { get; set; }
     /// <summary>She is sulking after an angry shake: no moves of her own until it passes.</summary>

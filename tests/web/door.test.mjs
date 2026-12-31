@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import { FROM, NIGHT, TO, closing, lens, opening, slot, turned, way } from '../../src/Sahar.Settings/web/door/logic.js';
+import { FROM, NIGHT, TO, closing, lens, opening, slot, way } from '../../src/Sahar.Settings/web/door/logic.js';
 
 const web = new URL('../../src/Sahar.Settings/web/', import.meta.url), read = (n) => readFileSync(new URL(n, web), 'utf8');
 const every = (from, to, step = 0.02) => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step);
@@ -39,11 +39,9 @@ test('the way back: the night is whole before her world goes, and she is whole b
   assert.ok(end.done && end.her === 1 && end.t === 0 && end.night === 0 && end.whole === 0);
 });
 
-test('his way is the film\'s, and he can look round but never upside down', () => {
+test('his way in is the film\'s, and the lens fits every window', () => {
   assert.deepEqual(way(0).pos.map(Math.round), FROM.pos);
   assert.deepEqual(way(1).look.map(Math.round), TO.look);
-  assert.deepEqual(turned(9, 9), { yaw: 2.4, pitch: 0.9 });
-  assert.deepEqual(turned(-9, -9), { yaw: -2.4, pitch: -0.75 });
   assert.ok(Math.abs(lens(1.6) - 58.7) < 0.2 && lens(1) > lens(1.6) && lens(2.4) === lens(1.6));
 });
 
@@ -56,13 +54,13 @@ test('the page: every file is there, the light one, and her name is only where n
   const html = read('door.html');
   assert.match(html, /\[hidden\] \{ display: none; \}/);   // a canvas with a display of its own never hides
   assert.match(html, /connect-src 'self' blob:/);
-  for (const n of ['palace.glb', 'palace.json', 'far.webp', 'far.json', 'sky.webp']) assert.ok(statSync(new URL('door/' + n, web)).size > 500, n);
+  for (const n of ['palace.glb', 'palace.json', 'far.webp', 'places.json', 'sky.webp']) assert.ok(statSync(new URL('door/' + n, web)).size > 500, n);
   assert.ok(statSync(new URL('door/palace.glb', web)).size < 13e6);
   assert.equal(JSON.parse(read('door/palace.json')).file, 'palace.glb');
-  const far = JSON.parse(read('door/far.json'));
+  const far = Object.entries(JSON.parse(read('door/places.json'))).filter(([id]) => id !== 'palace');
   assert.equal(far.length, 9);
-  for (const d of far) assert.ok(d.uv.every((v) => v >= 0 && v <= 1) && d.uv[0] < d.uv[2] && d.uv[1] < d.uv[3], d.id);
-  for (const n of ['door.js', 'world.js', 'air.js', 'logic.js']) assert.doesNotMatch(read('door/' + n), /سحر/, n);
+  for (const [id, d] of far) assert.ok(d.matrix.length === 16 && d.uv.every((v) => v >= 0 && v <= 1) && d.uv[0] < d.uv[2] && d.uv[1] < d.uv[3], id);
+  for (const n of ['door.js', 'world.js', 'air.js', 'logic.js', 'travel.js', 'free.js']) assert.doesNotMatch(read('door/' + n), /سحر/, n);
 });
 
 test('it stops drawing when nobody sees it, and gives back what it took', () => {

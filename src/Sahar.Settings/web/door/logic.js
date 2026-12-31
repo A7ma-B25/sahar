@@ -29,8 +29,6 @@ export function closing(o) {
 export const FROM = { pos: [46, -80, 236], look: [-6, 20, -40] }, TO = { pos: [32, -60, 112], look: [-4, -90, 4] };
 export const way = (k) => { const e = smooth(0, 1, k); return { pos: mix3(FROM.pos, TO.pos, e), look: mix3(FROM.look, TO.look, e) }; };
 
-/** He looks round him: all the way to either side, less up and down (radians). */
-export const turned = (yaw, pitch) => ({ yaw: clamp(yaw, -2.4, 2.4), pitch: clamp(pitch, -0.75, 0.9) });
 
 /** The lens: the film's 84 degrees across at 16:10; a narrower window keeps the width, a wider one the height. Returns degrees up and down. */
 export function lens(aspect) {

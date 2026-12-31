@@ -1111,6 +1111,7 @@ internal sealed unsafe class App
             MoveToChat = text => ui.TryEnqueue(() => Safe(() => { menu.Close(); chat.Open(); chat.Mine(text); ChatLine(text, window: true); })),
         };
         visit.Busy = () => mind.TurnRunning;
+        visit.Mood = () => lifeDirector.MoodWord;
         mind.Feel = ev => Safe(() => lifeDirector.Feel(ev));   // 0.22 heart
         mind.NewerVersion = () => updates.Newer;
         tray.SelfCheck += () => Safe(() => { chat.Open(); mind?.SelfCheckHere(); });   // 27/12 «افحصي حالك»

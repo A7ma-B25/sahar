@@ -58,6 +58,22 @@ function Stage-Door {
         $other = Start-TestWindow 'typing'
         try { Door-Home } finally { Stop-Process -Id $other.Id -Force -ErrorAction SilentlyContinue }
     }
+    Step 'door: inside he goes to another island and back, 20 times, and then to his screen step by step' {
+        Door-Touch
+        $page = { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((Door-Page))) }
+        Wait-Until { (& $page) -match 'phase\W+in\W' } 120000 'he never got inside'
+        $first = 0
+        for ($i = 1; $i -le 20; $i++) {
+            $to = if ($i % 2) { 'research' } else { 'palace' }
+            Wait-Until { (Send ('{"type":"cmd","name":"surface-eval","args":{"surface":"door","script64":"' + (T64 "window.__go('$to')") + '"}}')).error -match 'result64=dHJ1ZQ==' } 60000 "flight $i did not begin"   # "true"
+            Wait-Until { $s = & $page; $s -match "place\W+$to" -and $s -match 'how\W+round' } 90000 "flight $i did not arrive"
+            if ($i -eq 1) { Wait-Until { (& $page) -match 'alive\W+true' } 120000 'the island stayed a picture'; Start-Sleep -Seconds 6; Screenshot 'door-island.png' | Out-Null }
+            if ($i -in 4, 20) { Start-Sleep -Seconds 2; $w = Door-Weight; if ($i -eq 4) { $first = $w.mb }; Write-Host "  after $i flights: $($w.mb) MB" }
+        }
+        if ($w.mb -gt $first + 200) { throw "memory grew: $first to $($w.mb) MB" }
+        Send '{"type":"cmd","name":"panel-key","args":{"surface":"door","key":"Escape"}}' | Out-Null
+        Door-Home
+    }
     Step 'door: 20 visits in a row, none hangs, and nothing stays behind' {
         $marks = @()
         for ($i = 1; $i -le 20; $i++) {
