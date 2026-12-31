@@ -37,14 +37,26 @@ class ReadmeTests(unittest.TestCase):
 class Release027Tests(unittest.TestCase):
     """0.27 «جارفيس» (Task 21): the version, the README section, the runbook, and «بتعلّم» moved to 0.28."""
 
-    def test_the_version_is_0_45_0_everywhere(self):
-        self.assertIn("<Version>0.45.0</Version>", read("Directory.Build.props"))
-        self.assertIn('"version": "0.45.0"', read("packaging", "mcpb", "manifest.json"))
-        self.assertIn('Version = "0.45.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+    def test_the_version_is_0_46_0_everywhere(self):
+        self.assertIn("<Version>0.46.0</Version>", read("Directory.Build.props"))
+        self.assertIn('"version": "0.46.0"', read("packaging", "mcpb", "manifest.json"))
+        self.assertIn('Version = "0.46.0"', read("src", "Sahar.Core", "CoreInfo.cs"))
+
+    def test_the_readme_says_what_is_new_in_0_46_0_honestly(self):
+        text = read("packaging", "README-test-build.txt")
+        for needle in ("شو الجديد بـ 0.46.0", "What's new in 0.46.0", "test build 0.46.0", "Sahar-Setup-0.46.0.exe"):
+            self.assertIn(needle, text)
+        ar = text.split("شو الجديد بـ 0.46.0", 1)[1].split("شو الجديد بـ 0.45.0", 1)[0]
+        en = text.split("What's new in 0.46.0", 1)[1].split("What's new in 0.45.0", 1)[0]
+        # the way in and back, the clicks that keep their meaning, what is not there yet, the check, not tried yet
+        for needle in ("كبسة وحدة", "Esc", "زعلانة", "صور من بعيد", "افحصي حالك", "لابتوب حقيقي"):
+            self.assertIn(needle, ar)
+        for needle in ("one click", "Esc", "sulks", "pictures from afar", "Check yourself", "real laptop"):
+            self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_45_0_honestly(self):
         text = read("packaging", "README-test-build.txt")
-        for needle in ("شو الجديد بـ 0.45.0", "What's new in 0.45.0", "test build 0.45.0", "Sahar-Setup-0.45.0.exe"):
+        for needle in ("شو الجديد بـ 0.45.0", "What's new in 0.45.0"):
             self.assertIn(needle, text)
         ar = text.split("شو الجديد بـ 0.45.0", 1)[1].split("شو الجديد بـ 0.44.0", 1)[0]
         en = text.split("What's new in 0.45.0", 1)[1].split("What's new in 0.44.0", 1)[0]
