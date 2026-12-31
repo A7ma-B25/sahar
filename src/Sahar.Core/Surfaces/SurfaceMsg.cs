@@ -34,7 +34,7 @@ public sealed class SurfaceMsg
     public float Ww { get; set; }
     public float Wh { get; set; }
     /// <summary>beside (pickers, inputs, «الدرج»: X..H = her body), above (ask bubbles: X..H = her body), anchor
-    /// (the tray menu: X,Y = the point it opens above), window (the chat: X..H = her body).</summary>
+    /// (the tray menu: X,Y = the point it opens above), window (the chat: X..H = her body), full (the door: the whole of Wx..Wh).</summary>
     public string? Mode { get; set; }
     /// <summary>Reduced motion: no enter/exit animation, no typing dots bounce.</summary>
     public bool Still { get; set; }

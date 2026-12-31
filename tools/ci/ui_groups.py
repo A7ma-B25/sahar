@@ -36,6 +36,7 @@ GROUPS = [
     ("learn", ["learn"]),       # 0.28 «مهاراتي»: a page and a PDF studied end to end (fake brain and search model; its own job)
     ("reach", ["reach"]),       # 0.30 «بتوصلني من برا»: the outside door and her line out (fake brain, fake hermes; its own job)
     ("find", ["find"]),         # 0.32.1 «افتحي ودوّري»: open by name, her search window and its gate (fake web, fake brain; its own job)
+    ("door", ["door"]),         # the first scene: a visit inside her, 20 times over (software 3D is slow: its own job)
 ]
 ALL = [s for _, stages in GROUPS for s in stages]
 # 0.14.1: stages run.ps1 knows but "ui-test all" never runs (mind-eval.yml runs the real 5 GB model by hand).

@@ -10,7 +10,7 @@ namespace Sahar.Settings.Surfaces;
 /// </summary>
 internal sealed class VisualWindow
 {
-    public const string ClassName = "SaharSurface";
+    public const string ClassName = Sahar.Core.Brain.Fullscreen.OwnSurface;
     private static SN.WndProc? _proc;
     private static readonly Dictionary<nint, VisualWindow> Windows = [];
 
@@ -18,7 +18,7 @@ internal sealed class VisualWindow
     private readonly DComp.IDCompositionTarget _target;
     private readonly DComp.IDCompositionVisual _visual;
     private CoreWebView2CompositionController? _ctl;
-    private bool _tracking;
+    private bool _tracking, _gone;
 
     public string Name { get; }
     public nint Hwnd { get; }
@@ -64,7 +64,9 @@ internal sealed class VisualWindow
 
     public async Task StartAsync(CoreWebView2Environment env, float scale)
     {
-        _ctl = await env.CreateCoreWebView2CompositionControllerAsync(Hwnd);
+        var made = await env.CreateCoreWebView2CompositionControllerAsync(Hwnd);
+        if (_gone) { made.Close(); return; }   // the door was called off meanwhile
+        _ctl = made;
         _ctl.RootVisualTarget = _visual;
         _ctl.DefaultBackgroundColor = System.Drawing.Color.Transparent;
         _ctl.ShouldDetectMonitorScaleChanges = false;
@@ -103,6 +105,34 @@ internal sealed class VisualWindow
             if (activate) Front();
         }
         _device.Commit();
+    }
+
+    /// <summary>The door: the whole window takes the mouse and is drawn; placed while hidden first, so the page knows its size.</summary>
+    public void Fill(int x, int y, int w, int h, float scale, bool show)
+    {
+        if (_ctl is null) return;
+        if (Math.Abs(_ctl.RasterizationScale - scale) > 0.001) _ctl.RasterizationScale = scale;
+        _ctl.Bounds = new System.Drawing.Rectangle(0, 0, w, h);
+        SN.SetWindowPos(Hwnd, 0, x, y, w, h, SN.SWP_NOACTIVATE | (show ? SN.SWP_SHOWWINDOW : SN.SWP_NOZORDER));
+        _ctl.IsVisible = true;
+        if (show) Front();
+        _device.Commit();
+    }
+
+    /// <summary>Off the screen now; the page still runs until <see cref="Destroy"/>.</summary>
+    public void Vanish() => SN.ShowWindow(Hwnd, SN.SW_HIDE);
+
+    /// <summary>Gone for good, with its page and all the page held (the door is made for one visit).</summary>
+    public void Destroy()
+    {
+        if (_gone) return;
+        _gone = true;
+        SN.ShowWindow(Hwnd, SN.SW_HIDE);
+        try { _ctl?.Close(); } catch (Exception e) { SettingsLog.Write($"surfaces: close failed ({e.GetType().Name})"); }
+        _ctl = null;
+        Windows.Remove(Hwnd);
+        SN.DestroyWindow(Hwnd);
+        foreach (object o in new object[] { _visual, _target, _device }) Marshal.ReleaseComObject(o);
     }
 
     public unsafe void Front()

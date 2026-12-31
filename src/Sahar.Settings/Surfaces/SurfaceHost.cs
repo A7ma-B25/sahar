@@ -12,7 +12,8 @@ namespace Sahar.Settings.Surfaces;
 /// transparent WebView2 windows at once (the panel: pickers, input cards, ask bubbles, tray menu, «الدرج»; the chat
 /// window) and keeps them hidden, so a surface opens in well under 150 ms. The engine sends what to show and where her
 /// body and monitor are; the page renders, measures its card, the host places the window (PanelPlacement) and shows it.
-/// It quits when the engine has been gone for 15 s. Logs kinds, sequence numbers and milliseconds — never a model.
+/// The door (a visit inside her) is a third window, made when he touches her and destroyed when he is back: warm it would
+/// hold the graphics chip and its memory for nothing. It quits when the engine has been gone for 15 s. Logs kinds, sequence numbers and milliseconds — never a model.
 /// </summary>
 internal sealed class SurfaceHost
 {
@@ -164,7 +165,8 @@ internal sealed class SurfaceHost
         view.WebMessageReceived += (_, e) => FromPage(s, e);
         s.Win.Activated += active => { if (!active) Deactivated(s); };
         s.Win.CloseAsked += () => { if (s.Open) Close(s, "closed"); };
-        view.Navigate(Origin + "surfaces/" + (s.Name == "chat" ? "chat.html" : "panel.html"));
+        view.ProcessFailed += (_, _) => { if (s.Name == Door && s.Open) Close(s, "closed"); };   // her window never stays without a picture
+        view.Navigate(Origin + (s.Name == Door ? "door.html" : "surfaces/" + (s.Name == "chat" ? "chat.html" : "panel.html")));
     }
 
     // A reserved name (.example): never a real site.
@@ -177,6 +179,9 @@ internal sealed class SurfaceHost
     {
         switch (m.T)
         {
+            case "show" when m.Surface == Door:
+                OpenDoor(m);
+                break;
             case "show" when m.Surface is { } name && _s.TryGetValue(name, out var s):
                 Show(s, m);
                 break;
@@ -212,6 +217,44 @@ internal sealed class SurfaceHost
         }
     }
 
+    private const string Door = "door";
+
+    /// <summary>A new window for this visit, already as big as her monitor while it is hidden: the page reads its size at once.</summary>
+    private async void OpenDoor(SurfaceMsg m)
+    {
+        if (_s.TryGetValue(Door, out var old)) { if (old.Open) return; Drop(old); }   // the last visit was still closing
+        Surface? s = null;
+        try
+        {
+            s = _s[Door] = new Surface(Door, new VisualWindow(Door, Sahar.Core.HerName.Pet, tool: true, topmost: false));
+            Show(s, m);
+            await s.Win.StartAsync(_env!, m.Dpi > 0 ? m.Dpi : 1).WaitAsync(TimeSpan.FromSeconds(20));
+            if (!s.Open || !_s.ContainsValue(s)) { Drop(s); return; }   // she was told to hide meanwhile
+            s.Win.Fill((int)m.Wx, (int)m.Wy, (int)m.Ww, (int)m.Wh, m.Dpi > 0 ? m.Dpi : 1, show: false);
+            Configure(s);
+        }
+        catch (Exception e)
+        {
+            SettingsLog.Write($"surfaces: door failed ({Sahar.Core.Diagnostics.LogRules.Kind(e)})");
+            if (s is null) { _pipe?.Send(new SurfaceMsg { T = "event", Surface = Door, Kind = "closed", Seq = m.Seq }); return; }
+            Close(s, "closed");
+        }
+    }
+
+    /// <summary>She brings herself back; the engine hears it from here too, so a page that hangs is not waited for.</summary>
+    private void Bring(Surface s)
+    {
+        Post(s, """{"t":"update","model":{"leave":true}}""");
+        _pipe?.Send(new SurfaceMsg { T = "event", Surface = Door, Kind = "leaving", Seq = s.Showing?.Seq ?? 0 });
+    }
+
+    private void Drop(Surface s)
+    {
+        if (_s.TryGetValue(s.Name, out var now) && now == s) _s.Remove(s.Name);
+        s.Open = false;
+        s.Win.Destroy();
+    }
+
     private void Show(Surface s, SurfaceMsg m)
     {
         s.Clock.Restart();
@@ -224,11 +267,12 @@ internal sealed class SurfaceHost
         // Review minor: a page that never answers (hung, crashed renderer) never leaves the panel "placing" forever: placed
         // but not confirmed counts as shown; never measured closes it (the engine hears "closed").
         int seq = m.Seq;
-        _ = Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ => Ui!.Post(__ =>
+        // The door reads her world first (a slow chip takes its time), and has no warm page: not ready in time is hung too.
+        _ = Task.Delay(TimeSpan.FromSeconds(s.Name == Door ? 20 : 5)).ContinueWith(_ => Ui!.Post(__ =>
         {
-            if (!s.Open || !s.Placing || s.Showing?.Seq != seq || !s.Ready) return;   // a page still warming is not hung
+            if (!s.Open || !s.Placing || s.Showing?.Seq != seq || (!s.Ready && s.Name != Door)) return;   // a page still warming is not hung
             SettingsLog.Write($"surfaces: {s.Name} {(s.Measured ? "shown unconfirmed" : "never placed")}");
-            if (s.Measured) s.Placing = false; else Close(s, "closed");
+            if (s.Measured && s.Name != Door) s.Placing = false; else Close(s, "closed");   // a door nobody draws would cover everything
         }, null));
         if (!s.Ready) { s.Queued = m; return; }
         PostRaw(s, "show", m, includeModel: true);
@@ -293,6 +337,7 @@ internal sealed class SurfaceHost
                 s.Placing = false;
                 s.Opens++;
                 SettingsLog.Write($"surfaces: {s.Name} {m.Kind} shown ({(int)s.LastMs} ms)");
+                if (s.Name == Door && SN.GetForegroundWindow() != s.Win.Hwnd) Bring(s);   // he went elsewhere before it was up
                 break;
             case "hidden":
                 if (!s.Open) s.Win.Hide();
@@ -312,6 +357,13 @@ internal sealed class SurfaceHost
     private void Placed(Surface s, SurfaceMsg m, float wDip, float hDip, bool again = false)
     {
         float dpi = m.Dpi > 0 ? m.Dpi : 1f;
+        if (m.Mode == "full")
+        {
+            s.Card = ((int)m.Wx, (int)m.Wy, (int)m.Ww, (int)m.Wh);
+            s.Win.Fill(s.Card.X, s.Card.Y, s.Card.W, s.Card.H, dpi, show: true);
+            Post(s, $$"""{"t":"place","seq":{{m.Seq}}}""");
+            return;
+        }
         var work = new RectF(m.Wx, m.Wy, m.Ww, m.Wh);
         var size = new SizeF(wDip * dpi, hDip * dpi);
         var body = new RectF(m.X, m.Y, m.W, m.H);
@@ -355,6 +407,8 @@ internal sealed class SurfaceHost
 
     private void Deactivated(Surface s)
     {
+        // He went to another window: she brings herself back (the page plays it, then says "home").
+        if (s.Name == Door && s.Open && !s.Placing) { Bring(s); return; }
         // A panel closes when he clicks elsewhere (as the old popups did); the chat window stays.
         if (s.Name != "panel" || !s.Open || s.Placing) return;
         Close(s, "closed");
@@ -373,7 +427,8 @@ internal sealed class SurfaceHost
         }
         Post(s, """{"t":"hide"}""");
         var seq = s.Showing?.Seq ?? 0;
-        _ = Task.Delay(300).ContinueWith(_ => Ui!.Post(__ => { if (!s.Open) s.Win.Hide(); }, null));
+        if (s.Name == Door) { s.Win.Vanish(); _ = Task.Delay(100).ContinueWith(_ => Ui!.Post(__ => { if (_s.ContainsValue(s)) Drop(s); }, null)); }   // the page lets go of the chip first
+        else _ = Task.Delay(300).ContinueWith(_ => Ui!.Post(__ => { if (!s.Open) s.Win.Hide(); }, null));
         if (tell is not null) _pipe?.Send(new SurfaceMsg { T = "event", Surface = s.Name, Kind = tell, Seq = seq });
     }
 

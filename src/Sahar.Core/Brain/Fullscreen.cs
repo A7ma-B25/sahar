@@ -4,6 +4,9 @@ namespace Sahar.Core.Brain;
 
 public static class Fullscreen
 {
+    /// <summary>Her own surface windows (the door covers her whole monitor): she never hides from herself.</summary>
+    public const string OwnSurface = "SaharSurface";
+
     private static readonly string[] ShellClasses =
     [
         "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
@@ -11,6 +14,7 @@ public static class Fullscreen
         "MultitaskingViewFrame",          // Windows 10 Task View
         "Windows.UI.Core.CoreWindow",     // Start, search, action centre
         "ForegroundStaging", "TaskSwitcherWnd",
+        OwnSurface,
     ];
 
     /// <summary>A borderless, non-shell window that covers the whole monitor.</summary>

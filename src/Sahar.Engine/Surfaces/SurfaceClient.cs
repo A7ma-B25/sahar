@@ -70,7 +70,7 @@ internal sealed class SurfaceClient : IDisposable
         int seq = ++_seq;
         if (_current.TryGetValue(surface, out var old) && old.Handler is { } h) Safe(h, new SurfaceEvent("closed", null));
         _current[surface] = (seq, handler);
-        var work = mon.WorkF;
+        var work = mode == "full" ? mon.BoundsF : mon.WorkF;   // the door: her whole monitor
         var m = new SurfaceMsg
         {
             T = "show", Surface = surface, Kind = kind, Seq = seq, Model = model.ToString(), Mode = mode,

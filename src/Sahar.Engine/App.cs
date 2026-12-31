@@ -214,12 +214,15 @@ internal sealed unsafe class App
         Func<bool> sulkPoke = () => false;
         Func<bool> showRunning = () => false;
         Action poke = () => { };
+        Sahar.Engine.Surfaces.Door? visit = null;
+        bool asked = false;   // hidden by him or by a fullscreen app (not by the door)
         _ = new InputController(input, motion, () => poke(), how =>
         {
             // Opening (spec §0.6): right-click and the shortcut by default; a refused double-click is a poke, as ever.
             var trigger = how == "double" ? MenuTrigger.DoubleClick : MenuTrigger.RightClick;
             if (!MenuOpenRule.Allows(settings.MenuOpen, trigger)) { if (trigger == MenuTrigger.DoubleClick) poke(); return; }
             if (_state.Hidden || motion.Current is MotionKind.Drag or MotionKind.Throw) return;
+            visit?.NotNow();
             if (showRunning()) stopShow?.Invoke(false);   // first, so the card opens around where she stays
             menu.Toggle(how);
         });
@@ -230,17 +233,22 @@ internal sealed unsafe class App
             if (sulkPoke()) return;        // sulking: "هِم!", or the third poke makes up
             if (dismissSpeech()) return;   // a click on her closes her comment (and she'll comment less)
             // A poke on the timer's face says "seen": it goes away.
+            bool seen = dismissDirector?.CurrentKey is "timer-done" or "reminder";
             if (dismissDirector?.CurrentKey == "timer-done") dismissDirector.End(EventKind.TimerDone);
             if (dismissDirector?.CurrentKey == "reminder") dismissDirector.End(EventKind.Reminder);
             life?.OnPoked();
             // A tap does one thing (0.11, the owner's report): the hop with her joy face; no "poked" face or mood
             // flash on top (that was three face changes in a second). Refused hop: the joy face alone.
             if (!soul.Hop(1f)) soul.HappyFace();
+            // The first scene: a touch that means nothing else opens her.
+            if (!seen) visit?.Touched(MenuOpenRule.Allows(settings.MenuOpen, MenuTrigger.DoubleClick) ? TimeSpan.FromMilliseconds(Native.GetDoubleClickTime()) : TimeSpan.Zero);
         };
         // Senses → brain → what she shows. Hidden means gone: she shrinks away, then the overlay is hidden
         // (no dot over a fullscreen app); she comes back where she was.
         void SetHidden(bool hidden)
         {
+            asked = hidden;
+            if (hidden) visit?.Close();
             _state.Hidden = hidden;
             acts?.FullscreenAway(hidden && director?.Where == FullscreenWhere.Hers);
             acts?.Refresh();
@@ -269,6 +277,16 @@ internal sealed unsafe class App
         };
         var panel = new Sahar.Engine.Surfaces.Panel(surfaces, () => motion.Body);
         surfaces.Start(TimeSpan.FromSeconds(_options.TestMode ? 1 : 3));
+        // The door: while he is inside her, the page draws her and her own window rests (nothing of hers speaks over it).
+        visit = new Sahar.Engine.Surfaces.Door(ui, surfaces, () => motion.Body, inside => Safe(() =>
+        {
+            _state.Hidden = inside || asked;
+            if (inside) { menu.Close(); clearSpeech(); }
+            speechRef?.InputChanged();
+            input.SetVisible(!_state.Hidden);
+            stage.SetHidden(_state.Hidden);
+        })) { Enabled = !_options.TestMode };
+        director.NeedsYou += () => Safe(() => visit.Leave());
         var notes = new NoteTool(panel, new NotesStore(NotesStore.DefaultPath), Express);
         sahar.Rescaled += () => Safe(timerTool.Redraw);
         host.DeviceLost += () => Safe(() => { timerTool.Redraw(); menu.DeviceLost(); });
@@ -632,14 +650,20 @@ internal sealed unsafe class App
                 soul.Settle();
                 show.Stop(flyHome: false);
             }
-            lifeDirector.Paused = open || show.Running;
+            lifeDirector.Paused = open || show.Running || visit.IsOpen;
             if (open) motion.Play(MotionKind.Hover);
         };
         show.RunningChanged += running =>
         {
             tray.ShowRunning = running;
-            lifeDirector.Paused = running || menu.IsOpen;
+            lifeDirector.Paused = running || menu.IsOpen || visit.IsOpen;
         };
+        visit.Blocked = () => _state.Hidden || menu.IsOpen || panel.IsOpen || games.Running || show.Running || motion.Current is MotionKind.Drag or MotionKind.Throw;
+        visit.OpenChanged += open => Safe(() =>
+        {
+            lifeDirector.Paused = open || show.Running || menu.IsOpen;
+            if (open) motion.Play(MotionKind.Hover);   // she stays where the page will draw her
+        });
         tray.ShowToggled += () => Safe(() => { if (show.Running) show.Stop(); else show.Start(); });
         motion.DragStarted += () => Safe(() => show.Stop(flyHome: false));
         stopShow = flyHome => show.Stop(flyHome);
@@ -1086,6 +1110,7 @@ internal sealed unsafe class App
             // 0.17 (ruling R2): a card line asking her to write or explain goes to the chat window, where long words live.
             MoveToChat = text => ui.TryEnqueue(() => Safe(() => { menu.Close(); chat.Open(); chat.Mine(text); ChatLine(text, window: true); })),
         };
+        visit.Busy = () => mind.TurnRunning;
         mind.Feel = ev => Safe(() => lifeDirector.Feel(ev));   // 0.22 heart
         mind.NewerVersion = () => updates.Newer;
         tray.SelfCheck += () => Safe(() => { chat.Open(); mind?.SelfCheckHere(); });   // 27/12 «افحصي حالك»
@@ -1566,6 +1591,10 @@ internal sealed unsafe class App
             pipe.Register("debug-dnd", _ => new PipeReply(true, dndTool.Describe()));
             pipe.Register("debug-bubble", _ => new PipeReply(true, panel.Spec?.Kind is "input" ? panel.Describe() : "open=false"));
             Sahar.Engine.Surfaces.SurfaceTests.Register(pipe, surfaces, panel, chat);
+            // The door: a touch as his would be ("touch"), her own way back ("leave"), and where things stand.
+            pipe.Register("door-touch", _ => { visit.Enabled = true; poke(); visit.Enabled = false; return new PipeReply(true, visit.Describe()); });
+            pipe.Register("door-leave", _ => { visit.Leave(); return new PipeReply(true, visit.Describe()); });
+            pipe.Register("door-state", _ => new PipeReply(true, visit.Describe() + $" hers={(stage.Visible ? "true" : "false")}"));
             pipe.Register("debug-life", _ => new PipeReply(true, lifeDirector.Describe()));
             pipe.Register("life", r =>
             {

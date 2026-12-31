@@ -1,0 +1,195 @@
+// The door: he touches her, she opens, and he is inside her; Esc or a touch on her brings her back to his screen. One window for one visit.
+// The host sends {t:'show'|'update'|'place'|'hide'}; the page answers {t:'ready'|'measured'|'shown'|'event'}. The model: where her drawing
+// stands on this window (x, y, size), `busy` (her brain is working), `leave` (bring her back).
+import * as T from '../vendor/three/three.module.js';
+import { HER } from '../browser/her-name.js';
+import { mount } from '../js/sahar-preview.js';
+import { ratioFor, meter } from '../hq/logic.js';
+import { openAir } from './air.js';
+import { openWorld, grains as made } from './world.js';
+import { FEW, MANY, clamp, closing, lens, mix, mix3, opening, slot, smooth, turned, way } from './logic.js';
+
+const web = window.chrome?.webview, post = (m) => web?.postMessage(m), el = (id) => document.getElementById(id);
+const worldCanvas = el('world'), airCanvas = el('air'), her = el('her'), base = new URL('./', import.meta.url).href;
+const BODY = { x: 150, y: 170 };   // the middle of her body in her drawing (300 wide)
+const SIZE = 12.5;                 // how big her drawing is inside (her palace is 45 high): she must not be lost before it
+document.title = HER.pet;
+
+let show = null, model = null, still = false, phase = 'wait', world = null, air = null, wants = true, gone = false;
+let began = 0, ready = null, left = 0, raf = 0, last = 0, walk = 0, yaw = 0, pitch = 0, wantYaw = 0, wantPitch = 0, step = 0, wantStep = 0, awake = true, places = null;
+const frames = meter(), camera = new T.PerspectiveCamera(50, 1.6, 1, 1500), v = new T.Vector3();
+const now = () => performance.now() / 1000;
+const drawing = new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = 'sahar/sahar.svg'; });
+
+/** His eye now: on the way to her palace, turned as he likes. */
+function look(cam) {
+  const at = way(clamp(walk + step)), dir = v.set(at.look[0] - at.pos[0], at.look[1] - at.pos[1], at.look[2] - at.pos[2]).normalize();
+  const a = Math.atan2(dir.x, -dir.z) + yaw, b = clamp(Math.asin(dir.y) + pitch, -1.35, 1.35);
+  cam.position.set(...at.pos);
+  cam.lookAt(at.pos[0] + Math.sin(a) * Math.cos(b), at.pos[1] + Math.sin(b), at.pos[2] - Math.cos(a) * Math.cos(b));
+  cam.updateMatrixWorld();
+}
+
+/** Where every grain belongs on the window when he looks as he does now. What is behind him flies out past the edge. */
+function aim(count) {
+  const w = innerWidth, h = innerHeight, to = new Float32Array(count * 2), { p } = places;
+  camera.aspect = w / h; camera.fov = lens(w / h); camera.updateProjectionMatrix(); look(camera);
+  for (let i = 0; i < count; i++) {
+    v.fromArray(p, i * 3).applyMatrix4(camera.matrixWorldInverse);
+    const front = v.z < -1;
+    v.applyMatrix4(camera.projectionMatrix);
+    to[i * 2] = clamp(((front ? v.x : -v.x) * 0.5 + 0.5) * w, -w, 2 * w);
+    to[i * 2 + 1] = clamp((0.5 - (front ? v.y : -v.y) * 0.5) * h, -h, 2 * h);
+  }
+  return to;
+}
+
+async function begin(m) {
+  show = m; model = m.model; still = !!m.still;
+  const img = await drawing, w = innerWidth, h = innerHeight, unit = Math.max(0.8, Math.min(w / 1280, h / 800)), n = 300, seen = new OffscreenCanvas(n * 2, n * 2), x = seen.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, 0, n * 2, n * 2);
+  const px = x.getImageData(0, 0, n * 2, n * 2).data, body = [], from = new Float32Array(MANY * 2), ca = new Uint8Array(MANY * 4), cb = new Uint8Array(MANY * 4), seeds = new Float32Array(MANY * 2);
+  for (let i = 0; i < n * n * 4; i++) { const a = (i % (n * 2)) / 2, b = i / (n * 4); if (px[i * 4 + 3] > 200 && a > 66 && a < 234 && b > 34 && b < 246) body.push(i); }   // herself, not her moon
+  // the grains he will see are the grains of her world itself: her skin and the rivers before him, and some for her palace
+  const pool = made(MANY * 0.76, MANY * 0.24), order = [], p = new Float32Array(MANY * 3), c = new T.Color();
+  camera.aspect = w / h; camera.fov = lens(w / h); camera.updateProjectionMatrix(); look(camera);
+  for (let i = 0; i < MANY; i++) {
+    const j = (i * 7919) % MANY;   // skin and rivers mixed
+    v.fromArray(pool.p, j * 3).project(camera);
+    if (v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1) order.push(j);
+  }
+  for (let i = 0; i < MANY; i++) {
+    if (i % 14 && order.length) { const j = order[i % order.length]; p.set(pool.p.subarray(j * 3, j * 3 + 3), i * 3); c.setRGB(...pool.c.subarray(j * 3, j * 3 + 3)); }
+    else { const a = Math.random() * 6.283, y = Math.random(), r = (1 - y) * 42 * Math.sqrt(Math.random()); p.set([r * Math.cos(a), -112 + y * y * 46, 20 + r * Math.sin(a)], i * 3); c.setRGB(0.9, 0.72, 0.85); }
+    c.convertLinearToSRGB();
+    const top = Math.max(1, c.r, c.g, c.b), k = body[(Math.random() * body.length) | 0], s = model.size / n;
+    cb.set([(c.r / top) * 255, (c.g / top) * 255, (c.b / top) * 255, 255], i * 4);
+    ca.set([px[k * 4], px[k * 4 + 1], px[k * 4 + 2], 255], i * 4);
+    from.set([model.x + (((k % (n * 2)) + Math.random()) / 2) * s, model.y + ((((k / (n * 2)) | 0) + Math.random()) / 2) * s], i * 2);
+    seeds.set([Math.random(), Math.random()], i * 2);
+  }
+  places = { p };
+  air = openAir(airCanvas, { from, to: aim(MANY), ca, cb, seeds, unit: unit * clamp(model.size / 250, 0.55, 1.4), centre: [model.x + (BODY.x * model.size) / 300, model.y + (BODY.y * model.size) / 300] });
+  load(pool);
+  fit();
+  await mount(her.firstElementChild, { size: 300, reduced: () => still });
+  stand(model.x, model.y, model.size, 1, 0);   // she stands exactly where he left her
+  await Promise.race([loading, new Promise((r) => setTimeout(r, 2500))]);   // smooth from the first grain; a slow computer waits in the night instead
+  post({ t: 'measured', seq: show.seq, w: 1, h: 1 });
+}
+
+/** Her drawing on the window: its corner, its width, how clear, how bright round her. */
+function stand(x, y, size, clear, glow, tilt = 0) {
+  her.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${(size / 300).toFixed(4)}) rotate(${tilt.toFixed(4)}rad)`;
+  her.style.opacity = clear.toFixed(3);
+  her.style.setProperty('--glow', glow.toFixed(3));
+}
+
+/** She walks before him inside, from his side to the steps of her palace. */
+function ahead(o, clear) {
+  const e = smooth(0, 1, walk), cam = world?.camera ?? camera, a = v.set(9.5, -8, -44).applyMatrix4(camera0()).toArray(), b = [29, -92, 52];
+  const at = mix3(a, b, e); at[1] += 9 * Math.sin(e * 3.1416) + 0.7 * Math.sin(o * 2.1) * (0.4 + 0.6 * e); at[0] += 7 * Math.sin(e * 3.1416);
+  v.set(...at).applyMatrix4(cam.matrixWorldInverse);
+  const deep = -v.z, size = deep > 2 ? (SIZE * 1.35 * innerHeight) / (2 * Math.tan((lens(innerWidth / innerHeight) * Math.PI) / 360) * deep) : 0;
+  v.applyMatrix4(cam.projectionMatrix);
+  const x = (v.x * 0.5 + 0.5) * innerWidth, y = (0.5 - v.y * 0.5) * innerHeight;
+  stand(x - (BODY.x * size) / 300, y - (BODY.y * size) / 300, Math.max(1, size), deep > 2 ? clear : 0, 0.75 + 0.2 * Math.sin(o * 1.7), -0.08 * Math.sin(e * 3.1416));
+}
+const start = new T.PerspectiveCamera();
+function camera0() { const f = way(0); start.position.set(...f.pos); start.lookAt(...f.look); start.updateMatrixWorld(); return start.matrixWorld; }
+
+let loading = null;
+function load(pool) {
+  loading = openWorld(worldCanvas, base, pool, () => wants && !gone).then((w) => {
+    if (!w) return;
+    if (!wants) { w.close(); return; }
+    world = w; fit(); look(world.camera); world.draw(0);
+    ready = began ? now() - began : 0;
+  }).catch(() => { post({ t: 'event', seq: show.seq, kind: 'lost' }); leave(); });
+}
+
+function fit() {
+  const w = innerWidth, h = innerHeight, ratio = ratioFor(w, h, devicePixelRatio);
+  air?.size(w, h, ratio); world?.size(w, h, ratio);
+}
+
+function tick(ms) {
+  raf = 0;
+  if (gone || !awake) return;
+  raf = requestAnimationFrame(tick);
+  const gap = slot({ busy: model.busy, world: phase === 'in' || (phase === 'open' && !worldCanvas.hidden) });
+  if (last && ms - last < gap - 4) return;
+  const t = now(), dt = Math.min(0.1, last ? (ms - last) / 1000 : 0.016);
+  if (last) frames.add(ms, ms - last);
+  last = ms;
+  yaw += (wantYaw - yaw) * Math.min(1, dt * 7); pitch += (wantPitch - pitch) * Math.min(1, dt * 7); step += (wantStep - step) * Math.min(1, dt * 5);
+  if (phase === 'open') {
+    const o = t - began, s = opening(o, ready);
+    if (ready === null && o > 15) { leave(); return; }   // her world will not come: he is not left in the night
+    walk = still ? smooth(0, 0.01, s.walk) : s.walk;
+    worldCanvas.hidden = !s.world;
+    if (s.world) { look(world.camera); world.draw(t); }
+    air.draw(s, t, Math.round(mix(FEW, MANY, clamp((o - 0.4) / 1.6))));
+    if (s.her > 0) stand(model.x, model.y, model.size, s.her, 0);
+    else if (s.world) ahead(t, smooth(0.35, 1.25, s.walk * 6 + 0.4));
+    if (s.done) { phase = 'in'; post({ t: 'event', seq: show.seq, kind: 'inside' }); airCanvas.hidden = true; her.classList.add('here'); her.tabIndex = 0; }
+  } else if (phase === 'in') {
+    const s = opening(t - began, ready); walk = still ? 1 : s.walk;
+    look(world.camera); world.draw(t); ahead(t, 1);
+  } else if (phase === 'back') {
+    const o = t - left, s = closing(o);
+    if (s.world && world) { look(world.camera); world.draw(t); } else worldCanvas.hidden = true;
+    air.draw(s, t, Math.round(mix(MANY, FEW, clamp((o - 0.6) / 1.2))));
+    if (s.her > 0) stand(model.x, model.y, model.size, s.her, 0); else her.style.opacity = String(1 - smooth(0, 0.3, o));
+    if (s.done) home();
+  }
+}
+
+/** She stands where he left her. */
+function home() {
+  phase = 'home';
+  air?.draw({ night: 0, whole: 0, grains: 0 }, 0, 0); stand(model.x, model.y, model.size, 1, 0);
+  post({ t: 'event', seq: show.seq, kind: 'home' }); end();
+}
+
+/** Bring her back: from inside, or from half way in. */
+function leave() {
+  if (phase === 'wait') { phase = 'home'; post({ t: 'event', seq: show?.seq ?? 0, kind: 'home' }); end(); return; }
+  if (phase === 'back' || phase === 'home') return;
+  const o = now() - began, inside = phase === 'in' || opening(o, ready).world;
+  phase = 'back'; post({ t: 'event', seq: show.seq, kind: 'leaving' }); her.classList.remove('here'); her.tabIndex = -1; airCanvas.hidden = false;
+  if (inside) { look(world.camera); air.aim(aim(MANY)); left = now(); } else left = now() - 0.5 - (1 - clamp(o / 2.1)) * 1.2;   // not in yet: the rest of the way back only
+  wants = false;
+  if (awake) wake(); else home();   // nobody sees the way back
+}
+function end() { wants = false; world?.close(); world = null; worldCanvas.hidden = true; }
+
+function wake() { if (awake && !gone && !raf && phase !== 'wait' && phase !== 'home') { last = 0; frames.rest(); raf = requestAnimationFrame(tick); } }
+document.addEventListener('visibilitychange', () => { awake = !document.hidden; if (awake) wake(); else { cancelAnimationFrame(raf); raf = 0; if (phase === 'back') home(); } });
+addEventListener('resize', fit);
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); leave(); return; }
+  if (phase !== 'in') return;
+  const by = { ArrowLeft: [-0.18, 0], ArrowRight: [0.18, 0], ArrowUp: [0, 0.12], ArrowDown: [0, -0.12] }[e.key];
+  if (by) { e.preventDefault(); ({ yaw: wantYaw, pitch: wantPitch } = turned(wantYaw + by[0], wantPitch + by[1])); }
+});
+let held = null;
+worldCanvas.addEventListener('pointerdown', (e) => { if (phase === 'in' && e.button === 0) { held = { x: e.clientX, y: e.clientY, yaw: wantYaw, pitch: wantPitch }; worldCanvas.setPointerCapture(e.pointerId); worldCanvas.classList.add('turning'); } });
+worldCanvas.addEventListener('pointermove', (e) => { if (held) { const a = 1.46 / innerWidth; ({ yaw: wantYaw, pitch: wantPitch } = turned(held.yaw - (e.clientX - held.x) * a, held.pitch + (e.clientY - held.y) * a)); } });
+for (const n of ['pointerup', 'pointercancel']) worldCanvas.addEventListener(n, () => { held = null; worldCanvas.classList.remove('turning'); });
+worldCanvas.addEventListener('wheel', (e) => { if (phase === 'in' && walk >= 1) wantStep = clamp(wantStep - e.deltaY / 1500, -1, 0); }, { passive: true });
+worldCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (wants) { post({ t: 'event', seq: show.seq, kind: 'lost' }); leave(); } });
+her.addEventListener('click', () => { if (phase === 'in') leave(); });
+
+function hear(m) {
+  if (m.t === 'show' && !show) begin(m).catch(() => post({ t: 'event', seq: m.seq, kind: 'close' }));
+  else if (m.t === 'update' && show && m.model) { if ('busy' in m.model) model.busy = !!m.model.busy; if (m.model.leave) leave(); }
+  else if (m.t === 'place' && phase === 'wait') {
+    // Her picture is on the window; the engine takes hers away when it hears 'open', and only then she scatters.
+    requestAnimationFrame(() => requestAnimationFrame(() => { post({ t: 'shown', seq: m.seq }); post({ t: 'event', seq: m.seq, kind: 'open' }); setTimeout(() => { if (phase !== 'wait') return; phase = 'open'; began = now(); wake(); }, 60); }));
+  } else if (m.t === 'hide') { gone = true; cancelAnimationFrame(raf); end(); air?.close(); air = null; }
+}
+web?.addEventListener('message', (e) => hear(e.data));
+/** Numbers only, for the log and the tests. */
+window.__state = () => ({ phase, frames: frames.frames(), p95: Math.round(frames.p95()), ready: ready && Math.round(ready * 1000), walk: +walk.toFixed(2), yaw: +yaw.toFixed(2), hidden: worldCanvas.hidden });
+post({ t: 'ready' });

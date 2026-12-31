@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ar" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' blob:">
+<title></title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; touch-action: none; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+[hidden] { display: none; }
+#world { cursor: grab; } #world.turning { cursor: grabbing; }
+#air { pointer-events: none; }
+#her { position: absolute; left: 0; top: 0; width: 300px; height: 300px; margin: 0; padding: 0; border: 0; background: none; transform-origin: 0 0; pointer-events: none; opacity: 0; will-change: transform, opacity; }
+#her > div { position: absolute; inset: 0; }
+#her::before { content: ''; position: absolute; inset: -90px; border-radius: 50%; background: radial-gradient(closest-side, rgba(236, 222, 255, .62), rgba(200, 170, 255, .26) 48%, rgba(200, 170, 255, 0)); opacity: var(--glow, 0); }
+#her.here { pointer-events: auto; cursor: pointer; }
+#her:focus-visible { outline: 6px solid #fff; outline-offset: -40px; border-radius: 50%; }
+</style>
+<script type="module" src="door/door.js"></script>
+</head>
+<body><canvas id="world" hidden></canvas><canvas id="air"></canvas><button id="her" type="button" tabindex="-1"><div></div></button></body>
+</html>

@@ -127,6 +127,9 @@ RULES = [
     ("packaging/installer/", ["install"]),
     ("tests/ui/fake_github.py", ["install"]),
     ("tests/ui/look.ps1", ["look"]),
+    ("tests/ui/door.ps1", ["door"]),
+    ("src/Sahar.Settings/web/door", ["door"]),
+    ("src/Sahar.Engine/Surfaces/Door.cs", ["door"]),
     # tests/ui/run.ps1 is split by stage (see run_ps1_regions); everything else under src/ and the build files: all.
 ]
 
