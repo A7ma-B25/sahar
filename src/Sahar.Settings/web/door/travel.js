@@ -38,13 +38,13 @@ export function rig(places, start = 'palace') {
     seed(pos, at) { now = angles(pos, at); look = at; want = { ...arrival(places[id]) }; flight = { k: 0, seconds: 2.4, a: pos, from: at, soft: true }; mode = 'fly'; },
     /** To another place (or back round this one from the ground). False when he is there already. */
     go(to, pos) {
-      if (mode === 'fly' || (to === id && mode === 'round')) return false;
+      if ((mode === 'fly' && !flight.soft) || (to === id && mode !== 'foot')) return false;   // still coming closer to her palace he may change his mind
       flight = { k: 0, seconds: 0, a: pos, from: look }; id = to; want = { ...arrival(places[to]) };
       flight.seconds = lasts(pos, around(places[to].at, want)); mode = 'fly'; foot = null; own = false; slow = 0;
       return true;
     },
     /** It lives now: he rises slowly until he sees its ground (unless he has taken the view himself). */
-    lift() { if (mode === 'round' && id !== 'palace' && !own) { own = true; slow = 1; want.rise = Math.max(want.rise, 0.46); want.near = bounds(places[id]).stop * 0.92; } },
+    lift() { if (mode === 'round' && id !== 'palace' && !own) { own = true; slow = 1; want.rise = Math.max(want.rise, 0.46); want.near = places[id].w * 0.68; } },
     /** On foot to a point of the ground (his eye is TALL above it). */
     walk(ground, pos) {
       const to = add(ground, [0, TALL, 0]), far = size(sub(to, pos)), d = sub(look, pos);

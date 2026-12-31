@@ -1,0 +1,121 @@
+{
+ "v": 1,
+ "file": "programming.glb",
+ "camera": {
+  "fov": 35,
+  "far": {
+   "pos": [
+    33.0,
+    34.0,
+    104.0
+   ],
+   "look": [
+    0.0,
+    5.0,
+    -0.0
+   ]
+  },
+  "near": {
+   "pos": [
+    10.0,
+    13.0,
+    34.0
+   ],
+   "look": [
+    0.0,
+    8.0,
+    -0.0
+   ]
+  },
+  "min": 9,
+  "max": 125
+ },
+ "look": {
+  "exposure": 0.785,
+  "contrast": 1.2,
+  "background": "#04061a",
+  "env": 1,
+  "envNode": "env",
+  "lights": [
+   {
+    "type": "ambient",
+    "color": "#ffffff",
+    "intensity": 12.566
+   },
+   {
+    "type": "directional",
+    "color": "#ffe6c8",
+    "intensity": 3.23,
+    "pos": [
+     -3.0,
+     36.05,
+     34.51
+    ]
+   }
+  ],
+  "glass": [
+   "handglass0",
+   "handglass1",
+   "handglass10",
+   "handglass11",
+   "handglass12",
+   "handglass13",
+   "handglass14",
+   "handglass15",
+   "handglass16",
+   "handglass17",
+   "handglass18",
+   "handglass19",
+   "handglass2",
+   "handglass20",
+   "handglass21",
+   "handglass22",
+   "handglass23",
+   "handglass24",
+   "handglass25",
+   "handglass26",
+   "handglass27",
+   "handglass28",
+   "handglass29",
+   "handglass3",
+   "handglass30",
+   "handglass31",
+   "handglass32",
+   "handglass33",
+   "handglass34",
+   "handglass35",
+   "handglass36",
+   "handglass37",
+   "handglass38",
+   "handglass39",
+   "handglass4",
+   "handglass40",
+   "handglass41",
+   "handglass42",
+   "handglass43",
+   "handglass44",
+   "handglass45",
+   "handglass46",
+   "handglass47",
+   "handglass48",
+   "handglass49",
+   "handglass5",
+   "handglass50",
+   "handglass6",
+   "handglass7",
+   "handglass8",
+   "handglass9",
+   "k_clear",
+   "k_clearblown",
+   "k_glass",
+   "whalecheek",
+   "window"
+  ],
+  "bloom": {
+   "threshold": 1.2,
+   "strength": 0.2,
+   "size": 0.7,
+   "spread": 0.85
+  }
+ }
+}

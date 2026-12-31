@@ -1,0 +1,75 @@
+{
+ "v": 1,
+ "file": "shop.glb",
+ "camera": {
+  "fov": 35,
+  "far": {
+   "pos": [
+    33.0,
+    34.0,
+    104.0
+   ],
+   "look": [
+    0.0,
+    5.0,
+    -0.0
+   ]
+  },
+  "near": {
+   "pos": [
+    10.0,
+    13.0,
+    34.0
+   ],
+   "look": [
+    0.0,
+    8.0,
+    -0.0
+   ]
+  },
+  "min": 9,
+  "max": 125
+ },
+ "look": {
+  "exposure": 0.785,
+  "contrast": 1.2,
+  "background": "#04061a",
+  "env": 1,
+  "envNode": "env",
+  "lights": [
+   {
+    "type": "ambient",
+    "color": "#ffffff",
+    "intensity": 12.566
+   },
+   {
+    "type": "directional",
+    "color": "#ffe6c8",
+    "intensity": 3.2,
+    "pos": [
+     13.83,
+     30.57,
+     37.07
+    ]
+   }
+  ],
+  "glass": [
+   "biglens",
+   "ct0",
+   "ct1",
+   "ct2",
+   "ct3",
+   "ct4",
+   "ct5",
+   "glass",
+   "handglass",
+   "lensc"
+  ],
+  "bloom": {
+   "threshold": 1.2,
+   "strength": 0.2,
+   "size": 0.7,
+   "spread": 0.85
+  }
+ }
+}

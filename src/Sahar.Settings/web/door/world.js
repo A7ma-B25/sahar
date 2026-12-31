@@ -175,10 +175,15 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       /** Ground he can stand on under a point of the window, or null. Walls between him and it stop him before them. */
       groundAt(x, y) {
         const bodies = [model, ...Object.values(lives).map((a) => a.model).filter(Boolean)], n = new T.Vector3();
-        ray.setFromCamera(point.set(x, y), camera); ray.far = 400;
-        const hit = ray.intersectObjects(bodies, true).find((h) => !AIRY.has(h.object.material.name));
-        if (!hit?.face || n.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y < 0.75) return null;
-        return hit.point.toArray();
+        const first = (far) => { ray.far = far; return ray.intersectObjects(bodies, true).find((h) => h.face && !AIRY.has(h.object.material.name)); };
+        const flat = (h) => n.copy(h.face.normal).transformDirection(h.object.matrixWorld).y > 0.75;
+        ray.setFromCamera(point.set(x, y), camera);
+        const hit = first(400);
+        if (!hit || flat(hit)) return hit?.point.toArray() ?? null;
+        const from = hit.point.clone().addScaledVector(ray.ray.direction, -1.8);   // a wall, a column: the ground before it
+        ray.set(from, new T.Vector3(0, -1, 0));
+        const under = first(45);
+        return under && flat(under) ? under.point.toArray() : null;
       },
       /** Walking from `a` to `b` (his eye): how far he can go, 0 to 1. */
       free(a, b) {

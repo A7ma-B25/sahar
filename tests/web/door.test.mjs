@@ -59,6 +59,12 @@ test('the page: every file is there, the light one, and her name is only where n
   assert.equal(JSON.parse(read('door/palace.json')).file, 'palace.glb');
   const far = Object.entries(JSON.parse(read('door/places.json'))).filter(([id]) => id !== 'palace');
   assert.equal(far.length, 9);
+  let all = statSync(new URL('door/palace.glb', web)).size;
+  for (const [id, d] of far) {   // every one of them can be gone to, and all together stay a sane download
+    const info = JSON.parse(read('door/' + d.live)), file = new URL(info.file, new URL('door/' + d.live, web)), size = statSync(file).size;
+    assert.ok(size > 1e6 && size < 13e6 && info.look.glass && d.at.length === 3, id); all += size;
+  }
+  assert.ok(all < 70e6, `${all}`);
   for (const [id, d] of far) assert.ok(d.matrix.length === 16 && d.uv.every((v) => v >= 0 && v <= 1) && d.uv[0] < d.uv[2] && d.uv[1] < d.uv[3], id);
   for (const n of ['door.js', 'world.js', 'air.js', 'logic.js', 'travel.js', 'free.js']) assert.doesNotMatch(read('door/' + n), /سحر/, n);
 });

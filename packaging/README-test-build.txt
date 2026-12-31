@@ -1,5 +1,15 @@
-سَحَر · Sahar — نسخة تجريبية 0.46.0 (ويندوز)
+سَحَر · Sahar — نسخة تجريبية 0.47.0 (ويندوز)
 =============================================
+
+شو الجديد بـ 0.47.0 — سافر لجزرها وامشي فيها، وهي حرّة جوّا 🏝️
+-------------------------------------------------
+- السفر: وإنت جوّاتها، المس أي جزيرة، وهي بتطير قدامك لعندها، والصورة بتصير جزيرة حيّة وإنت عم توصل. التسع جزر كلهن.
+- عند الجزيرة: اسحب لتلف حواليها، والدولاب لتقرّب وتبعد. المس محل بالأرض وبتمشي لعندو، واسحب لتتلفّت وإنت ماشي. وهيك كمان بجزيرة القصر.
+- Esc خطوة لورا كل مرة: من الأرض للجو، ومن الجزيرة للقصر، ومن القصر لشاشتك.
+- هي حرّة جوّا: بتتمشى وبتقعد وبتلعب وبتغفى، حسب مزاجها الحقيقي والوقت، وما بتوقف قدامك. كبسة عليها وهي بعيدة بتجي، وكبسة عليها وهي جنبك بترجعوا عالشاشة.
+- الموظفين بالجزر مرتاحين هلق، وما بينعملو عم يشتغلو. وجوّا القصر لسا ما بينفات عليه، جاية بعدها.
+- البرنامج كبر حوالي 45 ميغا بسبب الجزر. أتقل جزيرة هي الحوت.
+- لسا ما جرّبناه على لابتوب حقيقي، وما انقاس وعقلها عم يجاوب بنفس اللحظة.
 
 شو الجديد بـ 0.46.0 — المسها، بتنفتح، وبتصير جوّاتها 🌌
 -------------------------------------------------
@@ -543,7 +553,7 @@
 هالنسخة بتجمع كل شي اشتغلنا عليه من بعد 0.11: المثبّت والتحديثات، برنامج «إعداداتي»، «النشاطات»، و«عقلها».
 
 📦 المثبّت والتحديثات
-- صار في مثبّت: Sahar-Setup-0.46.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
+- صار في مثبّت: Sahar-Setup-0.47.0.exe. بتشغّلو مرة وحدة وخلص، بلا فك ضغط ولا صلاحيات أدمن.
   بيحطها بـ %LocalAppData%\Programs\Sahar، وبيحط «سحر» بقائمة ابدأ، وبيسألك إذا بدك ياها تشتغل مع الويندوز (معلّمة من حالها).
   بيثبّت معها برنامج الإعدادات وعقلها (Sahar.Mind.exe وملفات llama.cpp: Vulkan والمعالج). النموذج ما بيجي بالمثبّت:
   بتنزّلو من جوّاها لما تقلها (تحت).
@@ -577,7 +587,7 @@
 - السجل (engine.log و mind.log و settings.log) بيكتب أنواع وأرقام وأوقات بس — أبداً شو كتبت ولا اسم أغنية ولا ملف.
 
 جرّب بإيدك:
-  1. ثبّتها من Sahar-Setup-0.46.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
+  1. ثبّتها من Sahar-Setup-0.47.0.exe؛ دوّر على «سحر» بقائمة ابدأ؛ أعد تشغيل الجهاز وشوف إذا طلعت لحالها.
   2. افتح «إعداداتي» وغيّر حجمها؛ وبعدين شغّل المثبّت مرة تانية والنافذة مفتوحة (لازم تتسكّر هي وسحر وترجع سحر، وإعداداتك متل ما هي).
   3. شغّل أغنية؛ افلت ملف عليها؛ اربط Claude Code وخلّيه يسألك إذن.
   4. افتح «النماذج» وكبّس «نزّليه» (≈ 5 غيغا)؛ وقّفه وكمّله؛ لما يخلص كبّس «جرّبيه» وصوّرلنا الأرقام.
@@ -733,12 +743,12 @@
 
 كيف تثبّتها
 -----------
-1. نزّل Sahar-Setup-0.46.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
+1. نزّل Sahar-Setup-0.47.0.exe من صفحة النسخة («test-build») على GitHub وشغّلو.
 2. الويندوز رح يقلك «Windows protected your PC» (هاد SmartScreen) لأن النسخة مش موقّعة لسا. طبيعي:
    كبّس على «More info» (معلومات إضافية) ← بيطلع زر «Run anyway» (تشغيل على أي حال) ← كبّس عليه.
    هالرسالة بتطلع أول مرة بس؛ التحديثات من جوّا سَحَر ما بتطلّعها.
 3. اختار إذا بدك ياها تشتغل مع الويندوز ← «التالي» ← «إنهاء». سَحَر بتطلع تحت عاليمين، فوق التاسك بار.
-   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.46.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
+   بدك النسخة المحمولة بلا تثبيت؟ فك الضغط عن Sahar-0.47.0-test-win-x64.zip بأي مجلد وشغّل Sahar.Engine.exe
    (نفس تحذير SmartScreen؛ خلّي كل الملفات والمجلدات يلي جنبها سوا). إذا كنت مشغّلها من الـ zip: المثبّت بيسكّرها لحالو؛ بعد التثبيت احذف المجلد القديم.
 4. للإغلاق: كبسة يمين على أيقونتها جنب الساعة (يمكن تكون مخبّاية تحت السهم ^) ← "إغلاق / Quit".
    "إخفاء ساعة" بيخبّيها ساعة وبترجع لحالها.
@@ -793,8 +803,18 @@
   (أو الصق %LocalAppData%\Sahar بشريط العنوان بمستكشف الملفات.)
 
 
-Sahar — test build 0.46.0 (Windows)
+Sahar — test build 0.47.0 (Windows)
 ==================================
+
+What's new in 0.47.0 — travel to her islands and walk on them, and she is free inside 🏝️
+-------------------------------------------------
+- Travel: inside her, click any island; she flies before you, and its picture becomes the living island on the way. All nine of them.
+- At an island: drag to go round it, the wheel to come closer or step back. Click the ground and you walk there; drag to look round on foot. The same at her palace.
+- Esc is one step back at a time: off the ground, back to her palace, back to your screen.
+- She is free inside: she strolls, sits, plays, dozes, by her real mood and the hour, and does not stand before you. Click her far away and she comes; click her beside you and you both go back.
+- The staff on the islands are at rest and do not play at work. The inside of the palace is not there yet; it comes next.
+- The program grew by about 45 MB for the islands. The heaviest is the whale.
+- Not tried on a real laptop yet, nor measured while her brain is answering.
 
 What's new in 0.46.0 — touch her, she opens, and you are inside her 🌌
 -------------------------------------------------
@@ -1344,7 +1364,7 @@ What's new in 0.17.0 — an online brain for words 🌐
 What's new in 0.14.0 — the installer, her settings, her activities and her brain 🌙
 -----------------------------------------------
 Everything since 0.11 in one build:
-- Installer: Sahar-Setup-0.46.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
+- Installer: Sahar-Setup-0.47.0.exe, per user, no admin, %LocalAppData%\Programs\Sahar, «سحر» in the Start menu, start with
   Windows (ticked). It installs the settings app and her brain (Sahar.Mind.exe and the pinned llama.cpp runtime, Vulkan
   and CPU) beside her; no model is bundled — she downloads one in the app when you say yes.
 - Updates: she asks in her bubble (yes / later) and never updates without a yes; the setup is checked against a signed
@@ -1504,11 +1524,11 @@ Still here from 0.2.0
 
 Install it
 ----------
-1. Download Sahar-Setup-0.46.0.exe from the release page ("test-build") on GitHub and run it.
+1. Download Sahar-Setup-0.47.0.exe from the release page ("test-build") on GitHub and run it.
 2. Windows SmartScreen says "Windows protected your PC" because the build is not signed yet. That is expected:
    click "More info", then "Run anyway". Only the first time; Sahar's own updates do not show it.
 3. Choose whether she starts with Windows → Next → Finish. Sahar appears bottom-right, above the taskbar.
-   Portable instead: unzip Sahar-0.46.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
+   Portable instead: unzip Sahar-0.47.0-test-win-x64.zip anywhere and run Sahar.Engine.exe (same SmartScreen warning;
    keep the files and folders beside it together). Running her from the zip: the installer closes her for you;
    delete the old folder afterwards.
 4. To quit: right-click her icon next to the clock (it may be under the ^ arrow) → "إغلاق / Quit".

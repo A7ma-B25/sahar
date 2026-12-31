@@ -34,6 +34,11 @@ test('to every island and back: smooth, never through the middle, and he arrives
   }
 });
 
+test('still coming closer to her palace, he may already choose an island', () => {
+  const r = rig(places); r.seed([46, -80, 236], [-6, 20, -40]); const s = run(r, 0.3);
+  assert.equal(r.go('fun', s.pos), true); run(r, 6); assert.equal(r.id, 'fun');
+});
+
 test('no flight is a straight line', () => {
   const a = [0, 0, 0], b = [100, 60, 0], m = bend(a, b, 0.5);
   assert.ok(gap(m, [50, 30, 0]) > 8);

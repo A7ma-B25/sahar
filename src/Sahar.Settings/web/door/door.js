@@ -146,7 +146,7 @@ function tick(ms) {
   raf = requestAnimationFrame(tick);
   const gap = slot({ busy: model.busy, world: phase === 'in' || (phase === 'open' && !worldCanvas.hidden) });
   if (last && ms - last < gap - 4) return;
-  const t = now(), dt = Math.min(0.1, last ? (ms - last) / 1000 : 0.016);
+  const t = now(), dt = Math.min(0.4, last ? (ms - last) / 1000 : 0.016);
   if (last) frames.add(ms, ms - last);
   last = ms;
   if (phase === 'open') {
@@ -222,7 +222,7 @@ for (const el of [worldCanvas, her]) el.addEventListener('pointerup', (e) => { c
 worldCanvas.addEventListener('pointercancel', () => { held = null; worldCanvas.classList.remove('turning'); });
 /** A touch: the ground under it if he is near enough to stand there, else the island he means. */
 function touch(x, y) {
-  settle(); if (trip.mode === 'fly') return;
+  settle(); if (going) return;
   const ground = world.groundAt(x, y), far = world.placeAt(x, y, trip.id);
   if (ground && !(far && Math.hypot(...ground.map((q, i) => q - spotNow.pos[i])) > 190)) {
     const eye = [ground[0], ground[1] + 2.3, ground[2]], k = trip.mode === 'foot' ? world.free(spotNow.pos, eye) : 1;

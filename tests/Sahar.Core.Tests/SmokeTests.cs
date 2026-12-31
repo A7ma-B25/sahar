@@ -5,7 +5,7 @@ namespace Sahar.Core.Tests;
 public class SmokeTests
 {
     [Fact]
-    public void CoreInfo_Version_Is_0_46_0() => Assert.Equal("0.46.0", CoreInfo.Version);
+    public void CoreInfo_Version_Is_0_47_0() => Assert.Equal("0.47.0", CoreInfo.Version);
 
     [Fact]
     public void CoreInfo_Version_MatchesBuildVersion() =>
