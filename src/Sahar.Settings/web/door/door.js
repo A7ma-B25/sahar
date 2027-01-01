@@ -95,6 +95,7 @@ function put(at, o, dt, clear, tilt = 0) {
   seenHer += ((shut ? 0 : 1) - seenHer) * Math.min(1, dt * 8);
   // Far off she is small: her light grows, so she is never lost.
   stand(x - (BODY.x * size) / 300, y - (BODY.y * size) / 300, Math.max(1, size), deep > 2 ? clear * seenHer : 0, 0.75 + 0.2 * Math.sin(o * 1.7), tilt);
+  her.style.pointerEvents = clear * seenHer < 0.3 ? 'none' : '';   // unseen, she takes no touch
 }
 /** The way in: she walks before him, from his side to the steps of her palace. */
 function ahead(o, dt, clear) {
@@ -110,7 +111,7 @@ function lives(o, dt) {
   const now_ = her_.step(dt, { place: { ...p, floor: trip.id === 'palace' ? -108 : p.floor }, eye: spotNow.pos, look: spotNow.look, lead, state: { mood: model.mood, hour: new Date().getHours(), busy: model.busy } });
   her.dataset.what = now_.what; put(now_.at, o, dt, 1);
 }
-let going = false, passing = false;
+let going = false, passing = false, turnBack = null, homeNext = false;   // Esc before the door is open; Esc in the air
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const HALL = { in: [0, -106.5, 27.6], stop: [0, -106.5, 21.5], look: [0, -99.4, 8] };
 /** Her palace's door opens: to it, into the light, and he stands in her hall. She goes in before him. */
@@ -120,12 +121,14 @@ async function indoors() {
   try {
     const read = world.only('hall').catch(() => {}), [x, y, z] = world.places.palace.door, near = [x + 2.5, y - 4, z + 9];
     trip.walk(near, spotNow.pos); her_.to([x, y, z + 2]);
-    await pause(1500); await Promise.race([read, pause(8000)]);
-    if (phase !== 'in' || !world?.awake('hall')) return;
+    const no = await Promise.race([pause(1500).then(() => Promise.race([read, pause(8000)])).then(() => false), new Promise((r) => { turnBack = () => r(true); })]);
+    turnBack = null;
+    if (phase !== 'in') return;
+    if (no || !world?.awake('hall')) { trip.go('palace', spotNow.pos); return; }   // he changed his mind, or the hall could not be read
     el('light').classList.add('on'); await pause(520); if (phase !== 'in') return;
     world.within(true); trip.enter('hall', HALL.in, HALL.stop, HALL.look); her_ = live([3.2, -101, 14]);
     await pause(180);
-  } finally { el('light').classList.remove('on'); passing = false; }
+  } finally { el('light').classList.remove('on'); passing = false; turnBack = null; }
 }
 async function outdoors() {
   if (passing) return;
@@ -185,6 +188,7 @@ function tick(ms) {
     const s = opening(t - began, ready); walk = still ? 1 : s.walk;
     if (walk >= 1) settle();
     if (trip && trip.mode !== 'fly') going = false;
+    if (homeNext && !going) { homeNext = false; if (trip.id !== 'palace') travel('palace'); }
     if (trip && world.awake(trip.id)) trip.lift();
     look(world.camera, dt); world.melt(dt); world.beat(model.mood, t, dt); world.draw(t); if (trip) lives(t, dt); else ahead(t, dt, 1);
   } else if (phase === 'back') {
@@ -220,8 +224,8 @@ document.addEventListener('visibilitychange', () => { awake = !document.hidden; 
 addEventListener('resize', fit);
 /** One step back: off the ground, to her palace, and then to his screen. */
 function back() {
-  if (passing) return;
-  if (phase === 'in' && trip) { if (trip.id === 'hall') { outdoors(); return; } if (trip.mode === 'foot') { trip.go(trip.id, spotNow.pos); return; } if (trip.id !== 'palace') { if (trip.mode !== 'fly') travel('palace'); return; } }
+  if (passing) { turnBack?.(); return; }
+  if (phase === 'in' && trip) { if (trip.id === 'hall') { outdoors(); return; } if (trip.mode === 'foot') { trip.go(trip.id, spotNow.pos); return; } if (trip.id !== 'palace') { if (going) homeNext = true; else travel('palace'); return; } }
   leave();
 }
 addEventListener('keydown', (e) => {

@@ -166,7 +166,7 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       }
       m.matrixAutoUpdate = false; m.matrix.fromArray(p.matrix); m.visible = false; scene.add(m); m.updateMatrixWorld(true);
       await last.ready(scene, camera);
-      if (over || lives[id] !== mark) { scene.remove(m); return; }
+      if (over || lives[id] !== mark) { scene.remove(m); made.dispose(); m.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); return; }
       Object.assign(mark, { model: m, env: made, fade: 0 }); m.visible = true;
       if (p.inside) { indoors(m, mark); return; }
       const card = far[id]; card.material.depthTest = false; card.renderOrder = 9;   // the picture lies over it and melts
@@ -175,7 +175,7 @@ export async function openWorld(canvas, base, g, alive = () => true) {
     return {
       camera, renderer, places,
       /** This island lives, every other one is a picture again. */
-      only(id) { for (const k of Object.keys(lives)) if (k !== id) forget(k); return wake(id); },
+      only(id) { for (const k of Object.keys(lives)) if (k !== id) forget(k); return wake(id).catch((e) => { if (!lives[id]?.model) forget(id); throw e; }); },   // not read: the next touch tries again
       awake: (id) => !!lives[id]?.model,
       /** In her hall, or out of it. */
       within(on) { const h = lives.hall; if (h?.model) { h.model.visible = on; h.twin.visible = on; } model.visible = cards.visible = !on; },
