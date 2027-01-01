@@ -33,11 +33,26 @@ export function spot(what, p, eye, look, dice) {
 
 /** The same on the ground of the place (floor.js): where she stands for it, or null. `folk`: the people of the island. */
 export function stand(what, { feet, place, eye, look, folk = [] }, at, dice) {
-  const middle = [place.at[0], place.floor ?? place.at[1], place.at[2]], out = (d) => middle.map((v, i) => (i === 1 ? v : v + (at[i] - v) * d));
-  if (what === 'visit' && folk.length) { const q = folk[Math.floor(dice() * folk.length)].at; return feet.some(q, 4, dice) ?? feet.some(q, 8, dice); }
-  if (what === 'near') { const f = [look[0] - eye[0], look[2] - eye[2]], n = Math.hypot(...f) || 1, side = dice() < 0.5 ? -1 : 1; return feet.some([eye[0] + (f[0] / n) * 9 - (f[1] / n) * side * 4, eye[1] - 2, eye[2] + (f[1] / n) * 9 + (f[0] / n) * side * 4], 3, dice); }
-  if (what === 'away') return feet.some(out(1.5), place.w * 0.15, dice) ?? feet.some(middle, place.w * 0.4, dice);
-  return feet.some(what === 'stroll' ? at : middle, place.w * (what === 'stroll' ? 0.2 : 0.34), dice) ?? feet.some(middle, place.w * 0.34, dice);
+  const middle = [place.at[0], place.floor ?? place.at[1], place.at[2]], out = (d) => middle.map((v, i) => (i === 1 ? v : v + (at[i] - v) * d)), f = look.map((v, i) => v - eye[i]), n = Math.hypot(...f) || 1;
+  /** Does he see someone who stands there, and how well: 0 behind something or beside his window, 1 in the middle of it. */
+  const seen = (g) => { const c = [g[0], g[1] + 1.6, g[2]], d = c.map((v, i) => v - eye[i]), D = Math.hypot(...d) || 1, cos = d.reduce((q, v, i) => q + v * f[i], 0) / (D * n); return cos < 0.78 || feet.hit(eye, c) < 0.97 ? 0 : cos; };
+  if (what === 'near') {   // before him, a little to one side, with nothing between
+    const flat = Math.hypot(f[0], f[2]) || 1, a0 = Math.atan2(f[2] / flat, f[0] / flat), side = dice() < 0.5 ? -1 : 1;
+    for (const far of [9, 7, 11, 13, 5.5]) for (const turn of [0.26, -0.26, 0.42, -0.42, 0.1]) {
+      const a = a0 + turn * side, x = eye[0] + Math.cos(a) * far, z = eye[2] + Math.sin(a) * far, y = feet.under(x, z, eye[1] + 1, eye[1] - 7); if (y === null) continue;
+      const g = [x, y, z]; if (feet.yard(g) === 1 && seen(g)) return g;
+    }
+    return null;
+  }
+  let best = null, top = -1;
+  for (let k = 0; k < (what === 'away' ? 1 : 7) && top < 0.86; k++) {   // where he sees her, when there is such a place
+    let g;
+    if (what === 'visit' && folk.length) { const q = folk[Math.floor(dice() * folk.length)].at; g = feet.some(q, 4, dice) ?? feet.some(q, 8, dice); }
+    else if (what === 'away') g = feet.some(out(1.5), place.w * 0.15, dice) ?? feet.some(middle, place.w * 0.4, dice);
+    else g = feet.some(what === 'stroll' ? at : middle, place.w * (what === 'stroll' ? 0.2 : 0.34), dice) ?? feet.some(middle, place.w * 0.34, dice);
+    if (!g) continue; const s = seen(g); if (s > top) { top = s; best = g; }
+  }
+  return best;
 }
 
 /** Something soft that is pushed and swings back to rest: how much she is stretched (+) or squashed (-). */

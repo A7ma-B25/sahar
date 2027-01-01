@@ -47,26 +47,33 @@ export function alive(T, m, info, dice) {
   const at = (n) => m.getObjectByName(n), back = new T.Matrix4().copy(m.matrixWorld).invert(), v = new T.Vector3(), tall = v.setFromMatrixColumn(m.matrixWorld, 1).length();
   const out = (p) => v.set(...p).applyMatrix4(m.matrixWorld).toArray(), turn = new T.Matrix4().extractRotation(m.matrixWorld), tilt = Math.atan2(-turn.elements[2], turn.elements[0]);
   const staff = (info.staff ?? []).map((d) => ({ d, node: at(d.node), body: at(`body_${d.id}`), mirror: at(`mirror_${d.id}`) })).filter((s) => s.node);
-  const turning = (info.turn ?? []).map((d) => ({ node: at(d.node), axis: new T.Vector3(+(d.axis === 'x'), +(d.axis === 'y'), +(d.axis === 'z')), speed: d.speed, swing: d.swing, on: 0 })).filter((d) => d.node);
+  const turning = (info.turn ?? []).map((d) => ({ node: at(d.node), name: d.node, axis: (Array.isArray(d.axis) ? new T.Vector3(...d.axis) : new T.Vector3(+(d.axis === 'x'), +(d.axis === 'y'), +(d.axis === 'z'))).normalize(), speed: d.speed ?? 0, swing: d.swing, bob: d.bob, ride: d.ride, on: 0 })).filter((d) => d.node);
+  for (const [i, d] of turning.entries()) { d.home = d.node.position.clone(); d.still = d.node.quaternion.clone(); d.odd = i * 1.7; if (d.ride) d.by = turning.find((q) => q.name === d.ride); }
   const glow = []; m.traverse((o) => { if (info.breathe?.includes(o.material?.name) && o.material.emissive) glow.push([o.material, o.material.emissiveIntensity, glow.length * 1.9]); });
   const boat = info.boat && at(info.boat.node), way = boat && new T.CatmullRomCurve3(info.boat.path.slice(0, -1).map((p) => new T.Vector3(...p)), true);
-  let folk = null, high = [];
+  // Whatever goes about is no ground to stand on and no wall; what only turns to and fro stays one.
+  for (const n of [...staff.map((s) => s.node), boat, ...turning.filter((d) => d.bob || d.ride || !d.swing).map((d) => d.node)]) if (n) n.userData.goes = true;
+  const turned = new T.Quaternion(); let folk = null, high = [], walks = staff;
   return {
     get folk() { return folk?.all ?? []; },
     step(dt, t, { feet, eye, wow }) {
       if (feet && !folk && staff.length) {   // now there is ground to stand on: how high each floats over it is his own
-        const from = staff.map((s) => { const p = out(s.d.rest.pos), y = feet.under(p[0], p[2], p[1] + 0.6) ?? p[1] - 1; return { id: s.d.id, at: [p[0], y, p[2]], yaw: s.d.rest.yaw + tilt, up: p[1] - y }; });
-        high = from.map((f) => Math.min(f.up, 2.2 * tall)); folk = crowd(from, dice);
+        const from = staff.map((s) => { const p = out(s.d.rest.pos), y = feet.under(p[0], p[2], p[1] + 0.6) ?? p[1] - 1; return { id: s.d.id, at: [p[0], y, p[2]], yaw: s.d.rest.yaw + tilt, up: p[1] - y }; }), on = from.map((f) => f.up < 2.2 * tall);   // who sits up high keeps his place
+        walks = staff.filter((_, i) => on[i]); const go = from.filter((_, i) => on[i]); high = go.map((f) => f.up); folk = crowd(go, dice);
       }
       folk?.step(dt, { feet, eye, wow });
       folk?.all.forEach((p, i) => {
-        const s = staff[i], sway = moveOf({ id: p.id, state: 'rest' }, t), bow = Math.sin(Math.PI * p.bow);
+        const s = walks[i], sway = moveOf({ id: p.id, state: 'rest' }, t), bow = Math.sin(Math.PI * p.bow);
         v.set(p.at[0], p.at[1] + high[i], p.at[2]).applyMatrix4(back); s.up = s.up === undefined ? v.y : s.up + (v.y - s.up) * Math.min(1, dt * 6);
         s.node.position.set(v.x, s.up + sway.rise + bow * 0.25 + (p.what === 'walk' ? 0.05 * Math.sin(t * 7 + i) : 0), v.z);
         s.node.rotation.set(0, p.yaw - tilt + sway.yaw * 0.5, sway.tilt - bow * 0.3 + (p.gaze ?? 0) * 0.3, 'YXZ');
         if (s.mirror && s.body) s.mirror.position.y = -2 * s.node.position.y - s.body.position.y;
       });
-      for (const d of turning) { const by = d.speed * dt * 1.6, was = d.on; if (d.swing) d.on += by / d.swing; d.node.rotateOnAxis(d.axis, d.swing ? d.swing * (Math.sin(d.on) - Math.sin(was)) : by); }
+      for (const d of turning) {   // all the way round, to and fro, up and down, or carried round by another one and never upside down
+        if (!d.ride) { d.on += (d.speed * dt) / (d.swing || 1); turned.setFromAxisAngle(d.axis, d.swing ? d.swing * Math.sin(d.on * 1.6) : d.on * 1.6); d.node.quaternion.copy(turned).multiply(d.still); }
+        if (d.bob) d.node.position.y = d.home.y + d.bob * Math.sin(t * (0.5 + 0.13 * (d.odd % 1)) + d.odd);
+      }
+      for (const d of turning) if (d.by) d.node.position.copy(d.home).sub(d.by.home).applyAxisAngle(d.by.axis, d.by.on * 1.6).add(d.by.home);
       for (const [g, full, shift] of glow) g.emissiveIntensity = full * (0.82 + 0.18 * Math.sin(t * 0.9 + shift));
       if (boat) { const k = ease(boatAt(t, { seconds: info.boat.seconds, every: info.boat.seconds + 9 }, 3) ?? 0), go = way.getTangentAt(k); boat.position.copy(way.getPointAt(k)); boat.rotation.set(0, Math.atan2(-go.z, go.x), 0); }
     },

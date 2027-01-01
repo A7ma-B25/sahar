@@ -185,7 +185,7 @@ export async function openWorld(canvas, base, g, alive = () => true) {
     }
     const sky_ = falling(), shot = star(T, scene); let wow = null;
     /** Does this go about, or is it a picture in the floor? It is no ground then. */
-    const goes = (o) => { for (let q = o; q; q = q.parent) if (/^(staff_|boat|mirror)/.test(q.name)) return true; return false; };
+    const goes = (o) => { for (let q = o; q; q = q.parent) if (q.userData.goes || q.name.startsWith('mirror')) return true; return false; };
     /** The ground of the place he is in, made quietly once it lives; only one is kept. */
     let ground = { id: null, f: null };
     function groundOf(id) {

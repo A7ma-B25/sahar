@@ -168,3 +168,11 @@ test('flying with him she is always where he sees her, wherever she was, and nev
   }
 });
 test('what is soft swings back to rest and is never torn', () => { const s = spring(); s.push(-40); let least = 0; for (let i = 0; i < 90; i++) least = Math.min(least, s.step(1 / 30)); assert.ok(least >= -0.34 && Math.abs(s.x) < 0.01); });
+
+test('on an island he sees her most of the time, and called she stands before him with nothing between', () => {
+  const feet = floor([{ p: [-60, 0, -60, -60, 0, 60, 60, 0, 60, 60, 0, -60], i: [0, 1, 2, 0, 2, 3] }, { p: [-20, 0, 8, -20, 14, 8, 20, 14, 8, 20, 0, 8], i: [0, 1, 2, 0, 2, 3] }]), eye = [0, 2.3, 40], look = [0, 2.3, 20];
+  const h = live([0, 20, 30], lcg(5)), o = { place: { at: [0, 0, 0], w: 90, h: 30, floor: 0 }, eye, look, feet, folk: [{ at: [-10, 0, -20] }, { at: [12, 0, 26] }], state: { mood: 'calm', hour: 14 } };
+  const sees = (s) => { const c = [s.at[0], s.at[1] + 1.6, s.at[2]], d = c.map((v, i) => v - eye[i]), D = Math.hypot(...d); return -d[2] / D > 0.7 && feet.hit(eye, c) > 0.97; }; let n = 0, all = 0;
+  for (let i = 0; i < 300 * 30; i++) { const s = h.step(1 / 30, o); if (i > 150) { all++; n += +sees(s); } } assert.ok(n / all > 0.7, `${(100 * n / all).toFixed()}%`);
+  h.call(); let s; for (let i = 0; i < 8 * 30; i++) s = h.step(1 / 30, o); assert.ok(sees(s) && gap(s.at, eye) < 16, `${s.at}`);
+});
