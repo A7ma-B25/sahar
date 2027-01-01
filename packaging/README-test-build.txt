@@ -7,7 +7,8 @@
 - عند الجزيرة: اسحب لتلف حواليها، والدولاب لتقرّب وتبعد. المس محل بالأرض وبتمشي لعندو، واسحب لتتلفّت وإنت ماشي. وهيك كمان بجزيرة القصر.
 - Esc خطوة لورا كل مرة: من الأرض للجو، ومن الجزيرة للقصر، ومن القصر لشاشتك.
 - هي حرّة جوّا: بتتمشى وبتقعد وبتلعب وبتغفى، حسب مزاجها الحقيقي والوقت، وما بتوقف قدامك. كبسة عليها وهي بعيدة بتجي، وكبسة عليها وهي جنبك بترجعوا عالشاشة.
-- الموظفين بالجزر مرتاحين هلق، وما بينعملو عم يشتغلو. وجوّا القصر لسا ما بينفات عليه، جاية بعدها.
+- القصر من جوّا: المس بابو. قاعة عالية، وقلبها معلّق بالنص ولونو من مزاجها، وأبواب الـDNA وغرفة اللبس وقاعة الإنجازات. الرفوف فاضية لحد ما يخلص شغل عنجد، والغرف بينشافو بس لسا ما فيهن شي بينعمل.
+- الموظفين بالجزر مرتاحين هلق، وما بينعملو عم يشتغلو.
 - البرنامج كبر حوالي 45 ميغا بسبب الجزر. أتقل جزيرة هي الحوت.
 - لسا ما جرّبناه على لابتوب حقيقي، وما انقاس وعقلها عم يجاوب بنفس اللحظة.
 
@@ -812,7 +813,8 @@ What's new in 0.47.0 — travel to her islands and walk on them, and she is free
 - At an island: drag to go round it, the wheel to come closer or step back. Click the ground and you walk there; drag to look round on foot. The same at her palace.
 - Esc is one step back at a time: off the ground, back to her palace, back to your screen.
 - She is free inside: she strolls, sits, plays, dozes, by her real mood and the hour, and does not stand before you. Click her far away and she comes; click her beside you and you both go back.
-- The staff on the islands are at rest and do not play at work. The inside of the palace is not there yet; it comes next.
+- Inside her palace: click its door. A tall hall, her heart in the middle in the colour of her mood, and the doors of the DNA, the dressing room and the hall of done things. Its shelves stay empty until something is really done, and the rooms can be seen but do nothing yet.
+- The staff on the islands are at rest and do not play at work.
 - The program grew by about 45 MB for the islands. The heaviest is the whale.
 - Not tried on a real laptop yet, nor measured while her brain is answering.
 

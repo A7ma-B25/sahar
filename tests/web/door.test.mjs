@@ -57,9 +57,11 @@ test('the page: every file is there, the light one, and her name is only where n
   for (const n of ['palace.glb', 'palace.json', 'far.webp', 'places.json', 'sky.webp']) assert.ok(statSync(new URL('door/' + n, web)).size > 500, n);
   assert.ok(statSync(new URL('door/palace.glb', web)).size < 13e6);
   assert.equal(JSON.parse(read('door/palace.json')).file, 'palace.glb');
-  const far = Object.entries(JSON.parse(read('door/places.json'))).filter(([id]) => id !== 'palace');
+  const far = Object.entries(JSON.parse(read('door/places.json'))).filter(([, p]) => p.uv);
   assert.equal(far.length, 9);
-  let all = statSync(new URL('door/palace.glb', web)).size;
+  const hall = JSON.parse(read('door/places.json')).hall;
+  assert.ok(hall.inside && hall.matrix.length === 16 && JSON.parse(read('door/hall.json')).file === 'hall.glb');
+  let all = statSync(new URL('door/palace.glb', web)).size + statSync(new URL('door/hall.glb', web)).size;
   for (const [id, d] of far) {   // every one of them can be gone to, and all together stay a sane download
     const info = JSON.parse(read('door/' + d.live)), file = new URL(info.file, new URL('door/' + d.live, web)), size = statSync(file).size;
     assert.ok(size > 1e6 && size < 13e6 && info.look.glass && d.at.length === 3, id); all += size;

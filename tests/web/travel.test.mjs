@@ -22,7 +22,7 @@ test('he takes over where the film leaves him: nothing jumps', () => {
 });
 
 test('to every island and back: smooth, never through the middle, and he arrives where its picture was taken from', () => {
-  for (const id of Object.keys(places).filter((n) => n !== 'palace')) {
+  for (const id of Object.keys(places).filter((n) => places[n].uv)) {
     const r = rig(places); let was = r.step(0);
     assert.equal(r.go(id, was.pos), true);
     assert.equal(r.go('palace', was.pos), false, 'not turned round in the air');
@@ -64,6 +64,14 @@ test('on foot his eye stands above the ground, he looks round, and one step back
   r.drag(0.2, 0); const t = run(r, 1); assert.ok(gap(t.pos, s.pos) < 1e-6 && gap(t.look, s.look) > 3);
   assert.equal(r.wheel(-100), false); assert.equal(r.wheel(100), true);
   assert.equal(r.go('palace', t.pos), true); run(r, 6); assert.equal(r.mode, 'round');
+});
+
+test('into her hall he walks at once, and out of it he stands before her palace again', () => {
+  const r = rig(places); run(r, 1); r.enter('hall', [0, -106.5, 27.6], [0, -106.5, 21.5], [0, -99.4, 8]);
+  const a = r.step(0); assert.equal(r.id, 'hall'); assert.ok(gap(a.pos, [0, -106.5 + TALL, 27.6]) < 0.01);
+  const b = run(r, 4); assert.ok(gap(b.pos, [0, -106.5 + TALL, 21.5]) < 0.01);
+  r.leave('palace', [6, -92, 51]); const c = r.step(0); assert.ok(gap(c.pos, [6, -92, 51]) < 0.5, `${c.pos}`);
+  run(r, 8); assert.equal(r.id, 'palace'); assert.equal(r.mode, 'round');
 });
 
 test('what she does comes from what is true of her: working, sad, late, happy', () => {

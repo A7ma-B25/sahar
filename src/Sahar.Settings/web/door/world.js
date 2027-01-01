@@ -7,6 +7,9 @@ import { clamp, lens, smooth } from './logic.js';
 
 const K = 2.4;   // one unit of her drawing
 const PALACE = { at: [0, -112, 20], tilt: 0.1349, size: 1.7 }, HEART = [0, -96, 10];
+/** The light of her heart by her mood (what it is multiplied by). */
+const HEARTS = { calm: [1, 1, 1], happy: [1.25, 1.1, 0.75], excited: [1.5, 0.8, 1.15], love: [1.55, 0.6, 0.8], cold: [0.35, 0.8, 1.5], dim: [0.55, 0.5, 0.8], sleepy: [0.6, 0.5, 1.15] };
+const want = new T.Color();
 const RIVERS = [[[-84, 100, -10], '#ff8cc6'], [[84, 100, -10], '#4fd9c8'], [[0, -27, 20], '#ff8a8a'], [[-128, -56, 0], '#ffc145'], [[-206, 22, 0], '#a6db6a'], [[206, 22, 0], '#9d86ff'], [[-108, -150, 30], '#9fd0ff'], [[108, -150, 30], '#ff9cf0'], [[130, -52, 0], '#ffb27a']];
 const SKIN = ['#f6f0ff', '#dccbff', '#b79bff', '#8f78ff', '#6f68ff', '#8a62f5'].map((c) => new T.Color(c));
 const LIFT = 2.4, AIRY = new Set(['env', 's_mist', 'beam', 'sky']);   // clouds and light: nobody stands on them
@@ -130,8 +133,22 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       const it = lives[id]; delete lives[id];
       if (far[id]) { far[id].visible = true; far[id].material.uniforms.fade.value = 1; far[id].material.depthTest = true; far[id].renderOrder = -1; far[id].material.uniforms.shift.value %= 100; }
       if (!it?.model) return;
+      if (it.twin) scene.remove(it.twin);
       scene.remove(it.model); it.model.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); it.env.dispose();
     };
+    /** Her hall: a floor that mirrors it, a heart whose colour is hers, and nothing of the outside but her sky through the open roof. */
+    function indoors(m, mark) {
+      mark.fade = 1; m.visible = false;
+      const glassy = [], twin = new T.Group(), up = m.matrix.clone();
+      m.traverse((o) => { if (o.material) o.material.side = T.DoubleSide; if (o.material?.name === 'floor') { Object.assign(o.material, { transparent: true, opacity: 0.8 }); o.renderOrder = 3; glassy.push(o); } if (o.material?.name === 'heart') mark.heart = o.material; });
+      m.traverse((o) => { if (o.isMesh && !glassy.includes(o) && !o.material.transparent) { const c = new T.Mesh(o.geometry, o.material); c.applyMatrix4(new T.Matrix4().copy(m.matrixWorld).invert().multiply(o.matrixWorld)); twin.add(c); } });
+      twin.matrixAutoUpdate = false; twin.matrix.copy(up).multiply(new T.Matrix4().makeScale(1, -1, 1)); twin.visible = false; scene.add(twin); twin.updateMatrixWorld(true); mark.twin = twin;
+      mark.full = mark.heart?.color.clone();
+      // the light in the middle of her heart
+      const light = new T.Mesh(new T.PlaneGeometry(1, 1), own('varying vec2 p; void main() { p = uv * 2. - 1.; vec4 c = viewMatrix * modelMatrix * vec4( 0., 0., 0., 1. ); c.z += 1.4; c.xy += position.xy * 9.; gl_Position = projectionMatrix * c; }',
+        'uniform vec3 tint; varying vec2 p; void main() { float r = max( 0., 1. - length( p ) ); gl_FragColor = vec4( tint * ( r * r * .5 + pow( r, 9. ) * 7. ), 1. ); }', { tint: { value: new T.Color(1, 0.62, 0.9) } }, { blending: T.AdditiveBlending, transparent: true }));
+      light.position.set(0, 10.6, 0); light.frustumCulled = false; light.renderOrder = 5; m.add(light); light.updateMatrixWorld(true); mark.light = light.material.uniforms.tint.value;
+    }
     /** The island `id` is read, dressed and set exactly where its picture is; its shaders are ready before it is seen. */
     async function wake(id) {
       const p = places[id];
@@ -151,6 +168,7 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       await last.ready(scene, camera);
       if (over || lives[id] !== mark) { scene.remove(m); return; }
       Object.assign(mark, { model: m, env: made, fade: 0 }); m.visible = true;
+      if (p.inside) { indoors(m, mark); return; }
       const card = far[id]; card.material.depthTest = false; card.renderOrder = 9;   // the picture lies over it and melts
       card.material.uniforms.shift.value += -time.value * 0.5 - card.material.uniforms.shift.value;   // it holds still while it does
     }
@@ -159,12 +177,18 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       /** This island lives, every other one is a picture again. */
       only(id) { for (const k of Object.keys(lives)) if (k !== id) forget(k); return wake(id); },
       awake: (id) => !!lives[id]?.model,
-      melt(dt) { for (const [id, it] of Object.entries(lives)) if (it.model && it.fade < 1) { it.fade = Math.min(1, it.fade + dt / 0.9); far[id].material.uniforms.fade.value = 1 - smooth(0, 1, it.fade); far[id].material.uniforms.shift.value -= dt * 0.5; if (it.fade === 1) far[id].visible = false; } },
+      /** In her hall, or out of it. */
+      within(on) { const h = lives.hall; if (h?.model) { h.model.visible = on; h.twin.visible = on; } model.visible = cards.visible = !on; },
+      /** Her heart takes the colour of how she is; it beats. */
+      beat(mood, t, dt) { const h = lives.hall; if (!h?.heart) return; h.tint ??= new T.Color(1, 1, 1); h.tint.lerp(want.set(...(HEARTS[mood] ?? HEARTS.calm)), Math.min(1, dt * 0.8)); h.light.setRGB(1, 0.62, 0.9).multiply(h.tint); h.heart.color.copy(h.full).multiply(h.tint).multiplyScalar(0.9 + 0.16 * Math.sin(t * 1.5) ** 8 + 0.08 * Math.sin(t * 1.5 + 0.7) ** 8); },
+      /** Is this point of the window on her palace's door? */
+      atDoor(x, y) { const v = new T.Vector3(...places.palace.door).applyMatrix4(camera.matrixWorldInverse), deep = -v.z; if (deep < 2) return false; v.applyMatrix4(camera.projectionMatrix); const s = 1 / (deep * Math.tan((camera.fov * Math.PI) / 360)); return ((x - v.x) / ((6.5 * s) / camera.aspect)) ** 2 + ((y - v.y) / (7.5 * s)) ** 2 < 1; },
+      melt(dt) { for (const [id, it] of Object.entries(lives)) if (it.model && it.fade < 1 && far[id]) { it.fade = Math.min(1, it.fade + dt / 0.9); far[id].material.uniforms.fade.value = 1 - smooth(0, 1, it.fade); far[id].material.uniforms.shift.value -= dt * 0.5; if (it.fade === 1) far[id].visible = false; } },
       /** The place under a point of the window (-1 to 1), nearest first, or null. */
       placeAt(x, y, not) {
         let best = null, close = Infinity; const v = new T.Vector3();
         for (const [id, p] of Object.entries(places)) {
-          if (id === not) continue;
+          if (id === not || p.inside) continue;
           v.set(...p.at).applyMatrix4(camera.matrixWorldInverse); const deep = -v.z; if (deep < 5) continue;
           v.applyMatrix4(camera.projectionMatrix); const s = 1 / (deep * Math.tan((camera.fov * Math.PI) / 360));
           const wide = Math.max(0.04, p.w * 0.42 * s / camera.aspect), high = Math.max(0.05, p.h * 0.45 * s);
@@ -174,7 +198,7 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       },
       /** Ground he can stand on under a point of the window, or null. Walls between him and it stop him before them. */
       groundAt(x, y) {
-        const bodies = [model, ...Object.values(lives).map((a) => a.model).filter(Boolean)], n = new T.Vector3();
+        const bodies = [model, ...Object.values(lives).map((a) => a.model)].filter((b) => b?.visible), n = new T.Vector3();
         const first = (far) => { ray.far = far; return ray.intersectObjects(bodies, true).find((h) => h.face && !AIRY.has(h.object.material.name)); };
         const flat = (h) => n.copy(h.face.normal).transformDirection(h.object.matrixWorld).y > 0.75;
         ray.setFromCamera(point.set(x, y), camera);
@@ -187,9 +211,9 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       },
       /** Walking from `a` to `b` (his eye): how far he can go, 0 to 1. */
       free(a, b) {
-        const bodies = [model, ...Object.values(lives).map((q) => q.model).filter(Boolean)], d = new T.Vector3(...b).sub(new T.Vector3(...a)), len = d.length();
-        ray.set(new T.Vector3(...a), d.normalize()); ray.far = len + 1.2; const hit = ray.intersectObjects(bodies, true).find((h) => !AIRY.has(h.object.material.name));
-        return hit ? clamp((hit.distance - 1.2) / len) : 1;
+        const bodies = [model, ...Object.values(lives).map((q) => q.model)].filter((b) => b?.visible), d = new T.Vector3(...b).sub(new T.Vector3(...a)), len = d.length();
+        ray.set(new T.Vector3(...a), d.normalize()); ray.far = len + 2.4; const hit = ray.intersectObjects(bodies, true).find((h) => !AIRY.has(h.object.material.name));
+        return hit ? clamp((hit.distance - 2.4) / len) : 1;
       },
       size(w, h, ratio) {
         renderer.setPixelRatio(1); renderer.setSize(Math.round(w * ratio), Math.round(h * ratio), false);

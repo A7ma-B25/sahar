@@ -71,6 +71,14 @@ function Stage-Door {
             if ($i -in 4, 20) { Start-Sleep -Seconds 2; $w = Door-Weight; if ($i -eq 4) { $first = $w.mb }; Write-Host "  after $i flights: $($w.mb) MB" }
         }
         if ($w.mb -gt $first + 200) { throw "memory grew: $first to $($w.mb) MB" }
+        # Her palace: in through its door, one step back, and then home.
+        Wait-Until { (Send ('{"type":"cmd","name":"surface-eval","args":{"surface":"door","script64":"' + (T64 "window.__go('hall')") + '"}}')).error -match 'result64=dHJ1ZQ==' } 60000 'her palace did not open'
+        Wait-Until { (& $page) -match 'place\W+hall' } 90000 'he never stood in her hall'
+        Start-Sleep -Seconds 5
+        Screenshot 'door-hall.png' | Out-Null
+        Send '{"type":"cmd","name":"panel-key","args":{"surface":"door","key":"Escape"}}' | Out-Null
+        Wait-Until { (& $page) -match 'place\W+palace' } 60000 'one step back did not bring him out of her hall'
+        Start-Sleep -Seconds 3
         Send '{"type":"cmd","name":"panel-key","args":{"surface":"door","key":"Escape"}}' | Out-Null
         Door-Home
     }

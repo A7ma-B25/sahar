@@ -107,10 +107,32 @@ let last_ = [29, -92, 52];
 function lives(o, dt) {
   const p = world.places[trip.id]; let lead = null;
   if (trip.mode === 'fly' && trip.k > 0.02 && going) { const d = v.set(...spotNow.look).sub(world.camera.position).normalize(), n = 52; lead = [spotNow.pos[0] + d.x * n - d.z * 17, spotNow.pos[1] + d.y * n - 9, spotNow.pos[2] + d.z * n + d.x * 17]; }
-  const now_ = her_.step(dt, { place: { ...p, floor: trip.id === 'palace' ? -108 : undefined }, eye: spotNow.pos, look: spotNow.look, lead, state: { mood: model.mood, hour: new Date().getHours(), busy: model.busy } });
+  const now_ = her_.step(dt, { place: { ...p, floor: trip.id === 'palace' ? -108 : p.floor }, eye: spotNow.pos, look: spotNow.look, lead, state: { mood: model.mood, hour: new Date().getHours(), busy: model.busy } });
   her.dataset.what = now_.what; put(now_.at, o, dt, 1);
 }
-let going = false;
+let going = false, passing = false;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const HALL = { in: [0, -106.5, 27.6], stop: [0, -106.5, 21.5], look: [0, -99.4, 8] };
+/** Her palace's door opens: to it, into the light, and he stands in her hall. She goes in before him. */
+async function indoors() {
+  if (passing || going || trip.id !== 'palace') return;
+  passing = true;
+  try {
+    const read = world.only('hall').catch(() => {}), [x, y, z] = world.places.palace.door, near = [x + 2.5, y - 4, z + 9];
+    trip.walk(near, spotNow.pos); her_.to([x, y, z + 2]);
+    await pause(1500); await Promise.race([read, pause(8000)]);
+    if (phase !== 'in' || !world?.awake('hall')) return;
+    el('light').classList.add('on'); await pause(520); if (phase !== 'in') return;
+    world.within(true); trip.enter('hall', HALL.in, HALL.stop, HALL.look); her_ = live([3.2, -101, 14]);
+    await pause(180);
+  } finally { el('light').classList.remove('on'); passing = false; }
+}
+async function outdoors() {
+  if (passing) return;
+  passing = true;
+  try { el('light').classList.add('on'); await pause(520); if (phase !== 'in') return; world.within(false); const [x, y, z] = world.places.palace.door; trip.leave('palace', [x + 5, y + 7, z + 26]); her_ = live([x + 9, y + 2, z + 10]); await pause(150); world?.only('palace').catch(() => {}); }
+  finally { el('light').classList.remove('on'); passing = false; }
+}
 function settle() {   // he takes the way from here on
   if (trip) return;
   trip = rig(world.places); her_ = live(last_);
@@ -164,7 +186,7 @@ function tick(ms) {
     if (walk >= 1) settle();
     if (trip && trip.mode !== 'fly') going = false;
     if (trip && world.awake(trip.id)) trip.lift();
-    look(world.camera, dt); world.melt(dt); world.draw(t); if (trip) lives(t, dt); else ahead(t, dt, 1);
+    look(world.camera, dt); world.melt(dt); world.beat(model.mood, t, dt); world.draw(t); if (trip) lives(t, dt); else ahead(t, dt, 1);
   } else if (phase === 'back') {
     const o = t - left, s = closing(o);
     if (s.world && world) { look(world.camera); world.draw(t); } else worldCanvas.hidden = true;
@@ -198,7 +220,8 @@ document.addEventListener('visibilitychange', () => { awake = !document.hidden; 
 addEventListener('resize', fit);
 /** One step back: off the ground, to her palace, and then to his screen. */
 function back() {
-  if (phase === 'in' && trip) { if (trip.mode === 'foot') { trip.go(trip.id, spotNow.pos); return; } if (trip.id !== 'palace') { if (trip.mode !== 'fly') travel('palace'); return; } }
+  if (passing) return;
+  if (phase === 'in' && trip) { if (trip.id === 'hall') { outdoors(); return; } if (trip.mode === 'foot') { trip.go(trip.id, spotNow.pos); return; } if (trip.id !== 'palace') { if (trip.mode !== 'fly') travel('palace'); return; } }
   leave();
 }
 addEventListener('keydown', (e) => {
@@ -213,7 +236,7 @@ const at = (e) => [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeigh
 let pulled = false;   // a pull that began on her is a pull, not a touch
 for (const el of [worldCanvas, her]) el.addEventListener('pointerdown', (e) => { if (phase === 'in' && e.button === 0) { held = { x: e.clientX, y: e.clientY, moved: false, on: el }; pulled = false; el.setPointerCapture(e.pointerId); } });
 for (const el of [worldCanvas, her]) el.addEventListener('pointermove', (e) => {
-  if (!held) { if (phase === 'in' && world) worldCanvas.classList.toggle('there', !!world.placeAt(...at(e), trip?.id ?? 'palace')); return; }
+  if (!held) { if (phase === 'in' && world) worldCanvas.classList.toggle('there', (trip?.id === 'hall' ? false : (trip?.id ?? 'palace') === 'palace' && world.atDoor(...at(e))) || (trip?.id !== 'hall' && !!world.placeAt(...at(e), trip?.id ?? 'palace'))); return; }
   if (!held.moved && Math.hypot(e.clientX - held.x, e.clientY - held.y) < 6) return;
   if (!held.moved) { held.moved = pulled = true; settle(); worldCanvas.classList.add('turning'); }
   trip.drag((e.clientX - held.x) / innerWidth, (e.clientY - held.y) / innerHeight); held.x = e.clientX; held.y = e.clientY;
@@ -222,14 +245,15 @@ for (const el of [worldCanvas, her]) el.addEventListener('pointerup', (e) => { c
 worldCanvas.addEventListener('pointercancel', () => { held = null; worldCanvas.classList.remove('turning'); });
 /** A touch: the ground under it if he is near enough to stand there, else the island he means. */
 function touch(x, y) {
-  settle(); if (going) return;
-  const ground = world.groundAt(x, y), far = world.placeAt(x, y, trip.id);
+  settle(); if (going || passing) return;
+  if (trip.id === 'palace' && world.atDoor(x, y)) { indoors(); return; }
+  const ground = world.groundAt(x, y), far = trip.id === 'hall' ? null : world.placeAt(x, y, trip.id);
   if (ground && !(far && Math.hypot(...ground.map((q, i) => q - spotNow.pos[i])) > 190)) {
     const eye = [ground[0], ground[1] + 2.3, ground[2]], k = trip.mode === 'foot' ? world.free(spotNow.pos, eye) : 1;
     if (k > 0.04) trip.walk(ground.map((q, i) => (k < 1 ? spotNow.pos[i] - (i === 1 ? 2.3 : 0) + (q + (i === 1 ? 2.3 : 0) - spotNow.pos[i]) * k : q)), spotNow.pos);
   } else if (far) travel(far);
 }
-worldCanvas.addEventListener('wheel', (e) => { if (phase !== 'in') return; settle(); if (trip.wheel(e.deltaY)) trip.go(trip.id, spotNow.pos); }, { passive: true });
+worldCanvas.addEventListener('wheel', (e) => { if (phase !== 'in') return; settle(); if (passing) return; if (trip.wheel(e.deltaY)) { if (trip.id === 'hall') outdoors(); else trip.go(trip.id, spotNow.pos); } }, { passive: true });
 worldCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (wants) { post({ t: 'event', seq: show.seq, kind: 'lost' }); leave(); } });
 /** A touch on her: beside him, they go back to his screen; far off, she comes. */
 her.addEventListener('click', () => {
@@ -248,5 +272,5 @@ function hear(m) {
 web?.addEventListener('message', (e) => hear(e.data));
 /** Numbers only, for the log and the tests. */
 window.__state = () => ({ phase, frames: frames.frames(), p95: Math.round(frames.p95()), ready: ready && Math.round(ready * 1000), walk: +walk.toFixed(2), hidden: worldCanvas.hidden, place: trip?.id ?? 'palace', how: trip?.mode ?? 'way', alive: trip ? world?.awake(trip.id) ?? false : false, she: her.dataset.what ?? null });
-window.__go = (id) => phase === 'in' && travel(id);   // the UI test's finger on an island
+window.__go = (id) => phase === 'in' && !passing && (id === 'hall' ? (settle(), indoors(), true) : trip?.id === 'hall' ? (outdoors(), true) : travel(id));   // the UI test's finger on an island
 post({ t: 'ready' });

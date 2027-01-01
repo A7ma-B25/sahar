@@ -51,6 +51,13 @@ export function rig(places, start = 'palace') {
       const yaw = foot ? foot.yaw : Math.atan2(d[0], -d[2]), pitch = foot ? foot.pitch : clamp(Math.asin(d[1] / size(d)), -0.5, 0.2);
       foot = { a: pos, b: to, k: 0, seconds: clamp(far / 11, 0.8, 3.2), yaw, pitch, wantYaw: yaw, wantPitch: foot ? foot.wantPitch : 0 }; mode = 'foot';
     },
+    /** Through a door: at once somewhere else, already walking in from `from` to `to` (the ground), looking at `at`. */
+    enter(to_, from, to, at) {
+      id = to_; mode = 'foot'; flight = null; const a = add(from, [0, TALL, 0]), b = add(to, [0, TALL, 0]), d = sub(at, b), yaw = Math.atan2(d[0], -d[2]), pitch = Math.asin(d[1] / size(d));
+      foot = { a, b, k: 0, seconds: 2.6, yaw, pitch, wantYaw: yaw, wantPitch: pitch };
+    },
+    /** Out again: before the door, and slowly back to where a place is seen whole. */
+    leave(to, pos) { id = to; mode = 'round'; foot = null; own = false; now = angles(pos, places[to].at); want = { ...arrival(places[to]) }; slow = 1; },
     drag(dx, dy) {   // in parts of the window
       if (mode === 'foot') { foot.wantYaw -= dx * 1.9; foot.wantPitch = clamp(foot.wantPitch + dy * 1.2, -1.1, 1.2); }
       else { own = true; slow = 0; want.turn -= dx * 3.2; want.rise = clamp(want.rise + dy * 1.6, id === 'palace' ? 0.02 : -0.5, 1.25); }

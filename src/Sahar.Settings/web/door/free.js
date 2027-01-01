@@ -38,6 +38,8 @@ export function live(first, dice = Math.random) {
   return {
     get what() { return what; }, get at() { return at; },
     call() { called = true; },
+    /** She goes there now, before him. */
+    to(point) { what = 'going'; from = at; to = point; k = 0; seconds = 1.3; stay = 4; },
     step(dt, { place, eye, look, lead, state }) {
       t += dt;
       if (lead) { at = at.map((v, i) => v + (lead[i] - v) * Math.min(1, dt * 2.6)); what = 'lead'; from = to = at; k = 1; stay = 1.6; return { at, what }; }

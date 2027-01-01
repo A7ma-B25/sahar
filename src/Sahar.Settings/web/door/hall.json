@@ -1,0 +1,64 @@
+{
+ "v": 1,
+ "file": "hall.glb",
+ "camera": {
+  "fov": 35,
+  "far": {
+   "pos": [
+    0.0,
+    3.0,
+    17.0
+   ],
+   "look": [
+    0.0,
+    10.0,
+    -4.0
+   ]
+  },
+  "near": {
+   "pos": [
+    0.0,
+    3.0,
+    10.0
+   ],
+   "look": [
+    0.0,
+    10.0,
+    -4.0
+   ]
+  },
+  "min": 2,
+  "max": 30
+ },
+ "look": {
+  "exposure": 0.785,
+  "contrast": 1.2,
+  "background": "#04061a",
+  "env": 1,
+  "envNode": "env",
+  "lights": [
+   {
+    "type": "ambient",
+    "color": "#ffffff",
+    "intensity": 12.566
+   },
+   {
+    "type": "directional",
+    "color": "#fff3ff",
+    "intensity": 0.01,
+    "pos": [
+     10.0,
+     45.0,
+     20.0
+    ]
+   }
+  ],
+  "glass": [],
+  "bloom": {
+   "threshold": 1.2,
+   "strength": 0.2,
+   "size": 0.7,
+   "spread": 0.85
+  }
+ }
+}
