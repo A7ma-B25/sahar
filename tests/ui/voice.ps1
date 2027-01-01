@@ -207,9 +207,9 @@ function Stage-Voice {
                 if ($r -ne "why=moved left=$($said.Length)") { throw "typed though he had left: $r" }
                 $r = & $type $said
                 if ($r -ne 'why=written left=0') { throw "not written: $r" }
-                Start-Sleep -Milliseconds 700
-                $there = [VoBox]::Text($w.MainWindowHandle)
-                $box = "$there".Trim()
+                # The keys are in Windows' queue: a slow program takes them one by one (seen once: 18 of 84 after 0.7 s). Wait for all, then compare.
+                $until = (Get-Date).AddSeconds(15)
+                do { Start-Sleep -Milliseconds 300; $box = "$([VoBox]::Text($w.MainWindowHandle))".Trim() } while ($box -cne $said -and (Get-Date) -lt $until)
                 if ($box -cne $said) {   # the sentence is the test's own: which character went wrong may be said
                     $wrong = @(0..([Math]::Max($box.Length, $said.Length) - 1) | Where-Object { $box[$_] -cne $said[$_] } | Select-Object -First 6 | ForEach-Object { "$_`: {0:X4} for {1:X4}" -f [int][char]$box[$_], [int][char]$said[$_] })
                     throw "the box holds $($box.Length) characters, not the $($said.Length) he said; wrong at $($wrong -join ', ')"
