@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TO } from '../../src/Sahar.Settings/web/door/logic.js';
-import { TALL, angles, arrival, around, bend, bounds, rig } from '../../src/Sahar.Settings/web/door/travel.js';
+import { NAMES, TALL, angles, arrival, around, bend, bounds, rig } from '../../src/Sahar.Settings/web/door/travel.js';
 import { choose, hidden, likes, live } from '../../src/Sahar.Settings/web/door/free.js';
 
 const raw = JSON.parse(readFileSync(new URL('../../src/Sahar.Settings/web/door/places.json', import.meta.url), 'utf8'));
@@ -102,4 +102,31 @@ test('behind the tower she is hidden, before it she is not', () => {
   assert.equal(hidden([0, 5, 100], [0, 5, -50], wall), true);
   assert.equal(hidden([0, 5, 100], [0, 5, 40], wall), false);
   assert.equal(hidden([0, 5, 100], [40, 5, -50], wall), false);
+});
+
+const yard = { walk: (g, dx, dz) => (Math.hypot(g[0] + dx, g[2] + dz) > 200 ? null : [g[0] + dx, g[1], g[2] + dz]) };
+const onFoot = () => { const r = rig(places), s = r.step(0); r.walk([10, -110, 50], s.pos, { yaw: 0 }); for (let i = 0; i < 120; i++) r.step(1 / 30, yard); return r; };
+test('a key held down walks him on, where he looks, and he stops when he lets go', () => {
+  const r = onFoot(); r.hold({ on: 1 }); let s; for (let i = 0; i < 60; i++) s = r.step(1 / 30, yard);
+  assert.ok(Math.abs(s.pos[0] - 10) < 1 && s.pos[2] < 36 && s.pos[2] > 28, `${s.pos}`); assert.ok(Math.abs(s.pos[1] + 110 - TALL) < 1e-6);
+  r.hold({ on: 0 }); const a = r.step(1 / 30, yard); let b; for (let i = 0; i < 30; i++) b = r.step(1 / 30, yard); assert.ok(gap(a.pos, b.pos) < 1e-6);
+  r.hold({ turn: 1 }); for (let i = 0; i < 30; i++) b = r.step(1 / 30, yard); assert.ok(b.look[0] > b.pos[0] + 5, 'turned to the right');
+  r.hold({ turn: 0, on: 1 }); const c = b.pos[0]; for (let i = 0; i < 30; i++) b = r.step(1 / 30, yard); assert.ok(b.pos[0] > c + 4, 'and walks there');
+});
+test('he lands looking where it is good to look, the short way round', () => {
+  const r = rig(places), s0 = r.step(0); r.walk([10, -110, 50], s0.pos, { yaw: 2.5 }); const s = run(r, 5); assert.ok(Math.abs(Math.atan2(s.look[0] - s.pos[0], -(s.look[2] - s.pos[2])) - 2.5) < 0.02);
+});
+test('in the air the same keys bring him nearer and round', () => {
+  const r = rig(places); r.go('shop', r.step(0).pos); const a = angles(run(r, 6).pos, places.shop.at); r.hold({ on: 1 }); run(r, 1); r.hold({ on: 0, turn: 1 }); const b = angles(run(r, 1).pos, places.shop.at);
+  assert.ok(b.near < a.near * 0.7 && Math.abs(b.turn - a.turn) > 0.3);
+});
+test('the wheel goes to what he points at, and back to the whole place', () => {
+  const r = rig(places); r.go('shop', r.step(0).pos); run(r, 6); const at = places.shop.at, p = [at[0] + 20, at[1], at[2] + 10];
+  for (let i = 0; i < 20; i++) r.wheel(-120, p); let s = run(r, 3); assert.ok(gap(s.look, p) < 4 && gap(s.pos, p) < 14, `${gap(s.look, p)} ${gap(s.pos, p)}`);
+  for (let i = 0; i < 40; i++) r.wheel(120, p); s = run(r, 4); assert.ok(gap(s.look, at) < 1, `${s.look}`);
+});
+test('every island has its name', () => { for (const id of Object.keys(places).filter((n) => places[n].uv)) assert.ok(NAMES[id], id); });
+test('a key still held while he comes down does not leave him in the air', () => {
+  const r = rig(places), s0 = r.step(0); r.hold({ on: 1 }); r.walk([10, -110, 50], s0.pos, { yaw: 0 }); let s; for (let i = 0; i < 150; i++) s = r.step(1 / 30, yard);
+  assert.ok(Math.abs(s.pos[1] + 110 - TALL) < 0.01 && s.pos[2] < 45, `${s.pos}`);
 });

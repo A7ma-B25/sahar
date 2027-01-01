@@ -4,6 +4,7 @@ import * as T from '../vendor/three/three.module.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { dress, finish } from '../hq/look.js';
 import { clamp, lens, smooth } from './logic.js';
+import { quietly } from './floor.js';
 
 const K = 2.4;   // one unit of her drawing
 const PALACE = { at: [0, -112, 20], tilt: 0.1349, size: 1.7 }, HEART = [0, -96, 10];
@@ -12,7 +13,7 @@ const HEARTS = { calm: [1, 1, 1], happy: [1.25, 1.1, 0.75], excited: [1.5, 0.8, 
 const want = new T.Color();
 const RIVERS = [[[-84, 100, -10], '#ff8cc6'], [[84, 100, -10], '#4fd9c8'], [[0, -27, 20], '#ff8a8a'], [[-128, -56, 0], '#ffc145'], [[-206, 22, 0], '#a6db6a'], [[206, 22, 0], '#9d86ff'], [[-108, -150, 30], '#9fd0ff'], [[108, -150, 30], '#ff9cf0'], [[130, -52, 0], '#ffb27a']];
 const SKIN = ['#f6f0ff', '#dccbff', '#b79bff', '#8f78ff', '#6f68ff', '#8a62f5'].map((c) => new T.Color(c));
-const LIFT = 2.4, AIRY = new Set(['env', 's_mist', 'beam', 'sky']);   // clouds and light: nobody stands on them
+const LIFT = 2.4, AIRY = new Set(['env', 's_mist', 'beam', 'beamlav', 'sky', 'mirror', 'shieldshell', 'shieldwire']);   // clouds, light and the shield over the fort: nobody stands on them, and they stop nobody
 const LIGHT = 'min( exp2( t * 15.5 - 11. ), vec3( 2.2 ) )';   // the pictures are kept in stops of light, over look.js's own range
 
 let seed = 11;
@@ -31,6 +32,15 @@ function half(y) {
   const [a, b] = [EDGE[i - 1], EDGE[i]];
   return Math.max(0.6, a[1] + (b[1] - a[1]) * Math.min(1, Math.max(0, (y - a[0]) / (b[0] - a[0] || 1))));
 }
+
+/** Her outline seen from before, as a path (x to the right, y down; her middle at 0, her top at 58, her hem at 208). */
+export function outline() {
+  const ys = Array.from({ length: 31 }, (_, i) => 58 + i * 4.9), side = (k) => ys.map((y) => `${(k * half(y)).toFixed(1)} ${y.toFixed(1)}`);
+  return `M${side(-1).join('L')}${[-3, -2, -1, 0, 1, 2, 3].map((i) => `Q${((i - 0.5) * 2 * half(205) / 7).toFixed(1)} 219 ${((i + 0.5) * 2 * half(205) / 7).toFixed(1)} 205`).join('')}L${side(1).reverse().join('L')}Z`;
+}
+/** Where a place of her world is on that outline, and its colour. */
+export const onHer = (at) => [at[0] / K, 135 - at[1] / K];
+export const tint = (at) => RIVERS.map(([p, c]) => [Math.hypot(p[0] - at[0], p[1] - at[1]), c]).sort((a, b) => a[0] - b[0])[0][1];
 
 /** n grains of her skin, then n2 of the rivers: places, colours, brightness. */
 export function grains(n, n2) {
@@ -172,8 +182,33 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       const card = far[id]; card.material.depthTest = false; card.renderOrder = 9;   // the picture lies over it and melts
       card.material.uniforms.shift.value += -time.value * 0.5 - card.material.uniforms.shift.value;   // it holds still while it does
     }
+    /** The ground of the place he is in, made quietly once it lives; only one is kept. */
+    let ground = { id: null, f: null };
+    function groundOf(id) {
+      const body = id === 'palace' ? model : lives[id]?.model;
+      if (!body) { if (ground.id !== id) ground = { id: null, f: null }; return null; }
+      if (ground.id === id && ground.body === body) return ground.f;
+      const mine = ground = { id, body, f: null }, parts = [], q = new T.Vector3();
+      (async () => {
+        const all = []; body.traverse((o) => { if (o.isMesh && o.geometry?.index && !AIRY.has(o.material.name)) all.push(o); });
+        for (const o of all) {
+          const a = o.geometry.attributes.position, p = new Float32Array(a.count * 3);
+          for (let i = 0; i < a.count; i++) { if (i % 20000 === 19999) { await new Promise((ok) => setTimeout(ok, 12)); if (over || ground !== mine) return; } q.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); p[i * 3] = q.x; p[i * 3 + 1] = q.y; p[i * 3 + 2] = q.z; }
+          parts.push({ p, i: o.geometry.index.array });
+        }
+        const f = await quietly(parts, () => !over && ground === mine); if (f && ground === mine) mine.f = f;
+      })();
+      return null;
+    }
     return {
       camera, renderer, places,
+      groundOf,
+      /** What is under a point of the window on the place `id`: where it is, or null. */
+      pointAt(id, x, y) {
+        const f = groundOf(id); if (!f) return null;
+        ray.setFromCamera(point.set(x, y), camera); const a = ray.ray.origin.toArray(), b = ray.ray.direction.clone().multiplyScalar(420).add(ray.ray.origin).toArray(), k = f.hit(a, b);
+        return k < 1 ? a.map((v, i) => v + (b[i] - v) * k) : null;
+      },
       /** This island lives, every other one is a picture again. */
       only(id) { for (const k of Object.keys(lives)) if (k !== id) forget(k); return wake(id).catch((e) => { if (!lives[id]?.model) forget(id); throw e; }); },   // not read: the next touch tries again
       awake: (id) => !!lives[id]?.model,
