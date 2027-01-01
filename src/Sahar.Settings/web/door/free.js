@@ -20,7 +20,7 @@ export function choose(state, last, dice) {
   for (const [k, v] of all) { at -= v; if (at <= 0) return k; }
   return all.at(-1)[0];
 }
-export const STAYS = { stroll: 2, sit: 14, gaze: 9, play: 8, near: 7, away: 16, nap: 30, work: 8, visit: 9 };
+export const STAYS = { stroll: 0.8, sit: 5, gaze: 4, play: 4.5, near: 6, away: 8, nap: 20, work: 7, visit: 5 };
 
 /** Where that is, round the place `p` (its middle, its width) for someone whose eye is at `eye` looking at `look`. */
 export function spot(what, p, eye, look, dice) {
@@ -40,50 +40,101 @@ export function stand(what, { feet, place, eye, look, folk = [] }, at, dice) {
   return feet.some(what === 'stroll' ? at : middle, place.w * (what === 'stroll' ? 0.2 : 0.34), dice) ?? feet.some(middle, place.w * 0.34, dice);
 }
 
-const WALKS = 4.6;
-/** She lives: step(dt, {place, eye, look, lead, state, feet, folk}) gives where she is (`at`, her feet when `down`), how high she hops (`lift`)
- *  and what she does. `lead`: a point ahead of him while they travel. With `feet`, the ground of the place, she lives on it: she walks there,
- *  and where there is no way she leaps. Without it she goes about in the air. */
+/** Something soft that is pushed and swings back to rest: how much she is stretched (+) or squashed (-). */
+export function spring(stiff = 190, calm = 13) {
+  let x = 0, v = 0;
+  return { get x() { return x; }, push(by) { v += by; }, step(dt) { for (let left = dt; left > 0; left -= 0.012) { const d = Math.min(0.012, left); v += (-stiff * x - calm * v) * d; x = clamp(x + v * d, -0.34, 0.34); } return x; } };
+}
+
+/** She flies with him, always where he sees her: a place on his window (x to the right, y up, z away from him), with a soft lag and a swing of
+ *  her own. `k` is how far they are on the way: near the end she runs ahead of him. */
+export function beside(from, dice = Math.random) {
+  const at = [...from], v = [0, 0, 0], side = from[0] > 1 ? 1 : from[0] < -1 ? -1 : dice() < 0.5 ? -1 : 1; let t = 0;
+  if (at[2] < -60) for (let i = 0, n = -60 / at[2]; i < 3; i++) at[i] *= n;   // from afar: the same place on his window, nearer
+  if (at[2] > -12) at[2] = -12;                                       // never from behind his back: she comes in from the side
+  at[0] = clamp(at[0], -Math.abs(at[2]) * 1.25, Math.abs(at[2]) * 1.25); at[1] = clamp(at[1], at[2] * 0.75, -at[2] * 0.75);
+  return {
+    get v() { return v; },
+    /** `there`, 0 to 1: they have arrived, she rises over the place to come down on it. */
+    step(dt, k, there = 0) {
+      t += dt; const deep = 30 + 26 * smooth(0.62, 1, k), want = [side * deep * (0.34 - 0.2 * smooth(0.62, 1, k)) + 2.6 * Math.sin(t * 1.5), deep * (0.27 * there - 0.07) + 1.7 * Math.sin(t * 2.3 + 1), -deep];
+      for (let left = dt; left > 0; left -= 0.02) { const d = Math.min(0.02, left); for (let i = 0; i < 3; i++) { v[i] = clamp(v[i] + ((want[i] - at[i]) * 11 - v[i] * 6.2) * d, -85, 85); at[i] += v[i] * d; } }
+      return at;
+    },
+  };
+}
+
+const HOP = 0.4, AIR = 0.7, STRIDE = 1.95, HIGH = 0.72;   // a step of hers: seconds, how much of it in the air, how far, how high
+/** She lives: step(dt, {place, eye, look, lead, state, feet, folk}) gives where she is (`at`, her feet when `down`), how high she hops (`lift`),
+ *  how she is stretched or squashed (`soft`), where she goes (`way`) and where she glances (`glance`, -1 to 1), and what she does. `lead`: where
+ *  she flies with him. With `feet`, the ground of the place, she lives on it: she hops about, and where there is no way she leaps, crouching
+ *  first and landing softly. Without it she goes about in the air. */
 export function live(first, dice = Math.random) {
-  let what = 'near', at = first, from = first, to = first, k = 1, seconds = 1, stay = 2.5, t = 0, called = false, down = false, goal = null, stuck = 0, lift = 0, high = 0;
-  const head = (point, pace) => { from = at; to = point; k = 0; seconds = clamp(Math.hypot(...to.map((v, i) => v - from[i])) / pace, 0.9, 7); high = Math.min(9, seconds * 1.6); goal = null; down = false; };
-  const leap = (point) => { const far = Math.hypot(...point.map((v, i) => v - at[i])); head(point, far > 30 ? 22 : 9); seconds = clamp(seconds, 0.7, 3.5); high = Math.min(8, 1.5 + far * 0.16); goal = point; };
+  let what = 'near', at = first, from = first, to = first, k = 1, seconds = 1, stay = 2.5, t = 0, called = false, down = false, goal = null, stuck = 0, lift = 0, high = 0, crouch = 0, was = first, way = [0, 0, 0];
+  let hop = 0, heading = null, step = 0, fidget = 2, glance = 0, glanceFor = 0, spot_ = null; const soft = spring();
+  const gap = (a, b) => Math.hypot(...a.map((v, i) => v - b[i])), flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+  const head = (point, pace) => { from = at; to = point; k = 0; crouch = 0; seconds = clamp(gap(to, from) / pace, 0.9, 7); high = Math.min(9, seconds * 1.6); goal = spot_ = null; down = false; };
+  const leap = (point) => { const far = gap(point, at); from = at; to = point; k = 0; crouch = down ? 0.2 : 0; if (down) soft.push(-3.4); seconds = clamp(0.55 + far * 0.021, 0.6, 2.3); high = clamp(1.1 + far * 0.2, 1.4, 11); spot_ = point; goal = null; };
+  const turn = (a, b, most) => a + clamp(Math.atan2(Math.sin(b - a), Math.cos(b - a)), -most, most);
   return {
     get what() { return what; }, get at() { return at; }, get down() { return down; },
     call() { called = true; },
     /** She goes there now, before him. */
-    to(point) { what = 'going'; from = at; to = point; k = 0; seconds = 1.3; stay = 4; down = false; goal = null; },
+    to(point) { what = 'going'; from = at; to = point; k = 0; crouch = 0; seconds = 1.3; stay = 4; down = false; goal = spot_ = null; high = 2; },
     step(dt, { place, eye, look, lead, state = {}, feet = null, folk = [], wow = null }) {
-      t += dt; const soft = (v, w, pace) => v + (w - v) * Math.min(1, dt * pace);
-      if (lead) { at = at.map((v, i) => v + (lead[i] - v) * Math.min(1, dt * 2.6)); what = 'lead'; from = to = at; k = 1; stay = feet ? 0.2 : 1.6; down = false; goal = null; lift = 0; return { at, what, lift, down }; }
-      const pick = (w) => { const g = feet && stand(w, { feet, place, eye, look, folk }, at, dice); if (!g) return false; if (down && Math.hypot(g[0] - at[0], g[2] - at[2]) < 26) { goal = g; stuck = 0; k = 1; } else leap(g); return true; };
-      if (called) { called = false; what = 'near'; stay = 12; if (!(feet && Math.hypot(...at.map((v, i) => v - eye[i])) < 60 && pick('near'))) head(spot('near', place, eye, look, dice), 34); }
+      t += dt; const ease = (v, w, pace) => v + (w - v) * Math.min(1, dt * pace);
+      const say = (doing) => { way = dt > 0 ? at.map((v, i) => ease(way[i], (v - was[i]) / dt, 10)) : way; was = at; return { at, what: doing, lift, down, soft: soft.step(dt), way, glance, air: k < 1 && !crouch ? k : 1 }; };
+      if (lead) { at = lead; what = 'lead'; from = to = at; k = 1; stay = feet ? 0.1 : 1.6; down = false; goal = spot_ = null; lift = crouch = glance = 0; return say('lead'); }
+      const pick = (w) => { const g = feet && stand(w, { feet, place, eye, look, folk }, at, dice); if (!g) return false; if (down && flat(g, at) < 26) { goal = g; stuck = 0; } else leap(g); return true; };
+      if (called) { called = false; what = 'near'; stay = 12; if (!(feet && gap(at, eye) < 60 && pick('near'))) head(spot('near', place, eye, look, dice), 34); }
       if (k < 1) {   // in the air
-        k = Math.min(1, k + dt / seconds); const e = smooth(0, 1, k), p = mix3(from, to, e); p[1] += Math.sin(e * Math.PI) * high;
-        at = goal ? p : at.map((q, i) => soft(q, p[i], 4)); lift = 0; if (k === 1 && goal) { at = goal; down = true; goal = null; }
-        return { at, what: 'going', lift, down };
+        if (crouch > 0) { crouch -= dt; if (crouch <= 0) { crouch = 0; soft.push(5.5); down = false; } return say('going'); }
+        k = Math.min(1, k + dt / seconds); lift = 0;
+        if (spot_) {   // a leap: a throw's own curve, and a soft landing
+          at = mix3(from, to, k * 0.55 + smooth(0, 1, k) * 0.45); at[1] += 4 * high * k * (1 - k);
+          if (k === 1) { at = spot_; down = true; spot_ = null; hop = 0; soft.push(-clamp(2.6 + high * 0.35, 3, 5.5)); }
+          return say('going');
+        }
+        const e = smooth(0, 1, k), p = mix3(from, to, e); p[1] += Math.sin(e * Math.PI) * high; at = at.map((q, i) => ease(q, p[i], 4)); return say('going');
       }
-      if (down && feet && wow) { lift = soft(lift, 0.9 * Math.abs(Math.sin(t * 5)), 14); return { at, what: 'wow', lift, down }; }   // a star falls: she jumps for joy
+      if (down && feet && wow) { const a = (t * 1.7) % 1; lift = 1.5 * 4 * a * (1 - a); if (a < dt * 1.7) soft.push(-2.6); glance = 0; return say('wow'); }   // a star falls: she jumps for joy
       if (down && feet) {
-        let going = false;
+        let going = false; if ((glanceFor -= dt) <= 0) glance = 0;
         if (goal) {
-          const dx = goal[0] - at[0], dz = goal[2] - at[2], far = Math.hypot(dx, dz), s = Math.min(far, WALKS * dt), g = far > 0.3 ? feet.walk(at, (dx / far) * s, (dz / far) * s) : null;
-          if (far <= 0.3) goal = null;
-          else { going = true; stuck = !g || Math.hypot(goal[0] - g[0], goal[2] - g[2]) > far - s * 0.3 ? stuck + dt : 0; if (g) at = g; if (stuck > 0.5) { stuck = 0; leap(goal); } }
-        } else if ((stay -= dt) <= 0) { const w = choose({ ...state, folk: folk.length }, what, dice()); if (pick(w)) what = w; stay = STAYS[w] * (0.7 + 0.6 * dice()); }
-        lift = soft(lift, going ? 0.45 * Math.abs(Math.sin(t * 6)) : what === 'play' ? 1.7 * Math.abs(Math.sin(t * 3.1)) : what === 'sit' || what === 'nap' ? 0 : 0.12 + 0.12 * Math.sin(t * 1.9), 14);
-        return { at, what: going ? 'going' : what, lift, down };
+          const far = flat(goal, at);
+          if (hop === 0) {   // a new step: a little turned to where she wants to go, never longer than the way
+            if (far < 0.35 || stuck > 1) { if (stuck > 1 && far > 2) { stuck = 0; leap(goal); return say('going'); } goal = null; heading = null; }
+            else { const aim = Math.atan2(goal[2] - at[2], goal[0] - at[0]); heading = heading === null ? aim : turn(heading, aim, far < 4 ? 3.2 : 0.75); step = Math.min(STRIDE, far); soft.push(1.5); }
+          }
+          if (goal) {
+            going = true; const a0 = hop, a1 = Math.min(1, hop + dt / HOP), part = (Math.min(AIR, a1) - Math.min(AIR, a0)) / AIR, g = part > 0 ? feet.walk(at, Math.cos(heading) * step * part, Math.sin(heading) * step * part) : at;
+            if (part > 0 && (!g || flat(g, at) < step * part * 0.4)) stuck += dt * 2.2; else if (part > 0) stuck = Math.max(0, stuck - dt); if (g) at = g;
+            hop = a1; const a = hop / AIR; lift = a < 1 ? HIGH * (step / STRIDE) ** 0.5 * 4 * a * (1 - a) : 0; if (a0 < AIR && a1 >= AIR) soft.push(-2.3); if (hop >= 1) hop = 0;
+          }
+        } else if ((stay -= dt) <= 0) { const w = choose({ ...state, folk: folk.length }, what, dice()); if (pick(w)) what = w; stay = STAYS[w] * (0.7 + 0.6 * dice()); fidget = 1.2 + dice(); }
+        if (!going && k === 1) {
+          if (what === 'play') { const a = (t * 1.55) % 1; lift = 1.25 * 4 * a * (1 - a); if (a < dt * 1.55) soft.push(-2.5); }
+          else {
+            lift = ease(lift, 0, 14);
+            if (what !== 'nap' && (fidget -= dt) <= 0) {   // nobody stands like a statue: a glance, a small hop, a step aside
+              const d = dice(); fidget = 1.5 + 2.2 * dice();
+              if (d < 0.5) { glance = dice() < 0.5 ? -1 : 1; glanceFor = 0.9 + dice(); } else if (d < 0.72) soft.push(3.2);
+              else { const a = dice() * 6.283, g = feet.walk(at, Math.cos(a) * 1.3, Math.sin(a) * 1.3); if (g) { goal = g; stuck = 0; heading = null; } }
+            }
+          }
+        }
+        return say(going ? 'going' : what);
       }
       lift = 0;
       if ((stay -= dt) <= 0) {
         what = choose({ ...state, folk: feet ? folk.length : 0 }, what, dice()); stay = STAYS[what] * (0.7 + 0.6 * dice());
         if (!pick(what)) head(spot(what, place, eye, look, dice), what === 'stroll' || what === 'nap' ? 7 : 13);
-        return { at, what: 'going', lift, down };
+        return say('going');
       }
       const p = [...to];
       if (what === 'play') { p[0] += 5 * Math.sin(t * 1.7); p[1] += 2.5 * Math.sin(t * 3.4); p[2] += 5 * Math.cos(t * 1.7); }
       p[1] += (what === 'nap' || what === 'sit' ? 0.12 : 0.6) * Math.sin(t * 1.9);
-      at = at.map((q, i) => soft(q, p[i], 4)); return { at, what, lift, down };
+      at = at.map((q, i) => ease(q, p[i], 4)); return say(what);
     },
   };
 }

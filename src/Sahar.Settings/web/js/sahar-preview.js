@@ -141,6 +141,8 @@ export async function mount(el, { size = 160, caption = null, reduced = () => fa
   schedule();
   return {
     hop,
+    /** Where she looks when nobody points: x and y from -1 to 1, and how she leans. Held until it is said again. */
+    look(x, y = 0, lean = 0) { asideUntil = 0; lookTarget = { x: x * M.LOOK_UNITS.x, y: y * (M.LOOK_UNITS.y ?? M.LOOK_UNITS.x), lean }; },
     say(line) { if (caption) caption.textContent = line; },
     setSize(px) { svg.setAttribute('width', String(px)); svg.setAttribute('height', String(px)); },
     setGender() { /* her look does not change with yours; the caption's words do (the page's toYou) */ },

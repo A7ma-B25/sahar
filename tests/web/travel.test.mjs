@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { TO } from '../../src/Sahar.Settings/web/door/logic.js';
 import { NAMES, TALL, angles, arrival, around, bend, bounds, rig } from '../../src/Sahar.Settings/web/door/travel.js';
 import { floor } from '../../src/Sahar.Settings/web/door/floor.js';
-import { choose, hidden, likes, live } from '../../src/Sahar.Settings/web/door/free.js';
+import { beside, choose, hidden, likes, live, spring } from '../../src/Sahar.Settings/web/door/free.js';
 
 const raw = JSON.parse(readFileSync(new URL('../../src/Sahar.Settings/web/door/places.json', import.meta.url), 'utf8'));
 const places = Object.fromEntries(Object.entries(raw).map(([id, p]) => [id, { id, ...p }]));
@@ -136,7 +136,7 @@ test('a key still held while he comes down does not leave him in the air', () =>
 
 test('on an island she lives on its ground: she walks, calls on its people, and is never left in the air', () => {
   const big = floor([{ p: [-40, 0, -40, -40, 0, 40, 40, 0, 40, 40, 0, -40], i: [0, 1, 2, 0, 2, 3] }, { p: [0, 0, -9, 0, 12, -9, 0, 12, 9, 0, 0, 9], i: [0, 1, 2, 0, 2, 3] }]);
-  let n = 0.2; const dice = () => (n = (n + 0.618034) % 1), h = live([0, 30, 60], dice), folk = [{ at: [-14, 0, 5] }, { at: [16, 0, -8] }], place = { at: [0, 0, 0], w: 80, h: 30, floor: 0 }, did = new Map(); let was = h.at, ground = 0, all = 0;
+  let n = 7; const dice = () => { n = (n * 48271) % 2147483647; return n / 2147483647; }, h = live([0, 30, 60], dice), folk = [{ at: [-14, 0, 5] }, { at: [16, 0, -8] }], place = { at: [0, 0, 0], w: 80, h: 30, floor: 0 }, did = new Map(); let was = h.at, ground = 0, all = 0;
   for (let i = 0; i < 400 * 30; i++) {
     const s = h.step(1 / 30, { place, eye: [0, 40, 70], look: [0, 0, 0], feet: big, folk, state: { mood: 'happy', hour: 14 } }); did.set(s.what, (did.get(s.what) ?? 0) + 1);
     assert.ok(gap(s.at, was) < 1.6, `a jump of ${gap(s.at, was)}`); was = s.at; if (s.down) { assert.ok(Math.abs(s.at[1]) < 1e-6); ground++; } all++;
@@ -149,3 +149,22 @@ test('while he only rises from the ground he may already go somewhere else', () 
   const r = onFoot(); let s = r.step(1 / 30, yard); assert.equal(r.go('palace', s.pos), true); s = run(r, 0.5); assert.equal(r.mode, 'fly');
   assert.equal(r.go('shop', s.pos), true); assert.equal(r.go('fun', run(r, 0.3).pos), false); run(r, 7); assert.equal(r.id, 'shop');
 });
+
+const plain = () => floor([{ p: [-60, 0, -60, -60, 0, 60, 60, 0, 60, 60, 0, -60], i: [0, 1, 2, 0, 2, 3] }]), lcg = (n = 11) => () => { n = (n * 48271) % 2147483647; return n / 2147483647; };
+test('she never stands like a statue, and she hops: up in the air while she goes, still while she lands', () => {
+  const h = live([0, 20, 40], lcg()), feet = plain(), o = { place: { at: [0, 0, 0], w: 90, h: 30, floor: 0 }, eye: [0, 40, 70], look: [0, 0, 0], feet, folk: [], state: { mood: 'calm', hour: 14 } };
+  let quiet = 0, worst = 0, ups = 0, was = h.at, glide = 0, moved = 0, squash = 0;
+  for (let i = 0; i < 300 * 30; i++) {
+    const s = h.step(1 / 30, o), d = Math.hypot(s.at[0] - was[0], s.at[2] - was[2]); was = s.at;
+    const alive = d > 0.005 || s.lift > 0.05 || Math.abs(s.soft) > 0.02 || s.glance !== 0 || !s.down; quiet = alive ? 0 : quiet + 1 / 30; worst = Math.max(worst, quiet);
+    if (s.down && d > 0.02) { moved++; if (s.lift < 0.02) glide++; } if (s.lift > 0.3) ups++; squash = Math.min(squash, s.soft);
+  }
+  assert.ok(worst < 5, `still for ${worst.toFixed(1)} s`); assert.ok(moved > 200 && glide / moved < 0.2, `slides ${glide} of ${moved}`); assert.ok(ups > 200); assert.ok(squash < -0.06 && squash > -0.35, `${squash}`);
+});
+test('flying with him she is always where he sees her, wherever she was, and never rushes', () => {
+  for (const from of [[40, -200, -30], [-3, 0, 60], [0, 0, -52], [200, 90, -100]]) {
+    const b = beside(from, () => 0.3); let was = null;
+    for (let i = 0; i < 5 * 60; i++) { const at = [...b.step(1 / 60, i / 300)]; if (i > 50) assert.ok(at[2] < -20 && Math.abs(at[0]) < -at[2] * 0.75 && Math.abs(at[1]) < -at[2] * 0.42, `${from}: ${at}`); if (was) assert.ok(gap(at, was) < 3, `${from}: ${gap(at, was)}`); was = at; }
+  }
+});
+test('what is soft swings back to rest and is never torn', () => { const s = spring(); s.push(-40); let least = 0; for (let i = 0; i < 90; i++) least = Math.min(least, s.step(1 / 30)); assert.ok(least >= -0.34 && Math.abs(s.x) < 0.01); });

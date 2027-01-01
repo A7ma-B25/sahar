@@ -9,7 +9,7 @@ import { ratioFor, meter } from '../hq/logic.js';
 import { openAir } from './air.js';
 import { openWorld, grains as made, onHer, outline, tint } from './world.js';
 import { FEW, MANY, clamp, closing, lens, mix, mix3, opening, slot, smooth, way } from './logic.js';
-import { live } from './free.js';
+import { beside, live } from './free.js';
 import { herself } from './her.js';
 import { NAMES, TALL, rig } from './travel.js';
 import { openSound } from './sound.js';
@@ -17,7 +17,7 @@ import { openSound } from './sound.js';
 const web = window.chrome?.webview, post = (m) => web?.postMessage(m), el = (id) => document.getElementById(id);
 const worldCanvas = el('world'), airCanvas = el('air'), her = el('her'), base = new URL('./', import.meta.url).href;
 const BODY = { x: 150, y: 170 };   // the middle of her body in her drawing (300 wide)
-const SIZE = 12.5, STANDS = 5.4;   // how big her drawing is before her palace (45 high), where she must not be lost, and among the people of an island
+const SIZE = 12.5, STANDS = 5.4, FLIES = 7.4;   // how big her drawing is before her palace (45 high), where she must not be lost, and among the people of an island
 document.title = HER.pet;
 
 let show = null, model = null, still = false, phase = 'wait', world = null, air = null, wants = true, gone = false;
@@ -78,7 +78,7 @@ async function begin(m) {
   air = openAir(airCanvas, { from, to: aim(MANY), ca, cb, seeds, unit: unit * clamp(model.size / 250, 0.55, 1.4), centre: [model.x + (BODY.x * model.size) / 300, model.y + (BODY.y * model.size) / 300] });
   load(pool);
   fit();
-  await mount(her.firstElementChild, { size: 300, reduced: () => still });
+  face = await mount(her.firstElementChild, { size: 300, reduced: () => still });
   stand(model.x, model.y, model.size, 1, 0);   // she stands exactly where he left her
   await Promise.race([loading, new Promise((r) => setTimeout(r, 2500))]);   // smooth from the first grain; a slow computer waits in the night instead
   post({ t: 'measured', seq: show.seq, w: 1, h: 1 });
@@ -92,11 +92,15 @@ function stand(x, y, size, clear, glow, tilt = 0) {
 }
 
 /** Her drawing at a point of her world (her feet when `down`, else the middle of her body), and her touch on the window over it. */
-function put(at, o, dt, clear, tilt = 0, { lift = 0, down = false } = {}) {
+function put(at, o, dt, clear, tilt = 0, { lift = 0, down = false, soft = 0, way = null, glance = 0, air = 1, what = null } = {}) {
   const cam = world?.camera ?? camera, inside = !!self_?.seen && phase === 'in';
-  big += ((trip && down ? STANDS : trip && trip.id !== 'palace' ? 9.5 : SIZE) - big) * Math.min(1, dt * 1.8);
+  // Her size changes only while she flies or leaps, never where she stands.
+  const goal = trip && down ? STANDS : what === 'lead' || (trip && air < 1) ? (world.groundOf(trip.id) && what !== 'lead' ? mix(FLIES, STANDS, smooth(0, 1, air)) : FLIES) : trip && trip.id !== 'palace' ? FLIES : SIZE;
+  big += (goal - big) * Math.min(1, dt * (down ? 9 : 3.2));
   const feet = down ? at : [at[0], at[1] - big * 0.14, at[2]], eye = cam.position.toArray(), far = Math.hypot(...feet.map((q, i) => q - eye[i]));
-  if (self_) self_.set(o, { at: feet, lift, size: big, clear, tilt, far, ground: down, up: trip && trip.id !== 'hall' ? level : null });
+  // She leans into her way, turns a little to where she goes, and looks there.
+  if (way) { v.set(...way).transformDirection(cam.matrixWorldInverse); const fast = Math.hypot(...way), side = v.x * Math.min(1, fast / 6); leaning += (side - leaning) * Math.min(1, dt * 7); quick = clamp((fast - 7) / 20) * +!down; tilt -= leaning * (down ? 0.13 : 0.24); soft += down ? 0 : clamp(fast / 260, 0, 0.1); face?.look(clamp(leaning * 1.3 + glance, -1, 1), v.y * -0.4 * Math.min(1, fast / 10), leaning); }
+  if (self_) self_.set(o, { at: feet, lift, size: big, clear, tilt, far, ground: down, up: trip && trip.id !== 'hall' ? level : null, soft, narrow: 0.1 * Math.abs(leaning), quick });
   const chest = [feet[0], feet[1] + lift + big * 0.25, feet[2]], g = trip && world?.groundOf(trip.id), shut = g ? g.hit(eye, chest) < 0.985 : false;
   v.set(...chest).applyMatrix4(cam.matrixWorldInverse);
   const deep = -v.z, size = deep > 2 ? Math.min(innerHeight * 0.9, (big * innerHeight) / (2 * Math.tan((lens(innerWidth / innerHeight) * Math.PI) / 360) * deep)) : 0;
@@ -106,7 +110,7 @@ function put(at, o, dt, clear, tilt = 0, { lift = 0, down = false } = {}) {
   stand(x - (150 * size) / 300, y - (163 * size) / 300, Math.max(1, size), deep > 2 ? clear : 0, 0.75 + 0.2 * Math.sin(o * 1.7), tilt);
   her.style.pointerEvents = clear < 0.3 || shut ? 'none' : '';   // unseen, she takes no touch
 }
-let self_ = null, big = SIZE, wow = null;
+let self_ = null, big = SIZE, wow = null, face = null, leaning = 0, quick = 0, beside_ = null, waits = 0;
 /** The way in: she walks before him, from his side to the steps of her palace. */
 function ahead(o, dt, clear) {
   const e = smooth(0, 1, walk), a = v.set(9.5, -8, -44).applyMatrix4(camera0()).toArray(), at = mix3(a, [29, -92, 52], e);
@@ -117,7 +121,12 @@ let last_ = [29, -92, 52];
 /** Inside, by herself. While they travel she flies before him. */
 function lives(o, dt) {
   const p = world.places[trip.id]; let lead = null;
-  if (trip.mode === 'fly' && trip.k > 0.02 && going) { const d = v.set(...spotNow.look).sub(world.camera.position).normalize(), n = 52; lead = [spotNow.pos[0] + d.x * n - d.z * 17, spotNow.pos[1] + d.y * n - 9, spotNow.pos[2] + d.z * n + d.x * 17]; }
+  // With him all the way, and until he sees the island from above and it has ground for her to come down on.
+  waits = trip.mode === 'fly' ? 0 : waits + dt;
+  if ((trip.mode === 'fly' && going) || (beside_ && waits < 6 && trip.mode === 'round' && (waits < 2.3 || !world.groundOf(trip.id)))) {
+    beside_ ??= beside(v.set(...her_.at).applyMatrix4(world.camera.matrixWorldInverse).toArray()); const wide = Math.min(1, (innerWidth / innerHeight) / 1.6), c = beside_.step(dt, trip.mode === 'fly' ? trip.k : 1, clamp(waits / 1.2));
+    lead = v.set(c[0] * wide, c[1], c[2]).applyMatrix4(world.camera.matrixWorld).toArray();
+  } else beside_ = null;
   const folk = world.folk(trip.id), now_ = her_.step(dt, { place: { ...p, floor: trip.id === 'palace' ? -108 : p.floor }, eye: spotNow.pos, look: spotNow.look, lead, wow, feet: trip.mode === 'fly' ? null : world.groundOf(trip.id), folk, state: { mood: model.mood, hour: new Date().getHours(), busy: model.busy } });
   her.dataset.what = now_.what; her.dataset.down = now_.down; put(now_.at, o, dt, 1, 0, now_);
 }
