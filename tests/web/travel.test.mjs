@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TO } from '../../src/Sahar.Settings/web/door/logic.js';
 import { NAMES, TALL, angles, arrival, around, bend, bounds, rig } from '../../src/Sahar.Settings/web/door/travel.js';
+import { floor } from '../../src/Sahar.Settings/web/door/floor.js';
 import { choose, hidden, likes, live } from '../../src/Sahar.Settings/web/door/free.js';
 
 const raw = JSON.parse(readFileSync(new URL('../../src/Sahar.Settings/web/door/places.json', import.meta.url), 'utf8'));
@@ -44,9 +45,11 @@ test('no flight is a straight line', () => {
   assert.ok(gap(m, [50, 30, 0]) > 8);
 });
 
-test('once the island lives he rises to see its ground, unless he has taken the view himself', () => {
-  const r = rig(places); r.go('research', r.step(0).pos); run(r, 6); r.lift(); const s = run(r, 5);
-  assert.ok(angles(s.pos, places.research.at).rise > 0.4);
+test('once an island lives he comes to where its own picture was taken from, unless he has taken the view himself', () => {
+  for (const id of Object.keys(places).filter((n) => places[n].uv)) {
+    const r = rig(places), w = places[id].view; r.go(id, r.step(0).pos); run(r, 6); r.lift(); let was = r.step(0); const s = run(r, 8, (n) => { assert.ok(gap(n.pos, was.pos) < 6, id); was = n; }), a = angles(s.pos, s.look);
+    assert.ok(Math.abs(Math.sin((a.turn - w.turn) / 2)) < 0.02 && Math.abs(a.rise - w.rise) < 0.02, `${id} ${JSON.stringify(a)}`);
+  }
   const q = rig(places); q.go('research', q.step(0).pos); run(q, 6); q.drag(0.1, 0); const before = angles(run(q, 2).pos, places.research.at).rise; q.lift();
   assert.ok(Math.abs(angles(run(q, 3).pos, places.research.at).rise - before) < 0.01);
 });
@@ -129,4 +132,20 @@ test('every island has its name', () => { for (const id of Object.keys(places).f
 test('a key still held while he comes down does not leave him in the air', () => {
   const r = rig(places), s0 = r.step(0); r.hold({ on: 1 }); r.walk([10, -110, 50], s0.pos, { yaw: 0 }); let s; for (let i = 0; i < 150; i++) s = r.step(1 / 30, yard);
   assert.ok(Math.abs(s.pos[1] + 110 - TALL) < 0.01 && s.pos[2] < 45, `${s.pos}`);
+});
+
+test('on an island she lives on its ground: she walks, calls on its people, and is never left in the air', () => {
+  const big = floor([{ p: [-40, 0, -40, -40, 0, 40, 40, 0, 40, 40, 0, -40], i: [0, 1, 2, 0, 2, 3] }, { p: [0, 0, -9, 0, 12, -9, 0, 12, 9, 0, 0, 9], i: [0, 1, 2, 0, 2, 3] }]);
+  let n = 0.2; const dice = () => (n = (n + 0.618034) % 1), h = live([0, 30, 60], dice), folk = [{ at: [-14, 0, 5] }, { at: [16, 0, -8] }], place = { at: [0, 0, 0], w: 80, h: 30, floor: 0 }, did = new Map(); let was = h.at, ground = 0, all = 0;
+  for (let i = 0; i < 400 * 30; i++) {
+    const s = h.step(1 / 30, { place, eye: [0, 40, 70], look: [0, 0, 0], feet: big, folk, state: { mood: 'happy', hour: 14 } }); did.set(s.what, (did.get(s.what) ?? 0) + 1);
+    assert.ok(gap(s.at, was) < 1.6, `a jump of ${gap(s.at, was)}`); was = s.at; if (s.down) { assert.ok(Math.abs(s.at[1]) < 1e-6); ground++; } all++;
+  }
+  assert.ok(ground / all > 0.85, `on the ground ${(100 * ground / all).toFixed()}%`); for (const w of ['visit', 'stroll', 'play', 'going']) assert.ok(did.has(w), `${w}: ${[...did.keys()]}`);
+  assert.ok(did.get('going') / all < 0.6);
+});
+
+test('while he only rises from the ground he may already go somewhere else', () => {
+  const r = onFoot(); let s = r.step(1 / 30, yard); assert.equal(r.go('palace', s.pos), true); s = run(r, 0.5); assert.equal(r.mode, 'fly');
+  assert.equal(r.go('shop', s.pos), true); assert.equal(r.go('fun', run(r, 0.3).pos), false); run(r, 7); assert.equal(r.id, 'shop');
 });

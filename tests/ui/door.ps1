@@ -71,6 +71,18 @@ function Stage-Door {
             if ($i -in 4, 20) { Start-Sleep -Seconds 2; $w = Door-Weight; if ($i -eq 4) { $first = $w.mb }; Write-Host "  after $i flights: $($w.mb) MB" }
         }
         if ($w.mb -gt $first + 200) { throw "memory grew: $first to $($w.mb) MB" }
+        # The corner takes him to an island; a key held down brings him to its ground; she and its people stand on it; the corner takes him back.
+        $tell = { param($js) Send ('{"type":"cmd","name":"surface-eval","args":{"surface":"door","script64":"' + (T64 "$js; true") + '"}}') | Out-Null }
+        & $tell "document.querySelector('#map [data-id=research]').click()"
+        Wait-Until { $s = & $page; $s -match 'place\W+research' -and $s -match 'how\W+round' -and $s -match 'alive\W+true' } 120000 'the corner did not take him to the island'
+        Wait-Until { (& $page) -match 'folk\W+[1-9]' } 120000 'nobody lives on the island'
+        Wait-Until { (& $page) -match 'down\W+true' } 120000 'she never stood on its ground'
+        & $tell "dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp', key: 'ArrowUp' }))"
+        Wait-Until { (& $page) -match 'how\W+foot' } 120000 'the key did not bring him to the ground'
+        & $tell "dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowUp', key: 'ArrowUp' }))"
+        Start-Sleep -Seconds 5; Screenshot 'door-foot.png' | Out-Null
+        & $tell "document.querySelector('#map [data-id=palace]').click()"
+        Wait-Until { $s = & $page; $s -match 'place\W+palace' -and $s -match 'how\W+round' } 90000 'the corner did not bring him back to her palace'
         # Her palace: in through its door, one step back, and then home.
         Wait-Until { (Send ('{"type":"cmd","name":"surface-eval","args":{"surface":"door","script64":"' + (T64 "window.__go('hall')") + '"}}')).error -match 'result64=dHJ1ZQ==' } 60000 'her palace did not open'
         Wait-Until { (& $page) -match 'place\W+hall' } 90000 'he never stood in her hall'

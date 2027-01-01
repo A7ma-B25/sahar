@@ -5,6 +5,7 @@ import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { dress, finish } from '../hq/look.js';
 import { clamp, lens, smooth } from './logic.js';
 import { quietly } from './floor.js';
+import { alive as living, falling, star } from './life.js';
 
 const K = 2.4;   // one unit of her drawing
 const PALACE = { at: [0, -112, 20], tilt: 0.1349, size: 1.7 }, HEART = [0, -96, 10];
@@ -177,11 +178,14 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       m.matrixAutoUpdate = false; m.matrix.fromArray(p.matrix); m.visible = false; scene.add(m); m.updateMatrixWorld(true);
       await last.ready(scene, camera);
       if (over || lives[id] !== mark) { scene.remove(m); made.dispose(); m.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); return; }
-      Object.assign(mark, { model: m, env: made, fade: 0 }); m.visible = true;
+      Object.assign(mark, { model: m, env: made, fade: 0, life: info.turn?.length || info.staff?.length ? living(T, m, info) : null }); m.visible = true;
       if (p.inside) { indoors(m, mark); return; }
       const card = far[id]; card.material.depthTest = false; card.renderOrder = 9;   // the picture lies over it and melts
       card.material.uniforms.shift.value += -time.value * 0.5 - card.material.uniforms.shift.value;   // it holds still while it does
     }
+    const sky_ = falling(), shot = star(T, scene); let wow = null;
+    /** Does this go about, or is it a picture in the floor? It is no ground then. */
+    const goes = (o) => { for (let q = o; q; q = q.parent) if (/^(staff_|boat|mirror)/.test(q.name)) return true; return false; };
     /** The ground of the place he is in, made quietly once it lives; only one is kept. */
     let ground = { id: null, f: null };
     function groundOf(id) {
@@ -190,7 +194,7 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       if (ground.id === id && ground.body === body) return ground.f;
       const mine = ground = { id, body, f: null }, parts = [], q = new T.Vector3();
       (async () => {
-        const all = []; body.traverse((o) => { if (o.isMesh && o.geometry?.index && !AIRY.has(o.material.name)) all.push(o); });
+        const all = []; body.traverse((o) => { if (o.isMesh && o.geometry?.index && !AIRY.has(o.material.name) && !goes(o)) all.push(o); });
         for (const o of all) {
           const a = o.geometry.attributes.position, p = new Float32Array(a.count * 3);
           for (let i = 0; i < a.count; i++) { if (i % 20000 === 19999) { await new Promise((ok) => setTimeout(ok, 12)); if (over || ground !== mine) return; } q.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); p[i * 3] = q.x; p[i * 3 + 1] = q.y; p[i * 3 + 2] = q.z; }
@@ -212,6 +216,11 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       /** This island lives, every other one is a picture again. */
       only(id) { for (const k of Object.keys(lives)) if (k !== id) forget(k); return wake(id).catch((e) => { if (!lives[id]?.model) forget(id); throw e; }); },   // not read: the next touch tries again
       awake: (id) => !!lives[id]?.model,
+      scene,
+      /** The people of this island, where they stand now. */
+      folk: (id) => lives[id]?.life?.folk ?? [],
+      /** Its life goes on: a little later than before. */
+      live(id, dt, t, eye, still) { const s = still || places[id].inside || (id !== 'palace' && !lives[id]?.model) ? null : sky_.step(dt, places[id]); shot.set(s); wow = s?.at ?? null; lives[id]?.life?.step(dt, t, { feet: groundOf(id), eye, wow }); return wow; },
       /** In her hall, or out of it. */
       within(on) { const h = lives.hall; if (h?.model) { h.model.visible = on; h.twin.visible = on; } model.visible = cards.visible = !on; },
       /** Her heart takes the colour of how she is; it beats. */

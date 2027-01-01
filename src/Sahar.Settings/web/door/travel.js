@@ -42,13 +42,17 @@ export function rig(places, start = 'palace') {
     seed(pos, at) { now = angles(pos, at); look = at; want = { ...arrival(places[id]) }; flight = { k: 0, seconds: 2.4, a: pos, from: at, soft: true }; mode = 'fly'; },
     /** To another place (or back round this one from the ground). False when he is there already. */
     go(to, pos) {
-      if ((mode === 'fly' && !flight.soft) || (to === id && mode !== 'foot')) return false;   // still coming closer to her palace he may change his mind
-      flight = { k: 0, seconds: 0, a: pos, from: look }; id = to; clear(); want = { ...arrival(places[to]) };
+      if ((mode === 'fly' && !flight.soft && !flight.up) || (to === id && mode !== 'foot')) return false;   // still coming closer to her palace, or only rising from the ground, he may change his mind
+      flight = { k: 0, seconds: 0, a: pos, from: look, up: to === id }; id = to; clear(); want = { ...arrival(places[to]) };
       flight.seconds = lasts(pos, around(places[to].at, want)); mode = 'fly'; foot = null; own = false; slow = 0;
       return true;
     },
-    /** It lives now: he rises slowly until he sees its ground (unless he has taken the view himself). */
-    lift() { if (mode === 'round' && id !== 'palace' && !own) { own = true; slow = 1; want.rise = Math.max(want.rise, 0.46); want.near = places[id].w * 0.68; } },
+    /** It lives now: slowly he comes to where its own picture was taken from (unless he has taken the view himself). */
+    lift() {
+      const p = places[id]; if (mode !== 'round' || id === 'palace' || own) return;
+      own = true; slow = 1; const w = p.view; if (!w) { want.rise = Math.max(want.rise, 0.46); want.near = p.w * 0.68; return; }
+      want = { turn: want.turn + Math.atan2(Math.sin(w.turn - want.turn), Math.cos(w.turn - want.turn)), rise: w.rise, near: clamp(w.near, p.w * 0.3, p.w * 1.9) }; wantOff = w.off;
+    },
     /** On foot to a point of the ground (his eye is TALL above it); `face`: where he looks when he is there, {yaw, pitch}. */
     walk(ground, pos, turned) {
       const to = add(ground, [0, TALL, 0]), far = size(sub(to, pos)), d = sub(look, pos);
@@ -102,7 +106,7 @@ export function rig(places, start = 'palace') {
         return { pos, look };
       }
       if (keys.on) want.near = clamp(want.near * Math.exp(-keys.on * dt * 0.9), Math.min(want.near, bounds(places[id]).min), bounds(places[id]).max);
-      want.turn += (keys.side - keys.turn) * dt * 0.9; off = off.map((v, i) => soft(v, wantOff[i], 6));
+      want.turn += (keys.side - keys.turn) * dt * 0.9; off = off.map((v, i) => soft(v, wantOff[i], slow ? 1.3 : 6));
       for (const key of ['turn', 'rise', 'near']) now[key] = soft(now[key], want[key], slow ? 1.3 : 6);
       look = middle(); return { pos: around(look, now), look };
     },

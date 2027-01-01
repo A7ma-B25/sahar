@@ -83,6 +83,14 @@ function* made(parts, eye = 2.3) {
       for (let i = 0; i < 16; i++) { const a = home + i * 0.3927, far = see(at, a, 40), s = (far >= 40 ? 16 : Math.min(far, 28)) + 12 * Math.cos(a - home); if (s > top) { top = s; yaw = a; } }
       return { at, yaw };
     },
+    /** Some spot of a yard not farther than `far` from `round`, or null. */
+    some(round, far, dice) {
+      for (let k = 0; k < 14; k++) {
+        const q = ahead(round, dice() * 6.2832, far * Math.sqrt(dice())); let top = round[1] + 14;
+        for (let i = 0; i < 4; i++) { const y = under(q[0], q[2], top, round[1] - 14); if (y === null) break; const g = [q[0], y, q[2]]; if (yard(g) === 1 && room(g) > 1.2) return g; top = y - 2; }
+      }
+      return null;
+    },
     /** Somewhere to come down when he points at nothing in particular: the yard nearest to `middle`, or null. */
     any(middle) {
       for (let far = 4; far < 45; far += 4) for (let i = 0; i < 12; i++) { const q = ahead(middle, i * 0.5236 + far, far); let top = middle[1] + 30; for (let k = 0; k < 4; k++) { const y = under(q[0], q[2], top, middle[1] - 30); if (y === null) break; const g = [q[0], y, q[2]]; if (yard(g) === 1 && room(g) > 1.5) return g; top = y - 2; } }

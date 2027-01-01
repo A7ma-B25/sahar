@@ -9,25 +9,31 @@ import { ratioFor, meter } from '../hq/logic.js';
 import { openAir } from './air.js';
 import { openWorld, grains as made, onHer, outline, tint } from './world.js';
 import { FEW, MANY, clamp, closing, lens, mix, mix3, opening, slot, smooth, way } from './logic.js';
-import { hidden, live } from './free.js';
+import { live } from './free.js';
+import { herself } from './her.js';
 import { NAMES, TALL, rig } from './travel.js';
+import { openSound } from './sound.js';
 
 const web = window.chrome?.webview, post = (m) => web?.postMessage(m), el = (id) => document.getElementById(id);
 const worldCanvas = el('world'), airCanvas = el('air'), her = el('her'), base = new URL('./', import.meta.url).href;
 const BODY = { x: 150, y: 170 };   // the middle of her body in her drawing (300 wide)
-const SIZE = 12.5;                 // how big her drawing is inside (her palace is 45 high): she must not be lost before it
+const SIZE = 12.5, STANDS = 5.4;   // how big her drawing is before her palace (45 high), where she must not be lost, and among the people of an island
 document.title = HER.pet;
 
 let show = null, model = null, still = false, phase = 'wait', world = null, air = null, wants = true, gone = false;
-let began = 0, ready = null, left = 0, raf = 0, last = 0, walk = 0, awake = true, places = null, trip = null, her_ = null, seenHer = 1, spotNow = null;
+let began = 0, ready = null, left = 0, raf = 0, last = 0, walk = 0, awake = true, places = null, trip = null, her_ = null, spotNow = null;
 const frames = meter(), camera = new T.PerspectiveCamera(50, 1.6, 1, 1500), v = new T.Vector3();
+const Y = new T.Vector3(0, 1, 0), up = new T.Vector3(0, 1, 0), tip = new T.Quaternion(), level = new T.Quaternion(); let lean = 0;
 const now = () => performance.now() / 1000;
 const drawing = new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = 'sahar/sahar.svg'; });
 
 /** His eye now: on the way in as in the film, and then wherever he goes. */
 function look(cam, dt = 0) {
   const at = trip ? trip.step(dt, world?.groundOf(trip.id)) : way(clamp(walk));
-  cam.position.set(...at.pos); cam.lookAt(...at.look); cam.updateMatrixWorld(); spotNow = at;
+  // An island leans a little towards him: on foot he stands as its people do, upright on its ground.
+  const m = world?.places[trip?.id]?.matrix; lean += ((trip?.mode === 'foot' && trip.id !== 'hall' ? 1 : 0) - lean) * Math.min(1, dt * 2.2);
+  if (m) up.set(m[4], m[5], m[6]).normalize(); else if (trip?.id === 'palace') up.set(0, 0.9909, 0.1345); level.setFromUnitVectors(Y, up); tip.identity(); if (lean > 0.001) tip.slerp(level, lean);
+  cam.up.copy(Y).applyQuaternion(tip); cam.position.set(...at.pos); v.set(...at.look).sub(cam.position).applyQuaternion(tip).add(cam.position); cam.lookAt(v); cam.updateMatrixWorld(); spotNow = { pos: at.pos, look: v.toArray() };
 }
 
 /** Where every grain belongs on the window when he looks as he does now. What is behind him flies out past the edge. */
@@ -85,18 +91,22 @@ function stand(x, y, size, clear, glow, tilt = 0) {
   her.style.setProperty('--glow', glow.toFixed(3));
 }
 
-/** Her drawing at a point of her world; `clear` as asked, less when something stands before her. */
-function put(at, o, dt, clear, tilt = 0) {
-  const cam = world?.camera ?? camera;
-  v.set(...at).applyMatrix4(cam.matrixWorldInverse);
-  const deep = -v.z, size = deep > 2 ? Math.min(innerHeight * 0.3, (SIZE * 1.35 * innerHeight) / (2 * Math.tan((lens(innerWidth / innerHeight) * Math.PI) / 360) * deep)) : 0;
+/** Her drawing at a point of her world (her feet when `down`, else the middle of her body), and her touch on the window over it. */
+function put(at, o, dt, clear, tilt = 0, { lift = 0, down = false } = {}) {
+  const cam = world?.camera ?? camera, inside = !!self_?.seen && phase === 'in';
+  big += ((trip && down ? STANDS : trip && trip.id !== 'palace' ? 9.5 : SIZE) - big) * Math.min(1, dt * 1.8);
+  const feet = down ? at : [at[0], at[1] - big * 0.14, at[2]], eye = cam.position.toArray(), far = Math.hypot(...feet.map((q, i) => q - eye[i]));
+  if (self_) self_.set(o, { at: feet, lift, size: big, clear, tilt, far, ground: down, up: trip && trip.id !== 'hall' ? level : null });
+  const chest = [feet[0], feet[1] + lift + big * 0.25, feet[2]], g = trip && world?.groundOf(trip.id), shut = g ? g.hit(eye, chest) < 0.985 : false;
+  v.set(...chest).applyMatrix4(cam.matrixWorldInverse);
+  const deep = -v.z, size = deep > 2 ? Math.min(innerHeight * 0.9, (big * innerHeight) / (2 * Math.tan((lens(innerWidth / innerHeight) * Math.PI) / 360) * deep)) : 0;
   v.applyMatrix4(cam.projectionMatrix);
-  const x = (v.x * 0.5 + 0.5) * innerWidth, y = (0.5 - v.y * 0.5) * innerHeight, shut = world && trip ? hidden(cam.position.toArray(), at, world.places[trip.id].hide) : false;
-  seenHer += ((shut ? 0 : 1) - seenHer) * Math.min(1, dt * 8);
-  // Far off she is small: her light grows, so she is never lost.
-  stand(x - (BODY.x * size) / 300, y - (BODY.y * size) / 300, Math.max(1, size), deep > 2 ? clear * seenHer : 0, 0.75 + 0.2 * Math.sin(o * 1.7), tilt);
-  her.style.pointerEvents = clear * seenHer < 0.3 ? 'none' : '';   // unseen, she takes no touch
+  const x = (v.x * 0.5 + 0.5) * innerWidth, y = (0.5 - v.y * 0.5) * innerHeight;
+  her.classList.toggle('within', inside);   // the world draws her: the page keeps only her touch
+  stand(x - (150 * size) / 300, y - (163 * size) / 300, Math.max(1, size), deep > 2 ? clear : 0, 0.75 + 0.2 * Math.sin(o * 1.7), tilt);
+  her.style.pointerEvents = clear < 0.3 || shut ? 'none' : '';   // unseen, she takes no touch
 }
+let self_ = null, big = SIZE, wow = null;
 /** The way in: she walks before him, from his side to the steps of her palace. */
 function ahead(o, dt, clear) {
   const e = smooth(0, 1, walk), a = v.set(9.5, -8, -44).applyMatrix4(camera0()).toArray(), at = mix3(a, [29, -92, 52], e);
@@ -108,8 +118,8 @@ let last_ = [29, -92, 52];
 function lives(o, dt) {
   const p = world.places[trip.id]; let lead = null;
   if (trip.mode === 'fly' && trip.k > 0.02 && going) { const d = v.set(...spotNow.look).sub(world.camera.position).normalize(), n = 52; lead = [spotNow.pos[0] + d.x * n - d.z * 17, spotNow.pos[1] + d.y * n - 9, spotNow.pos[2] + d.z * n + d.x * 17]; }
-  const now_ = her_.step(dt, { place: { ...p, floor: trip.id === 'palace' ? -108 : p.floor }, eye: spotNow.pos, look: spotNow.look, lead, state: { mood: model.mood, hour: new Date().getHours(), busy: model.busy } });
-  her.dataset.what = now_.what; put(now_.at, o, dt, 1);
+  const folk = world.folk(trip.id), now_ = her_.step(dt, { place: { ...p, floor: trip.id === 'palace' ? -108 : p.floor }, eye: spotNow.pos, look: spotNow.look, lead, wow, feet: trip.mode === 'fly' ? null : world.groundOf(trip.id), folk, state: { mood: model.mood, hour: new Date().getHours(), busy: model.busy } });
+  her.dataset.what = now_.what; her.dataset.down = now_.down; put(now_.at, o, dt, 1, 0, now_);
 }
 let going = false, passing = false, turnBack = null, homeNext = false;   // Esc before the door is open; Esc in the air
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -161,6 +171,7 @@ function corner() {
     for (const k of ['pointerleave', 'blur']) b.addEventListener(k, () => call_(null));
     b.addEventListener('click', () => toPlace(id)); nav.append(b);
   }
+  const b = document.createElement('button'), say = () => { b.textContent = sound.on ? '♪' : '♪̸'; b.classList.toggle('off', !sound.on); b.setAttribute('aria-label', sound.on ? 'سكّت الصوت' : 'شغّل الصوت'); }; b.type = 'button'; b.className = 'note'; b.addEventListener('click', () => { sound.start(); sound.press(); say(); }); say(); nav.append(b);
 }
 /** Straight to a place from wherever he is, out of her hall first if he is in it. */
 async function toPlace(id) {
@@ -169,6 +180,8 @@ async function toPlace(id) {
   if (trip.id === id && trip.mode === 'foot') trip.go(id, spotNow.pos); else if (!going) travel(id);
 }
 let told = null;
+const sound = openSound();
+for (const k of ['pointerdown', 'keydown']) addEventListener(k, () => { if (phase === 'in') sound.start(); }, { capture: true });
 /** A name beside a point of the window (under it, in the middle, when he has just arrived); null takes it away. */
 function call_(text, x = 0, y = 0, middle = true) {
   const n = el('name'); clearTimeout(told); n.classList.toggle('on', !!text); if (!text) return;
@@ -184,7 +197,7 @@ function load(pool) {
   loading = openWorld(worldCanvas, base, pool, () => wants && !gone).then((w) => {
     if (!w) return;
     if (!wants) { w.close(); return; }
-    world = w; corner(); fit(); look(world.camera); world.draw(0);
+    world = w; self_ = herself(T, w.scene, her.querySelector('svg')); corner(); fit(); look(world.camera); world.draw(0);
     ready = began ? now() - began : 0;
   }).catch(() => { post({ t: 'event', seq: show.seq, kind: 'lost' }); leave(); });
 }
@@ -220,7 +233,7 @@ function tick(ms) {
     if (homeNext && !going) { homeNext = false; if (trip.id !== 'palace') travel('palace'); }
     if (trip && world.awake(trip.id)) trip.lift();
     steer(); where();
-    look(world.camera, dt); world.melt(dt); world.beat(model.mood, t, dt); world.draw(t); if (trip) lives(t, dt); else ahead(t, dt, 1);
+    look(world.camera, dt); world.melt(dt); world.beat(model.mood, t, dt); if (trip) wow = world.live(trip.id, dt, t, spotNow.pos, still || trip.mode === 'fly'); world.draw(t); if (trip) lives(t, dt); else ahead(t, dt, 1);
   } else if (phase === 'back') {
     const o = t - left, s = closing(o);
     if (s.world && world) { look(world.camera); world.draw(t); } else worldCanvas.hidden = true;
@@ -233,9 +246,9 @@ function tick(ms) {
 let here_ = null;
 /** The corner says where he is; the name of a place is told once when he comes to it. */
 function where() {
-  const id = trip?.id === 'hall' ? 'palace' : trip?.id ?? 'palace', on = !passing, key = `${id}${going}`;
+  const id = trip?.id === 'hall' ? 'palace' : trip?.id ?? 'palace', on = !passing, key = `${id}${going}`; sound.place(trip?.id ?? 'palace'); sound.hush(!!model.quiet);
   el('map').classList.toggle('on', on); if (key === here_) return; const first = here_ === null; here_ = key;
-  for (const b of el('map').querySelectorAll('button')) b.classList.toggle('now', b.dataset.id === id);
+  for (const b of el('map').querySelectorAll('button[data-id]')) b.classList.toggle('now', b.dataset.id === id);
   if (!going && !first) { call_(named(id), innerWidth / 2, innerHeight * 0.88); told = setTimeout(() => call_(null), 2600); }
 }
 /** She stands where he left her. */
@@ -250,12 +263,12 @@ function leave() {
   if (phase === 'wait') { phase = 'home'; post({ t: 'event', seq: show?.seq ?? 0, kind: 'home' }); end(); return; }
   if (phase === 'back' || phase === 'home') return;
   const o = now() - began, inside = phase === 'in' || opening(o, ready).world;
-  phase = 'back'; el('map').classList.remove('on'); call_(null); release(); post({ t: 'event', seq: show.seq, kind: 'leaving' }); her.classList.remove('here'); her.tabIndex = -1; airCanvas.hidden = false;
+  phase = 'back'; el('map').classList.remove('on'); call_(null); release(); post({ t: 'event', seq: show.seq, kind: 'leaving' }); her.classList.remove('here', 'within'); self_?.hide(); sound.close(); her.tabIndex = -1; airCanvas.hidden = false;
   if (inside) { look(world.camera); air.aim(aim(MANY)); left = now(); } else left = now() - 0.5 - (1 - clamp(o / 2.1)) * 1.2;   // not in yet: the rest of the way back only
   wants = false;
   if (awake) wake(); else home();   // nobody sees the way back
 }
-function end() { wants = false; world?.close(); world = null; worldCanvas.hidden = true; }
+function end() { wants = false; self_?.close(); self_ = null; world?.close(); world = null; worldCanvas.hidden = true; }
 
 function wake() { if (awake && !gone && !raf && phase !== 'wait' && phase !== 'home') { last = 0; frames.rest(); raf = requestAnimationFrame(tick); } }
 document.addEventListener('visibilitychange', () => { awake = !document.hidden; if (awake) wake(); else { cancelAnimationFrame(raf); raf = 0; if (phase === 'back') home(); } });
@@ -279,7 +292,8 @@ addEventListener('keyup', (e) => { down.delete(KEYS[e.code]); });
 addEventListener('blur', () => release());
 /** What is held down, key or finger, every picture. */
 function steer() {
-  if (!trip || passing) return;
+  if (!trip) return;
+  if (passing) { trip.hold({ on: 0, side: 0, turn: 0 }); return; }   // through a door the way is hers
   const is = (k) => +down.has(k), finger = held?.long && trip.mode === 'foot';
   trip.hold({ on: finger ? 1 : is('up') - is('down'), side: is('east') - is('west'), turn: finger ? (Math.abs(held.x / innerWidth - 0.5) < 0.08 ? 0 : (held.x / innerWidth - 0.5) * 1.6) : is('right') - is('left') });
   if (is('up') && trip.mode === 'round' && trip.close) { const g = world.pointAt(trip.id, 0, -0.15), f = world.groundOf(trip.id); if (f && !(g && land(g))) { const any = f.any(world.places[trip.id].at); if (any) land(any); } }
@@ -325,17 +339,17 @@ function touch(x, y) {
     if (!world.groundOf(trip.id)) { trip.walk(point, spotNow.pos); ring(true); } else ring(land(point));
   } else if (far) { ring(true); travel(far); } else ring(false);
 }
-worldCanvas.addEventListener('wheel', (e) => { if (phase !== 'in') return; settle(); if (passing) return; if (trip.wheel(e.deltaY, e.deltaY < 0 && trip.mode === 'round' ? world.pointAt(trip.id, ...at(e)) : null)) { if (trip.id === 'hall') outdoors(); else trip.go(trip.id, spotNow.pos); } }, { passive: true });
+for (const el of [worldCanvas, her]) el.addEventListener('wheel', (e) => { if (phase !== 'in') return; settle(); if (passing) return; if (trip.wheel(e.deltaY, e.deltaY < 0 && trip.mode === 'round' ? world.pointAt(trip.id, ...at(e)) : null)) { if (trip.id === 'hall') outdoors(); else trip.go(trip.id, spotNow.pos); } }, { passive: true });
 worldCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (wants) { post({ t: 'event', seq: show.seq, kind: 'lost' }); leave(); } });
 /** A touch on her: beside him, they go back to his screen; far off, she comes. */
 her.addEventListener('click', () => {
   if (phase !== 'in' || pulled) return;
-  if (!trip || Math.hypot(...her_.at.map((q, i) => q - spotNow.pos[i])) < 62 || her_.what === 'near') leave(); else her_.call();
+  const far = trip ? Math.hypot(...her_.at.map((q, i) => q - spotNow.pos[i])) : 0; if (!trip || her_.what === 'near' || far < (trip.mode === 'foot' ? 11 : trip.id === 'palace' ? 62 : 0)) leave(); else her_.call();
 });
 
 function hear(m) {
   if (m.t === 'show' && !show) begin(m).catch(() => post({ t: 'event', seq: m.seq, kind: 'close' }));
-  else if (m.t === 'update' && show && m.model) { if ('busy' in m.model) model.busy = !!m.model.busy; if (m.model.mood) model.mood = m.model.mood; if (m.model.leave) leave(); }
+  else if (m.t === 'update' && show && m.model) { if ('busy' in m.model) model.busy = !!m.model.busy; if (m.model.mood) model.mood = m.model.mood; if ('quiet' in m.model) model.quiet = !!m.model.quiet; if (m.model.leave) leave(); }
   else if (m.t === 'place' && phase === 'wait') {
     // Her picture is on the window; the engine takes hers away when it hears 'open', and only then she scatters.
     requestAnimationFrame(() => requestAnimationFrame(() => { post({ t: 'shown', seq: m.seq }); post({ t: 'event', seq: m.seq, kind: 'open' }); setTimeout(() => { if (phase !== 'wait') return; phase = 'open'; began = now(); wake(); }, 60); }));
@@ -343,6 +357,6 @@ function hear(m) {
 }
 web?.addEventListener('message', (e) => hear(e.data));
 /** Numbers only, for the log and the tests. */
-window.__state = () => ({ phase, frames: frames.frames(), p95: Math.round(frames.p95()), ready: ready && Math.round(ready * 1000), walk: +walk.toFixed(2), hidden: worldCanvas.hidden, place: trip?.id ?? 'palace', how: trip?.mode ?? 'way', alive: trip ? world?.awake(trip.id) ?? false : false, she: her.dataset.what ?? null });
+window.__state = () => ({ phase, frames: frames.frames(), p95: Math.round(frames.p95()), ready: ready && Math.round(ready * 1000), walk: +walk.toFixed(2), hidden: worldCanvas.hidden, place: trip?.id ?? 'palace', how: trip?.mode ?? 'way', alive: trip ? world?.awake(trip.id) ?? false : false, she: her.dataset.what ?? null, down: her.dataset.down === 'true', at: spotNow?.pos.map((q) => Math.round(q * 10) / 10), folk: trip ? world?.folk(trip.id).length ?? 0 : 0 });
 window.__go = (id) => phase === 'in' && !passing && (id === 'hall' ? (settle(), indoors(), true) : trip?.id === 'hall' ? (outdoors(), true) : travel(id));   // the UI test's finger on an island
 post({ t: 'ready' });

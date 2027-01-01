@@ -23,7 +23,7 @@ internal sealed class Door : IDisposable
     private readonly DispatcherQueueTimer _wait, _watch, _late;
     private RectF _stood;
     private int _seq;
-    private bool _inside, _busy;
+    private bool _inside, _busy, _quiet;
     private string _mood = "calm";
 
     /// <summary>Test mode: a touch in any other stage opens nothing.</summary>
@@ -34,6 +34,8 @@ internal sealed class Door : IDisposable
     public Func<bool> Busy { get; set; } = () => false;
     /// <summary>How she is, in her heart's own word: what she does inside follows it.</summary>
     public Func<string> Mood { get; set; } = () => "calm";
+    /// <summary>She must be quiet (the call to prayer, a call, do not disturb): her world makes no sound.</summary>
+    public Func<bool> Quiet { get; set; } = () => false;
     /// <summary>Asked for (true) and over (false): she stays where she is meanwhile.</summary>
     public event Action<bool>? OpenChanged;
     public bool IsOpen { get; private set; }
@@ -53,7 +55,7 @@ internal sealed class Door : IDisposable
         _late.Tick += (_, _) => { if (IsOpen) Log.Write("door: the page never came home"); Close(); };
         _watch = ui.CreateHeldTimer();
         _watch.Interval = TimeSpan.FromSeconds(1);
-        _watch.Tick += (_, _) => { if (Busy() != _busy || Mood() != _mood) Tell(b => b.B("busy", _busy = Busy()).S("mood", _mood = Mood())); };
+        _watch.Tick += (_, _) => { if (Busy() != _busy || Mood() != _mood || Quiet() != _quiet) Tell(b => b.B("busy", _busy = Busy()).S("mood", _mood = Mood()).B("quiet", _quiet = Quiet())); };
     }
 
     /// <summary>He touched her. <paramref name="wait"/>: a second click may still mean her menu.</summary>
@@ -78,8 +80,9 @@ internal sealed class Door : IDisposable
         var (x, y, size) = DoorPlacement.Drawing(body, mon.BoundsF, mon.DpiScale);
         _busy = Busy();
         _mood = Mood();
+        _quiet = Quiet();
         int seq = 0;
-        seq = _client.Show(Surface, "door", "full", new JModel().N("x", x).N("y", y).N("size", size).B("busy", _busy).S("mood", _mood), body, e => Heard(seq, e));
+        seq = _client.Show(Surface, "door", "full", new JModel().N("x", x).N("y", y).N("size", size).B("busy", _busy).S("mood", _mood).B("quiet", _quiet), body, e => Heard(seq, e));
         _seq = seq;
         _watch.Start();
     }
