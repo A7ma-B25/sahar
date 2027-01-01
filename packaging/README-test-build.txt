@@ -6,10 +6,10 @@
 - بتمشي بالكيبورد: السهم لفوق أو W بيمشّيك، ويمين وشمال بيلفّوك، وA وD على الجنب. وإذا ضلّيت كابس بالماوس على الأرض بتضل ماشي.
 - بالزاوية في شكلها الزغير، وفيه ضو لكل جزيرة. المس أي ضو وبتطير لهنيك من وين ما كنت، واسم كل جزيرة بيطلع لما تمر عليها.
 - الدولاب بيقرّب عالمحل يلي عم تأشّر عليه. لمسة على مبنى بتوقّفك قدامو، وكل لمسة إلها جواب.
-- هي عايشة بالجزيرة: بتمشي على أرضها، والمباني بتغطّيها لما تمرق وراها، وبتزور الموظفين، وبتلعب، حسب مزاجها الحقيقي.
-- جزيرة البحث صار فيها حياة: الموظفين بيتمشّو وبيزورو بعض وبيسلّمو عليك لما تقرّب، والمركب بيدور، والصحون بتلف. وألوانها الجديدة دمج بين الفاتحة والملوّنة.
+- هي عايشة بالجزيرة: بتنطّ على أرضها وبتميل لمحل ما رايحة، والمباني بتغطّيها لما تمرق وراها، وبتزور الموظفين، وبتلعب، حسب مزاجها الحقيقي. ووقت السفر بتطير جنبك، ووراها غبار نجوم.
+- الجزر صار فيها حياة: الموظفين بيتمشّو وبيزورو بعض وبيسلّمو عليك لما تقرّب، والمراكب بتتحرّك، ودولاب الألعاب بيدور، والأراجيح بتتمرجح. وألوان الجزر الجديدة دمج بين الفاتحة والملوّنة.
 - كل شوي بتوقع نجمة، والكل بيوقف يتطلّع عليها. وفي صوت هادي لكل مكان، وكبسة ♪ بتسكّتو، وبيسكت لحالو وقت الأذان والمكالمات.
-- الموظفين ما بيعملو حالن عم يشتغلو. والجزر التمانية الباقية لسا بألوانها القديمة وموظفينها واقفين، وجاي دورها بعد ما تعجبك جزيرة البحث.
+- الموظفين ما بيعملو حالن عم يشتغلو. والحوت (البرمجة) موظفينو لسا واقفين بمحلّن، وحوتو الزغير هو يلي بيسبح حواليه.
 - لسا ما جرّبناه على لابتوب حقيقي.
 
 شو الجديد بـ 0.47.0 — سافر لجزرها وامشي فيها، وهي حرّة جوّا 🏝️
@@ -823,10 +823,10 @@ What's new in 0.48.0: her world has a soul, and it is easy to move in
 - Walk with the keyboard: Up or W walks, Left and Right turn, A and D step aside. Keep the mouse pressed on the ground and you keep walking.
 - A little one in the corner has a light for every island: click a light and fly there from anywhere. Every island shows its name.
 - The wheel goes to what you point at, a click on a building stops before it, and every click is answered.
-- She lives on the island: she walks on its ground, buildings hide her, she calls on the staff and plays, by her real mood.
-- The research island is alive: its staff stroll, visit and greet you, the boat sails, the dishes turn. Its new colours mix the pale and the bright ones.
+- She lives on the island: she hops over its ground and leans into her way, buildings hide her, she calls on the staff and plays, by her real mood. On the way she flies beside you in a trail of star dust.
+- The islands are alive: their staff stroll, visit and greet you, the boats move, the ferris wheel turns, the hammocks swing. Their new colours mix the pale and the bright ones.
 - Now and then a star falls and everyone watches it. Every place has a soft sound; one press on the note turns it off, and it is silent during the call to prayer and calls.
-- Nobody plays at work. The other eight islands still have their old colours and their staff stand still; they follow once you like this one.
+- Nobody plays at work. On the whale (programming) the staff still keep their places; its little whale is the one that swims round it.
 - Not tried on a real laptop yet.
 
 What's new in 0.47.0 — travel to her islands and walk on them, and she is free inside 🏝️

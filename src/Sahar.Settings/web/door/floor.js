@@ -80,7 +80,7 @@ function* made(parts, eye = 2.3) {
         q[1] = y; const s = room(q) + yard(q) * 8 - far * 0.3; if (s > best) { best = s; at = q; }
       }
       const home = Math.atan2(middle[0] - at[0], -(middle[2] - at[2])); let yaw = home, top = -Infinity;
-      for (let i = 0; i < 16; i++) { const a = home + i * 0.3927, far = see(at, a, 40), s = (far >= 40 ? 16 : Math.min(far, 28)) + 12 * Math.cos(a - home); if (s > top) { top = s; yaw = a; } }
+      for (let i = 0; i < 16; i++) { const a = home + i * 0.3927, far = see(at, a, 40), s = (far >= 40 ? 9 : Math.min(far, 24)) + 20 * Math.cos(a - home); if (s > top) { top = s; yaw = a; } }
       return { at, yaw };
     },
     /** Some spot of a yard not farther than `far` from `round`, or null. */

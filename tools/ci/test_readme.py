@@ -49,9 +49,9 @@ class Release027Tests(unittest.TestCase):
         ar = text.split("شو الجديد بـ 0.48.0", 1)[1].split("شو الجديد بـ 0.47.0", 1)[0]
         en = text.split("What's new in 0.48.0", 1)[1].split("What's new in 0.47.0", 1)[0]
         # the keys, the corner, she lives there, the staff, the quiet hours, nobody plays at work, what is not there yet, not tried yet
-        for needle in ("بالكيبورد", "ضو لكل جزيرة", "عايشة بالجزيرة", "بيسلّمو عليك", "الأذان", "ما بيعملو حالن عم يشتغلو", "التمانية الباقية", "لابتوب حقيقي"):
+        for needle in ("بالكيبورد", "ضو لكل جزيرة", "عايشة بالجزيرة", "بيسلّمو عليك", "الأذان", "ما بيعملو حالن عم يشتغلو", "الحوت (البرمجة) موظفينو لسا واقفين", "لابتوب حقيقي"):
             self.assertIn(needle, ar)
-        for needle in ("keyboard", "light for every island", "lives on the island", "greet you", "call to prayer", "Nobody plays at work", "other eight islands", "real laptop"):
+        for needle in ("keyboard", "light for every island", "lives on the island", "greet you", "call to prayer", "Nobody plays at work", "the staff still keep their places", "real laptop"):
             self.assertIn(needle, en)
 
     def test_the_readme_says_what_is_new_in_0_47_0_honestly(self):
