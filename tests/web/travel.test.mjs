@@ -176,3 +176,9 @@ test('on an island he sees her most of the time, and called she stands before hi
   for (let i = 0; i < 300 * 30; i++) { const s = h.step(1 / 30, o); if (i > 150) { all++; n += +sees(s); } } assert.ok(n / all > 0.7, `${(100 * n / all).toFixed()}%`);
   h.call(); let s; for (let i = 0; i < 8 * 30; i++) s = h.step(1 / 30, o); assert.ok(sees(s) && gap(s.at, eye) < 16, `${s.at}`);
 });
+
+test('when the ground goes from under her she does not slide on it, and it finds her again', () => {
+  const h = live([0, 20, 40], lcg(3)), o = { place: { at: [0, 0, 0], w: 90, h: 30, floor: 0 }, eye: [0, 40, 70], look: [0, 0, 0], folk: [], state: { mood: 'calm', hour: 14 } }, feet = plain();
+  let s; for (let i = 0; i < 400; i++) s = h.step(1 / 30, { ...o, feet }); assert.ok(s.down); for (let i = 0; i < 90; i++) { s = h.step(1 / 30, { ...o, feet: null }); assert.equal(s.down, false); }
+  for (let i = 0; i < 600; i++) s = h.step(1 / 30, { ...o, feet }); assert.ok(s.down && Math.abs(s.at[1]) < 1e-6);
+});

@@ -93,6 +93,7 @@ function stand(x, y, size, clear, glow, tilt = 0) {
 
 /** Her drawing at a point of her world (her feet when `down`, else the middle of her body), and her touch on the window over it. */
 function put(at, o, dt, clear, tilt = 0, { lift = 0, down = false, soft = 0, way = null, glance = 0, air = 1, what = null } = {}) {
+  if (still) { lift = soft = 0; way = null; tilt = 0; }   // he asked for little motion: she goes about without hopping
   const cam = world?.camera ?? camera, inside = !!self_?.seen && phase === 'in';
   // Her size changes only while she flies or leaps, never where she stands.
   const goal = trip && down ? STANDS : what === 'lead' || (trip && air < 1) ? (world.groundOf(trip.id) && what !== 'lead' ? mix(FLIES, STANDS, smooth(0, 1, air)) : FLIES) : trip && trip.id !== 'palace' ? FLIES : SIZE;
@@ -123,11 +124,11 @@ function lives(o, dt) {
   const p = world.places[trip.id]; let lead = null;
   // With him all the way, and until he sees the island from above and it has ground for her to come down on.
   waits = trip.mode === 'fly' ? 0 : waits + dt;
-  if ((trip.mode === 'fly' && going) || (beside_ && waits < 6 && trip.mode === 'round' && (waits < 2.3 || !world.groundOf(trip.id)))) {
+  if ((trip.mode === 'fly' && going) || (beside_ && !passing && waits < 6 && trip.mode === 'round' && (waits < 2.3 || !world.groundOf(trip.id)))) {
     beside_ ??= beside(v.set(...her_.at).applyMatrix4(world.camera.matrixWorldInverse).toArray()); const wide = Math.min(1, (innerWidth / innerHeight) / 1.6), c = beside_.step(dt, trip.mode === 'fly' ? trip.k : 1, clamp(waits / 1.2));
     lead = v.set(c[0] * wide, c[1], c[2]).applyMatrix4(world.camera.matrixWorld).toArray();
   } else beside_ = null;
-  const folk = world.folk(trip.id), now_ = her_.step(dt, { place: { ...p, floor: trip.id === 'palace' ? -108 : p.floor }, eye: spotNow.pos, look: spotNow.look, lead, wow, feet: trip.mode === 'fly' ? null : world.groundOf(trip.id), folk, state: { mood: model.mood, hour: new Date().getHours(), busy: model.busy } });
+  const folk = world.folk(trip.id), now_ = her_.step(dt, { place: { ...p, floor: trip.id === 'palace' ? -108 : p.floor }, eye: spotNow.pos, look: spotNow.look, lead, wow, feet: trip.mode === 'fly' && going ? null : world.groundOf(trip.id), folk, state: { mood: model.mood, hour: new Date().getHours(), busy: model.busy } });
   her.dataset.what = now_.what; her.dataset.down = now_.down; put(now_.at, o, dt, 1, 0, now_);
 }
 let going = false, passing = false, turnBack = null, homeNext = false;   // Esc before the door is open; Esc in the air

@@ -38,3 +38,11 @@ test('a table is not ground, a yard is', () => {
   const f = floor([flat(-20, -20, 20, 20, 0), flat(-1, -1, 1, 1, 3)]); assert.ok(f.yard([0, 3, 0]) < 0.2); assert.equal(f.yard([8, 0, 8]), 1); assert.equal(f.any([0, 1, 0])[1], 0);
   const s = f.before([0, 3, 0], [10, 15, 10]); assert.equal(s.at[1], 0);
 });
+test('nobody is put inside a heap of pages: only its top is ground', () => {
+  const f = floor([0, 0.4, 0.8, 1.2, 1.6].map((y) => flat(-20, -20, 20, 20, y))); let n = 0.1; const dice = () => (n = (n + 0.618034) % 1);
+  for (let i = 0; i < 40; i++) assert.ok(Math.abs(f.some([0, 0.5, 0], 15, dice)[1] - 1.6) < 1e-5); assert.ok(Math.abs(f.any([0, 0, 0])[1] - 1.6) < 1e-5);
+});
+test('he does not creep in under a low terrace, and whoever is under it may come out', () => {
+  const f = floor([flat(-20, -20, 20, 20, 0), flat(5, -20, 20, 20, 2.8)]), a = go(f, [0, 0, 0], 0.3, 0, 60); assert.ok(a[0] < 5.05, `${a}`);
+  const b = go(f, [10, 0, 0], -0.3, 0, 60); assert.ok(b[0] < 3, `${b}`); const high = floor([flat(-20, -20, 20, 20, 0), flat(5, -20, 20, 20, 4)]); assert.ok(go(high, [0, 0, 0], 0.3, 0, 40)[0] > 9);
+});

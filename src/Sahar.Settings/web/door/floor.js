@@ -1,6 +1,6 @@
 // The ground of a place, kept so that it can be asked many times a second: what is under his feet, what stands before him, where it is good to
 // stand. The triangles lie in a grid seen from above. No drawing here (tests/web/floor.test.mjs). Everything in her world's own measure.
-const CELL = 2.5, STEP = 1.6, DROP = 3.2, KNEE = 1.3, ROOM = 0.9;   // a stair he climbs, a step he goes down, where a wall stops him, how near
+const CELL = 2.5, STEP = 1.6, DROP = 3.2, KNEE = 1.3, ROOM = 0.9, HEAD = 4, LOW = 3.1;   // a stair he climbs, a step he goes down, where a wall stops him, how near, and how much there must be over one's head
 
 /** `parts`: [{ p: corners x y z, i: three corners a triangle }], already where they stand. `eye`: how high he sees. */
 export function floor(parts, eye) { const g = made(parts, eye); for (;;) { const s = g.next(); if (s.done) return s.value; } }
@@ -56,10 +56,11 @@ function* made(parts, eye = 2.3) {
     const len = Math.hypot(dx, dz); if (len < 1e-6) return null;
     const x = g[0] + dx, z = g[2] + dz, y = under(x, z, g[1] + STEP, g[1] - DROP); if (y === null) return null;
     for (const h of [KNEE, eye]) if (hit(up(g, h), [x + (dx / len) * ROOM, Math.max(g[1], y) + h, z + (dz / len) * ROOM]) < 1) return null;
+    if (y <= g[1] + 0.05 && hit([x, y + KNEE, z], [x, y + LOW, z]) < 1 && hit([g[0], g[1] + KNEE, g[2]], [g[0], g[1] + LOW, g[2]]) === 1) return null;   // too low to go in under
     return [x, y, z];
   }
   /** How much ground there is round him to walk on, 0 to 1: a yard has enough, a table, a roof's edge or a floating leaf has not. */
-  const WAY = 1.5, ENOUGH = 70;
+  const WAY = 1.5, ENOUGH = 18;
   function yard(g) {
     const seen = new Set(['0,0']), next = [[0, 0, g[1]]];
     for (let k = 0; k < next.length && next.length < ENOUGH; k++) {
@@ -87,13 +88,13 @@ function* made(parts, eye = 2.3) {
     some(round, far, dice) {
       for (let k = 0; k < 14; k++) {
         const q = ahead(round, dice() * 6.2832, far * Math.sqrt(dice())); let top = round[1] + 14;
-        for (let i = 0; i < 4; i++) { const y = under(q[0], q[2], top, round[1] - 14); if (y === null) break; const g = [q[0], y, q[2]]; if (yard(g) === 1 && room(g) > 1.2) return g; top = y - 2; }
+        for (let i = 0, over = Infinity; i < 4; i++) { const y = under(q[0], q[2], top, round[1] - 14); if (y === null) break; const g = [q[0], y, q[2]]; if (over - y > HEAD && yard(g) === 1 && room(g) > 1.2) return g; over = y; top = y - 0.3; }
       }
       return null;
     },
     /** Somewhere to come down when he points at nothing in particular: the yard nearest to `middle`, or null. */
     any(middle) {
-      for (let far = 4; far < 45; far += 4) for (let i = 0; i < 12; i++) { const q = ahead(middle, i * 0.5236 + far, far); let top = middle[1] + 30; for (let k = 0; k < 4; k++) { const y = under(q[0], q[2], top, middle[1] - 30); if (y === null) break; const g = [q[0], y, q[2]]; if (yard(g) === 1 && room(g) > 1.5) return g; top = y - 2; } }
+      for (let far = 4; far < 45; far += 4) for (let i = 0; i < 12; i++) { const q = ahead(middle, i * 0.5236 + far, far); let top = middle[1] + 30; for (let k = 0, over = Infinity; k < 6; k++) { const y = under(q[0], q[2], top, middle[1] - 30); if (y === null) break; const g = [q[0], y, q[2]]; if (over - y > HEAD && yard(g) === 1 && room(g) > 1.5) return g; over = y; top = y - 0.3; } }
       return null;
     },
     /** To look at the thing at `p`: a place before it, on the side of `eyes`, from which it is seen; or null. */

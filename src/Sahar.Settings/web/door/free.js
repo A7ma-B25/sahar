@@ -45,7 +45,7 @@ export function stand(what, { feet, place, eye, look, folk = [] }, at, dice) {
     return null;
   }
   let best = null, top = -1;
-  for (let k = 0; k < (what === 'away' ? 1 : 7) && top < 0.86; k++) {   // where he sees her, when there is such a place
+  for (let k = 0; k < (what === 'away' ? 1 : 4) && top < 0.86; k++) {   // where he sees her, when there is such a place
     let g;
     if (what === 'visit' && folk.length) { const q = folk[Math.floor(dice() * folk.length)].at; g = feet.some(q, 4, dice) ?? feet.some(q, 8, dice); }
     else if (what === 'away') g = feet.some(out(1.5), place.w * 0.15, dice) ?? feet.some(middle, place.w * 0.4, dice);
@@ -99,7 +99,7 @@ export function live(first, dice = Math.random) {
     step(dt, { place, eye, look, lead, state = {}, feet = null, folk = [], wow = null }) {
       t += dt; const ease = (v, w, pace) => v + (w - v) * Math.min(1, dt * pace);
       const say = (doing) => { way = dt > 0 ? at.map((v, i) => ease(way[i], (v - was[i]) / dt, 10)) : way; was = at; return { at, what: doing, lift, down, soft: soft.step(dt), way, glance, air: k < 1 && !crouch ? k : 1 }; };
-      if (lead) { at = lead; what = 'lead'; from = to = at; k = 1; stay = feet ? 0.1 : 1.6; down = false; goal = spot_ = null; lift = crouch = glance = 0; return say('lead'); }
+      if (lead) { if (what !== 'lead') was = lead; at = lead; what = 'lead'; from = to = at; k = 1; stay = feet ? 0.1 : 1.6; down = false; goal = spot_ = null; lift = crouch = glance = 0; return say('lead'); }
       const pick = (w) => { const g = feet && stand(w, { feet, place, eye, look, folk }, at, dice); if (!g) return false; if (down && flat(g, at) < 26) { goal = g; stuck = 0; } else leap(g); return true; };
       if (called) { called = false; what = 'near'; stay = 12; if (!(feet && gap(at, eye) < 60 && pick('near'))) head(spot('near', place, eye, look, dice), 34); }
       if (k < 1) {   // in the air
@@ -140,7 +140,7 @@ export function live(first, dice = Math.random) {
         }
         return say(going ? 'going' : what);
       }
-      lift = 0;
+      lift = 0; if (down) { down = false; goal = spot_ = null; from = to = at; }   // no ground under her any more: she floats where she is
       if ((stay -= dt) <= 0) {
         what = choose({ ...state, folk: feet ? folk.length : 0 }, what, dice()); stay = STAYS[what] * (0.7 + 0.6 * dice());
         if (!pick(what)) head(spot(what, place, eye, look, dice), what === 'stroll' || what === 'nap' ? 7 : 13);

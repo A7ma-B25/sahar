@@ -73,6 +73,8 @@ export function grains(n, n2) {
   return { p, c, s };
 }
 
+/** Every paint of a body once: many of its parts share one, and what is made lighter twice is white. */
+const paints = (body) => { const all = new Set(); body.traverse((o) => { if (o.material) all.add(o.material); }); return all; };
 const picture = (url) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('picture')); i.src = url; });
 function texture(img) {
   const t = new T.Texture(img);
@@ -102,7 +104,7 @@ export async function openWorld(canvas, base, g, alive = () => true) {
     scene.background = null;
     // Inside her it is lighter than on its own map: as bright as in the approved picture.
     scene.environmentIntensity *= LIFT; scene.traverse((o) => { if (o.isLight) o.intensity *= LIFT; });
-    model.traverse(({ material: m }) => { if (m?.name === 'baked') m.color.multiplyScalar(LIFT); });
+    for (const m of paints(model)) if (m.name === 'baked') m.color.multiplyScalar(LIFT);
     model.position.set(...PALACE.at); model.rotation.x = PALACE.tilt; model.scale.setScalar(PALACE.size);
     scene.add(model);
     const own = (vertexShader, fragmentShader, uniforms, more) => new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms, depthWrite: false, ...more });
@@ -168,7 +170,7 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       if (over || lives[id] !== mark) { m.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); return; }
       const room = new T.Scene(), made = dress(T, renderer, room, m, info.look), lift = p.lift ?? 1;
       m.getObjectByName('sky')?.removeFromParent();
-      m.traverse(({ material: x }) => { if (!x) return; if (x.isMeshStandardMaterial) { x.envMap = made.texture; x.envMapIntensity = lift; } else if (x.name === 'baked') x.color.multiplyScalar(lift); });
+      for (const x of paints(m)) if (x.isMeshStandardMaterial) { x.envMap = made.texture; x.envMapIntensity = lift; } else if (x.name === 'baked') x.color.multiplyScalar(lift);
       for (const s of info.staff ?? []) {   // they are there, at rest: nobody here plays at work
         const node = m.getObjectByName(s.node), work = m.getObjectByName(s.work), lamp = m.getObjectByName(s.lamp);
         node?.position.set(...s.rest.pos); node?.rotation.set(0, s.rest.yaw, 0, 'YXZ'); if (work) work.visible = false;
@@ -183,6 +185,7 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       const card = far[id]; card.material.depthTest = false; card.renderOrder = 9;   // the picture lies over it and melts
       card.material.uniforms.shift.value += -time.value * 0.5 - card.material.uniforms.shift.value;   // it holds still while it does
     }
+    model.updateMatrixWorld(true); const home = palace.staff?.length ? living(T, model, palace) : null, lifeOf = (id) => (id === 'palace' ? home : lives[id]?.life);
     const sky_ = falling(), shot = star(T, scene); let wow = null;
     /** Does this go about, or is it a picture in the floor? It is no ground then. */
     const goes = (o) => { for (let q = o; q; q = q.parent) if (q.userData.goes || q.name.startsWith('mirror')) return true; return false; };
@@ -218,9 +221,9 @@ export async function openWorld(canvas, base, g, alive = () => true) {
       awake: (id) => !!lives[id]?.model,
       scene,
       /** The people of this island, where they stand now. */
-      folk: (id) => lives[id]?.life?.folk ?? [],
+      folk: (id) => lifeOf(id)?.folk ?? [],
       /** Its life goes on: a little later than before. */
-      live(id, dt, t, eye, still) { const s = still || places[id].inside || (id !== 'palace' && !lives[id]?.model) ? null : sky_.step(dt, places[id]); shot.set(s); wow = s?.at ?? null; lives[id]?.life?.step(dt, t, { feet: groundOf(id), eye, wow }); return wow; },
+      live(id, dt, t, eye, still) { const s = still || places[id].inside || (id !== 'palace' && !lives[id]?.model) ? null : sky_.step(dt, places[id]); shot.set(s); wow = s?.at ?? null; lifeOf(id)?.step(dt, t, { feet: groundOf(id), eye, wow }); return wow; },
       /** In her hall, or out of it. */
       within(on) { const h = lives.hall; if (h?.model) { h.model.visible = on; h.twin.visible = on; } model.visible = cards.visible = !on; },
       /** Her heart takes the colour of how she is; it beats. */
