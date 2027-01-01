@@ -1,6 +1,19 @@
 {
  "v": 1,
  "file": "programming.glb",
+ "staff": [],
+ "turn": [
+  {
+   "node": "babywhale",
+   "axis": [
+    0.0,
+    1.0,
+    -0.0
+   ],
+   "speed": 0.055,
+   "bob": 0.9
+  }
+ ],
  "camera": {
   "fov": 35,
   "far": {
