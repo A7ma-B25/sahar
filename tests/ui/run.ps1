@@ -146,6 +146,7 @@ function Wait-NoSpeech([int]$ms = 15000) {
 }
 
 function Assert-TopLeftInWork($st, [string]$what) {
+    if ($null -eq $st) { throw "$what`: the engine did not answer in time (its own thread was held)" }
     if ($st.x -lt $Work.Left -or $st.y -lt $Work.Top -or $st.x -gt $Work.Right -or $st.y -gt $Work.Bottom) {
         throw "$what at ($($st.x),$($st.y)) is outside the work area $Work"
     }

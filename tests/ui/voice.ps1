@@ -209,7 +209,11 @@ function Stage-Voice {
                 if ($r -ne 'why=written left=0') { throw "not written: $r" }
                 Start-Sleep -Milliseconds 700
                 $there = [VoBox]::Text($w.MainWindowHandle)
-                if ("$there".Trim() -cne $said) { throw "the box holds $("$there".Length) characters, not the $($said.Length) he said" }
+                $box = "$there".Trim()
+                if ($box -cne $said) {   # the sentence is the test's own: which character went wrong may be said
+                    $wrong = @(0..([Math]::Max($box.Length, $said.Length) - 1) | Where-Object { $box[$_] -cne $said[$_] } | Select-Object -First 6 | ForEach-Object { "$_`: {0:X4} for {1:X4}" -f [int][char]$box[$_], [int][char]$said[$_] })
+                    throw "the box holds $($box.Length) characters, not the $($said.Length) he said; wrong at $($wrong -join ', ')"
+                }
             } finally { Stop-Process -Id $w.Id -Force -ErrorAction SilentlyContinue }
             $w = Ey-Window 'Sahar CI sign in' 'password'
             try {
